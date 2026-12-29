@@ -129,6 +129,13 @@ class DevPhoneTests(unittest.TestCase):
             with mock.patch.object(waitroom, 'state', return_value=('parked', one)), mock.patch.object(term, 'tell', side_effect=lambda t, said, **k: typed.append(said) or 'typed into'): waitroom.deliver(self.s, self.tid)
             self.assertEqual(len(typed), 1); self.assertIn('yes', typed[0])
 
+    def test_what_he_typed_there_still_answers_it_beside_words_sent_from_another_chat(self):
+        one, typed = term.SESSIONS[f's{self.tid}'], []; one.write = typed.append
+        general.wait_line(self.s, self.tid, 'use Tuesday', None, 'l1', forward=''); general.wait_line(self.s, self.tid, 'yes', None, 'l2')
+        def looked(*a): ws.record(self.s, self.tid, one.sid, 'approval_needed', request_id='p1', text='Run the migration?', source='hook'); return 'asking', one
+        with mock.patch.object(waitroom, 'state', side_effect=looked), mock.patch.object(term, 'type_into', side_effect=lambda t, said, **k: typed.append(said)): waitroom.deliver(self.s, self.tid)
+        self.assertEqual((typed, ws.status(self.s, self.tid)['requests']), (['yes'], [])); self.assertEqual([w['text'] for w in general.waiting_lines(self.s, self.tid, shown=True)], ['use Tuesday'])
+
     def test_a_choice_for_a_chats_agent_outlives_its_session_and_never_reaches_another_agent(self):
         tid = Factory(self.s).task(title='Offsite agenda', kind='general'); self.s.update_task(tid, {'Status': 'in_progress'}, 'o')
         self.s.add_comment(tid, 'owner', general.USER_TYPE, 'Draft the agenda'); (_, act), = ra._anyway(self.s, tid, 'use Tuesday')

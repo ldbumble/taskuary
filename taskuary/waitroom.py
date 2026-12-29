@@ -230,7 +230,7 @@ def _lines(store, tid: int) -> list:
     from . import general
     if general.handles(store.get_task(tid) or {}): return []
     return [{'WId': None, 'line': w['id'], **({'name': w['line']} if w.get('line') else {}), 'CreatedBy': 'owner', 'CreatedAt': w['at'],
-             'Note': w['text'], 'files': w['files'], 'run': w.get('run')}
+             'Note': w['text'], 'files': w['files'], 'run': w.get('run'), 'forward': w.get('forward')}
             for w in general.waiting_lines(store, tid)]
 
 
@@ -318,12 +318,15 @@ def _deliver(store, tid: int, new: int = None, pressed: bool = False, queued: bo
     # bare answer, his line was nobody's and the chat read "working" for the rest of the run (the audit, 2026-11-10)
     # ...HIS WORDS FOR ONE NAMED QUESTION ANSWERED IT AS THEY WERE KEPT (workerstate.claim): what else it asks is not answered with them here
     # ...and wait where a chooser stands on its screen: typed there, they were its pick
-    if st == 'asking' and lines and workerstate.answered_one(workerstate.events(store, tid)):
+    if st == 'asking' and lines and workerstate.answered_one(workerstate.events(store, tid), [x.get('name') for x in lines]):
         if not term.is_acp(t) and not (req and req['kind'] == 'input_needed' and req['source'] != 'screen' and not req['choices']): return {'delivered': 0, 'state': 'asking', 'left': len(pending)}
         st = 'parked'
+    # ...WORDS SENT FROM ANOTHER CHAT ANSWER NO APPROVAL (answer_open): they wait for its card, and what he typed here goes on without them
+    forwarded = any(x.get('forward') is not None for x in notes)
+    def under(): return _deliver(store, tid, new, pressed, queued) if len(_lines(store, tid)) < len(lines) else {'delivered': 0, 'state': 'asking', 'left': len(pending)}
     if st == 'asking' and term.is_acp(t):
         who = 'owner' if any(_by(x) == 'owner' for x in notes) else 'router'
-        if workerstate.answer_open(store, tid, t, req, parts(notes[0]['Note'])[0], who)['state'] == 'by_card': return {'delivered': 0, 'state': 'asking', 'left': len(pending)}
+        if workerstate.answer_open(store, tid, t, req, parts(notes[0]['Note'])[0], who, forwarded=forwarded)['state'] == 'by_card': return under()
         st = 'parked'
     if st == 'asking':
         # An agent parked on a QUESTION is asking the OWNER, so the words they write next are the
@@ -339,8 +342,8 @@ def _deliver(store, tid: int, new: int = None, pressed: bool = False, queued: bo
         who = _by(notes[0])
         # ...a failure is kept with the question (workerstate._put); a line of his says it under it too
         mine = [x['name'] for x in notes if x.get('name')]
-        out = ws.answer_open(store, tid, t, req, text, who, owner=own if extra else None, after=lambda ok, why='': ok or _unsent(store, tid, mine, why))
-        if out['state'] == 'by_card': return {'delivered': 0, 'state': 'asking', 'left': len(pending)}
+        out = ws.answer_open(store, tid, t, req, text, who, owner=own if extra else None, after=lambda ok, why='': ok or _unsent(store, tid, mine, why), forwarded=forwarded)
+        if out['state'] == 'by_card': return under()
         # ...that run ended meanwhile: a note keeps its place, a line of his is his to send again
         if (gone := out['state'] == 'disconnected') and not mine: return {'delivered': 0, 'state': 'no_session', 'left': len(pending)}
         failed = gone or out['state'] == 'failed'

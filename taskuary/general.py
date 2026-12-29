@@ -446,7 +446,7 @@ def kept_rows(store, tid: int) -> list:
     return [r for r in rows if r.get('Forward') is None] if any(r.get('Forward') is not None for r in rows) and on_him(store, tid) else rows
 def waiting_lines(store, tid: int, shown: bool = False) -> list:
     "The owner's lines the next hand-over takes, oldest first: [{id, text, files, at}] - `shown`: every one that waits by the box, as his chat draws them."
-    return [{'id': r['CommentId'], 'at': r['CreatedAt'], **line_said(r), **({'line': r['LineId']} if r.get('LineId') else {}), 'run': _kept(r['Body']).get('run')}
+    return [{'id': r['CommentId'], 'at': r['CreatedAt'], **line_said(r), **({'line': r['LineId']} if r.get('LineId') else {}), 'run': _kept(r['Body']).get('run'), 'forward': r.get('Forward')}
             for r in (kept_rows(store, tid) if not shown else [r for r in store.list_comments(tid, internal=True) if r.get('ActorType') == WAITING_TYPE])]
 def on_him(store, tid: int) -> list:
     "The cards and questions that wait for him on the task (card.waiting) - a stranger's Trust apart: that one keeps every line of his."

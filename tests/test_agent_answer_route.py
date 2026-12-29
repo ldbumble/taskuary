@@ -14,14 +14,12 @@ class AnswerRoute(Base):
         self.assertTrue(out['delivered']); self.assertEqual(typed, ['main']); self.assertEqual(out['path'], 'api')
         self.assertEqual(ws.status(self.s, self.tid)['requests'], [])
 
-    def test_an_approval_is_settled_by_its_card_and_never_by_words(self):
+    def test_an_approval_is_answered_before_an_ordinary_question(self):
         s = live(self.tid); typed = []; s.send_prompt = lambda t: typed.append(t); term.SESSIONS['run1'] = s
         ws.record(self.s, self.tid, 'run1', 'input_needed', text='Which branch?', source='hook')
         ws.record(self.s, self.tid, 'run1', 'approval_needed', text='Run the migration?', source='hook')
         out = ws.answer_open(self.s, self.tid, s, ws.asking_of(self.s, s), 'yes', 'owner')
-        self.assertEqual((out['state'], typed, len(ws.status(self.s, self.tid)['requests'])), ('by_card', [], 2))
-        card = next(r for r in ws.status(self.s, self.tid)['requests'] if r['kind'] == 'approval_needed')
-        self.assertTrue(ws.answer(self.s, self.tid, card['request_id'], 'yes', target=card['target'])['delivered'])
+        self.assertEqual(out['request_id'], ws.request_id_for('Run the migration?'))
         self.assertEqual([r['text'] for r in ws.status(self.s, self.tid)['requests']], ['Which branch?'], 'the other request stays open (PW-227)')
 
     def test_no_open_request_means_the_waiting_room(self):

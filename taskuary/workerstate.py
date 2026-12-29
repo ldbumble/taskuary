@@ -259,9 +259,10 @@ def task_requests(store, tid: int) -> list:
 # another run takes the question over (record). Its request id is no name - it is its question's words, the same for tomorrow's and another task's.
 # His questions card is an asking too, by its review: `rv<id>`
 def ask_id(e: dict) -> str: return e.get('Ask') or f"q{e['Id']}"
-def answered_one(evs: list) -> bool:
-    "Was the last thing he said, by these events, the answer to one named question? - what else is asked then still waits."
-    return bool((next((e for e in reversed(evs) if e['Kind'] == 'answered' or e['Kind'] == 'working' and e.get('Text') != WAKE), None) or {}).get('Ask'))
+def answered_one(evs: list, names) -> bool:
+    "Is the last thing he said, by these events, the answer to one named question, and one of his kept lines `names` what carried it? - what else is asked then still waits."
+    e = next((e for e in reversed(evs) if e['Kind'] == 'answered' or e['Kind'] == 'working' and e.get('Text') != WAKE), None) or {}
+    return bool(e.get('Ask')) and (str(e['Ask']).startswith('rv') or e.get('State') in {f'{LINE}{n}' for n in names})
 def asked_as(store, tid: int, target: str) -> list:
     "The open requests of the asking `target` and those it is answered with (its group), oldest first - [] where it no longer waits."
     if (store.get_task(int(tid)) or {}).get('Status') in (None, 'done', 'dropped'): return []
@@ -815,13 +816,13 @@ def delivery_path(sess) -> str | None:
     return 'api' if hasattr(sess, 'send_prompt') else 'pty'
 
 
-def answer_open(store, tid: int, sess, req: dict, text: str, actor: str = 'owner', owner: str = None, after=None) -> dict:
+def answer_open(store, tid: int, sess, req: dict, text: str, actor: str = 'owner', owner: str = None, after=None, forwarded: bool = False) -> dict:
     """An ordinary line, or a note, handed over while the agent asks (waitroom._deliver): it answers `req`, what the run `sess` was read to ask (asking_of: an
     approval first, PW-138) - both the caller's, so whoever has the task by now is never handed it. No request is `no_request`: the caller types the words.
-    AN APPROVAL IS SETTLED BY ITS CARD ALONE (`answer`, by its id): these words were given to no request, so under one they wait, whenever it came up."""
+    `forwarded`: words he sent from another chat (general.forwards) never settle an approval - it may have come up after he sent them."""
     from . import terminal as term
     if not sess or not req: return dict(NO_REQUEST)
-    if req['kind'] == 'approval_needed': return dict(BY_CARD)
+    if forwarded and req['kind'] == 'approval_needed': return dict(BY_CARD)
     # ...a session over ACP hears them as its next turn (NEXT_TURN), which the caller begins
     if term.is_acp(sess):
         record(store, tid, sess.sid, 'answered', request_id=req['request_id'], text=text[:500], source=said_by(actor))
@@ -829,7 +830,7 @@ def answer_open(store, tid: int, sess, req: dict, text: str, actor: str = 'owner
     if (held := _stranger_held(store, tid, [req['request_id']])): return held
     return {**_to(store, tid, req, question_group(store, sess), text, actor, owner, after=after, sess=sess), 'path': delivery_path(sess), 'request_id': req['request_id']}
 NO_REQUEST = {'delivered': False, 'state': 'no_request', 'why': 'no open request from a live run'}
-BY_CARD = {'delivered': False, 'state': 'by_card', 'why': 'an approval waits there, and only its card answers it'}
+BY_CARD = {'delivered': False, 'state': 'by_card', 'why': 'an approval waits there, and words sent from another chat do not answer it'}
 NEXT_TURN = {'delivered': False, 'state': 'next_turn'}
 
 

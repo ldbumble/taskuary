@@ -88,6 +88,20 @@ class Providers(Base):
         self.assertTrue(answer(self.s, self.tid, 'p1', 'no')['delivered'])
         self.assertEqual(ws.status(self.s, self.tid)['requests'], []); self.assertEqual(a.typed, ['no'])
 
+    def test_a_line_typed_in_the_tasks_own_chat_answers_the_approval_that_waits(self):
+        from taskuary import general, waitroom
+        a = live(self.tid); a.write = a.typed.append; term.SESSIONS['run1'] = a; self.s.update_task(self.tid, {'Status': 'in_progress'}, 'o')
+        # ...an option by its name, else his next line - and the same right after he answered another question by its card
+        for n, (line, went, named) in enumerate((('yes', ['1'], False), ('use staging', ['\x1b', 'use staging'], False), ('yes', ['1'], True))):
+            if named:
+                ws.record(self.s, self.tid, 'run1', 'input_needed', request_id='q1', text='Which branch?', source='hook')
+                with mock.patch.object(term, 'type_into', side_effect=typing(lambda t, text: None)): answer(self.s, self.tid, 'q1', 'main')
+            a.typed.clear(); ws.record(self.s, self.tid, 'run1', 'approval_needed', request_id=f'p{n}', text=f'Run migration {n}?', source='hook')
+            with mock.patch.object(waitroom, 'state', return_value=('asking', a)), mock.patch.object(term, 'screen_question', return_value={'choices': ['Yes', 'No']}), \
+                 mock.patch.object(ws, 'PUT_DOWN', 0), mock.patch.object(term, 'type_into', side_effect=typing(lambda t, text: t.typed.append(text))):
+                out = general.take_line(self.s, self.tid, line)
+            self.assertEqual((out['state'], a.typed, ws.status(self.s, self.tid)['requests'], general.waiting_lines(self.s, self.tid)), ('answered', went, [], []))
+
     def test_an_empty_workspace_has_no_status(self):
         term.SESSIONS['run1'] = live(self.tid)
         st = ws.status(self.s, self.tid)

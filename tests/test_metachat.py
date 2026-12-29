@@ -392,7 +392,11 @@ def test_a_pick_that_is_refused_keeps_his_words_with_why_and_can_be_pressed_agai
     press(c, 'l1', tid); r, = receipts(c)
     assert r['state'] == 'failed' and 'waits for you' in r['why'] and r['text'] == 'have the offsite agent add lunch' and read(c)['decisions'] == was and not rows(s, tid)
     c.post(f'/api/reviews/{rid}/decide', json={'verb': 'reject'}); assert press(c, 'l1', tid) == 200
-    assert 'have the offsite agent add lunch' in lines(s, tid) and receipts(c)[0]['state'] in SENT
+    assert 'have the offsite agent add lunch' in lines(s, tid)
+    # ...and once its turn is over (no AI here), what is said is that turn's end - "not known whether it has this" stood for good over a turn that took it
+    until = time.time() + 20
+    while (r := receipts(c)[0])['state'] != 'stopped' and time.time() < until: time.sleep(.02)
+    assert r['state'] == 'stopped', r
 
 
 def test_an_app_that_closes_as_a_pick_goes_leaves_it_waiting_for_his_pick(w):

@@ -306,6 +306,10 @@ def _given(store, tid: int, line: str) -> tuple:
     # ...the turn begun for it, the one its hand-over began, or the rest of the one it went into (turnend.go_on_) - whose own agent took it (`Sid`), or has gone on since
     t = store._one("SELECT * FROM chatlog c WHERE TaskId=? AND Kind='turn' AND Parent IS NULL AND (Key LIKE ? OR Key LIKE ? OR Key IN (SELECT 't:' || Ref FROM heard WHERE TaskId=? AND Kind='turn' AND Grp=?)) "
                    'ORDER BY Id DESC LIMIT 1', (tid, f't:{line}:%', f"%+{r['Id']}", tid, given['Grp']))
+    # ...the rest of a turn that did nothing under his line is over as the turn that takes it begins (chatlog._heard): the next thing in the chat, nothing between
+    if t and t['State'] == 'done' and (e := json.loads(t['Body'] or '{}')).get('cont') and not e.get('text') and not chatlog._kids(store, t):
+        n = store._one('SELECT * FROM chatlog WHERE TaskId=? AND Parent IS NULL AND Id>? ORDER BY Id LIMIT 1', (tid, t['Id']))
+        if n and n['Kind'] == 'turn': t = n
     if t and t['State'] in ('failed', 'stopped'): return 'stopped', ''
     if t and t['State'] != 'starting' and (given['Sid'] or chatlog._kids(store, t) or not json.loads(t['Body'] or '{}').get('cont')): return 'has', ''
     return 'waiting' if turnend.starting(store, tid) else 'unsure', ''

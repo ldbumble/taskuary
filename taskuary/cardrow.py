@@ -94,7 +94,7 @@ def raised(store, tid, rid, call=None) -> bool:
     return True
 
 
-ASKED, RECEIVED = 'card_tool_asked', 'card_tool_received'
+ASKED, RECEIVED, UNREAD = 'card_tool_asked', 'card_tool_received', 'card_tool_unread'
 
 def asked(store, tid, rids, ask: str, *, waits=True) -> None:
     "Keep a call's complete review list even if its chat rows are promoted or removed."
@@ -116,14 +116,18 @@ def retry(store, tid, ask: str) -> list:
         if not detail.get('waits') or store._one(
                 "SELECT Id FROM event WHERE TaskId=? AND Kind IN ('said','message') AND Id>(SELECT IFNULL(MAX(Id), 0) FROM event WHERE TaskId=? AND Kind='card' "
                 f"AND json_extract(Body, '$.rid') IN ({marks})) LIMIT 1", (int(tid), int(tid), *rids)): return []
-    if store._one("SELECT Id FROM audit WHERE EntityType='review' AND EntityId=? AND Action=? AND Id>? LIMIT 1",
-                  (rids[0], RECEIVED, got['Id'])): return []
+    last = store._one("SELECT Action FROM audit WHERE EntityType='review' AND EntityId=? AND Action IN (?,?) AND Id>? ORDER BY Id DESC LIMIT 1",
+                      (rids[0], RECEIVED, UNREAD, got['Id']))
+    if last and last['Action'] == RECEIVED: return []
     return rids
 
 
 def received(store, rids) -> None:
     "The held tool reply made it back to its caller."
     store.audit('review', min(rids), RECEIVED, 'taskuary', 'system')
+def unread(store, rids) -> None:
+    "...or it did not, as its caller said after: the same call made again gets that answer again, never a second card (retry)."
+    store.audit('review', min(rids), UNREAD, 'taskuary', 'system')
 
 
 def held(store, tid, rid, r=...) -> str | None:

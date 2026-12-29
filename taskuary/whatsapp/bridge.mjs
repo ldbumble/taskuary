@@ -281,6 +281,8 @@ async function connect() {
     if (thisSock !== sock || !connected || !state.creds.myAppStateKeyId) return;
     state.keys.set({ "app-state-sync-version": { critical_unblock_low: null } })
       .then(() => thisSock.resyncAppState(["critical_unblock_low"], true))
+      // ...which says nothing of how it went: the version it stored again is the names having come
+      .then(() => state.keys.get("app-state-sync-version", ["critical_unblock_low"])).then((v) => { if (v?.critical_unblock_low) health.synced(); })
       .catch((e) => console.log(`could not load WhatsApp contact names (${why}):`, e?.message || e));
   };
   thisSock.ev.on("creds.update", () => saveCreds().catch((e) => console.error("could not save the pairing:", e?.message || e)));

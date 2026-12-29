@@ -8,18 +8,18 @@ test("a contact sync that cannot find its key is counted, and a good sync clears
   const h = createHealth(() => t), said = [];
   const logger = h.tap({ info: (...a) => said.push(a), warn: () => {}, error: (...a) => said.push(a) });
   logger.info(`resyncing ${CONTACT_SYNC} from v0`);
-  // as Baileys 7.0 says them: a missing key named in the line, any other failure with its stack beside it
-  logger.info({ name: CONTACT_SYNC, attempt: 1, error: 'Error: failed to find key "AAA=" to decode mutation\n    at x' },
-    `${CONTACT_SYNC} blocked on missing key from v3, retrying with snapshot`);
-  logger.info({ name: CONTACT_SYNC, attempt: 2, error: "Error: failed to find key" }, `failed to sync ${CONTACT_SYNC} from v3, forcing snapshot retry`);
-  logger.info({ name: "regular_low", error: "boom" }, "failed to sync regular_low from v1, forcing snapshot retry");
+  // as Baileys 7.3 says them: every collection by one line, its name and error beside it
+  const key = Object.assign(new Error('failed to find key "AAA=" to decode mutation'), { data: { isMissingKey: true } });
+  logger.info({ name: CONTACT_SYNC, attempts: 1, version: 3, err: key }, "app-state page failed");
+  logger.info({ name: CONTACT_SYNC, attempts: 2, version: 3, err: key }, "app-state page failed");
+  logger.info({ name: "regular_low", attempts: 1, version: 1, err: new Error("boom") }, "app-state page failed");
   assert.equal(said.length, 4, "the logger still logs everything");
   let st = h.status();
   assert.equal(st.contactSync.failures, 2, "only the address book's collection counts");
   assert.equal(st.contactSync.why, "missing key");
   assert.deepEqual([st.lastFailure.kind, st.lastFailure.detail], ["contacts", "missing key"]);
   t += 60_000;
-  logger.info(`restored state of ${CONTACT_SYNC} from snapshot to v12 with mutations`);
+  h.synced();
   st = h.status();
   assert.equal(st.contactSync.failures, 0);
   assert.equal(st.contactSync.ok, Math.floor(t / 1000));
@@ -69,6 +69,6 @@ test("a message never taken is logged, asked for again once, and counted until a
 test("a log call that the observer cannot read still reaches the logger", () => {
   const h = createHealth(), got = [];
   const logger = h.tap({ info: (...a) => got.push(a) });
-  logger.info(Object.create(null, { name: { get() { throw new Error("odd"); } } }), `failed to sync ${CONTACT_SYNC} from v1, giving up`);
+  logger.info(Object.create(null, { name: { get() { throw new Error("odd"); } } }), "app-state page failed");
   assert.equal(got.length, 1);
 });

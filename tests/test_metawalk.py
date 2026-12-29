@@ -447,6 +447,7 @@ def test_old_open_tasks_are_gone_through_together_and_one_word_of_his_closes_and
     word = {f't{x["tid"]}': {'is': x['is'], 'until': x['until']} for x in f['sweep']} | {f't{t[9]}': {'is': 'over'}}; assert settles(c, f, **word).status_code == 200
     came = next(r for r in read(c)['talk'] if r['id'] == f['id'])['came']['each']; assert [came[str(t[n])]['did'] for n in (1, 2, 3, 4)] == ['closed', 'kept', 'later', 'kept'] and came[str(t[2])]['why'] == 'it has to-dos open'
     assert [n for n in range(10) if s.get_task(t[n])['Status'] != 'open'] == [1] and s.get_task(t[3])['RemindAt'].startswith('2027-03-01'), 'the one he was not shown stays, whatever the page sent'
+    assert next(r for r in read(c)['talk'] if r['id'] == f['id'])['word'][str(t[3])] == {'is': 'later', 'until': '2027-03-01'} and str(t[9]) not in next(r for r in read(c)['talk'] if r['id'] == f['id'])['word']
     assert settles(c, f, **word).status_code == 409 and on(c)['item']['tid'] in t and len(heard) == 1, 'once, and the walk goes on'
     c.post('/api/metachat/focus', json={'do': 'reopen', 'id': f['id'], 'tid': t[1]}); assert s.get_task(t[1])['Status'] == 'open'
     assert c.post('/api/metachat/focus', json={'do': 'reopen', 'id': f['id'], 'tid': t[1]}).status_code == 409

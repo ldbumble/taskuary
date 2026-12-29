@@ -250,8 +250,10 @@ def word(store, st, waits, fid: str, said: dict):
     "What he chose for tasks of the list `fid`, kept with it as he chooses: it is on the list wherever and whenever that is drawn again. Nothing is done by it."
     f = _row(store, fid)
     if not f or 'sweep' not in f or f.get('came'): raise LookupError('Those were gone through already.')
+    _chose(store, f, said)
+def _chose(store, f, said):
     on = {str(x['tid']) for x in f['sweep']}; now = f.get('word', {}) | {t: {'is': w.get('is'), 'until': w.get('until') or ''} for t, w in said.items() if t in on}
-    store.update_operation(fid, {'ParamsJson': json.dumps({**metachat._params(store.get_operation(fid)), 'word': now})})
+    store.update_operation(f['id'], {'ParamsJson': json.dumps({**metachat._params(store.get_operation(f['id'])), 'word': now})})
 @_moving
 def did(store, st, waits, fid: str):
     "A card on the item `fid` did what he pressed. That is no move on: nothing is read or closed here, and an item that is still his stays on his table."
@@ -388,7 +390,7 @@ def _settle(store, st, waits, fid, word):
     f = _row(store, st['focus'])
     if not f or f['id'] != fid or 'sweep' not in f or f.get('came'): raise LookupError('Those were gone through already.')
     railwalk._rows(store)
-    with store.one_write(): each = {str(x['tid']): _put_down(store, x, word.get(str(x['tid'])) or {}) for x in f['sweep']}; _came(store, fid, did='swept', each=each)
+    with store.one_write(): each = {str(x['tid']): _put_down(store, x, word.get(str(x['tid'])) or {}) for x in f['sweep']}; _chose(store, f, word); _came(store, fid, did='swept', each=each)
     _keep(st, [x for x in f['sweep'] if each[str(x['tid'])]['did'] == 'kept'], word)
     funnel.invalidate()
 def settle(store, fid: str, word: dict, llm=None):

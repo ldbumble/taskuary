@@ -130,10 +130,10 @@ function Under({ r, busy, onPress, onOpenTask }) {
 // it only where his own press brought it (`at.press`), and nothing moves under him while he reads further up. What he is told just before it comes into view with it. `near`: it is read only once it is on his screen
 function useBrought(focus, at) {
   const box = useRef(null), head = useRef(null), stood = useRef(null), lead = useRef(null), [near, setNear] = useState(false);
-  const bring = () => { const b = box.current, room = b.parentElement, from = lead.current || b, top = from.offsetTop - room.offsetTop, tall = b.offsetTop + b.offsetHeight - from.offsetTop + 16;
+  const bring = () => { const b = box.current, room = b.parentElement, from = lead.current || b, top = from.offsetTop - room.offsetTop, tall = b.offsetTop + b.offsetHeight - from.offsetTop + 30;           // ...with room for the word that it is at work
     room.scrollTop = tall > room.clientHeight ? top - 8 : top + tall - room.clientHeight; stood.current = room.scrollTop; };
   useEffect(() => whenSeen(box.current, () => setNear(true)), []);
-  useEffect(() => { const b = box.current, his = () => { stood.current = null; }, grown = new ResizeObserver(() => { if (stood.current !== null && b.parentElement.scrollTop === stood.current) bring(); });
+  useEffect(() => { const b = box.current, his = () => { stood.current = null; }, grown = new ResizeObserver(() => { if (stood.current !== null && b.parentElement?.scrollTop === stood.current) bring(); });
     grown.observe(b); b.addEventListener("pointerdown", his); b.addEventListener("keydown", his); return () => { grown.disconnect(); b.removeEventListener("pointerdown", his); b.removeEventListener("keydown", his); }; }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { stood.current = null; if (!focus || !at.press.current && !at.foot.current) return; if (at.press.current) head.current?.focus({ preventScroll: true }); at.press.current = false; setNear(true);
     const before = box.current.previousElementSibling; lead.current = before?.matches("[data-tq-meta-news=unread]") ? before : null; bring(); }, [focus, at]);
@@ -186,23 +186,25 @@ function useOnScreen(box, r, active, drawn, onTold) {
     return () => { io.disconnect(); document.removeEventListener("visibilitychange", back); clearTimeout(t); t = null; }; }, [box, active, r.news.length, !!r.came?.back, drawn, tell]);
 }
 // WHAT ONLY INFORMS HIM, TOLD TOGETHER (metawalk._tell): the short account of it, and under that a line each by what it is, each opening where it stands. More than
-// his screen holds comes folded under its headings: a line he has not had on his screen is not read
+// his screen holds comes folded under its headings, the longest first: a line he has not had on his screen is not read
 function News({ r, active, onTold, onReopen, onOpenTask }) {
   const flip = (set) => (k) => set((o) => { const n = new Set(o); if (!n.delete(k)) n.add(k); return n; }), box = useRef(null), by = newsBy(r.news);
   const [open, setOpen] = useState(() => new Set()), [shut, setShut] = useState(() => new Set()), turn = flip(setOpen), fold = flip(setShut);
-  useLayoutEffect(() => { if (box.current.offsetHeight > box.current.parentElement.clientHeight) setShut(new Set(by.map((g) => g.under))); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => { let over = box.current.offsetHeight - box.current.parentElement.clientHeight;
+    const long = [...box.current.querySelectorAll("[data-tq-meta-lines]")].sort((a, b) => b.offsetHeight - a.offsetHeight).filter((e) => { const fold = over > 0; over -= e.offsetHeight; return fold; });
+    if (long.length) setShut(new Set(long.map((e) => e.getAttribute("data-tq-meta-lines")))); }, []);
   useOnScreen(box, r, active, shut, onTold);
   return <Box ref={box} component="section" data-tq-meta-news={r.came ? "" : "unread"} aria-label="For you to know" sx={{ mb: 3 }}>
     {r.day && <Typography data-tq-meta-day="" sx={{ fontSize: 14, color: INK, mb: 1, maxWidth: "72ch" }}>{r.day}</Typography>}
     {by.map(({ under, items }) => <Box key={under} sx={{ mb: 1 }}>
       <Typography component="h2" sx={{ fontSize: 13.5, fontWeight: 600, color: INK, mb: 0.25 }}>
         <Box component="button" type="button" data-tq-meta-under-of={under} aria-expanded={!shut.has(under)} onClick={() => fold(under)} sx={{ ...link, fontWeight: 600, color: "inherit", textDecoration: "none" }}>{under} <Box component="span" sx={{ fontWeight: 400, color: DIM }}>{items.length}</Box> <Box component="span" aria-hidden sx={{ color: FAINT }}>{shut.has(under) ? "\u203a" : "\u2304"}</Box></Box></Typography>
-      {!shut.has(under) && items.map((c) => <Box key={c.key} sx={{ fontSize: 13.5, color: INK, py: 0.25 }}>
+      {!shut.has(under) && <div data-tq-meta-lines={under}>{items.map((c) => <Box key={c.key} sx={{ fontSize: 13.5, color: INK, py: 0.25 }}>
         <Box data-tq-meta-line-of={c.key} sx={{ display: "flex", gap: 1, alignItems: "baseline", minWidth: 0 }}>
           <Box component="button" type="button" data-tq-meta-tell={c.key} aria-expanded={open.has(c.key)} onClick={() => turn(c.key)} sx={{ ...link, ...clip, maxWidth: "60%", flexShrink: 0, textAlign: "left" }}>{c.title}</Box>
           <Typography component="span" title={saidOf(c)} sx={{ fontSize: 12.5, color: DIM, minWidth: 0, ...clip }}>{saidOf(c)}</Typography></Box>
         {open.has(c.key) && <Box sx={{ my: 1 }}><Whole c={c} turn={c.turn} active={active} onDone={() => {}} onOpenTask={onOpenTask} />
-          {c.tid && <Box component="button" type="button" onClick={() => onOpenTask(c.tid)} sx={{ ...link, fontSize: 12.5, mt: 0.5 }}>Open the task</Box>}</Box>}</Box>)}</Box>)}
+          {c.tid && <Box component="button" type="button" onClick={() => onOpenTask(c.tid)} sx={{ ...link, fontSize: 12.5, mt: 0.5 }}>Open the task</Box>}</Box>}</Box>)}</div>}</Box>)}
     <Came r={r} onReopen={onReopen} />
   </Box>;
 }
@@ -223,11 +225,11 @@ function Sweep({ r, focus, at, move, onWord, onSettle, onReopen, onOpenTask }) {
         <Box sx={{ flex: "1 1 260px", minWidth: 0 }}>
           <Box component="button" type="button" title={x.title} onClick={() => onOpenTask(x.tid)} sx={{ ...link, ...clip, fontSize: 13.5, maxWidth: "100%", textAlign: "left" }}>{x.title}</Box>
           <Typography sx={{ fontSize: 12.5, color: DIM }}>{[x.ref, x.who, x.why].filter(Boolean).join(" · ")}</Typography></Box>
-        {is && <><select aria-label={`What to do with ${x.title}`} value={w.is} disabled={move.busy} onChange={(e) => set(x.tid, { is: e.target.value })} style={field}>
+        <select aria-label={`What to do with ${x.title}`} value={w.is} disabled={!is || move.busy} onChange={(e) => set(x.tid, { is: e.target.value })} style={field}>
           <option value="wanted">Keep it open</option><option value="over">{label("close")}</option><option value="later">{label("defer")}</option></select>
-          {w.is === "later" && <input type="date" aria-label={`The day ${x.title} comes back`} value={w.until} disabled={move.busy} onChange={(e) => set(x.tid, { until: e.target.value })} style={field} />}</>}
+          {w.is === "later" && <input type="date" aria-label={`The day ${x.title} comes back`} value={w.until} disabled={!is || move.busy} onChange={(e) => set(x.tid, { until: e.target.value })} style={field} />}
         {r.came && <Came r={{ id: r.id, came }} onReopen={() => onReopen(r, x.tid)} />}</Box>; })}
-    {is && <Button variant="outlined" disabled={move.busy || !wordStands(word)} data-tq-meta-settle="" onClick={() => onSettle(r, word)} sx={{ ...small, mt: 1 }}>{label("approve", "action")}</Button>}
+    <Button variant="outlined" disabled={!is || move.busy || !wordStands(word)} data-tq-meta-settle="" onClick={() => onSettle(r, word)} sx={{ ...small, mt: 1 }}>{label("approve", "action")}</Button>
   </Box>;
 }
 function Item({ r, active: shows, focus, at, move, onDid, onReopen, onOpenTask }) {
@@ -328,18 +330,21 @@ export default function MetaChatView({ onOpenTask, active = true }) {
     await go(); setGoing(""); return got(line.line_id, read.current?.talk) ? "" : why;
   };
   const press = async (r, body) => { setGoing(r.line); await api.post(`/api/metachat/line/${r.line}`, body, { timeout: 0 }).catch(() => {}); await go(); setGoing(""); };      // ...what came of it is on its row
-  const reply = !!data?.busy || !!going || ["begin", "on", "move", "settle"].includes(step?.what), begins = !!data && !step && (walk.on ? !table && !walk.ready && (waits.length > 0 || !!walk.left) : !!walk.ready);
+  const reply = !!data?.busy || !!going || ["begin", "move", "settle"].includes(step?.what) || step?.what === "on" && !table, begins = !!data && !step && (walk.on ? !table && !walk.ready && (waits.length > 0 || !!walk.left) : !!walk.ready);
   const down = () => { const e = room.current; if (e) e.scrollTop = e.scrollHeight; }, first = useRef(true);
   // ...what is said comes into view as it is said, and what came of it under it, unless he has scrolled away or a card of his stands there; and the page opens on its newest words
   useEffect(() => { if (going) down(); }, [going]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (last && (first.current || foot.current && !table)) { down(); first.current = false; } }, [last, came]);   // eslint-disable-line react-hooks/exhaustive-deps
   const tall = useRef(0), older = () => { tall.current = room.current.scrollHeight; earlier(); };           // ...what is older comes in above, and what he looks at stays where it is
   useLayoutEffect(() => { const e = room.current; if (tall.current) { e.scrollTop += e.scrollHeight - tall.current; tall.current = 0; } }, [data?.since]);
+  // WHAT HE IS TOLD WHILE A THING STANDS THERE goes in under it and moves nothing: where that is below his screen, a word at its foot says so, and brings it
+  const told = table && talk.at(-1)?.news && !talk.at(-1).came ? last : null, [below, setBelow] = useState(false), measure = () => { const e = room.current; setBelow(e.scrollHeight - e.scrollTop - e.clientHeight >= 60); };
+  useLayoutEffect(() => { if (told) measure(); }, [told]);
   const moves = (r) => (walk.on && r.id === table?.id ? { busy: !!going || step?.id === r.id, go: () => go1("move", r.id) } : null);
   const box = turned ?? (boxFor(now, waits, draft)?.id || "");
   return <Box data-tq-metachat="" sx={{ mx: { xs: -1.5, md: -1.75 }, my: { xs: -1.5, md: -2.25 }, display: "flex", flexDirection: "column", height: { xs: "calc(100dvh - 68px)", md: "calc(100dvh - 68px)" }, minHeight: 320 }}>
     <Now data={data} old={late} open={open} onOpen={() => setOpen((o) => !o)} onShow={show} onOpenTask={onOpenTask}>{missed && <NotRead what={lost ? "What is waiting" : "Some of what is waiting"} onRetry={go} />}</Now>
-    <Box ref={room} className="tq-aui-chat" data-tq-meta-history="" onScroll={(e) => { const b = e.currentTarget; foot.current = b.scrollHeight - b.scrollTop - b.clientHeight < 60; }}
+    <Box ref={room} className="tq-aui-chat" data-tq-meta-history="" onScroll={(e) => { const b = e.currentTarget; foot.current = b.scrollHeight - b.scrollTop - b.clientHeight < 60; if (told) measure(); }}
       sx={{ "--tq-vp-top": "16px", flex: 1, minHeight: 0, overflowY: "auto", py: 3, px: MID, containerType: "inline-size", containerName: "tq-chat" }}>
       {!talk.length && !!data && <Typography sx={{ fontSize: 13.5, color: FAINT }}>Ask about any of your work. What needs you comes up here.</Typography>}
       {!!data?.earlier && <Box component="button" type="button" data-tq-meta-earlier="" onClick={older} sx={{ ...link, fontSize: 12.5, display: "block", mx: "auto", mb: 3 }}>Show earlier</Box>}
@@ -353,7 +358,9 @@ export default function MetaChatView({ onOpenTask, active = true }) {
       {walk.on && !table && !walk.ready && !waits.length && !step && <Typography data-tq-meta-end="" sx={{ fontSize: 13.5, color: DIM, mb: 3 }}>{walk.left ? "That is everything new. What you left open is still in your inbox." : "That is everything for now."}</Typography>}
       {reply && <Transient slot={slot}><div className="tq-aui-thinking"><PendingReply /></div></Transient>}
     </Box>
-    <Box sx={{ flexShrink: 0, px: MID, pb: 2 }}>{host}
+    <Box sx={{ flexShrink: 0, px: MID, pb: 2, position: "relative" }}>{host}
+      {told && below && <Box sx={{ position: "absolute", bottom: "100%", left: 0, right: 0, display: "flex", justifyContent: "center", pb: 1, pointerEvents: "none" }}>
+        <Button variant="outlined" data-tq-meta-below="" onClick={down} sx={{ ...small, pointerEvents: "auto", bgcolor: "background.paper", "&:hover": { bgcolor: "background.paper" } }}>New for you to know</Button></Box>}
       {stuck && <Typography role="alert" data-tq-meta-stuck="" sx={{ fontSize: 12.5, color: ALERT_INK, mb: 0.5 }}>{stuck}</Typography>}
       {begins && <Button variant="contained" disableElevation data-tq-meta-begin="" onClick={() => go1("begin")} sx={{ ...small, mb: 1 }}>{label("walk")}</Button>}
       <div data-tq-meta-line="" aria-live="polite" className="tq-mt-next">{next && <><i aria-hidden /><span title={`${next.title}: ${wants(next)}`}>{next.title}: {wants(next)}</span>

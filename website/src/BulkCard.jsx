@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { Box, LinearProgress, Typography } from "@mui/material";
 import ReviewDecision, { ActReview, useNewestViews } from "./ReviewDecision.jsx";
 import { cardOf, isCardReview } from "./actionCard.js";
-import { aboutOf, bulkBar, countOf, drawnRow, firstOfAct, newest, pressOf, rowOf, rowOpens, running, sharedWhy, tabsOf } from "./bulkCard.js";
+import { aboutOf, bulkBar, countOf, drawnRow, firstOfAct, newest, pressOf, rowOf, rowOpens, running, sharedWhy, tabsOf, unsure } from "./bulkCard.js";
+import { hint as btnHint, label as btn } from "./buttons.js";
 import { rowState } from "./cardView.js";
 import { MovedPast } from "./PassedCard.jsx";
 import { CardLine, InBulk, ReviewCard, workWord } from "./Artifact.jsx";
@@ -50,13 +51,14 @@ export default function BulkReview({ rows = [], run: served = null, tid, onChang
     setRun(latest => latest !== pushed && latest?.id && latest.id !== run?.id && latest.id !== data.id
       ? latest : newest(latest, data));
   };
-  const go = async (reusable = false) => {
+  const picked = rows.filter((r) => included.includes(r.ReviewId));
+  const go = async (reusable = false, anyway = false) => {
     setBusy(true); setErr(null);
     // ...each row goes as he left it: what he typed into one is on the server before the run reads it (heldEdits.js)
     try { await savedBatch(waiting.map(([r]) => r.ReviewId));
       // ...and each row as this card drew it, held to it as one card's press is (bulkcard.unlike_drawn): a row changed since waits as changed
       const startedOn = connection.current;
-      const { data } = await api.post(`/api/reviews/batch/${key}/run`, { approve_system: reusable === true, skip: excluded,
+      const { data } = await api.post(`/api/reviews/batch/${key}/run`, { approve_system: reusable === true, anyway, skip: excluded,
         shown: Object.fromEntries(waiting.map(([r]) => [r.ReviewId, drawnRow(r)])) });
       acceptReply(data, startedOn); }
     catch (e) {
@@ -112,8 +114,9 @@ export default function BulkReview({ rows = [], run: served = null, tid, onChang
       // rest stands quiet where Dismiss stood - nothing comes in over the row, nothing leaves it but Stop once it ends
       press={live ? [{ id: "run", label: workWord(pressOf(rows, rows.length)), tone: "p", spin: true, disabled: true, attrs: { "data-tq-bulk-press": "" } },
           { id: "stop", label: commands ? (run.state === "cancelling" ? "Stopping..." : "Stop run") : "Stop the rest", tone: "q", keep: true, disabled: stopping === run.id || run.state === "cancelling", run: stop, attrs: { "data-tq-bulk-stop": "" } }]
-        : [{ id: "run", label: scope.label || (scope.once && n ? "Approve once" : pressOf(rows, waiting.length ? n : rows.length, n ? rows.filter((r) => included.includes(r.ReviewId)) : rows)), tone: "p", disabled: busy || !n, run: () => go(!!scope.label), attrs: { "data-tq-bulk-press": "" } },
+        : [{ id: "run", label: scope.label || (scope.once && n ? "Approve once" : pressOf(rows, waiting.length ? n : rows.length, n ? picked : rows)), tone: "p", disabled: busy || !n, run: () => go(!!scope.label), attrs: { "data-tq-bulk-press": "" } },
           ...(scope.label ? [{ id: "once", label: "Run once", tone: "s", disabled: busy || !n, run: () => go(false) }] : []),
+          ...(unsure(picked) ? [{ id: "anyway", label: btn("approve", "unknown"), tone: "s", disabled: busy, run: () => go(false, true), title: btnHint("approve", "unknown") }] : []),
           { id: "reject", label: "Dismiss", tone: "q", disabled: busy || !waiting.length, title: "Dismisses it - nothing runs and nothing is sent", run: dismiss, attrs: { "data-tq-press": "reject" } }]}
       settled={!live && !waiting.length && (states.some(([, s]) => s.done) ? "approved" : rows.every((r) => r.Status === "rejected") ? "dismissed" : states.every(([, s]) => s.failed) ? "failed" : true)}
       tail={<>{!!alertText && <Typography variant="caption" role="alert" sx={{ color: "var(--tq-danger, #7a2f3c)" }}>{alertText}</Typography>}

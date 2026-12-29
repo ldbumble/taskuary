@@ -7,6 +7,7 @@ import { actionFor } from "./actionCard.js";
 import { cardWhy, proposalFrom } from "./reviewProposal.js";
 import { bareAddresses, drawnEnvelope } from "./replyDelivery.js";
 import { plural } from "./timeWords.js";
+import { label } from "./buttons.js";
 
 const env = (r) => { try { return JSON.parse(r?.Deliver || "{}") || {}; } catch { return {}; } };
 const one = (w) => String(w || "").split(/\r?\n/).map((x) => x.trim()).find(Boolean) || "";
@@ -49,10 +50,13 @@ const mixed = (rows, at) => {
   const n = new Map(); for (const r of rows) n.set(actOf(r), (n.get(actOf(r)) || 0) + 1);
   return n.size < 2 ? null : [...n].map(([a, k]) => { const [verb, to] = ACTS[a] || ["run", "to run"]; return at ? `${verb} ${k}` : `${k} ${to}`; }).join(", ");
 };
+// ...emails nobody can say went, all that is picked: looked for in Sent again, or sent anyway - as a card of one says it (ReviewDecision.jsx)
+export const unsure = (picked) => picked.length > 0 && picked.every((r) => r.Kind !== "action" && r.DeliveryState === "unknown");
 export const pressOf = (rows, n, picked = rows) => {
   const each = mixed(picked, true);
   if (each) return each[0].toUpperCase() + each.slice(1);
   const r = picked[0] || rows[0] || {};
+  if (unsure(picked)) return label("approve", "check");
   if (r.Kind !== "action") return `Send ${plural(n, "email")}`;
   if (proposalFrom(r)?.action === "merge_pr") return n > 1 ? `Merge all ${n}` : "Merge";
   const press = actionFor(proposalFrom(r)?.type)?.press || "", [verb, ...rest] = press.split(" ");

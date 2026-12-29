@@ -84,11 +84,12 @@ class StartFailed(ValueError):
         self.run_id = run_id
 
 
-def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False, drawn: dict = None, approve_system=False) -> dict:
+def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False, drawn: dict = None, approve_system=False, anyway=False) -> dict:
     """His one press: every waiting row of bulk card `key` done by its own road, in order, in the background (`wait`: here, for a test);
     the rows in `skip` closed as left out. `drawn`: {row id: what his card drew of it} - a row unlike it waits as changed (red team round 7:
     a row rewritten by `replaces` after it was drawn went at his press). A SECOND PRESS CARRIES ON: what went before stays counted, and only
-    the rows that still wait are done. -> the run's state as it starts."""
+    the rows that still wait are done. `anyway`: his Send anyway, for emails nobody can say went - a plain press of one only looks for it in Sent again.
+    -> the run's state as it starts."""
     from . import proposals, verdicts
     # ...ONE RUN AT A TIME, however many presses (a double click, the phone and the desk): checked and marked at work as one step - two runs each
     # found the other's row in hand, counted it failed, and its agent heard the run twice, half of it "failed"
@@ -156,7 +157,7 @@ def run(store, key: str, skip=(), actor: str = 'owner', wait: bool = False, draw
                         try:
                             from . import systemaccess
                             with systemaccess.choice(selection):
-                                out = verdicts.decide(store, now, YES, actor=actor)
+                                out = verdicts.decide(store, now, YES, actor=actor, **({'anyway': True} if anyway else {}))
                         finally: commandrun.CURRENT.reset(token)
                         result = out.get('result') or {}
                         why = (_went(out) if out else CHANGED) or OK

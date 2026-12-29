@@ -15,5 +15,6 @@ export const checkBackWhen = (at, now = new Date()) => {
   const day = d - now >= 6.5 * 86400000 ? dtf("en-US", opt({ month: "short", day: "numeric" })).format(d) : dtf("en-US", opt({ weekday: "short" })).format(d);
   return `${day} ${time}`;
 };
-// `held`: due, and the day's ceiling for AI work nobody asked for keeps it (checkback.held) - never "Checks back" with an hour already gone
-export const checkBackLine = (at, now, held = "") => { const w = checkBackWhen(at, now); return !w ? "" : held ? "Check-back waits until tomorrow" : `Checks back ${w}`; };
+// `held`: due, and the day's ceiling for AI work nobody asked for keeps it (checkback.held) - never "Checks back" with an hour already gone:
+// one due waits for the turn at work, or for his card, to end (checkback.may_speak)
+export const checkBackLine = (at, now, held = "") => { const w = checkBackWhen(at, now); return !w ? "" : held ? "Check-back waits until tomorrow" : asUtc(at) <= (now || new Date()) ? "Check-back due" : `Checks back ${w}`; };

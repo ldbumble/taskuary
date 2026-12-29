@@ -344,6 +344,24 @@ def test_sends_that_did_not_go_still_wait_on_the_card_and_its_agent_never_sets_t
     assert 'not run' not in bulkcard.summary(s, out['batch'], stopped), 'a row that ran and failed is no row that was not run'
 
 
+def test_an_email_nobody_can_say_went_is_looked_for_again_and_goes_a_second_time_only_at_his_send_anyway():
+    """One of two emails lost its connection at the send, and the bulk card had no way past it: every press only looked in Sent again (2026-12-29)."""
+    s, tid = world()
+    with mock.patch.object(server, 'store', s): out = call(tid, 'propose_email', items=emails(2))
+    sent = []
+    def send(st, channel, to, *a, **k):
+        sent.append(to)
+        if len(sent) == 1: raise outbound.requests.exceptions.ConnectionError('Connection aborted')
+        return {'channel': 'email', 'to': to}
+    look = mock.patch.object(verdicts, '_reconcile_snapshot', return_value={'state': 'unknown', 'reason': 'not in Sent yet'})
+    a, b = hears([])
+    with mock.patch.object(outbound, 'send_out', send), mock.patch.object(outbound, 'send_block', lambda *a, **k: ''), look, a, b:
+        assert (lambda st: (st['done'], st['failed']))(bulkcard.run(s, out['batch'], wait=True)) == (1, 1) and len(sent) == 2
+        assert bulkcard.run(s, out['batch'], wait=True)['failed'] == 1 and len(sent) == 2, 'a plain press never sends it twice'
+        assert bulkcard.run(s, out['batch'], wait=True, anyway=True)['failed'] == 0 and len(sent) == 3
+    assert not [r for r in bulkcard.rows(s, out['batch']) if r['Status'] == 'pending']
+
+
 def test_a_row_rewritten_after_his_press_is_not_sent():
     """Security round 5 (H2): the run read each row again at its turn, so an agent could change who a letter not yet sent goes to - or
     what it says - after his press, and it went under that press. His press covers the rows as they read at the press (locked rule 2)."""

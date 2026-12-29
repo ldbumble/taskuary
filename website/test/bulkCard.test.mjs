@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { aboutOf, bulkBar, countOf, drawnRow, firstOfAct, newest, pressOf, progress, rowOf, rowOpens, rowState, running, sharedWhy, tabsOf } from "../src/bulkCard.js";
+import { aboutOf, bulkBar, countOf, drawnRow, firstOfAct, newest, pressOf, progress, rowOf, rowOpens, rowState, running, sharedWhy, tabsOf, unsure } from "../src/bulkCard.js";
 import { proposalPresentation } from "../src/reviewProposal.js";
 
 // ONE CARD FOR A BULK JOB (taskuary/bulkcard.py; the owner, 2026-11-16). Invented people and a stand-in repository.
@@ -516,4 +516,10 @@ test("a card of different acts says each, and each row what he decides it by", (
   assert.equal(proposalPresentation({ ...lone, About: { found: "", said: [] } }).why, "", "an item's card says it once, in its own place");
   // ...any kind of item: an email or a close whose own note differs says it on its row
   assert.equal(aboutOf({ ...mail(4, "owner4@cedar.example"), DraftWhy: "Asked twice; the lease ends Friday." }, "").note, "Asked twice; the lease ends Friday.");
+});
+
+test("an email nobody can say went offers to look again, never to send as if it were new", () => {
+  const r = { ...mail(1, "a@cedar.example"), DeliveryState: "unknown" }, fresh = mail(2, "b@cedar.example");
+  assert.equal(pressOf([r, fresh], 1, [r]), "Check delivery"); assert.ok(unsure([r]));
+  assert.equal(pressOf([r, fresh], 2, [r, fresh]), "Send 2 emails"); assert.ok(!unsure([r, fresh]) && !unsure([]));
 });

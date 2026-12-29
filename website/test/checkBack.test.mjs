@@ -8,6 +8,7 @@ test("a check-back reads as a short day and an hour", () => {
   assert.equal(checkBackWhen("2026-11-07 14:30:00", now), "Sat 2:30 PM");
   assert.equal(checkBackLine("2026-11-10 09:00:00", now), "Checks back Tue 9 AM");
   assert.equal(checkBackWhen("2026-11-20 09:00:00", now), "Nov 20 9 AM");   // a week or more away names its date
+  assert.equal(checkBackLine("2026-11-06 09:00:00", now), "Check-back due");      // its hour gone, behind a card or a turn at work: never a time past
   assert.equal(checkBackLine("", now), ""); assert.equal(checkBackLine("not a date", now), "");
   assert.equal(checkBackLine("2026-11-06 09:00:00", now, "today's AI calls reached 5"), "Check-back waits until tomorrow");   // due, and held
 });

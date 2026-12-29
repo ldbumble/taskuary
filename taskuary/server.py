@@ -6187,12 +6187,13 @@ class BatchRunBody(BaseModel):
     approve_system: bool = False
     skip: list[int] = []
     shown: dict = {}      # shown: {row id: what the card drew of it} (bulkcard.unlike_drawn)
+    anyway: bool = False  # Send anyway: past deliveries nobody can confirm
 
 @app.post('/api/reviews/batch/{key}/run')
 def batch_run(key: str, body: BatchRunBody):
     from . import bulkcard
     if body.approve_system and (not body.shown or demo.enabled()): raise HTTPException(409, 'Show the selected commands first')
-    try: return bulkcard.run(store, key, body.skip, ACTOR, drawn=body.shown, approve_system=body.approve_system)
+    try: return bulkcard.run(store, key, body.skip, ACTOR, drawn=body.shown, approve_system=body.approve_system, anyway=body.anyway)
     except bulkcard.StartFailed as e: return JSONResponse({'detail': str(e), 'run_id': e.run_id}, status_code=409)
     except ValueError as e: raise HTTPException(409, str(e))
 

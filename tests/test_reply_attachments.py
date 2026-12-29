@@ -151,6 +151,38 @@ class SendingThemTests(unittest.TestCase):
         # the upload url is pre-authorised - our token on it is what makes Graph refuse the chunk
         self.assertNotIn('Authorization', puts[0]['headers'])
 
+    def _dropping(self, times, at='PUT'):
+        "A send whose connection drops `times` times at step `at` -> (what came of it, the calls)."
+        calls, left = [], [times]
+        post, patch, put = self._graph(calls)
+        def drop(real, here):
+            def go(url, **kw):
+                if here(url) and left[0]: left[0] -= 1; raise outbound.requests.exceptions.ConnectionError(('Connection aborted.', 'Remote end closed connection without response'))
+                return real(url, **kw)
+            return go
+        big = b'y' * (outbound.GRAPH_INLINE + 5)
+        with mock.patch.object(outbound.requests, 'post', side_effect=drop(post, lambda u: at == 'send' and u.endswith('/send'))), \
+             mock.patch.object(outbound.requests, 'patch', side_effect=patch), \
+             mock.patch.object(outbound.requests, 'put', side_effect=drop(put, lambda u: at == 'PUT')), \
+             mock.patch.object(outbound.requests, 'delete', side_effect=lambda url, **kw: calls.append(('DELETE', url, kw)), create=True):
+            try: out = outbound._send_with_files({'Authorization': 'Bearer t'}, 'me@co.test', ['gitty@example.test'], [], 'November', 'Attached.', None,
+                                                 [{'name': 'regional.zip', 'size': len(big), 'bytes': big, 'type': 'application/zip'}])
+            except Exception as e: out = e
+        return out, [(m, u) for m, u, _k in calls]
+
+    def test_a_connection_dropped_while_a_file_goes_up_is_tried_once_more_and_is_never_a_send_nobody_can_vouch_for(self):
+        """A 12 MB zip's upload lost its connection, and the card read "delivery unknown" (2026-12-29): nothing is sent before the last step."""
+        out, calls = self._dropping(1)
+        self.assertEqual(out['attached'], ['regional.zip'])
+        self.assertEqual(len([u for m, u in calls if u.endswith('/send')]), 1); self.assertEqual(len([m for m, u in calls if m == 'DELETE']), 1)
+        out, calls = self._dropping(2)
+        self.assertFalse(any(u.endswith('/send') for _m, u in calls))
+        self.assertIsInstance(out, outbound.NotSent); self.assertFalse(outbound.delivery_uncertain(out))
+
+    def test_an_answer_lost_at_the_send_itself_stays_unknown_and_is_never_sent_twice(self):
+        out, calls = self._dropping(1, at='send')
+        self.assertTrue(outbound.delivery_uncertain(out)); self.assertFalse([1 for m, _u in calls if m == 'DELETE'])
+
     def test_a_file_graph_refuses_leaves_no_draft_behind_and_says_graphs_words(self):
         """A second file refused (too large for the mailbox) stopped the send after the draft was composed: the half-made draft stayed in
         the owner's Outlook Drafts, one more on every Try again, and the task read Graph's raw JSON. The draft we made is taken back,

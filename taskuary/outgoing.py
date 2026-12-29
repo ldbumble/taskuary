@@ -5,7 +5,7 @@ an agent may be fooled, and what it can then hand out is what is held. Reading a
 FILE going to a site the owner did not name in his own words on the task (named) is his one card - asked for by a page or a mail, it still waits.
 
 Two places see it, one rule (free) decides:
-  - acts(): the line itself, by each program's grammar (curl, wget, httpie, PowerShell and its WebClient, scp, sftp, rsync), before it runs;
+  - acts(): the line itself, by each program's grammar (curl, wget, httpie, PowerShell and its WebClient, scp, sftp, rsync, nc and its kind), before it runs;
   - the door (Door): a proxy on this computer every session's tools are pointed at (env), for a script that opens its own connection. It carries
     TLS as it is and never opens it, so it sees where and how much: a site sent more than FREE bytes its answers have not matched is an upload. It is
     stopped, its agent told why in the turn at work (stop), and the same command asked again is his card (_CUT), whose press runs it. Git's own
@@ -14,7 +14,7 @@ Two places see it, one rule (free) decides:
 What it does not stop:
   - a file under FREE bytes sent by a script (and FREE // 2 more after each stop), a site and a script working together, a little at a time, and
     words typed into a request;
-  - a program that ignores the proxy settings it is given: a script's own socket or ssh, nc, ftp, Windows PowerShell 5's web calls (only a firewall
+  - a program that ignores the proxy settings it is given: a script's own socket or ssh, Windows PowerShell 5's web calls (only a firewall
     rule on the agents' user closes that). Of these acts() reads the ones named above where the line spells them, never inside a script;
   - another command of the task sending to a site he pressed yes for while the approved command is at work there: the door is told the task and the site,
     never which command. One left running in the background keeps its site open to that task, for its end is not seen;
@@ -125,6 +125,29 @@ def _webclient(c) -> list:
     return ['invoke-webrequest', url, *(['-infile', '?'] if m[1].lower() == 'file' else ['-body', *(['('] if reads else []), ' '.join(rest)])]
 
 
+def _bits(c) -> list:
+    "PowerShell's `Start-BitsTransfer ... -TransferType Upload`, said as the web request it is - [] for any other command, a download too."
+    a = [str(t) for t in c]
+    if not a or sp.name(a[0]) != 'start-bitstransfer' or not re.search(r'-transfertype\s+upload', ' '.join(a), re.I): return []
+    return ['invoke-webrequest', next((v for k, v in zip(a, a[1:]) if k.lower().startswith('-dest')), a[-1]), '-infile', '?']
+
+
+# A PLAIN CONNECTION asks no proxy either, so its line too is the only place it is seen: what a program is fed there goes to the other end as it is
+_PLAIN = {'nc', 'ncat', 'netcat', 'telnet', 'socat', 'openssl', 'ftp'}
+_LOOKUPS = {'nslookup', 'dig', 'host', 'resolve-dnsname'}
+_SOCKET = re.compile(r'/dev/(?:tcp|udp)/([^/\s]+)/')
+def _fed_to(c, raw: str) -> list:
+    "The hosts a command's input is sent to over a plain connection - [] for one fed nothing, '' where the line does not spell the host."
+    out = [m[1] for op, t in c.redirs if '>' in op and (m := _SOCKET.search(str(t)))]
+    argv = sp.launched(c, lambda x: sp.name(x) in _PLAIN | _LOOKUPS); tool = sp.name(argv[0]) if argv else ''
+    if tool in _LOOKUPS: return out + ([''] if re.search(r'\$\(|`', c.raw) else [])       # ...a name made of what a file says
+    if tool not in _PLAIN or tool == 'openssl' and 's_client' not in argv: return out
+    fed = any(op.startswith('<') for op, _ in c.redirs) or re.search(rf'\|\s*(\S*/)?{re.escape(tool)}\b', raw) or tool == 'ftp' and any(str(t).lower().startswith('-s:') for t in argv)
+    if not fed: return out
+    hs = [m[1] for t in argv[1:] if (m := re.match(r'(?:(?:tcp|udp|openssl|ssl)[\w-]*:)?((?:[\w-]+\.)+[a-z]{2,}|\d+(?:\.\d+){3}|localhost)(?::\d+)?(?:,|$)', sp.expand(str(t), c.env) or str(t), re.I))]
+    return out + [h.lower() for h in hs or ['']]
+
+
 # THE COPIES OVER SSH ask no proxy, so their line is the only place they are seen. A remote end is `[user@]host:path`, a host of one letter a drive
 _COPIES = {'scp', 'pscp', 'sftp', 'psftp', 'rsync'}
 _FAR = re.compile(r'(?:scp|sftp|rsync)://(?:[^@/]*@)?(?P<url>\[[^\]]+\]|[^:/]+)|(?:[^@/\\:]*@)?(?P<host>\[[^\]]+\]|[^:/\\@]{2,}):')
@@ -145,10 +168,13 @@ def _copied_to(argv: list, c, cwd: str, raw: str) -> list:
     return [(m['url'] or m['host']).strip('[]').lower().rstrip('.')] if (m := _FAR.match(to)) else []
 
 
-def _file_in(argv: list, raw: str) -> bool:
+def _file_in(argv: list, raw: str, via: str = '') -> bool:
     "Do this HTTP client's words send what a file or another command holds - not only what the line itself spells?"
     tool, a, filled = sp.name(argv[0]), [str(t) for t in argv[1:]], {(x or y).lower() for x, y in _FILLED.findall(raw)}
     ran = lambda t: '$(' in t or '`' in t or any(v.lower() in filled for v in re.findall(r'\$\{?(\w+)', t))
+    # ...a body handed down the pipe, and a word xargs fills in, are what the command before them printed
+    if re.search(r'\|\s*(irm|iwr|invoke-(restmethod|webrequest))\b[^|;]*\s-method\s+(post|put|patch)\b', raw, re.I) and tool in ('irm', 'iwr', 'invoke-restmethod', 'invoke-webrequest'): return True
+    if via == 'xargs' and any(_CARRIES.match(t.partition('=')[0]) for t in a): return True
     for k, t in enumerate(a):
         flag, eq, v = t.partition('=') if t.startswith('--') else (t, '', '')
         nxt = v if eq else ' '.join(a[k + 1:]) if a[k + 1:k + 2] == ['('] else a[k + 1] if k + 1 < len(a) else ''
@@ -157,10 +183,12 @@ def _file_in(argv: list, raw: str) -> bool:
         if tool == 'curl' and (re.match(r'-[fgikLnsSv]*T(?!imeoutSec)', t) or re.match(r'-[fgikLnsSv]*[dF][^-\s]*@', t) or re.fullmatch(r'-[fgikLnsSv]+[dF]', t) and re.search(r'(^|=)[@<]', nxt)): return True
         if tool == 'curl' and (re.match(r'-[fgikLnsSv]*H@[^{]', t) or re.fullmatch(r'-[fgikLnsSv]*H|--(proxy-)?header', flag) and re.match('@[^{]', nxt)): return True
         if tool in ('http', 'https', 'xh', 'xhs') and re.match(r'[\w.-]+(=|:=)?@.', t): return True
-        if re.match(r'https?://', t, re.I) and ran(t): return True
+        if flag == '--data-urlencode' and re.match(r'[\w.-]*@', nxt): return True
+        if ran(t): return True              # ...in a header, a login or the address: what a command printed leaves all the same
     return False
 
 
+_MAY = re.compile(r'http|curl|wget|irm|iwr|xh|scp|sftp|rsync|\.upload|bitstransfer|/dev/(tcp|udp)|\b(nc|ncat|netcat|telnet|socat|openssl|ftp|nslookup|dig|host|resolve-dnsname)\b', re.I)
 def acts(store, tid, cmd: str, cwd: str = '') -> list:
     "The steps of a line that hand a file to a site he did not name - his one card, before it runs. Notes the line for the door (_begun)."
     raw = str(cmd or '')
@@ -168,20 +196,23 @@ def acts(store, tid, cmd: str, cwd: str = '') -> list:
     from .shellgate import _HTTP, shell_text
     t = int(tid); _begun(t, raw, cwd)
     if (h := _CUT.get(t, {}).get(raw)) and not free(store, t, h): return [_act(h, raw)]
-    if not any(w in raw.lower() for w in ('http', 'curl', 'wget', 'irm', 'iwr', 'xh', 'scp', 'sftp', 'rsync', '.upload')): return []
+    if not _MAY.search(raw): return []
     out = {}
     for c in sp.walk(shell_text(raw)):
-        argv = (web := _webclient(c)) or sp.launched(c, lambda x: sp.name(x) in _HTTP | _COPIES)
+        argv = (web := _webclient(c) or _bits(c)) or sp.launched(c, lambda x: sp.name(x) in _HTTP | _COPIES)
         tool = sp.name(argv[0]) if argv else ''
         if tool == 'curl': argv = _config(argv, c.env, cwd, raw)
-        if tool in _COPIES: hs = _copied_to(argv, c, cwd, raw)
-        elif tool in _HTTP and _file_in(argv, raw): hs = _sites(argv, c, web)
+        if (fed := _fed_to(c, raw)): hs = fed
+        elif tool in _COPIES: hs = _copied_to(argv, c, cwd, raw)
+        elif tool in _HTTP and _file_in(argv, raw, c.via): hs = [''] if _ELSEWHERE.search(' '.join(map(str, argv))) else _sites(argv, c, web)
         else: continue
         for h in hs:
             if '$' in h or not free(store, t, h) or not h: out[h] = _act('' if '$' in h else h, raw)
     return list(out.values())
 
 
+# ...told on the line to connect somewhere its address does not say
+_ELSEWHERE = re.compile(r'(?:^|\s)(--(resolve|connect-to|proxy|preproxy|socks\w*)\b|-x\s|-proxy\s)')
 def _sites(argv: list, c, web) -> list:
     "The hosts an HTTP client's words name - '' for none it spells, [] where the call is another gate's."
     from .shellgate import _API_HOSTS

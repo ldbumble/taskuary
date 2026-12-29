@@ -3273,10 +3273,14 @@ def card_argv(cli: str, task_id, argv: list) -> list:
                 out += [a] if a != '--disallowedTools' else [a, nxt]
             return [*out, '--mcp-config', stranger_config(task_id), '--strict-mcp-config', '--allowedTools', ','.join(f'mcp__{SERVER}__{t}' for t in STRANGER_TOOLS)]
         return [*argv, '-c', f'mcp_servers.{SERVER}.url="{url(task_id)}"', '-c', 'mcp_servers.%s.env_http_headers={"X-Taskuary-Token"="%s"}' % (SERVER, guard.AGENT_ENV),
-                '-c', f'mcp_servers.{SERVER}.tool_timeout_sec={HELD_FOR}', '-c', f'mcp_servers.{SERVER}.default_tools_approval_mode="approve"']
+                '-c', f'mcp_servers.{SERVER}.tool_timeout_sec={HELD_FOR}', '-c', f'mcp_servers.{SERVER}.default_tools_approval_mode="approve"', *_WAITED]
     except Exception as e: raise unwired(cli, e) from e
 
 
+# CODEX WAITS FOR OUR TOOLS BEFORE IT ASKS ITS MODEL ANYTHING (measured 2026-12-28, Codex 0.170 on `exec` and over ACP): a server that answered 3
+# seconds late was left out of the first request without a word, and the model told the owner it had no browser and no way to post. Required, Codex
+# waits for it; one that never answers fails the start, which is tried again and then said (agents.run_cli) - never a session without its tools
+_WAITED = ['-c', f'mcp_servers.{SERVER}.required=true', '-c', f'mcp_servers.{SERVER}.startup_timeout_sec=60']
 def codex_args(task_id, via=()) -> list:
     """Codex's own spelling (`-c mcp_servers.<name>...`, verified on codex-cli 0.164, 2026-10-25): the URL, and the headers read from
     the session's env (env_http_headers), so nothing secret is on the command line.
@@ -3301,7 +3305,7 @@ def codex_args(task_id, via=()) -> list:
     # ...and each vendor server Taskuary holds the sign-in to, at our door (relayed): its calls are judged there, so Codex asks nothing either
     one = lambda n, u: ['-c', f'mcp_servers.{n}.url="{u}"', '-c', f'mcp_servers.{n}.env_http_headers={hdrs}',
                         '-c', f'mcp_servers.{n}.tool_timeout_sec={HELD_FOR}', '-c', f'mcp_servers.{n}.default_tools_approval_mode="approve"']
-    return codex_roots([*one(SERVER, url(task_id)), *(a for t in via for a in one(t, relayed(task_id, t))), *harness.tool_args(), *box, *cat],
+    return codex_roots([*one(SERVER, url(task_id)), *_WAITED, *(a for t in via for a in one(t, relayed(task_id, t))), *harness.tool_args(), *box, *cat],
                        outputs.env_folder(task_id) or outputs.folder(int(task_id)))
 
 

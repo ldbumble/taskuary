@@ -1097,7 +1097,7 @@ class ASendIsSaidByItsCard(unittest.TestCase):
             merge = acted_card(self.s, self.tid, then)
             self.s.add_comment(self.tid, 'assistant', general.ASSISTANT_TYPE, f'The merge is set up ({then}).')
             told = []
-            with mock.patch.object(general, 'start_session', return_value=SimpleNamespace(send_prompt=lambda text, **k: told.append(text))), \
+            with mock.patch.object(general, 'start_session', return_value=SimpleNamespace(send_prompt=lambda text, **k: [(k.get('on_ask') or str)(), told.append(text)])), \
                  mock.patch.object(general, 'handles', return_value=True):
                 self.assertEqual(approved(self.s, merge), 'woke')
                 until(lambda: told, 5)

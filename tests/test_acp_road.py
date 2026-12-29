@@ -665,6 +665,16 @@ def test_codex_s_config_flags_become_its_session_config():
                    'mcp_servers.mail.disabled_tools': ['send_email']}
 
 
+def test_codex_waits_for_taskuarys_tools_before_its_first_question():
+    """Codex 0.170 leaves out of its model's first request a tool server that has not answered yet: an agent started in a busy minute said it had
+    no browser and no way to post. Ours is required, on a task's session, over ACP and a stranger's alike; a vendor's own server beside it is not."""
+    from taskuary import agenttools
+    cfg = agents.codex_acp_config(agenttools.codex_args(7, ['notion_mcp']))
+    assert cfg['mcp_servers.taskuary.required'] is True and cfg['mcp_servers.taskuary.startup_timeout_sec'] == 60, cfg
+    assert not any(k.endswith('.required') for k in cfg if '.taskuary.' not in k), 'one vendor server down never stops a start'
+    assert 'mcp_servers.taskuary.required=true' in agenttools.card_argv('codex', 7, [])
+
+
 def test_taskuarys_own_tools_never_raise_codexs_approval_prompt():
     """A Codex chat, 2026-12-02: its session logged 'Allow the taskuary MCP server to run tool "end_turn"?' before the call - Codex's own MCP
     approval, put through the ACP permission road for a tool of ours that only ends the turn. Taskuary's own server is trusted at launch (the

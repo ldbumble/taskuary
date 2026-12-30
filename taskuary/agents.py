@@ -1324,8 +1324,8 @@ class ACPSteps:
     and its title, as it goes, is the run's live line. Words and thoughts arrive a token at a time and are traced as whole paragraphs. `flush`
     at the end of the turn ends whatever is still open, so nothing spins after the turn is over."""
 
-    def __init__(self, trace, name: str):
-        self.trace, self.name = trace, name
+    def __init__(self, trace, name: str, words: bool = False):
+        self.trace, self.name, self.words = trace, name, words          # `words`: what it says is wanted as it is written, too
         self.calls, self.said, self.thought, self.live_at, self.mid, self.asks = {}, [], [], -1e9, None, {}
 
     # ...AND WHAT IT IS THINKING IS SAID AS IT GROWS (the owner, 2026-11-16: "Thinking..." for three minutes with nothing else): about once a
@@ -1410,7 +1410,9 @@ class ACPSteps:
             # ...ONE MESSAGE IS ONE STEP, as the answer (acp.prompt) and the chat (conversation.acp_steps) split them
             if self.thought or (self.said and u.get('messageId') != self.mid): self._words()
             self.mid = u.get('messageId')
-            self.said.append(acp_mod._text_of(u.get('content'))); return
+            self.said.append(acp_mod._text_of(u.get('content')))
+            if self.words and (now := spoken(''.join(self.said))): self.trace('words', self.name, now)
+            return
         if kind == 'agent_thought_chunk':
             if self.said: self._words()
             self.thought.append(acp_mod._text_of(u.get('content'))); self._live('thinking', self.thought); return
@@ -1593,6 +1595,8 @@ def acp_launch(profile: dict) -> dict:
     # ...A STRANGER'S RUN IN ITS CLI'S REVIEWER MODE, AND IN NO OTHER (`must`, in_mode): a launch with no such mode is no launch at all
     if (theirs := bool(profile.get('strict_env'))) and not ad.get('reviewer'):
         raise acp_mod.ACPStartError(f"{name} has no reviewer mode over ACP, so a stranger's task does not run on it there")
+    # ...and a conversation with no hands in its adapter's read-only mode, the same way: a CLI with no such mode answers from its command line
+    if (bare := bool(profile.get('bare'))) and not ad.get('bare'): raise acp_mod.ACPStartError(f'{name} has no read-only mode over ACP')
     if not ad:
         cmd = _resolve_cmd(name) + _acp_args(profile)
         arg = known.get('acp_model_arg', profile.get('model_arg') or '--model')
@@ -1641,10 +1645,11 @@ def acp_launch(profile: dict) -> dict:
     from . import sandbox
     mode = ad['mode'] if sandbox.nests() else ad.get('unnested', ad['mode'])
     if theirs: mode = ad['reviewer']
+    if bare: mode = ad['bare']
     # ...NO CONNECTOR IS STARTED AHEAD THROUGH NPX WHILE TASKUARY'S OWN COPY IS ON ITS WAY (`ahead`; the real loop, 2026-12-09: a first Claude
     # start waited 30-70 s on its connector beside two more downloads of the same package - the copy being kept, and a connector started ahead
     # that no task ever took: once the copy lands the next start runs IT, a different launch, and the npx one was left running for good)
-    return {'cmd': cmd, 'env': env, 'mode': mode, 'must': theirs, 'meta': meta, 'adapter': ad['pkg'], 'system': system, 'unnamed_own': bool(ad.get('unnamed_own')),
+    return {'cmd': cmd, 'env': env, 'mode': mode, 'must': theirs or bare, 'meta': meta, 'adapter': ad['pkg'], 'system': system, 'unnamed_own': bool(ad.get('unnamed_own')),
             'rename': ad.get('rename', ''), 'dirs': dirs, 'card': profile.get('card'), 'mcp': not ad.get('own_mcp'),
             'ahead': bool(own) or not acpadapter.fetching(ad), 'session_env': tuple(ad.get('session_env') or ()), 'joins': bool(ad.get('joins')), 'gears': True}
 
@@ -1909,13 +1914,14 @@ def offered_effort(want: str, vals: list) -> str:
 
 
 def in_mode(client, launch: dict, name: str) -> None:
-    """A STRANGER'S SESSION RUNS IN ITS REVIEWER'S MODE OR NOT AT ALL (launch `must`): ACPStartError where the session is in any other - the
+    """A STRANGER'S SESSION RUNS IN ITS REVIEWER'S MODE OR NOT AT ALL, and the Assistant's in read-only (launch `must`): ACPStartError where the session is in any other - the
     adapter offers none by that name, or took it back (claude-agent-acp falls from auto to acceptEdits on a model with no reviewer). Asked as
     it opens and after its model is set, before a word of the turn is sent."""
     if not launch.get('must'): return
+    whose = 'the Assistant' if launch['mode'] == 'read-only' else "a stranger's task"
     client.must_mode = launch['mode']            # ...and held to it from here on: a fall its adapter only tells of ends it (acp._notified)
     if (now := client.option('mode').get('currentValue')) != launch['mode']:
-        raise acp_mod.ACPStartError(f"{name} is in its {now or 'own'} mode, not '{launch['mode']}' - the one a stranger's task runs in")
+        raise acp_mod.ACPStartError(f"{name} is in its {now or 'own'} mode, not '{launch['mode']}' - the one {whose} runs in")
 
 
 def _acp_gears(client, profile: dict, name: str, trace):
@@ -2055,7 +2061,7 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
                          + (f' resume={resume}' if resume else '') + (f' live={keep}' if keep else ''))
     head0 = _git(cwd, 'rev-parse', 'HEAD') if cwd else ''
     held, asked, told = {}, threading.Event(), []            # `asked`: this turn's prompt is on its way to the agent; `told`: what each no says
-    steps = ACPSteps(trace, name)
+    steps, bare = ACPSteps(trace, name, words=bool(profile.get('bare'))), bool(profile.get('bare'))
     ctx_store, task_id = _RUN.get()
     gstore = store if store is not None else ctx_store
     gate, walled = turn_gate(client, {'store': gstore, 'task_id': task_id, 'cli': _cli_name(name), 'cwd': cwd, 'sid': client.session_id}, trace, held, told)
@@ -2064,6 +2070,7 @@ def run_acp(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
     # ...and a permission asked is the call's own update too (its toolCall): onto its row, the agent's options with it, before the answer
     raw = getattr(trace, 'acp', None)
     def permit(params):
+        if bare: return acp_mod.pick(params.get('options'), False)          # ...it has no hands: nothing it asks for is judged, it is refused
         steps.asked(params.get('toolCall'))
         if callable(raw) and (u := acp_mod.asked_update(params)): raw(u)
         return gate(params)
@@ -2186,6 +2193,16 @@ def run_cli(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
     if profile.get('acp_ok') and clis_mod.row(profile.get('cmd')).get('name') == 'muse' and not _acp_road(profile):
         raise RuntimeError('Muse has no permission adapter for this task. Choose an agent with ACP support.')
     if _acp_road(profile):
+        bare = lambda sid: run_acp(profile, prompt, trace, resume=sid, cancel=cancel, extra_env=extra_env, store=store)
+        # ...the Assistant's own, held open: gone, it is said to a fresh one (its turn carries the conversation in it), and where it cannot open, the command line below answers
+        if profile.get('bare'):
+            try:
+                try: return bare(resume)
+                except Gone: return bare(None)
+            except (AdapterMissing, acp_mod.ACPStartError) as e:
+                if getattr(cancel, 'is_set', lambda: False)(): raise Cancelled(resume) from e
+                logger.info(f'acp: the Assistant answers from the command line - {str(e)[:200]}')
+    if _acp_road(profile) and not profile.get('bare'):
         try: return run_acp(profile, prompt, trace, resume=resume, cancel=cancel, extra_env=extra_env, store=store)
         except AdapterMissing: raise          # ...nothing to try again: its start waits on the connector (adapter_missing)
         except acp_mod.ACPStartError as first:

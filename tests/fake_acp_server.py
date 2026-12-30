@@ -40,6 +40,7 @@ Set in its environment, for the tests that need more:
   FAKE_ACP_PROMPTS=<file> each session/prompt's content blocks as they came, as a line: what the agent was handed (test_acp_inputs)
   FAKE_ACP_CAPS=<json>   the promptCapabilities it advertises (default {"image": false}) - both real adapters take images and embedded files
   FAKE_ACP_MODES=<a,b>   the modes it offers (default default,auto); it starts in the first where it was in none of them
+  FAKE_ACP_NAMED=1       each of its messages has an id, as codex-acp's do
   FAKE_ACP_TOOL=<json>   the permission it asks for is that toolCall, as written - any adapter's spelling of a call
   FAKE_DIRECTOR=<folder> each turn's words come from a scenario (fake_director.py), no permission asked; a session/cancel ends it meanwhile
   FAKE_ACP_SCRIPT=<file>  fake_claude's script: the first rule whose `when` the owner's words match answers `first`, after its `post`s ran
@@ -64,13 +65,16 @@ RESUMED = ''                      # the session it was resumed into, said back i
 
 
 _OUT = __import__('threading').Lock()
+NAMED = []
 def send(msg):
     with _OUT: sys.stdout.write(json.dumps(msg) + '\n'); sys.stdout.flush()
 def reply(i, result): send({'jsonrpc': '2.0', 'id': i, 'result': result})
 def note(method, params): send({'jsonrpc': '2.0', 'method': method, 'params': params})
 
 
-def update(what, **rest): note('session/update', {'sessionId': SID, 'update': {'sessionUpdate': what, **rest}})
+def update(what, **rest):
+    if what == 'agent_message_chunk' and os.environ.get('FAKE_ACP_NAMED') == '1': NAMED.append(1); rest['messageId'] = f'm{len(NAMED)}'
+    note('session/update', {'sessionId': SID, 'update': {'sessionUpdate': what, **rest}})
 
 
 def code_done(granted):

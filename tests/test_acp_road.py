@@ -1806,3 +1806,18 @@ def test_the_wall_opens_a_cli_where_sign_in_finds_it_not_only_on_paths_this_proc
     monkeypatch.setattr(agents.pathcache, 'which', lambda c, *a, **k: None)
     monkeypatch.setattr(cliinstall, 'find', lambda n: str(bindir / 'claude.exe') if n == 'claude' else '')
     assert sandbox.runtimes() == [os.path.realpath(str(bindir))]
+
+
+# ── the Assistant's own conversation, held open with no hands ───────────────────
+BARE = dict(cmd='codex', args=['exec', '--sandbox', 'read-only'], acp=None, acp_cmd=FAKE, bare=True)
+def _codex(**env): return {'FAKE_ACP_NAMED': '1', 'FAKE_ACP_MODES': 'workspace-write,read-only', 'FAKE_ACP_ASK': 'echo hi', **env}
+def test_a_conversation_with_no_hands_runs_read_only_and_every_ask_is_refused():
+    """It reads other people's mail. A plain command is refused, though the rules would let an agent run it, and no card is raised."""
+    s = MemoryStore(); out, ev = run(profile(**BARE), env=_codex(), store=s)
+    assert 'denied' in out[0] and not s._rows("SELECT * FROM review"), out[0]
+def test_one_with_no_read_only_mode_to_run_in_is_never_opened_in_another():
+    with pytest.raises(acp.ACPStartError), mock.patch.object(agents, '_resolve_cmd', return_value=[FAKE[0]]):
+        agents.run_acp(profile(**BARE), 'go', lambda *a: None, extra_env=_codex(FAKE_ACP_MODES='workspace-write,agent-full-access'))
+    with pytest.raises(acp.ACPStartError), mock.patch.object(agents, '_resolve_cmd', return_value=[FAKE[0]]): agents.acp_launch(profile(bare=True))
+def test_its_words_are_heard_as_they_are_written():
+    out, ev = run(profile(**BARE), env=_codex()); words = [d for k, _n, d in ev if k == 'words']; assert words and words[0] == 'Looking.'

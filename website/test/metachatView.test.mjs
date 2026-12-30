@@ -43,7 +43,7 @@ globalThis.__serve = (m, url, body, config) => {
   if (m !== "get") { world.posts.push([url, body, config]); if (world.answer) return world.answer(url, body); return { ok: true }; }
   if (world.down || world.cardless && /conversation/.test(url)) throw new Error("no answer"); world.reads.push(url);
   if (/^\/api\/metachat\/line\//.test(url)) { if (world.there?.includes(url.split("/").pop())) return {}; throw no(404, "That line never arrived."); }
-  if (url === "/api/metachat") { world.since = body?.params?.since; return { elsewhere: world.elsewhere || null, earlier: world.earlier || 0, since: 0, rev: `r${world.rev}`, working: world.working || [], decisions: world.decisions, on_you: world.on_you || 0, inbox: world.inbox || {}, talk: [...(world.talk || []), ...world.shown], walk: { ...world.walk, ready: !!world.queue?.length && (!world.walk.on || !waitsNow()) }, busy: false, old: !!world.old }; }
+  if (url === "/api/metachat") { world.since = body?.params?.since; return { elsewhere: world.elsewhere || null, earlier: world.earlier || 0, since: 0, rev: `r${world.rev}`, working: world.working || [], decisions: world.decisions, on_you: world.on_you || 0, inbox: world.inbox || {}, talk: [...(world.talk || []), ...world.shown], walk: { ...world.walk, ready: !!world.queue?.length && (!world.walk.on || !waitsNow()) }, busy: !!world.busy, old: !!world.old }; }
   if (/\/landing$/.test(url)) return { data: world.landing };
   const tid = Number(url.match(/^\/api\/tasks\/(\d+)\/conversation/)?.[1]); if (!tid) return {};
   if (world.lists[tid]) return { rev: `c${tid}.${world.rev}`, n: [world.rev, 1], pending: [], asked: {}, ...world.lists[tid] };
@@ -450,4 +450,14 @@ test("while he talks to it on his phone the tab asks for nothing and says where,
   const away = await until(() => $(el, "[data-tq-meta-away]")); assert.match(away.textContent, /You are talking on WhatsApp/); assert.equal($(el, "[data-tq-meta-begin]"), null);
   world.elsewhere = null; world.rev += 1; fire(away.querySelector("button"), "click");
   await until(() => $(el, "[data-tq-meta-begin]")); assert.ok(world.posts.some(([u]) => /handoff\/end/.test(u))); assert.ok(!world.posts.some(([u]) => /metachat\/(turn|focus)/.test(u)));
+});
+
+test("what it says is on the page as it is written, under his line, and once when it is whole", { timeout: 60000 }, async (t) => {
+  world.decisions = []; world.posts = []; fresh(); world.shown = [{ id: "q1", role: "user", text: "What is left?", at: "2026-12-30 09:00:00", state: "running" }];
+  const page = (await mount())(() => {}), { el } = page, all = () => $(el, "[data-tq-meta-history]")?.textContent || ""; t.after(() => page.close());
+  await until(() => /What is left/.test(all())); world.busy = true; push("task-changed"); await sleep(600);
+  push("words", { text: "Two things" }); await until(() => /Two things/.test(all())); push("words", { text: "Two things need you." }); await until(() => /Two things need you\./.test(all()));
+  assert.equal(all().split("Two things").length, 2, "one answer growing, not two"); assert.ok(all().indexOf("What is left") < all().indexOf("Two things"));
+  world.busy = false; world.shown = [{ ...world.shown[0], state: "done" }, { id: "a1", role: "assistant", for: "q1", text: "Two things need you. Gail first.", at: "2026-12-30 09:00:02" }]; push("task-changed");
+  await until(() => /Gail first/.test(all())); assert.equal(all().split("Two things").length, 2);
 });

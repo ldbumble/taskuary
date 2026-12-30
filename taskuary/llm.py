@@ -643,7 +643,11 @@ def make_cli_llm(store, agent_name: str, model: str = None, cwd: str = None, tra
             if resume and resume != store.get_setting(f'stranger_sid:{task_id}'): resume = None
     # EVERY RUN WITH HANDS GOES OVER ACP, whatever a saved profile says (a stranger's auto only where its adapter carries the reviewer, above);
     # a run with every tool off has nothing to permit
-    prof['acp_ok'] = not no_hands and prof.get('acp_ok', True)
+    # ...but THE ASSISTANT'S OWN CONVERSATION ON CODEX (`keep`, no hands) is held open there too, `bare` (the owner, 2026-12-30: "build in way that we
+    # could use live voice to talk to it. that's how fast it should be"): `codex exec` started a process for every answer and said nothing till it was
+    # whole. Its floor is the one it has there - Codex's read-only sandbox, no network - held to it for as long as it is open, and every ask refused
+    prof['bare'] = bool(no_hands and keep and not chat and not stranger_mode and hub_agents.cli_of(prof, agent_name) == 'codex')
+    prof['acp_ok'] = prof['bare'] or not no_hands and prof.get('acp_ok', True)
     # AN AGENT'S CHAT ON A CLI WHOSE READS NO COMMAND LINE CAN KEEP (clis.confines - codex: even its read-only sandbox reads the whole disk,
     # and its only way to act alone is the bypass) works on the held road, its look and its hands alike (the owner, 2026-11-16: Codex quick
     # work listed his Documents folder without asking): over ACP every read outside the task asks and every gated act holds (gate), and

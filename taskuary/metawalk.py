@@ -481,7 +481,7 @@ def _speaks(store, what: str, llm=None) -> dict:
     def ask(stop):
         dock = metachat._dock(store)
         with metachat._TURN:
-            if stop.is_set() or not (ai := concierge._brain_for(store, dock, llm, cancel=stop)): return {}
+            if stop.is_set() or not (ai := concierge._brain_for(store, dock, llm, trace=metachat.saying(), cancel=stop)): return {}
             system = concierge.turn_system(store, ai, dock); news = concierge.turn_news(store, dock)
             hear = lambda more='': str(ai(system, f'{news}{what}{more}', max_tokens=concierge.MAX_TOKENS) or '').strip()
             raw, call = concierge.parse_call(hear())

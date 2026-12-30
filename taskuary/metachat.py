@@ -152,6 +152,28 @@ SEAT, LINE = 'metachat', 'metachat.line'
 def seat() -> str:
     from . import railwalk
     return railwalk.seat() or SEAT
+def saying():
+    "The trace of one turn of the coordinator's: its words go to his page as they are written (live.WORDS) - and one day to his ear."
+    from . import live
+    here_, began, first = seat() == SEAT, time.monotonic(), []
+    def trace(kind, name='', detail=None):
+        if kind != 'words' or not detail: return
+        if not first: first.append(1); logger.info(f'metachat: its first words came after {time.monotonic() - began:.1f}s')
+        if here_: live.emit(live.WORDS, text=str(detail))
+    return trace
+_READY = threading.Lock()
+def ready(store):
+    "His page is open: the coordinator's process is started ahead, so his first word is not what waits for it. Nothing is asked of a model."
+    from . import clipool, concierge, railwalk
+    def go():
+        if not _READY.acquire(blocking=False): return
+        try:
+            with railwalk.seated(SEAT):
+                if not (dock := general.dock_of(store)) or clipool.wire(f"{concierge.LIVE_KEY}:{dock['TaskId']}"): return
+                if (ai := concierge._brain_for(store, dock['TaskId'], None)) and callable(getattr(ai, 'warm', None)): ai.warm(concierge.turn_system(store, ai, dock['TaskId']))
+        except Exception as e: logger.debug(f'metachat: not started ahead - {e}')
+        finally: _READY.release()
+    threading.Thread(target=go, daemon=True, name='metachat-ready').start()
 def of_seat(name: str) -> str: return name if (s := seat()) == SEAT else f'{name}:{s}'
 def here() -> bool:
     "Is this turn the coordinator's: in its tab, or a line of his to it from a phone."
@@ -206,7 +228,7 @@ def _read(store, op, llm):
     try:
         if p.get('made'): _start(store, op, ''); _move(store, op, 'done'); return          # ...it is that task already, whatever a model would read in it now
         _whole(p)
-        with _TURN, railwalk.seated(seat()): concierge.say(store, p['text'] or 'What is this?', key=metawalk.table(store, p['at']), llm=llm, images=p['files'] or None, line=op['OpId'])
+        with _TURN, railwalk.seated(seat()): concierge.say(store, p['text'] or 'What is this?', key=metawalk.table(store, p['at']), llm=llm, images=p['files'] or None, line=op['OpId'], trace=saying())
         # ...once its turn is over, with none of that turn's locks held
         if len(hand) > 2 and not metawalk.bring(store, hand, llm) and hand[3]: concierge.record(store, _dock(store), 'assistant', hand[3])
         if to and to[0] == 'new': _start(store, op, to[1]); metawalk.go_on(store, p['at'], llm)

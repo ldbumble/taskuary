@@ -242,6 +242,8 @@ export default function MetaChatView({ onOpenTask, active = true }) {
   const [step, setStep] = useState(null), [stuck, setStuck] = useState(""), [lag, setLag] = useState(false), [typed, setTyped] = useState(null), [settled, setSettled] = useState(() => new Set()), [going, setGoing] = useState("");
   const talk = data?.talk || [], waits = data?.decisions || [], walk = data?.walk || {}, away = data?.elsewhere || null, table = talk.find((r) => r.id === walk.focus && !r.came) || null;
   const [clock, setClock] = useState(() => Date.now()); useEffect(() => { setClock(Date.now()); const t = setInterval(() => setClock(Date.now()), 30000); return () => clearInterval(t); }, [data]);
+  // WHAT IT SAYS, AS IT IS WRITTEN (live.WORDS): drawn in the turn at work until the read brings the whole of it
+  const [saying, setSaying] = useState(""), at_work = !!data?.busy || !!step; useEffect(() => onLive("words", (ev) => ev.text && setSaying(ev.text)), []); useEffect(() => { if (!at_work) setSaying(""); }, [at_work]);
   const agents = agentsOf(data), place = useRef({ press: { current: false } }).current, pick = useRef({}), tried = useRef("");
   // HIS WALK IS THE SERVER'S (metawalk): each step is asked of it, and what stands on his table is the read's - in every tab, and after a restart
   const go1 = useCallback(async (what, id = null, more = {}) => { const mine = { what, id, ...(more.said ? { said: more.said, line_id: more.line_id = lineName() } : {}) }; setStep(mine); setStuck(""); if (["show", "begin", "move", "settle"].includes(what)) place.press.current = true;
@@ -275,7 +277,8 @@ export default function MetaChatView({ onOpenTask, active = true }) {
   // ...what he pressed is his line at once, under the name the server keeps it by
   const said = step?.said && !talk.some((r) => r.id === step.line_id) ? [{ kind: "line", id: step.line_id, text: step.said, at: null, files: [] }] : [];
   // ...the one chat's list of it: what is being fetched for him is a turn at work at its foot, as an answer being written is
-  const list = useMemo(() => data && { items: [...(data.earlier ? [{ kind: "own", id: "earlier", earlier: true }] : []), ...laid(talk), ...said, ...(steps && !data.busy ? [{ kind: "turn", id: "step", state: "starting", cards: [], steps: [] }] : [])], pending: [], asked: {}, working: !!data.busy }, [data, steps, said.length]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const spoken = saying && at_work ? [{ k: "said", id: "saying", text: saying }] : [];
+  const list = useMemo(() => data && { items: [...(data.earlier ? [{ kind: "own", id: "earlier", earlier: true }] : []), ...laid(talk), ...said, ...(steps && !data.busy ? [{ kind: "turn", id: "step", state: spoken.length ? "working" : "starting", cards: [], steps: spoken }] : [])].map((x) => (spoken.length && x.kind === "turn" && x.state === "working" && !x.steps.length ? { ...x, steps: spoken } : x)), pending: [], asked: {}, working: !!data.busy }, [data, steps, said.length, saying, at_work]);   // eslint-disable-line react-hooks/exhaustive-deps
   const under = table && talk.at(-1)?.id !== table.id && !step && !data?.busy && !said.length;
   const moves = (r) => (r.id === table?.id ? { below: !!under, busy: !!going || step?.id === r.id, go: (done, said) => go1("move", r.id, { said, ...(done ? { done } : {}) }) } : null);
   const back = () => { const e = document.querySelector(`[data-tq-metachat] [data-tq-item="${CSS.escape(table.id)}"]`); e?.scrollIntoView({ block: "start" }); e?.querySelector("[data-tq-meta-why]")?.focus({ preventScroll: true }); };

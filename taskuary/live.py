@@ -14,7 +14,9 @@ FEED, INGEST, TASK, RUN = 'feed-changed', 'ingest-status', 'task-changed', 'run-
 CHAT = 'chat-changed'
 # the startup catch-up finished (or outlived its wait) with a greeting held for it: the page asks for the greeting again (welcome.py)
 ARRIVE = 'arrive'
-KINDS = (FEED, INGEST, TASK, RUN, CHAT, ARRIVE)
+# what the coordinator is saying, as it is written (metachat.saying): the whole of it so far, so a dropped one is made good by the next
+WORDS = 'words'
+KINDS = (FEED, INGEST, TASK, RUN, CHAT, ARRIVE, WORDS)
 
 # WHICH WRITES A READ HAS SEEN (the load-once pass, 2026-10-27). Every wake-up about a durable write is stamped `seq` (stamp(), taken
 # once the write committed) and a read is stamped with seq() as it begins: a read whose stamp is at least an event's began after that
@@ -58,7 +60,7 @@ _pending = {}          # kind -> payload (last writer wins for that kind)
 _timers = {}           # kind -> Timer
 # run-tail is a screen you watch, so it can wait a beat to fold pty bursts; the other two
 # are "something landed" and should reach the tab before the next glance.
-_DELAY = {RUN: 0.25, FEED: 0.08, INGEST: 0.08, TASK: 0.08, CHAT: 0.05, ARRIVE: 0.05}
+_DELAY = {RUN: 0.25, FEED: 0.08, INGEST: 0.08, TASK: 0.08, CHAT: 0.05, ARRIVE: 0.05, WORDS: 0.05}
 
 
 def bind(loop):

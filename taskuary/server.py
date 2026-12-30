@@ -8074,6 +8074,7 @@ def funnel_pile(force: bool = False, current: str = None, only: str = None,
 def metachat_read(rev: str = '', since: float = 0):
     """What waits on the owner across all tasks, and his conversation there (metachat.snapshot). `rev`: the read the page holds - unchanged, only its name comes back. A read and no more: no turn starts, nothing is marked read."""
     from . import metachat, remote_assistant
+    if not rev and not remote_assistant.elsewhere(store): metachat.ready(store)          # ...his page opening
     return _revisioned({**metachat.snapshot(store, since), 'elsewhere': remote_assistant.elsewhere(store)}, rev)
 
 def _talks_here():

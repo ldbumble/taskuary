@@ -2,6 +2,10 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.50 - 2026-12-30
+
+- Words on a page that answer a click can be clicked by an agent
+
 ## 0.5.1.49 - 2026-12-30
 
 - The Microsoft approval link opens, and an agent can read an earlier Teams meeting's transcript

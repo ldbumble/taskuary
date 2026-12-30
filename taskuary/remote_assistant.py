@@ -854,6 +854,11 @@ def closed_note(older: list) -> str:
     return f"{said} {plural(len(older), 'earlier message')} {'was' if len(older) == 1 else 'were'} not acted on: {named}."
 
 
+def _line_of(owed) -> str:
+    "His message as a line of the coordinator's, by the message's own name: it is answered once (metachat.heard)."
+    return 'ph-' + hashlib.sha1(str(owed).encode()).hexdigest()[:24]
+
+
 def intercept(store, channel: str, chat: str, text: str, *, from_me=False, taskuary=False, connector=None,
               message_id=None, poll=False, arrived=None, heard=False, closed=None, images=None) -> bool:
     """Claim an owner-authored question before it can be discarded or triaged.
@@ -866,7 +871,8 @@ def intercept(store, channel: str, chat: str, text: str, *, from_me=False, tasku
     if taskuary: return True
     question = str(text or '').strip()
     if not from_me or not (question or images) or not enabled(store, channel, chat, connector): return False
-    if not _claim(channel, message_id): return True         # already answered; swallow the second sighting
+    # already answered, or being answered - by this process or, told by its line, by one before it: swallow the second sighting
+    if not _claim(channel, message_id) or message_id and store.get_operation(_line_of(f'{channel}:{chat}:{message_id}')): return True
     # `images`: a call for what the message showed (messengers.chat_pictures) - fetched only now, for the owner's own chat, once
     images = images() if callable(images) else list(images or [])
     if not (question or images): return True               # ...nothing of it could be read, and he was told so (chat_pictures)
@@ -1192,7 +1198,7 @@ def respond(store, channel: str, chat: str, question: str, connector_id: int, po
             item, asked = concierge.restore_current(store, tid), shown_asking(store, channel, chat)
             # ...the question his words answer is the one he was SHOWN, never one its agent asked since
             if item: item = concierge.as_shown(item, asked)
-            line = 'ph-' + hashlib.sha1(str(getattr(_SAID, 'owed', None) or uuid.uuid4()).encode()).hexdigest()[:24]          # ...his message, by its own name: the coordinator answers it once (metachat.heard)
+            line = _line_of(getattr(_SAID, 'owed', None) or uuid.uuid4())
             if doing and not store.get_operation(line):
                 send(store, channel, chat, stuck(store, 'It had begun on that, so I cannot say whether it was done. Look at it before you ask again.'), connector_id)
                 return

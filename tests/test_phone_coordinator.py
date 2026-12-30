@@ -170,6 +170,9 @@ def test_an_answer_written_before_the_restart_is_sent_as_it_was_and_no_model_is_
     _hears(s, 'what is left?', 'm1', lambda *x, **k: 'Only the badges.', monkeypatch); s.set_setting(ra.OWED_KEY, held[0], 't'); sent.clear()
     monkeypatch.setattr(metachat, '_BOOT', 'next'); monkeypatch.setattr(ra, 'STARTED', ra.STARTED + 60); ra._ANSWERED.clear(); monkeypatch.setattr(concierge, 'brain', mock.Mock(side_effect=AssertionError('it is answered')))
     ra.flush_owed(s); _wait(lambda: not ra.ledger(s, ra.OWED_KEY)); assert len(sent) == 1 and 'Only the badges.' in sent[0]
+    # ...and the bridge handing that message over again, after one more restart, brings nothing
+    ra._ANSWERED.clear(); monkeypatch.setattr(ra, 'enabled', lambda *a: True); monkeypatch.setattr(ra, '_locked_respond', mock.Mock(side_effect=AssertionError('answered already')))
+    monkeypatch.setattr(ra.threading, 'Thread', mock.Mock(side_effect=AssertionError('answered already'))); assert ra.intercept(s, 'whatsapp', CHAT, 'what is left?', from_me=True, message_id='m1') and len(sent) == 1
 def _wait(f):
     import time
     end = time.time() + 10

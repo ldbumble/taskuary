@@ -84,7 +84,7 @@ test("agent credit is opt-in, editable and saved once with the confirmed signatu
   await click("Create an agent signature");
   await click("Echo");
   assert.match(p.box.querySelector("[data-tq-signature-preview]").textContent, /Drafted with Echo/);
-  assert.equal(p.box.querySelector('[data-agent-editor] a'), null);
+  assert.deepEqual([...p.box.querySelectorAll('[data-agent-editor] a')].map((a) => [a.textContent, a.getAttribute("href")]), [["Taskuary", "https://taskuary.com"]], "the one word, and nothing else, is a link");
   assert.match(p.box.querySelector('[data-agent-editor] table').textContent, /Drafted with Echo/);
   await click("Cancel");
   assert.equal(field.value, YOU.signature);

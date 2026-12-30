@@ -550,8 +550,9 @@ def heard(store, tid, msgs=None) -> list:
 # of_message on every task); these two say which of his other tasks it released, so the press starts them too
 def trust_covers(store, tid: int) -> dict:
     """What a Trust on `tid` does, before it is pressed, as the press itself does it (senders.vouches): {starts: the other tasks it lets go, each held for nobody
-    it does not cover; people: who else it trusts beside the one it names; after: what it lets them do from then on}."""
-    if not (h := hold(store, tid)) or not h.get('seen'): return {'starts': [], 'people': [], 'after': ''}
+    it does not cover; people: who else it trusts beside the one it names; after: what it lets them do from then on; seen: the messages all of this
+    is said of, which its press carries - so what is granted is what was named, whatever else on the page was read since}."""
+    if not (h := hold(store, tid)) or not h.get('seen'): return {'starts': [], 'people': [], 'after': '', 'seen': ''}
     of = lambda ms: [(str(w).lower(), str(k).lower(), n) for w, k, n in senders.vouches(store, ms)]
     t, ms = store.get_task(tid) or {}, store.list_messages(tid); past = senders.since(t)
     kept = of(filter(past, ms)); known = {(w, k) for w, k, _ in kept}
@@ -561,7 +562,7 @@ def trust_covers(store, tid: int) -> dict:
         mids = set((hold(store, t) or {}).get('mids') or ())
         each = [{(w, k) for w, k, _ in of([m])} for m in store.list_messages(t) if m['MessageId'] in mids]
         return bool(each) and all(x and x <= known for x in each)
-    return {'starts': [t for t in sorted(held_tasks(store, but=tid, settle=False)) if goes(t)], 'after': h.get('after') or '',
+    return {'starts': [t for t in sorted(held_tasks(store, but=tid, settle=False)) if goes(t)], 'after': h.get('after') or '', 'seen': h['seen'],
             'people': list({k: f'{n} ({k})' if '@' in k and n.lower() != k else n for _, k, n in kept if n and k not in named}.values())}
 def starts_too(store, tid: int) -> list: return trust_covers(store, tid)['starts']
 def held_tasks(store, but=None, whole: bool = False, settle: bool = True) -> set:

@@ -14,7 +14,7 @@ from datetime import datetime
 from loguru import logger
 
 from . import chatlog, funnel, general, lanes, metachat, origin, outbound, railwalk, taskstate, verdicts
-from .store import his_words, task_ref
+from .store import his_edit, his_words, task_ref
 
 KEY, SHOWN = 'metachat_walk', 'metachat.shown'
 SHAPE = 2       # what a row shown keeps for the walk to go on from it: raised where that changes, so one an earlier build kept is drawn afresh and never read (state)
@@ -164,23 +164,24 @@ def _asks_him(store, d) -> dict:
     t, cards = store.get_task(d['tid']) or {}, [r for i in d['rids'][:5] if (r := store.get_review(i))]
     ms = [m for m in store.list_messages(d['tid']) if m.get('Direction') != 'out']; of = {r.get('AnswersMid') or r.get('MessageId') for r in cards} - {None}
     # ...the message its card answers, as the send itself reads it (verdicts); what came after that is said as later
-    asked = [m for m in ms if m['MessageId'] in of] or ms[-1:]; since = [m for m in ms if of and m['MessageId'] > max(of)][-2:]
+    asked = [m for m in ms if m['MessageId'] in of] or ms[-3 if d['sort'] == 'trust' else -1:]; since = [m for m in ms if of and m['MessageId'] > max(of)][-2:]
     wrote = lambda xs: '\n\n'.join(f"{m.get('FromName') or m.get('FromEmail') or ''}, {m.get('SentAt') or ''}: {str(m.get('BodyText') or '')[:900]}" for m in xs)
-    return {k: v for k, v in {'waits_for_their_press': d['what'], 'the_same_press_starts': [x['title'] for x in d.get('starts') or ()], 'state': d['state'], 'title': d['title'], 'about': str(t.get('Summary') or '')[:600],
+    return {k: v for k, v in {'waits_for_their_press': d['what'], 'the_same_press_starts': [x['title'] for x in d.get('starts') or ()], 'the_same_press_trusts': d.get('people'), 'and_from_then_on': d.get('after'), 'state': d['state'], 'title': d['title'], 'about': str(t.get('Summary') or '')[:600],
                               'what_was_written_to_them': wrote(asked), 'written_since': wrote(m for m in since if m not in asked), 'its_agent_said': _agent_said(store, d['tid'])[-900:],
-                              'on_its_card': '\n'.join(str(r.get('DraftText') or '') for r in cards)[:900], 'it_goes': '\n'.join(filter(None, (_goes(store, r) for r in cards)))[:600], 'its_reason': '\n'.join(str(r.get('Reason') or '') for r in cards)[:400]}.items() if v}
+                              'on_its_card': '\n'.join(his_words(r) or str(r.get('DraftText') or '') for r in cards)[:900], 'it_goes': '\n'.join(filter(None, (_goes(store, r) for r in cards)))[:600], 'its_reason': '\n'.join(str(r.get('Reason') or '') for r in cards)[:400]}.items() if v}
 def _drawn(store, d) -> str:
     "What his press on it would send, by one name: what was said of it is of that, and of nothing written there since. His own edit is his, and changes no reason."
     rs = [r for i in d['rids'] if (r := store.get_review(i))]
-    return hashlib.sha1(json.dumps([[verdicts.draft_revision(store, r), r.get('Reason')] for r in rs], default=str).encode()).hexdigest()[:12]
+    return hashlib.sha1(json.dumps([[verdicts.draft_revision(store, r), _goes(store, r), r.get('Reason')] for r in rs], default=str).encode()).hexdigest()[:12]
 def _why(store, p) -> str:
     "What he was told of it, while it is of what stands there: another draft or another way for it to go since, and its card says the rest itself."
-    if p.get('drawn') and p.get('why') and not p.get('came') and not any(his_words(store.get_review(i)) for i in p['d']['rids']) and _drawn(store, p['d']) != p['drawn']: return _background(store, p['d'])
+    if p.get('drawn') and p.get('why') and not p.get('came') and _drawn(store, p['d']) != p['drawn']: return _background(store, p['d'])
     return p.get('why') or ''
 def _goes(store, r) -> str:
-    "Where a letter on a card goes and what rides with it, as its send works it out - '' for a card that is no letter."
+    "Where a letter on a card goes and what rides with it, as its send works it out, with whom he put on it himself (verdicts.decide) - '' for a card that is no letter."
     if r.get('Kind') == 'action': return ''
-    e = outbound.review_envelope(store, r); who = lambda k: ', '.join(map(str, e.get(k) or []))
+    e = {**outbound.review_envelope(store, r), **{k: v for k in ('cc', 'bcc') if (v := his_edit(r).get(k)) is not None}}
+    who = lambda k: e[k] if isinstance(e.get(k), str) else ', '.join(map(str, e.get(k) or []))
     return '; '.join(f'{k}: {v}' for k, v in (('to', who('to')), ('cc', who('cc')), ('bcc', who('bcc')), ('files', ', '.join(str(f.get('name') or '') for f in e.get('attachments') or [] if isinstance(f, dict)))) if v)
 def before(store, at: str) -> int | None:
     "The task that stood before him as he wrote (`at`)."
@@ -221,7 +222,7 @@ def _named(store, st, mine, got, llm) -> dict:
     if not isinstance(ns, list) or not ns or not all(type(n) is int and 0 < n <= len(mine) for n in ns): return {}          # ...it named what is not there: what it says is of that too
     named = [mine[n - 1] for n in dict.fromkeys(ns)]
     old = [r for k, _, r in named if r and r.get('tid') and k not in st['kept'] and railwalk.kind_of(r) == 'stays' and _open(store, r['tid'])]
-    if len(old) > 1 and len(old) == len(named) and (sweep := _advise(store, old, llm)): return {'sweep': sweep, 'why': why}
+    if len(old) > 1 and len(old) == len(named) and (sweep := _advise(store, old, llm)): return {'sweep': sweep, 'why': why if len(sweep) == len(old) else ''}          # ...one too long to read is not on the list, and what was said of them all is not said of the rest
     news = [k for k, _, r in named if r and _informs(store, r)]; keys = news if named[0][0] in news else [named[0][0]]
     return {'keys': keys, 'why': why if len(keys) == len(named) else '', 'of': {k: facts for k, facts, _ in named}}
 
@@ -389,7 +390,7 @@ def old(store, words: str, llm=None) -> bool:
     return 'sweep' in pick and _bring(store, pick)
 @_moving
 def _bring(store, st, waits, pick) -> bool:
-    _aside(store, st, waits); _put(store, st, ('s', {'sweep': pick['sweep']}), (), why=pick['why']); return True
+    _aside(store, st, waits); _put(store, st, ('s', {'sweep': pick['sweep']}), (), why=pick['why'] if all(_stands(store, x['tid']) == x['stands'] for x in pick['sweep']) else ''); return True
 
 
 def _words(store, tid) -> str | None:

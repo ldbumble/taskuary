@@ -680,8 +680,8 @@ def test_what_moved_while_the_model_thought_is_not_explained_by_what_it_read(w, 
 def test_a_draft_written_anew_under_what_was_said_of_it_takes_that_away_and_his_own_edit_does_not(w, monkeypatch):
     s, c = w; tid = task(s, 'Training dates', Summary='The dates of the training.'); r = email(s, c, tid, 'erin@northwind.example', '09:00')
     monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda *x, **y: json.dumps({'rows': [1], 'why': 'It offers Tuesday.'})); go(c, 'begin'); assert on(c)['why'] == 'It offers Tuesday.'
-    monkeypatch.setattr(metawalk, 'his_words', lambda rv: 'mine'); s._exec('UPDATE review SET DraftText=? WHERE ReviewId=?', ('My own words.', r)); assert on(c)['why'] == 'It offers Tuesday.'
-    monkeypatch.setattr(metawalk, 'his_words', lambda rv: ''); assert 'Tuesday' not in on(c)['why'] and 'dates of the training' in on(c)['why']
+    s.hold_review_edit(r, {'text': 'My own words.'}); assert on(c)['why'] == 'It offers Tuesday.'
+    s._exec('UPDATE review SET DraftText=? WHERE ReviewId=?', ('Another draft.', r)); assert 'Tuesday' not in on(c)['why'] and 'dates of the training' in on(c)['why']
 
 
 @pytest.mark.parametrize('got', [{'rows': [1, 999], 'why': 'Both are ready.'}, {'rows': [1], 'why': ['wrong']}, {'rows': [], 'why': 'x'}, {'rows': '1', 'why': 'x'}])
@@ -724,6 +724,28 @@ def test_where_a_letter_goes_is_part_of_what_was_said_of_it(w, monkeypatch):
     s._exec('UPDATE review SET Deliver=? WHERE ReviewId=?', (json.dumps({'kind': 'new', 'channel': 'email', 'to': ['ray@northwind.example'], 'attachments': [{'name': 'rota.xlsx'}]}), r))
     assert metawalk._goes(s, s.get_review(r)) == 'to: ray@northwind.example; files: rota.xlsx'
     assert 'Tuesday' not in on(c)['why'] and 'Tuesday' not in metawalk.told(s), 'neither the page nor what the next line is read with'
+
+
+def test_whom_he_copied_in_himself_is_part_of_where_it_goes(w, monkeypatch):
+    s, c = w; tid = task(s, 'Training dates', Summary='The dates of the training.'); r = email(s, c, tid, 'erin@northwind.example', '09:00')
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda *x, **y: json.dumps({'rows': [1], 'why': 'Only Erin gets it.'})); go(c, 'begin'); assert on(c)['why'] == 'Only Erin gets it.'
+    s.hold_review_edit(r, {'text': 'My own words.', 'bcc': ['ray@northwind.example']})
+    assert 'bcc: ray@northwind.example' in metawalk._goes(s, s.get_review(r)) and 'Only Erin' not in on(c)['why']
+
+
+def test_what_was_said_of_three_old_tasks_is_not_said_of_the_two_that_could_be_read(jobs, monkeypatch):
+    s, c, t = jobs; real = metawalk._words; monkeypatch.setattr(metawalk, '_words', lambda st, tid: None if tid == t[2] else real(st, tid))
+    def ai(system, user, **k): return json.dumps({'tasks': [{'row': n, 'is': 'over', 'why': 'Done.'} for n in (1, 2)]} if system == metawalk.ADVICE else {'rows': [1, 2, 3], 'why': 'The third needs attention.'})
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: ai); go(c, 'begin'); assert len(on(c)['sweep']) == 2 and not on(c).get('why')
+
+
+def test_a_trust_is_told_whole_and_pressed_as_it_was_drawn(w, monkeypatch):
+    from taskuary import origin
+    s, c = w; monkeypatch.setattr(server, '_trust_start', lambda t, *a: (t, ''))
+    t = s.create_task({'Title': 'Order badges', 'Kind': 'general', 'Status': 'open', 'Origin': 'stranger'}, 'triage')
+    wrote = lambda who, n: s.add_message({'TaskId': t, 'Channel': 'email', 'SourceName': 'alex@northwind.example', 'FromName': who, 'FromEmail': f'{who}@vendor.example', 'Subject': 'Badges', 'BodyText': 'Please do it.', 'ExternalId': f'b{n}', 'ConversationId': 'b', 'SentAt': f'2026-12-27 09:0{n}:00', 'Status': 'routed'})
+    wrote('gail', 1); d = read(c)['decisions'][0]; assert d['seen'] == origin.hold(s, t)['seen'] and 'next messages' in metawalk._asks_him(s, d)['and_from_then_on']
+    wrote('omar', 2); r = c.post(f'/api/tasks/{t}/trust', params={'seen': d['seen'], 'also': ''}); assert r.status_code == 409 and origin.hold(s, t), 'drawn for Gail alone, it grants nobody else'
 
 
 def test_what_waits_for_him_is_not_left_behind_finished_work_that_keeps_coming(w, monkeypatch):

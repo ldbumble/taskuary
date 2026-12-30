@@ -48,7 +48,6 @@ def test_no_picture_or_a_cli_that_cannot_take_one_keeps_the_plain_prompt(tmp_pat
     assert '--input-format' not in seen['argv'] and seen['stdin'] == 'What is this message?'
     _out, seen = run(tmp_path, ['-p'], [PNG])                     # plain text out: no stream-json input to carry it
     assert '--input-format' not in seen['argv'] and seen['stdin'] == 'What is this message?'
-    assert not agents.sees_images('codex', ['exec', '--json'], resume='t1')        # a resumed thread keeps today's road
     assert not agents.sees_images('gemini', ['-p'])
 
 
@@ -66,6 +65,14 @@ def test_a_one_shot_codex_exec_attaches_the_picture_as_a_file_and_leaves_none_be
     import base64
     assert f.endswith('.png') and data == base64.b64decode(PNG[1]) and not Path(f).exists()
     assert Claude.seen['stdin'] == 'What is this message?' and '--input-format' not in Claude.seen['argv']
+
+
+def test_a_resumed_codex_conversation_is_shown_the_picture_too_with_no_shell_where_it_only_talks(tmp_path):
+    "The Assistant on Codex, in the middle of a conversation (the review of 2026-12-30: the picture was left out of a resumed run's arguments)."
+    with mock.patch.object(agents, '_resolve_cmd', lambda name: ['codex']), mock.patch.object(agents.spawn, 'popen', Claude):
+        agents.run_cli({'cmd': 'codex', 'args': ['exec', '--sandbox', 'read-only'], 'cwd': str(tmp_path), 'acp_ok': True, 'bare': True}, 'What is this?', lambda *a, **k: None, resume='t1', images=[PNG])
+    argv = Claude.seen['argv']; at = argv.index('resume'); assert argv[at + 1] == 't1' and argv[at + 2].startswith('--image=') and argv[at + 3:] == ['--json', '-'], argv
+    assert argv[argv.index('--sandbox') + 1] == 'read-only' and {'features.shell_tool=false', 'features.unified_exec=false'} <= {b for a, b in zip(argv[:at], argv[1:at]) if a == '-c'}
 
 
 def test_the_cli_brain_hands_its_images_on(monkeypatch):

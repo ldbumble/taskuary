@@ -867,6 +867,7 @@ def intercept(store, channel: str, chat: str, text: str, *, from_me=False, tasku
     if not _claim(channel, message_id): return True         # already answered; swallow the second sighting
     # `images`: a call for what the message showed (messengers.chat_pictures) - fetched only now, for the owner's own chat, once
     images = images() if callable(images) else list(images or [])
+    if not (question or images): return True               # ...nothing of it could be read, and he was told so (chat_pictures)
     c = connector_for_chat(store, channel, chat, connector)
     # The answer outlives the poll that heard the question, and a poll hands its workers a single
     # writer thread it CLOSES when the cycle ends (channels._Writer) - a store call after that waits

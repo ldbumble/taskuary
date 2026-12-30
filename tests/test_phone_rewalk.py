@@ -291,10 +291,10 @@ class UnheardVoiceTests(PhoneCase):
         self.assertEqual(getattr(self.ph, 'reacted', 0), 1, 'the note gets its thumb')
         return said
 
-    def test_a_note_with_no_words_in_it_sends_nothing(self):
+    def test_a_note_with_no_words_in_it_is_said_and_the_card_is_not_offered_again(self):
         from taskuary import voice
-        with mock.patch.object(voice, 'transcribe', return_value={'text': '   '}):
-            self.assertEqual(self.ph.voice(), [], 'a silent note: nothing said, nothing offered again')
+        with mock.patch.object(voice, 'transcribe', return_value={'text': '   '}): (said, btns), = self.ph.voice()
+        self.assertIn('there were no words in it', said); self.assertEqual(btns, [])
 
     def test_no_voice_connector_names_the_place_once(self):
         said = self._heard()
@@ -303,6 +303,18 @@ class UnheardVoiceTests(PhoneCase):
     def test_a_reason_that_already_says_where_is_not_told_again(self):
         said = self._heard('no voice connector is set up - add one under Connections > Voice')
         self.assertEqual(said.count('Connections'), 1, said)
+
+
+class UnfetchedTests(PhoneCase):
+    """What the bridge could not fetch at all has no file to name, only `missed` (bridge.mjs): the note or the picture passed the Assistant's chat
+    by with nothing said (the review of 2026-12-30)."""
+    channel = 'whatsapp'
+
+    def test_a_note_or_a_picture_that_never_came_down_is_said_and_no_model_is_asked(self):
+        for kind, told in (('voice note', 'I could not hear that voice note - its recording did not arrive'), ('picture', 'A picture in that message could not be read')):
+            self.ph.queue.append({'id': f'in-{kind}', 'jid': self.ph.chat, 'text': '', 'fromMe': True, 'ts': time.time(), 'missed': [kind]})
+            with mock.patch.object(ra, 'respond', side_effect=AssertionError('there is nothing to answer')): (said, btns), = self.ph._took(self.ph._poll)
+            self.assertIn(told, said); self.assertEqual(btns, [])
 
 
 class ClearFyiTests(PhoneCase):

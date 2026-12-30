@@ -230,7 +230,7 @@ export default function MetaChatView({ onOpenTask, active = true }) {
   const [step, setStep] = useState(null), [stuck, setStuck] = useState(""), [lag, setLag] = useState(false), [typed, setTyped] = useState(null), [settled, setSettled] = useState(() => new Set()), [going, setGoing] = useState("");
   const talk = data?.talk || [], waits = data?.decisions || [], walk = data?.walk || {}, table = talk.find((r) => r.id === walk.focus && !r.came) || null;
   const [clock, setClock] = useState(() => Date.now()); useEffect(() => { setClock(Date.now()); const t = setInterval(() => setClock(Date.now()), 30000); return () => clearInterval(t); }, [data]);
-  const agents = agentsOf(data, clock), place = useRef({ press: { current: false } }).current, pick = useRef({}), tried = useRef("");
+  const agents = agentsOf(data), place = useRef({ press: { current: false } }).current, pick = useRef({}), tried = useRef("");
   // HIS WALK IS THE SERVER'S (metawalk): each step is asked of it, and what stands on his table is the read's - in every tab, and after a restart
   const go1 = useCallback(async (what, id = null, more = {}) => { const mine = { what, id }; setStep(mine); setStuck(""); if (["show", "begin", "move", "settle"].includes(what)) place.press.current = true;
     const why = await api.post("/api/metachat/focus", { do: what, id, ...more }, { timeout: 0 }).then(() => "", (e) => e?.response?.data?.detail || "That did not arrive. Try again.");

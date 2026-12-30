@@ -298,6 +298,7 @@ def test_who_works_says_at_what_and_who_is_done_says_so(w):
     assert at() == {'id': 'w1', 'name': 'Bash', 'args': {'command': 'pytest -q'}, 'status': 'in_progress'}
     chatlog.step(s, tid, sid, 'call:w2', {'k': 'tool', 'id': 'w2', 'name': 'Read', 'title': 'Read the reconciliation notes', 'tool_kind': 'read', 'paths': ['notes.md']}, state='in_progress')
     assert at() == {'id': 'w2', 'name': 'Read', 'args': {}, 'status': 'in_progress', 'title': 'Read the reconciliation notes', 'tool_kind': 'read', 'paths': ['notes.md']}
+    assert [x['id'] for x in read(c)['working'][0]['steps']] == ['w1', 'w2'], 'what it did in this turn, beside what it is on'
     s._exec("UPDATE chatlog SET At=? WHERE TaskId=? AND Kind='step'", (now - 60.5, tid))
     assert read(c)['working'][0]['step'] is None, 'an immediately preceding turn is not the one at work'
     turnend.end(s, tid, f't:{sid}', 'done', text='The feed is reconciled.', ended=time.time()); s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'The feed is reconciled.'); ws.record(s, tid, sid, 'turn_end', text='The feed is reconciled.'); terminal.SESSIONS.pop(sid); a.busy = False; funnel.invalidate(); got = read(c)

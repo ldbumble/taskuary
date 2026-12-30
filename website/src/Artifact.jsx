@@ -631,6 +631,7 @@ export function CodePreview({ f, children }) {
 }
 
 function Field({ f, onView, stub = false, title = false, plain = false }) {
+  const [rawDraft, setRawDraft] = useState(null);          // ...the height it had as its signature was opened as text: held, so Send does not move from under his press
   const [open, setOpen] = useState(false);
   if (stub) return <StubField f={f} />;
   // ...a ticket's subject is its title: the display face, his to change in place (docs/card-design-d)
@@ -692,11 +693,16 @@ function Field({ f, onView, stub = false, title = false, plain = false }) {
         ...(fold && f.editable ? { cursor: "text", border: `1px solid ${BORDER}`, borderRadius: "4px", px: 1.75, py: 1.0625 } : {}) }}>{f.editable ? f.value : <CardText text={f.value} />}</Typography>{press}</>;
   // ...SETTLED, ITS WORDS STAY READ (docs/CARD-DESIGN.md rule 9: what went is shown - locked rule 11): the box greyed with its card, its words in the
   // secondary ink - MUI's disabled grey read under 2:1, and a sent email's body was a ghost of itself (the card gallery, 2026-12-11)
-  return <Box ref={f.boxRef} data-tq-draft-box="" {...(f.hidden ? { "data-tq-hidden": "" } : {})} data-tq-act-text="" data-tq-field="draft" data-tq-label={f.label || "Reply draft"} sx={{ position: "relative", ...(f.hidden ? { display: "none" } : {}) }}>
+  return <Box ref={f.boxRef} data-tq-draft-box="" {...(f.hidden ? { "data-tq-hidden": "" } : {})} data-tq-act-text="" data-tq-field="draft" data-tq-label={f.label || "Reply draft"} sx={{ position: "relative", ...(rawDraft ? { minHeight: rawDraft } : {}), ...(f.hidden ? { display: "none" } : {}) }}>
     {f.spin && <CircularProgress size={14} data-tq-drafting-spin="" sx={{ position: "absolute", top: 12, right: 12, zIndex: 1, color: FAINT }} />}
-    <DraftField value={f.value} onChange={(e) => f.onChange?.(e.target.value)} marks={f.marks || []} placeholder={f.placeholder || ""} code={!!f.code} whole autoFocus={open} disabled={f.over === true}
+    <DraftField value={f.preview && rawDraft === null ? f.preview.body : f.value} onBlur={() => setRawDraft(null)}
+      onChange={(e) => (f.preview && rawDraft === null ? f.preview.onChange : f.onChange)?.(e.target.value)} marks={f.marks || []} placeholder={f.placeholder || ""} code={!!f.code} whole autoFocus={open} disabled={f.over === true}
       sx={{ "& .MuiInputBase-input.Mui-disabled": { color: DIM, WebkitTextFillColor: "currentColor" } }}
       inputProps={{ readOnly: !f.editable, "aria-label": f.label || "Reply draft", style: { fontSize: 13, lineHeight: 1.5, ...(f.code ? CODE_WRAP : {}) }, ...(f.code ? { "data-tq-code": "" } : {}) }} />
+    {/* ...what stands under his words as it is sent (an email's signature): his typing leaves it be, so nothing moves under his hand, and a press on it opens it as text, his to change or take out */}
+    {f.preview && rawDraft === null && <Box {...(f.editable ? { role: "button", tabIndex: 0, "aria-label": f.preview.label, onKeyDown: (e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.click(); } },
+      onClick: (e) => { const box = e.currentTarget.parentElement; setRawDraft(box.offsetHeight); setTimeout(() => { const input = box.querySelector("textarea[data-tq-draft]"); input?.focus(); input?.setSelectionRange(input.value.length, input.value.length); }); } } : {})}
+      sx={{ cursor: f.editable ? "text" : "default" }}>{f.preview.footer}</Box>}
     {press}
     {/* ...`over` is two things: true, the card settled (the box greyed); words, a post past its network's count (said here, the box still his
         to shorten - disabled by those words, he could not type back under the limit). Only words are said here: a settled card marks every field `over: true`, and drawn, that `true` was an empty line 2 px tall - every

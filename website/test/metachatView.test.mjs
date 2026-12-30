@@ -135,8 +135,8 @@ test("MetaChat hears what he says, a receipt says who has it, and one that fits 
   type(box(el), "what is left?"); sendIt(el); await until(() => world.posts.length > 1); assert.deepEqual([world.posts[1][1].text, "to" in world.posts[1][1]], ["what is left?", false]);
   assert.equal($(el, "[data-tq-meta-head]").textContent, "No waiting cards. 2 agents are working.");
   // ...and beside it the agents at work, to look at only
-  const side = $(el, "[data-tq-meta-now]"); assert.deepEqual([...side.querySelectorAll("[data-tq-meta-agent] b")].map((b) => b.textContent), ["Venue", "Parking"]); assert.equal(side.querySelectorAll("button,a,[role=button],[tabindex]").length, 0, "nothing there is pressed"); assert.deepEqual(went, []);
-  world.inbox = { task: { word: "Tasks", n: 2 }, fyi: { word: "FYI", n: 5 } }; push("feed-changed"); await until(() => $(side, "[data-tq-meta-inbox]")); assert.equal($(side, '[data-tq-meta-count="fyi"]').textContent, "5FYI");
+  const side = $(el, "[data-tq-meta-now]"); assert.deepEqual([...side.querySelectorAll("[data-tq-meta-agent]")].map((e) => e.getAttribute("data-tq-meta-agent")), ["3", "4"]); assert.doesNotMatch(side.textContent, /[a-z]/i, "a picture and its numbers: every word is in the chat"); assert.match(side.getAttribute("aria-label"), /^2 working, 0 waiting for you/); assert.equal(side.querySelectorAll("button,a,[role=button],[tabindex]").length, 0, "nothing there is pressed"); assert.deepEqual(went, []);
+  world.inbox = { task: { word: "Tasks", n: 2 }, fyi: { word: "FYI", n: 5 } }; push("feed-changed"); await until(() => $(side, "[data-tq-meta-inbox]")); assert.equal($(side, '[data-tq-meta-count="fyi"]').textContent, "5"); assert.doesNotMatch(side.textContent, /[a-z]/i);
   // ...and New chat puts it away, on his press alone
   fire($(el, "[data-tq-meta-new]"), "click"); await until(() => world.steps.some(([x]) => x === "fresh")); assert.ok(world.steps.some(([x]) => x === "fresh"));
 });

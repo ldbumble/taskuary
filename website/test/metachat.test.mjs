@@ -1,7 +1,7 @@
 // METACHAT'S OWN CHOICES (metachat.js): what each of his agents' rows says, what its history holds, and which card of a chat a decision is. Invented.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { agentsOf, askIn, cameOf, orbitOf, cardIn, firstOf, headline, isDown, isOver, laid, landedOver, newsBy, saidOf, receiptOf, retryIn, settledIn, slotsOf, wants } from "../src/metachat.js";
+import { agentsOf, dayOf, askIn, cameOf, orbitOf, cardIn, firstOf, headline, isDown, isOver, laid, landedOver, newsBy, saidOf, receiptOf, retryIn, settledIn, slotsOf, wants } from "../src/metachat.js";
 import { ADDRESS_OF, inMenu, canvasRequestFromHash, placeOf, VIEW_AT } from "../src/canvasLinks.js";
 
 const d = (id, kind = "approval", more = {}) => ({ id, tid: Number(id.slice(2)), kind, what: "the email to gail@northwind.example", rids: [Number(id.slice(2))], ...more });
@@ -9,9 +9,10 @@ const A = d("rv1"), B = d("rv2"), Q = d("rv3", "question", { what: "Which plan s
 
 test("his agents at work, each with the picture of the step it is on, and those done", () => {
   const now = Date.parse("2026-12-30T10:00:00Z"), at = now / 1000, st = (id, name, args, tool_kind) => ({ id, at, name, args, tool_kind, status: "in_progress" });
-  const { work, done } = agentsOf({ working: [{ tid: 5, title: "Card feed", since: at - 300, step: st("b", "Bash", { command: "python totals.py" }, "execute") },
-    { tid: 7, title: "Notes", since: at - 60, step: st("a", "Read", { file_path: "a.py" }, "read") }, { tid: 6, ref: "TQ-0006" }], done: [{ tid: 8, title: "Spend by site", since: at - 7200 }] }, now);
-  assert.deepEqual(work.map((r) => [r.title, r.at]), [["Card feed", "5m"], ["Notes", "1m"], ["TQ-0006", ""]]); assert.deepEqual(done.map((r) => [r.title, r.at]), [["Spend by site", "2h"]]);
+  const { work, done } = agentsOf({ working: [{ tid: 5, title: "Card feed", since: at - 300, step: st("b", "Bash", { command: "python totals.py" }, "execute"), steps: [st("a", "Read", { file_path: "a.py" }, "read"), st("b", "Bash", { command: "python totals.py" }, "execute")] },
+    { tid: 7, title: "Notes", since: at - 60, step: st("a", "Read", { file_path: "a.py" }, "read") }, { tid: 6, ref: "TQ-0006" }], done: [{ tid: 8, title: "Spend by site", since: at - 7200 }, { tid: 9, since: at - 60 }, { tid: 10, since: at - 90000 }] });
+  assert.deepEqual(work.map((r) => [r.tid, r.trail.map((s) => s.id)]), [[5, ["a"]], [7, []], [6, []]]); assert.equal(work[0].trail[0].icon, work[1].icon, "...and those before it");
+  const day = dayOf(done, now); assert.deepEqual([day.length, day[21], day[23], day.flat().length], [24, [8], [9], 2], "each in the hour it was done, none older than a day");
   assert.ok(work.every((r) => r.icon)); assert.notEqual(work[0].icon, work[1].icon, "the step it is on now"); assert.deepEqual(agentsOf(null), { work: [], asks: [], done: [] });
 });
 test("one card waits on his table: one passed by is a line, and what was settled stays a card", () => {

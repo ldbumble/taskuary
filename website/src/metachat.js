@@ -1,6 +1,6 @@
 // WHAT METACHAT SHOWS OF ITS ONE READ (GET /api/metachat, taskuary/metachat.py), kept apart from its drawing (MetaChatView.jsx): his agents and
 // what each is at, what its history holds and where, what became of words he passed on, and which card of a task's chat a decision is.
-import { age, plural } from "./timeWords.js";
+import { plural } from "./timeWords.js";
 import { tsMs } from "./dates.js";
 import { stillOwed } from "./chatStream.js";
 import { ICONS } from "./replayKinds.js";
@@ -57,14 +57,19 @@ export const headline = (d, old = false) => { const n = d.on_you || 0, k = (d.de
   return { needs: n ? `${COUNT[n] || n} ${n === 1 ? "thing needs" : "things need"} you.` : k ? `${plural(k, "card waits", "cards wait")} for you.` : "", rest: old ? "Not up to date." : [!n && !k && "No waiting cards.", m && `${plural(m, "agent is", "agents are")} working.`].filter(Boolean).join(" ") }; };
 
 // HIS AGENTS AS THEY STAND, drawn beside his conversation: who is at `work` - the picture and colour of the step it is on (replayKinds) - who `asks` something of him, and what came back `done`
-export function agentsOf(data, now = Date.now()) {
-  const row = (x, more) => ({ tid: x.tid, title: x.title || x.ref, at: x.since ? age(x.since * 1000, now) : "", ...more });
+export function agentsOf(data) {
+  const row = (x, more) => ({ tid: x.tid, since: x.since || 0, ...more });
+  const pic = (s) => { const k = stepOf(s?.kind); return { icon: ICONS[s ? k.icon : "file"], light: k.light, dark: k.dark }; };
   return {
-    work: (data?.working || []).map((a) => { const s = stepsIn({ steps: a.step ? [a.step] : [] }).at(-1), k = stepOf(s?.kind); return row(a, { icon: ICONS[s ? k.icon : "file"], light: k.light, dark: k.dark }); }),
+    work: (data?.working || []).map((a) => { const steps = stepsIn({ steps: a.steps || (a.step ? [a.step] : []) }); return row(a, { ...pic(steps.at(-1)), trail: steps.slice(0, -1).map((s) => ({ id: s.id, ...pic(s) })) }); }),
     asks: [...new Map((data?.decisions || []).map((d) => [d.tid, d])).values()].map((d) => row(d)),
     done: (data?.done || []).map((a) => row(a)),
   };
 }
+// THE LAST DAY AS IT WENT: one column an hour, the one he is in last, each agent's work standing in the hour it was done - [[tid]], 24 of them
+export const dayOf = (done, now = Date.now()) => { const hours = Array.from({ length: 24 }, () => []);
+  for (const x of done) { const h = 23 - Math.floor((now / 1000 - x.since) / 3600); if (h >= 0) hours[Math.min(23, h)].push(x.tid); }
+  return hours; };
 // ...all of them round one middle: those at work nearest it, then those that wait for him, then the done - [{ key, r, of: [{ tid, x, y, a }] }], x and y from the middle, `a` its angle.
 // A round with more on it than fit side by side at `room` apart is drawn at a wider one, so no two stand on each other
 export const orbitOf = (kinds, from = [46, 78, 106]) => { let least = 0;

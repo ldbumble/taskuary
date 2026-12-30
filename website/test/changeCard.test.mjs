@@ -10,7 +10,7 @@ import { pathToFileURL } from "node:url";
 import { ownTemp } from "../browser/tempdirs.mjs";
 
 const AXIOS = { name: "axios", setup(b) { b.onResolve({ filter: /^axios$/ }, () => ({ path: "axios", namespace: "stub" }));
-  b.onLoad({ filter: /.*/, namespace: "stub" }, () => ({ loader: "js", contents: `const read = async () => ({ data: {} });
+  b.onLoad({ filter: /.*/, namespace: "stub" }, () => ({ loader: "js", contents: `const read = async (u) => ({ data: (/\\/signature$/.test(u) && globalThis.__SIGN) || {} });
     const post = async (u, body) => { if (/\\/decide$/.test(u)) globalThis.__PRESSED.push([u, body]); return { data: { ok: true, status: "approved" } }; };
     const a = { get: read, post, put: read, delete: read, interceptors: { request: { use() {} }, response: { use() {} } }, defaults: { headers: { common: {} } }, create: () => a };
     export default a;` })); } };
@@ -138,4 +138,20 @@ test("a report's query is read in lines; a long instruction folds, tinted, and o
     assert.ok(c.el.querySelector("[data-tq-change-box]"), "a click opens his box, whole");
     assert.equal(c.el.querySelector("[data-tq-change-count]").textContent, "1 sentence added");
   } finally { c.end(); }
+});
+
+test("an email's signature stands in its box as it is sent: his typing leaves it be, a press on it opens it as text to change or take out, and what the box says is what goes", async () => {
+  const sign = "Alex Doyle\nalex@northwind.example\nDrafted with Pip, my Taskuary AI assistant"; globalThis.__SIGN = { on: true, default: sign, mailboxes: [], animated_email: true };
+  const { mount } = await page(), c = mount({ ReviewId: 91, TaskId: 7, Kind: "reply", Status: "pending", Channel: "email", MessageId: 5, FromName: "Erin Blake", FromEmail: "erin@northwind.example", DraftText: "Tuesday works.", CanSend: 1, Deliver: JSON.stringify({ channel: "email", to: ["erin@northwind.example"], subject: "Re: Plans" }) });
+  try {
+    const box = () => c.el.querySelector("textarea[data-tq-draft]"), art = () => c.el.querySelector("[data-tq-mail-signature]"), send = () => [...c.el.querySelectorAll("button")].find((b) => /^Send/.test(b.textContent.trim()));
+    const type = (v) => { Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set.call(box(), v); box().dispatchEvent(new window.Event("input", { bubbles: true })); };
+    for (let i = 0; i < 60 && !art(); i++) await tick();
+    assert.ok(art() && box().closest("[data-tq-draft-box]").contains(art())); assert.equal(box().value, "Tuesday works."); assert.doesNotMatch(c.el.textContent, /Use plain text|Remove signature|Add signature/);
+    box().focus(); type("Wednesday works."); await tick(); assert.equal(box().value, "Wednesday works."); assert.ok(art(), "typing leaves it where it is");
+    c.press(art()); for (let i = 0; i < 20 && art(); i++) await tick(); assert.equal(box().value, `Wednesday works.\n\n${sign}`);
+    type("Wednesday works."); await tick(); box().dispatchEvent(new window.FocusEvent("focusout", { bubbles: true })); await tick(); assert.ok(!art(), "taken out, it stays out"); assert.equal(box().value, "Wednesday works.");
+    globalThis.__PRESSED.length = 0; c.press(send()); for (let i = 0; i < 40 && !globalThis.__PRESSED.length; i++) await tick();
+    const [, body] = globalThis.__PRESSED[0]; assert.equal(body.final_text, "Wednesday works."); assert.ok(!body.signature_art);
+  } finally { c.end(); globalThis.__SIGN = null; }
 });

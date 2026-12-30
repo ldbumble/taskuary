@@ -88,17 +88,18 @@ def waiting(store) -> tuple:
 
 # WHAT EACH AGENT IS AT, beside his conversation: the call it is on, as its own chat's rows have it, or its last words once it is done - read off the newest end of
 # that one task's log, so a long chat costs what a short one does
+TRAIL = 9        # ...as many as the picture beside the chat has room for
 def _at_work(store, tid: int, t: dict) -> dict:
-    "An agent at work: its task, since when, and the call it is on or made last in this turn (None before its first)."
+    "An agent at work: its task, since when, the call it is on or made last in this turn (None before its first), and the few before it, oldest first."
     from .swarmview import _shown
     since = _epoch(general.turn_started(store, tid))
     def one(r):
         b = json.loads(r['Body'] or '{}')
         return {'id': str(b.get('call') or b.get('id') or r['Id']), 'at': r['At'], 'name': b.get('name') or 'tool', 'args': _shown(b.get('args') or {}), 'status': b.get('status') or r['State'] or 'completed',
                 **{k: b[k] for k in ('title', 'tool_kind', 'paths', 'did') if b.get(k)}}
-    rows = store._rows("SELECT Id, At, Body, State FROM chatlog WHERE TaskId=? AND Kind='step' AND json_extract(Body,'$.k')='tool' ORDER BY Id DESC LIMIT 1", (tid,)) if since else []
-    step = next((one(r) for r in rows if r['At'] >= since), None)
-    return {'tid': tid, 'ref': task_ref(tid), 'title': t.get('Title') or '', 'since': since, 'moved': step['at'] if step else since, 'step': step}
+    rows = store._rows("SELECT Id, At, Body, State FROM chatlog WHERE TaskId=? AND Kind='step' AND json_extract(Body,'$.k')='tool' ORDER BY Id DESC LIMIT ?", (tid, TRAIL)) if since else []
+    steps = [one(r) for r in reversed(rows) if r['At'] >= since]; step = steps[-1] if steps else None
+    return {'tid': tid, 'ref': task_ref(tid), 'title': t.get('Title') or '', 'since': since, 'moved': step['at'] if step else since, 'step': step, 'steps': steps}
 DONE, DAY = 40, 86400
 def _finished(store, tasks, status, on) -> tuple:
     "What his agents finished in the last day, the newest first, its task closed since or not: its task, since when, and what its agent said last. -> (the newest DONE of them, how many in all)"

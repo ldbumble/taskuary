@@ -166,21 +166,20 @@ def turn(store, lid: str, text: str, files=(), to: int = None, target: str = Non
 def _go(store, op, llm=None) -> dict:
     from . import metawalk
     p = _params(op); to = p['to'] or addressed(p['text'])
-    if p.get('made'): _read(store, op, llm, '')          # ...it is that task already, whatever a model would read in it now
-    elif to: _send(store, op, int(to))          # ...whom it is for is said: that is never a move on
+    if to and not p.get('made'): _send(store, op, int(to))          # ...whom it is for is said: that is never a move on
     else:
         # ...one limit for all his line asks of models; a file is the Assistant's to look at, whose words are read without it here
-        with metawalk.one_step(): _read(store, op, llm, '' if p['files'] else metawalk.asks(store, p['text'], p['at'], llm))
+        with metawalk.one_step(): _read(store, op, llm)
     return _became(store, store.get_operation(op['OpId']))
 
 
-def _read(store, op, llm, asks: str):
-    "The Assistant's turn on it, or what it `asks` of his walk (metawalk.asks). An offer it made (offer) moved the row on already, and stands."
+def _read(store, op, llm):
+    "The Assistant's turn on it, or what it asks of his walk (metawalk.asks). An offer it made (offer) moved the row on already, and stands."
     from . import concierge, metawalk, railwalk, say
     p, at, whom = _params(op), _OP.set(op), _FOR.set(to := [])
     try:
-        if p.get('made'): _start(store, op, ''); _move(store, op, 'done'); return
-        _whole(p)
+        if p.get('made'): _start(store, op, ''); _move(store, op, 'done'); return          # ...it is that task already, whatever a model would read in it now
+        _whole(p); asks = '' if p['files'] else metawalk.asks(store, p['text'], p['at'], llm)
         if asks == 'answers':
             d = metawalk.question(store, p['at']); op = _move(store, op, 'running', answers=[d['tid'], d['target']])
             if op: _send(store, op, d['tid'])

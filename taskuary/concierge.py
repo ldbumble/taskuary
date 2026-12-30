@@ -2341,9 +2341,9 @@ def _handoff_brief(store, tid: int, text: str, about: str = '') -> str:
 
 def _turns(store, tid: int, n: int = TURNS, but: str = None) -> str:
     "`but`: the name of the line being answered, which is said on its own."
-    rows = [c for c in general.chat_rows(store, tid) if not (but and c.get('LineId') == but)][-n:]
-    return '\n'.join(f"{'YOU' if c.get('ActorType') == general.ASSISTANT_TYPE else 'OWNER'}: {_cut(_MARK.sub('', c.get('Body') or ''), 500)}{_card_said(c.get('Body'))}"
-                     for c in rows)
+    return '\n'.join(map(_turn_line, [c for c in general.chat_rows(store, tid) if not (but and c.get('LineId') == but)][-n:]))
+def _turn_line(c: dict) -> str:
+    return f"{'YOU' if c.get('ActorType') == general.ASSISTANT_TYPE else 'OWNER'}: {_cut(_MARK.sub('', c.get('Body') or ''), 500)}{_card_said(c.get('Body'))}"
 
 
 def _card_said(body: str) -> str:
@@ -5890,7 +5890,7 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
     # mark, so the Advisor's decision and SELECT's values, read after it, each rebuilt the whole pipe this turn had just built - 150-260 ms
     # of every typed turn on a fresh home before the model was asked, more on a real mailbox. Read here they take the build above; the
     # conversation so far is read here too, so it holds what came before this line and never the line itself, said again below it.
-    from . import metachat, railwalk, toolcatalog
+    from . import metachat, metawalk, railwalk, toolcatalog
     # ...IN METACHAT ITS MODEL LOOKS UP, SHOWS AND OFFERS, and one door hears whatever else it asks for (metachat.gate)
     meta = railwalk.seat() == metachat.SEAT; reads_ = metachat.reads if meta else toolcatalog.runs_now
     own_cli = llm is None and is_cli(store)
@@ -5899,7 +5899,7 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
     if llm and images: llm = _Showing(llm, images)        # what he showed rides every call of the turn, a look-up's answer too (walk 9, 43)
     adv_d = _decision(store, item) if llm else {}
     picks = toolcatalog.select_values(store, p['items']) if llm else ''
-    so_far = _turns(store, tid, TURNS - 1, line) if llm else ''
+    so_far = (metawalk.spoken if meta else _turns)(store, tid, TURNS - 1, line) if llm else ''
     # the dock has the owner's words now; the item has them with the answer, once the turn knows it was about the item
     turn = _TURN.get()
     if not line: record(store, tid, 'user', typed, files=images)                       # ...`line`: one on record already, by that name (metachat.turn)

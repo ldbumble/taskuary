@@ -34,6 +34,9 @@ test("a report's rows say their chart, their columns' decimals and one line of w
   assert.equal(reportSummary([5, 4, 3, 2, 1].map((m) => ({ month: `2026-0${m}`, headcount: 100 + m }))), "5 rows · peak 105 on 2026-05", "newest first, the last row is no latest");
   assert.equal(reportSummary([1, 2, 3, 4].map((m) => ({ site: "Lakeview", month: `2026-0${m}`, headcount: 112 }))), "4 rows · largest Lakeview at 112", "a date in any column says these are readings, not parts");
   assert.equal(reportSummary([{ month: "2026-01", headcount: 112 }, { month: "2026-02", headcount: null }]), "2 rows · peak 112 on 2026-01", "one not measured is no zero");
+  assert.equal(reportSummary([2024, 2025, 2026].map((year, i) => ({ year, revenue: 100 + i }))), "3 rows · peak 102 on 2026, the latest", "a year is when, not how much");
+  assert.equal(reportSummary(["2026-01", "2026-02", null, "2026-04"].map((month) => ({ month, headcount: 112 }))).includes("in all"), false, "a date left out makes no parts of a whole");
+  assert.equal(reportShape([112, 112, null].map((headcount, i) => ({ month: `2026-0${i + 1}`, headcount }))).chart, null, "no line is drawn through what was not measured");
   // an average is not summed; a table with no number has no chart; numbers sent as strings still count
   assert.equal(reportSummary([{ site: "Lakeview", avg_wait: 4 }, { site: "Riverside", avg_wait: 7 }]), "2 rows · largest Riverside at 7");
   assert.equal(reportShape([{ site: "Lakeview", lead: "Erin Blake" }, { site: "Riverside", lead: "Gail Moreno" }]).chart, null);

@@ -98,7 +98,8 @@ def _aside(store, st, waits):
 def _next(store, st, waits, rows, pick={}) -> tuple:
     "...and before anything new, what Show took him from, as it is by now. -> (what comes up, the note it comes with)"
     if back := _back(store, st, waits):
-        if 'd' in back: return ('d', next(d for d in waits if d['id'] == back['d']['id'])), ''
+        # ...one that could not be read just now is waited for, and nothing comes over it
+        if 'd' in back: return (d := next((d for d in waits if d['id'] == back['d']['id']), None)) and ('d', d), ''
         if 'sweep' in back or 'news' in back: return ('s' if 'sweep' in back else 'n', back), ''
         if mine := _mine(rows, back): return ('i', railwalk.as_item(store, mine)), 'new' if _moved(store, mine, back) else ''
     return _pick(store, st, waits, rows, pick), ''
@@ -268,7 +269,9 @@ def _advise(store, rows, llm=None) -> list:
 
 def _go(store, st, waits, pick):
     rows = railwalk._rows(store)
-    (got, note), b = _next(store, st, waits, rows, pick), _back(store, st, waits); st['back'] = st['back'][:st['back'].index(b['id'])] if b else []
+    (got, note), b = _next(store, st, waits, rows, pick), _back(store, st, waits)
+    if b and not got: return
+    st['back'] = st['back'][:st['back'].index(b['id'])] if b else []
     if not got: st['focus'] = None; return
     if got[0] == 'd' and got[1]['id'] in st['passed']: st['passed'][got[1]['id']] += 1
     what, x = got; on = {r['key'] for r in x} if isinstance(x, list) else {x.get('id') if what == 'd' else x.get('key')}
@@ -530,6 +533,16 @@ def told(store, at: str = None) -> str:
     of = [d] if d else [f['item']] if 'item' in f else f.get('sweep') or f.get('news') or ()
     each = [' - '.join(dict.fromkeys(str(s).strip() for s in (x.get('title'), x.get('ref') or x.get('tid') and task_ref(x['tid']), x.get('who'), x.get('what'), x.get('summary') or x.get('preview'), x.get('why')) if s))[:400] for x in of]
     return '\n'.join(s for s in (_why(store, f), *each, *does) if s)[:3000]
+def spoken(store, tid: int, n: int, but: str = None) -> str:
+    """His conversation here as he reads it, for the Assistant's next answer: what was said, and between it what he was shown, what he was told of it and what he
+    did with it. "The one before that" is there by its name, whether a line was typed since or not."""
+    from . import concierge
+    rows = [((c['CommentId'], 0), concierge._turn_line(c)) for c in general.chat_rows(store, tid) if not (but and c.get('LineId') == but)][-n:]
+    for i, o in enumerate(reversed(store._rows('SELECT ParamsJson FROM operation WHERE TargetKind=? ORDER BY rowid DESC LIMIT ?', (SHOWN, n)))):
+        p = json.loads(o['ParamsJson']); of = [p['d']] if 'd' in p else [p['item']] if 'item' in p else p.get('sweep') or p.get('news') or ()
+        named = '; '.join(' - '.join(filter(None, (concierge.handle_of(x), str(x.get('title') or '')[:90]))) for x in of[:8]); came = p.get('came') or {}
+        rows.append(((p.get('after') or 0, i + 1), f"SHOWN TO THEM: {named}. {str(_why(store, p))[:400]}" + (f" [since: {'back again' if came.get('undone') else came.get('did')}]" if came else ' [still open]')))
+    return '\n'.join(s for _, s in sorted(rows))
 def table(store, at: str = None) -> str | None:
     "The rail key of what stood before him as he wrote (`at`), else of what stands on his table: what his words are about."
     f = _row(store, at or state(store)['focus'])

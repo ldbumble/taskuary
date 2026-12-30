@@ -11,14 +11,16 @@ export const jsonRows = (text) => {
 // number in every row is the measure, the first that is not is the name, and a run of dates is one line over time rather than bars
 export const numOf = (v) => (typeof v === "number" ? v : typeof v === "string" && /^\s*-?\$?[\d,]*\.?\d+\s*$/.test(v) ? Number(v.replace(/[$,\s]/g, "")) : null);
 const DATED = /^\s*(\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}(\/\d{2,4})?|\d{4}-\d{2}|[A-Z][a-z]{2} \d{1,2})/;
+const PERIOD = /^(fiscal[ _]?)?(year|quarter|month|week)$/i;
 export const colWords = (c) => String(c || "").replace(/_/g, " ").trim();
 export function reportShape(rows) {
   const cols = [...new Set((rows || []).flatMap((r) => Object.keys(r)))];
-  const nums = cols.filter((c) => rows.every((r) => r[c] == null || numOf(r[c]) !== null) && rows.some((r) => numOf(r[c])));
+  const nums = cols.filter((c) => rows.every((r) => r[c] == null || numOf(r[c]) !== null) && rows.some((r) => numOf(r[c])) && !PERIOD.test(c));
   // ...a row's id (task_id) is no measure: it numbered the rows, and a chart of it said nothing (the visual audit, 2026-11-13)
-  const names = cols.filter((c) => !nums.includes(c)), dates = names.find((c) => rows.every((r) => DATED.test(String(r[c] ?? "")))) || null, lab = names[0] || null, val = nums.find((c) => !/(^|_)id$/i.test(c)) || null;
-  const times = !!dates && dates === lab, dated = times && rows.length >= 5;
-  return { cols, nums, lab, val, dated, times, dates, chart: !val || rows.length < 2 ? null : dated ? "line" : "bars" };
+  // ...nor is the year or the month it was read in; and one date left out of a column of them makes the rest no parts of a whole
+  const said = (c, r) => r[c] != null && r[c] !== "", names = cols.filter((c) => !nums.includes(c)), dates = names.find((c) => rows.some((r) => said(c, r)) && rows.every((r) => !said(c, r) || PERIOD.test(c) || DATED.test(String(r[c])))) || null, lab = names[0] || null, val = nums.find((c) => !/(^|_)id$/i.test(c)) || null;
+  const times = !!dates && dates === lab && rows.every((r) => said(lab, r)), dated = times && rows.length >= 5;
+  return { cols, nums, lab, val, dated, times, dates, chart: !val || rows.length < 2 || rows.some((r) => numOf(r[val]) === null) ? null : dated ? "line" : "bars" };
 }
 // A COLUMN OF CODES IS WRITTEN AS IT IS (walk 35: invoice ids drew as "1,001"): by its data's shape, never its name - whole numbers all one
 // width of four digits or more (an id, an invoice number, a year, a zip), or any with a leading zero. Grouping is for measures
@@ -48,8 +50,8 @@ export function reportSummary(rows, shape = reportShape(rows)) {
   const sum = vs.reduce((a, b) => a + b, 0), what = colWords(val);
   const total = dates || had.length < n || NO_TOTAL.test(val) ? "" : `${fmtNum(sum, p)} ${what} in all`;
   // ...the last row is the latest only where the dates run that way, written so that they sort
-  const onward = rows.every((r, i) => /^\s*\d{4}-\d{2}/.test(String(r[lab])) && (!i || String(r[lab]) > String(rows[i - 1][lab])));
-  const stand = !lab ? "" : times ? `peak ${fmtNum(top, p)} on ${day(at[lab])}${!onward || end === null ? "" : vs.length > 1 && vs.indexOf(top) !== vs.length - 1 ? `, latest ${fmtNum(end, p)}` : ", the latest day"}`
+  const onward = rows.every((r, i) => /^\s*\d{4}(-\d{2}|\s*$)/.test(String(r[lab])) && (!i || String(r[lab]) > String(rows[i - 1][lab])));
+  const stand = !lab ? "" : times ? `peak ${fmtNum(top, p)} on ${day(at[lab])}${!onward || end === null ? "" : vs.length > 1 && vs.indexOf(top) !== vs.length - 1 ? `, latest ${fmtNum(end, p)}` : dated || /\d{4}-\d{2}-\d{2}/.test(String(at[lab])) ? ", the latest day" : ", the latest"}`
     : `largest ${at[lab]} at ${fmtNum(top, p)}${total && sum > 0 && n > 1 ? ` (${Math.round((top / sum) * 100)}%)` : ""}`;
   return [count, total, stand].filter(Boolean).join(" · ");
 }

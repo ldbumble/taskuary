@@ -856,6 +856,32 @@ def test_a_question_that_cannot_be_read_just_now_stays_before_him(w, monkeypatch
     assert read(c)['walk']['focus'] == at, 'nothing came over it'
 
 
+def test_a_card_he_comes_back_to_that_cannot_be_read_just_now_is_waited_for(w, monkeypatch):
+    s, c = w; workerstate.record(s, task(s, 'Renew the plan'), 'g1', 'input_needed', request_id='q1', text='Which plan?'); email(s, c, task(s, 'Offsite'), 'erin@northwind.example', '09:10'); monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None); go(c, 'begin')
+    while on(c)['d']['kind'] != 'question': go(c, 'move', on(c)['id'])
+    go(c, 'show', next(d['id'] for d in read(c)['decisions'] if d['kind'] != 'question'))
+    with monkeypatch.context() as m:
+        m.setattr(general, 'session_for', lambda *a, **k: (_ for _ in ()).throw(RuntimeError('busy'))); metachat._KEPT.clear(); go(c, 'move', on(c)['id']); assert read(c)['unread'] and not read(c)['walk']['ready']
+    assert read(c)['walk']['ready']; go(c, 'on'); assert on(c)['d']['kind'] == 'question'
+
+
+def test_a_line_that_could_not_be_read_says_so_and_can_be_sent_again(w, monkeypatch):
+    s, c = w; question(s, c, task(s, 'Renew the plan'), '09:00'); monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None); go(c, 'begin')
+    with monkeypatch.context() as m:
+        m.setattr(workerstate, 'stands', lambda *a, **k: (_ for _ in ()).throw(RuntimeError('busy')))
+        got = metachat.turn(s, 'l1', 'Basic', at=on(c)['id'], llm=lambda *a, **k: '')
+    assert got['state'] == 'failed' and not read(c)['busy']
+
+
+def test_the_assistant_hears_what_it_showed_him_in_the_order_he_saw_it(w, monkeypatch):
+    s, c = w; monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None)
+    for i, t in enumerate(('Offsite agenda', 'Venue', 'Badges')): email(s, c, task(s, t), 'erin@northwind.example', f'09:0{i}')
+    go(c, 'begin'); go(c, 'move', on(c)['id']); go(c, 'move', on(c)['id']); heard = []
+    metachat.turn(s, 'l1', 'What was the one before that?', at=on(c)['id'], llm=lambda sys, user, **k: heard.append(user) or 'The venue.')
+    said = max(heard, key=len); at = [said.index(f'SHOWN TO THEM: {r}') for r in ('TQ-0001 - Offsite agenda', 'TQ-0002 - Venue', 'TQ-0003 - Badges')]
+    assert at == sorted(at) and '[since: ' in said[at[0]:at[1]] and '[still open]' in said[at[2]:]
+
+
 def test_a_call_that_names_two_tasks_goes_to_neither():
     assert concierge.parse_call('CALL: {"kind": "agent.tell", "params": {"ref": "TQ-12", "ref": "TQ-13", "text": "go"}}')[1] is None
     assert concierge.parse_decision('CALL: {"kind": "regular_agent", "params": {"new": true, "new": false, "text": "go"}}')[1] is None

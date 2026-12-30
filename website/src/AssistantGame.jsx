@@ -9,6 +9,8 @@ import VolumeOffOutlinedIcon from "@mui/icons-material/VolumeOffOutlined";
 import WeekendOutlinedIcon from "@mui/icons-material/WeekendOutlined";
 import CloseIcon from "@mui/icons-material/Close";
 import CheckIcon from "@mui/icons-material/Check";
+import ChevronLeft from "@mui/icons-material/ChevronLeftRounded";
+import ChevronRight from "@mui/icons-material/ChevronRightRounded";
 
 import api from "./api";
 import VisitorCard from "./gameItem.jsx";
@@ -16,7 +18,7 @@ import { browseLine, titleOf } from "./assistantGame.js";
 import { onLive } from "./live.js";
 import { byTask, watchRuns } from "./liveRuns.js";
 import { isAgentKind } from "./autostart.js";
-import { BORDER, DIM, FAINT, INK, PANEL } from "./theme.jsx";
+import { BORDER, DIM, FAINT, INK, LIFT, LIFT_EDGE, PANEL } from "./theme.jsx";
 import { studioSeats, studioTaskWaits } from "./studioModel.js";
 import { MOVES, ROUND, THINGS, call, count, freshRun, leave, letWait, lineOf, loadScore, nextRound, nextThing, roundOver, roundSays, withHeld, saveScore, scoreNow, shareText, thingsAt, visitorsOf, whoOf } from "./assistantGame.js";
 import { firstName, personName } from "./personName.js";
@@ -131,10 +133,10 @@ export default function AssistantGame({ onOpenTask, onExit, onNavigate, active =
       </Box>
 
       {browsing && <Box data-tq-line-controls="" sx={{ display: "flex", alignItems: "center", gap: 0.75, p: 0.75, zIndex: 3,
-        bgcolor: PANEL, border: `1px solid ${BORDER}`, borderRadius: 2, boxShadow: "0 3px 14px rgba(0,0,0,.08)",
+        bgcolor: PANEL, border: `1px solid ${LIFT_EDGE}`, borderRadius: 2, boxShadow: LIFT,
         ...(wide ? { position: "absolute", bottom: 16, left: 18, width: office3D ? "min(450px, 48%)" : "min(450px, 85%)" } : { mx: 1.25, mb: 1 }) }}>
-        <IconButton size="small" aria-label="Previous visitor" onClick={() => step(-1)}>←</IconButton>
-        <IconButton size="small" aria-label="Next visitor" onClick={() => step(1)}>→</IconButton>
+        <IconButton size="small" aria-label="Previous visitor" onClick={() => step(-1)}><ChevronLeft fontSize="small" /></IconButton>
+        <IconButton size="small" aria-label="Next visitor" onClick={() => step(1)}><ChevronRight fontSize="small" /></IconButton>
         <Box aria-live="polite" sx={{ minWidth: 0, flex: 1 }}>
           <Typography noWrap sx={{ fontSize: 13, fontWeight: 600, color: INK }}>{target ? `${selected + 1}/${line.length} · ${figureOf(target).who}` : "Choose a visitor"}</Typography>
           <Typography noWrap sx={{ fontSize: 12, color: DIM }}>{target ? titleOf(target) || "Waiting in line" : "Arrow keys to browse · E to call"}</Typography>

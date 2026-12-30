@@ -2464,15 +2464,16 @@ def run_cli(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
 
 
 # where the words for the owner stop: the machine lines a turn ends on (concierge.parse_call, parse_options, recover's PICK), a code
-# fence, a card marker, bare JSON - and a last line that may yet become one of them ("CAL" is held until it is not "CALL:")
-_MACHINE = re.compile(r'\bCALL[ \t]*:|(?:^|\n)[ \t]*(?:OPTIONS|PICK)[ \t]*:|```|<!--|(?:^|\n)[ \t]*\{', re.I)
+# fence, a card marker, bare JSON - an object or a list, a line of its own or after words - and an end that may yet become one of them ("CAL" is held until it is not "CALL:")
+_MACHINE = re.compile(r'\bCALL[ \t]*:|(?:^|\n)[ \t]*(?:OPTIONS|PICK)[ \t]*:|```|<!--|(?:^|\n)[ \t]*(?:\{|\[\s*-?\d+\s*(?:,|$))|[\[{]\s*(?:[\[{"]|$)', re.I)
+_CALLING = re.compile(r'\bC(?:A(?:LL?)?)?[ \t]*$')
 _MARKS = ('call:', 'options:', 'pick:')
 
 
 def spoken(text: str) -> str:
     """The part of a half-written answer the owner may already read."""
     s = str(text or '')
-    if (m := _MACHINE.search(s)): s = s[:m.start()]
+    if (m := _MACHINE.search(s) or _CALLING.search(s)): s = s[:m.start()]
     head, _, last = s.rpartition('\n')
     tail = last.strip().lower().replace(' ', '')
     if tail and any(k.startswith(tail) for k in _MARKS): s = head

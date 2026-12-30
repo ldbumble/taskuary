@@ -153,13 +153,13 @@ def seat() -> str:
     from . import railwalk
     return railwalk.seat() or SEAT
 def saying():
-    "The trace of one turn of the coordinator's: its words go to his page as they are written (live.WORDS) - and one day to his ear."
+    "The trace of one turn of the coordinator's: its words go to his page as they are written (live.WORDS), by the name of the line or the press they answer - and one day to his ear."
     from . import live
-    here_, began, first = seat() == SEAT, time.monotonic(), []
+    line = (_OP.get() or {}).get('OpId') or PRESS.get(); here_, began, first = seat() == SEAT, time.monotonic(), []
     def trace(kind, name='', detail=None):
         if kind != 'words' or not detail: return
         if not first: first.append(1); logger.info(f'metachat: its first words came after {time.monotonic() - began:.1f}s')
-        if here_: live.emit(live.WORDS, text=str(detail))
+        if here_: live.emit(live.WORDS, text=str(detail), line=line)
     return trace
 _READY = threading.Lock()
 def ready(store):
@@ -182,6 +182,7 @@ def here() -> bool:
 _TURN, _BOOT = threading.Lock(), general.new_line_id()
 _SPEAKS = contextvars.ContextVar('metachat_speaks', default=False)       # ...or its own turn at a press of his (metawalk._speaks), on a phone as on the tab
 _OP = contextvars.ContextVar('metachat_line', default=None)       # the row being read
+PRESS = contextvars.ContextVar('metachat_press', default=None)       # ...or the name his page gave the press this turn is at
 _FOR = contextvars.ContextVar('metachat_for', default=None)       # ...and whom its model says his words are for: [a task's id] or ['new', kind]
 
 

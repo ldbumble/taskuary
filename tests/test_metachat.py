@@ -806,3 +806,11 @@ def test_each_answer_names_the_line_it_answers_and_the_done_are_all_counted(w, m
     monkeypatch.setattr(metachat, 'DONE', 2)
     for n in range(4): t = task(s, f'Job {n}'); s._exec("INSERT INTO chatlog (TaskId, Kind, Key, Body, At) VALUES (?, 'turn', ?, ?, ?)", (t, f't:{t}', json.dumps({'ended': time.time()}), time.time())); s.update_task(t, {'Status': 'done'}, 'owner')
     r = read(c); assert (len(r['done']), r['done_n']) == (2, 4)
+
+
+def test_its_words_go_out_under_the_name_of_the_line_or_the_press_they_answer(w, monkeypatch):
+    s, c = w; from taskuary import live; out = []; a = task(s, 'Offsite agenda'); email(s, c, a, 'gail@northwind.example', '09:00')
+    monkeypatch.setattr(live, 'emit', lambda kind, **k: kind == live.WORDS and out.append((k['line'], k['text'])))
+    def brain(store, trace=None, **k): return lambda system, user, *a, **kw: trace('words', 'x', 'Gail waits.') or 'Gail waits.'
+    monkeypatch.setattr(concierge, 'brain', brain)
+    c.post('/api/metachat/turn', json={'line_id': 'l1', 'text': 'What is left?'}); c.post('/api/metachat/focus', json={'do': 'begin', 'line_id': 'p1'}); assert out == [('l1', 'Gail waits.'), ('p1', 'Gail waits.')]

@@ -456,7 +456,8 @@ test("what it says is on the page as it is written, under his line, and once whe
   world.decisions = []; world.posts = []; fresh(); world.shown = [{ id: "q1", role: "user", text: "What is left?", at: "2026-12-30 09:00:00", state: "running" }];
   const page = (await mount())(() => {}), { el } = page, all = () => $(el, "[data-tq-meta-history]")?.textContent || ""; t.after(() => page.close());
   await until(() => /What is left/.test(all())); world.busy = true; push("task-changed"); await sleep(600);
-  push("words", { text: "Two things" }); await until(() => /Two things/.test(all())); push("words", { text: "Two things need you." }); await until(() => /Two things need you\./.test(all()));
+  push("words", { line: "q0", text: "An older answer" }); await sleep(120); assert.doesNotMatch(all(), /An older answer/, "words of another line stand in no turn but its own"); push("words", { text: "Nobody's" }); await sleep(120); assert.doesNotMatch(all(), /Nobody's/);
+  push("words", { line: "q1", text: "Two things" }); await until(() => /Two things/.test(all())); push("words", { line: "q1", text: "Two things need you." }); await until(() => /Two things need you\./.test(all()));
   assert.equal(all().split("Two things").length, 2, "one answer growing, not two"); assert.ok(all().indexOf("What is left") < all().indexOf("Two things"));
   world.busy = false; world.shown = [{ ...world.shown[0], state: "done" }, { id: "a1", role: "assistant", for: "q1", text: "Two things need you. Gail first.", at: "2026-12-30 09:00:02" }]; push("task-changed");
   await until(() => /Gail first/.test(all())); assert.equal(all().split("Two things").length, 2);

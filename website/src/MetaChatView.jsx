@@ -21,7 +21,7 @@ import { chatCard } from "./chatCard.jsx";
 import { closeoutOf } from "./reviewProposal.js";
 import { VIEW_PLACED } from "./chatStream.js";
 import { onLive } from "./live.js";
-import { began, adviceOf, agentsOf, askIn, cameOf, chose, cardIn, firstOf, headline, isDown, isOver, keepChose, laid, landedOver, newsBy, receiptOf, retryIn, saidOf, settledIn, slotsOf, taskOf, titleOf, wants, wordStands } from "./metachat.js";
+import { began, adviceOf, agentsOf, askIn, cameOf, chose, cardIn, firstOf, headline, heard, isDown, isOver, keepChose, laid, landedOver, newsBy, receiptOf, retryIn, saidOf, settledIn, slotsOf, taskOf, titleOf, wants, wordStands } from "./metachat.js";
 import { useNewest } from "./newest.js";
 import { latest } from "./singleFlight.js";
 import { usePromptImages } from "./promptImages.jsx";
@@ -243,11 +243,11 @@ export default function MetaChatView({ onOpenTask, active = true }) {
   const talk = data?.talk || [], waits = data?.decisions || [], walk = data?.walk || {}, away = data?.elsewhere || null, table = talk.find((r) => r.id === walk.focus && !r.came) || null;
   const [clock, setClock] = useState(() => Date.now()); useEffect(() => { setClock(Date.now()); const t = setInterval(() => setClock(Date.now()), 30000); return () => clearInterval(t); }, [data]);
   // WHAT IT SAYS, AS IT IS WRITTEN (live.WORDS): drawn in the turn at work until the read brings the whole of it
-  const [saying, setSaying] = useState(""), at_work = !!data?.busy || !!step; useEffect(() => onLive("words", (ev) => ev.text && setSaying(ev.text)), []); useEffect(() => { setSaying(""); }, [at_work, talk.findLast?.((r) => r.role === "user")?.id]);          // ...never the words of the turn before
+  const [saying, setSaying] = useState(null); useEffect(() => onLive("words", (ev) => ev.text && setSaying({ line: ev.line, text: ev.text })), []);
   const agents = agentsOf(data), place = useRef({ press: { current: false } }).current, pick = useRef({}), tried = useRef("");
   // HIS WALK IS THE SERVER'S (metawalk): each step is asked of it, and what stands on his table is the read's - in every tab, and after a restart
-  const go1 = useCallback(async (what, id = null, more = {}) => { const mine = { what, id, ...(more.said ? { said: more.said, line_id: more.line_id = lineName() } : {}) }; setStep(mine); setStuck(""); if (["show", "begin", "move", "settle"].includes(what)) place.press.current = true;
-    const why = await api.post("/api/metachat/focus", { do: what, id, ...more }, { timeout: 0 }).then(() => "", (e) => e?.response?.data?.detail || "That did not arrive. Try again.");
+  const go1 = useCallback(async (what, id = null, more = {}) => { const mine = { what, id, said: more.said, line_id: lineName() }; setStep(mine); setStuck(""); if (["show", "begin", "move", "settle"].includes(what)) place.press.current = true;
+    const why = await api.post("/api/metachat/focus", { do: what, id, ...more, line_id: mine.line_id }, { timeout: 0 }).then(() => "", (e) => e?.response?.data?.detail || "That did not arrive. Try again.");
     await go(); setStep((s) => (s === mine ? null : s)); if (what === "on") setLag(!!why); if (why && !["on", "did"].includes(what)) { setStuck(why); place.press.current = false; } return !why; }, [go, place]);
   const did = async (id, n = 1) => { if (!await go1("did", id)) setTimeout(() => did(id, n + 1), retryIn(n)); };          // ...said until it is heard
   const show = useCallback((d, said) => { go1("show", d.id, { said }); }, [go1]);
@@ -277,8 +277,7 @@ export default function MetaChatView({ onOpenTask, active = true }) {
   // ...what he pressed is his line at once, under the name the server keeps it by
   const said = step?.said && !talk.some((r) => r.id === step.line_id) ? [{ kind: "line", id: step.line_id, text: step.said, at: null, files: [] }] : [];
   // ...the one chat's list of it: what is being fetched for him is a turn at work at its foot, as an answer being written is
-  const spoken = saying && at_work ? [{ k: "said", id: "saying", text: saying }] : [];
-  const list = useMemo(() => data && { items: [...(data.earlier ? [{ kind: "own", id: "earlier", earlier: true }] : []), ...laid(talk), ...said, ...(steps && !data.busy ? [{ kind: "turn", id: "step", state: spoken.length ? "working" : "starting", cards: [], steps: spoken }] : [])].map((x) => (spoken.length && x.kind === "turn" && x.state === "working" && !x.steps.length ? { ...x, steps: spoken } : x)), pending: [], asked: {}, working: !!data.busy }, [data, steps, said.length, saying, at_work]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const list = useMemo(() => data && { items: heard([...(data.earlier ? [{ kind: "own", id: "earlier", earlier: true }] : []), ...laid(talk), ...said, ...(steps && !data.busy ? [{ kind: "turn", id: "step", state: "starting", cards: [], steps: [] }] : [])], saying, step), pending: [], asked: {}, working: !!data.busy }, [data, steps, said.length, saying, step]);   // eslint-disable-line react-hooks/exhaustive-deps
   const under = table && talk.at(-1)?.id !== table.id && !step && !data?.busy && !said.length;
   const moves = (r) => (r.id === table?.id ? { below: !!under, busy: !!going || step?.id === r.id, go: (done, said) => go1("move", r.id, { said, ...(done ? { done } : {}) }) } : null);
   const back = () => { const e = document.querySelector(`[data-tq-metachat] [data-tq-item="${CSS.escape(table.id)}"]`); e?.scrollIntoView({ block: "start" }); e?.querySelector("[data-tq-meta-why]")?.focus({ preventScroll: true }); };

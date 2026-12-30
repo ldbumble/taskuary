@@ -1468,7 +1468,7 @@ _ROLES = {'outlook': 'trigger', 'teams': 'trigger', 'slack': 'trigger', 'telegra
           **dict.fromkeys(MEETING_CARDS, ''),           # ...a card that only brings meetings in brings nothing until he switches it on
           **dict.fromkeys(('github', 'openai_image', 'azure_openai_image', 'xai_image', 'image_server', 'gemini_image', 'stability_image',
                            'openrouter_image', 'replicate_image', 'runway_image', 'kling', 'gemini_stt', 'groq_stt', 'openai_stt', 'deepgram',
-                           'elevenlabs_stt', 'stt_server', 'local_whisper', 'assemblyai', 'speechmatics', 'gladia', 'azure_speech',
+                           'elevenlabs_stt', 'stt_server', 'tinyasr', 'local_whisper', 'assemblyai', 'speechmatics', 'gladia', 'azure_speech',
                            'amazon_transcribe'), '')}
 def default_roles(t) -> str: return ','.join(filter(None, (_ROLES.get(t, ''), 'tool')))
 DEFAULT_ROLES = {t: default_roles(t) for t in _ROLES}
@@ -2198,7 +2198,7 @@ class SQLiteStore:
                          ('brave_search', 'Brave Search'), ('serpapi', 'SerpApi'),
                          ('serper', 'Serper'), ('scrapingbee', 'ScrapingBee'), ('apify', 'Apify'),
                          ('gemini_stt', 'Google Gemini transcription'), ('groq_stt', 'Groq (Whisper)'), ('openai_stt', 'OpenAI transcription'), ('deepgram', 'Deepgram'),
-                         ('elevenlabs_stt', 'ElevenLabs Scribe'), ('stt_server', 'Any Whisper server'), ('local_whisper', 'Local Whisper'),
+                         ('elevenlabs_stt', 'ElevenLabs Scribe'), ('stt_server', 'Any Whisper server'), ('tinyasr', 'TinyASR'), ('local_whisper', 'Local Whisper'),
                          ('assemblyai', 'AssemblyAI'), ('speechmatics', 'Speechmatics'), ('gladia', 'Gladia'), ('azure_speech', 'Azure AI Speech'), ('amazon_transcribe', 'Amazon Transcribe'),
                          # image models (images.py). Seeded like every other card: DEFAULT_ROLES
                          # says what a type IS, but the Connections page renders from ROWS, and a

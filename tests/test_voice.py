@@ -624,6 +624,35 @@ class LocalWhisperCard(unittest.TestCase):
         self.assertEqual(e.exception.package, 'faster_whisper')
 
 
+class TinyAsrCard(unittest.TestCase):
+    """The owner, 2026-12-30: a card that hears on this computer. The library and its models are stood in; what is ours is held."""
+    def test_a_voice_note_goes_through_the_card_with_its_language_and_his_vocabulary(self):
+        heard, s = [], _voice_store('tinyasr', secret=None); voice.save_vocabulary(s, ['Erin Blake'])
+        class Ear:
+            def __init__(self, name): heard.append(name)
+            def hear(self, pcm, lang, terms): heard.append((pcm, lang, list(terms))); return 'Ask Erin Blake.'
+        with mock.patch.object(voice.tinyasr, 'Ear', Ear), mock.patch.object(voice.tinyasr, 'samples', return_value=b'pcm'), mock.patch.dict(voice.tinyasr._READY, clear=True):
+            out = voice.transcribe(s, b'OggS', 'audio/ogg', 'note.ogg'); voice.transcribe(s, b'OggS', 'audio/ogg', 'note.ogg')
+        self.assertEqual((out['text'], out['provider'], out['model']), ('Ask Erin Blake.', 'tinyasr', 'TinyASR en-es-it-pt'))
+        self.assertEqual(heard, ['en-es-it-pt'] + [(b'pcm', 'en', ['Erin Blake'])] * 2, 'the model is loaded once')
+
+    def test_each_language_finds_its_model_and_one_it_lacks_is_said(self):
+        self.assertEqual([voice.tinyasr.model_for(x) for x in ('en', 'es', 'FR', 'he', 'pt-BR')], ['en-es-it-pt', 'en-es-it-pt', 'fr-de', 'he', 'en-es-it-pt'])
+        with self.assertRaisesRegex(RuntimeError, "no model for language 'xx'"): voice.tinyasr.model_for('xx')
+
+    def test_a_file_that_is_not_the_pinned_one_is_never_kept_or_used(self):
+        import hashlib, tempfile
+        from pathlib import Path
+        good, sha = b'model', hashlib.sha1(b'blob 5\0model').hexdigest()
+        with tempfile.TemporaryDirectory() as d, mock.patch('taskuary.config.home', return_value=Path(d)):
+            answer = lambda b: mock.patch.object(voice.tinyasr.requests, 'get', return_value=types.SimpleNamespace(content=b, raise_for_status=lambda: None))
+            with answer(b'other'), self.assertRaisesRegex(RuntimeError, 'damaged'): voice.tinyasr._file('models/x', sha)
+            self.assertEqual(list(Path(d).rglob('*.*')), [])
+            with answer(good) as get: self.assertEqual((voice.tinyasr._file('models/x', sha), voice.tinyasr._file('models/x', sha), get.call_count), (good, good, 1))
+            next(p for p in Path(d).rglob('*') if p.is_file()).write_bytes(b'broken')
+            with answer(good): self.assertEqual(voice.tinyasr._file('models/x', sha), good, 'one damaged on disk comes down again')
+
+
 class HintIsNotHeard(unittest.TestCase):
     """The owner, 2026-11-24: a silent voice note from the phone (ogg/opus - no loudness the gate can measure) came in as the shared vocabulary
     and nothing else: the recogniser handed the silence back as the very terms we biased it with. Our own hint is never his words."""

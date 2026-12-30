@@ -89,6 +89,7 @@ openai_stt: Turns speech into text, accurate and cheap
 deepgram: Turns speech into text, fast, with free credit to start
 elevenlabs_stt: Turns speech into text in 99 languages
 stt_server: Turns speech into text on your own server
+tinyasr: Turns speech into text on this computer, fast and free
 local_whisper: Turns speech into text on this computer, for free
 openai_image: Draws pictures, with words in them you can read
 azure_openai_image: Draws pictures from your company's Azure account

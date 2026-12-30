@@ -950,6 +950,16 @@ const META = {
       "Test sends a second of silence. Enable to transcribe voice notes and power the mic."],
     agent: ["Check whether a server already answers: GET http://127.0.0.1:8000/v1/models (speaches) and the whisper.cpp / LocalAI ports the owner names. If none, ask which they want and install it yourself (pip install speaches, then start it as a background process); confirm /v1/models lists a model.",
       "Save base_url and model in ConfigJson (no Secret unless the server wants one), Test (POST {base}/api/connectors/{cid}/test{hdr}), turn it on, SETUP DONE."] },
+  tinyasr: { group: "AI — voice", channel: "ai", srcLabel: null,
+    fields: [["language code (default en)", "language"]],
+    secretLabel: null,
+    desc: "Speech to text on this computer, no key and no server. Fast on an ordinary laptop, and the audio never leaves the computer.",
+    howto: ["Press Test. The first one adds two small packages and downloads the model for your language, about 90 MB in all.",
+      "Speak another language? Put its code in the box, such as es, fr or he. One language at a time.",
+      "Names it gets wrong? Add them to the shared voice vocabulary and it listens for them.",
+      "Turn it on, and voice notes and the mic are transcribed here."],
+    agent: ["Leave the language blank for English, else save its code as language in ConfigJson.",
+      "Test (POST {base}/api/connectors/{cid}/test{hdr}) - tell the owner the first one downloads about 90 MB - turn it on, SETUP DONE."] },
   local_whisper: { group: "AI — voice", channel: "ai", srcLabel: null,
     fields: [["model size (default small; base is faster, medium is more accurate)", "model"], ["language code (optional)", "language"],
       ["device (default cpu; cuda with an NVIDIA GPU)", "device"]],
@@ -2179,7 +2189,7 @@ export const connCardOf = (c, sources, go, plain = false) => {
   const roles = String(c.Roles || "").split(",").filter((r) => r && r !== "notify");
   // ...the catalogue's own line, in plain words too (connectorCatalog.cardStatus) - and its state said, not read back out of those words
   const status = cardStatus(c, { roles, srcs, label: m.srcLabel || "sources", hasRead: Boolean(c.LastSyncAt && firstRead(c)), checked: c.LastSyncAt ? timeAgo(c.LastSyncAt) : "",
-    keyNote: ["ollama", "local_whisper"].includes(c.Type) ? "no key needed" : c.Type === "stt_server" ? "your own server" : "" });
+    keyNote: ["ollama", "local_whisper", "tinyasr"].includes(c.Type) ? "no key needed" : c.Type === "stt_server" ? "your own server" : "" });
   const [state, said] = plain ? plainState(c) : [litOf(c), status];
   // the product's own logo wins over the channel glyph: five AI cards sharing one sparkle,
   // or Jira and Linear both wearing 'boards', tells you nothing about which is which
@@ -2577,7 +2587,7 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
           haystack: "custom shared voice vocabulary words phrases domain names acronyms",
           go: () => setOpen({ kind: "voice-vocabulary" }) },
         ...channelCards(["gemini_stt", "groq_stt", "openai_stt", "deepgram", "elevenlabs_stt", "assemblyai", "speechmatics", "gladia", "azure_speech",
-          "amazon_transcribe", "stt_server", "local_whisper"]),
+          "amazon_transcribe", "stt_server", "tinyasr", "local_whisper"]),
         ...catalogCards("AI — voice"),
       ] },
     // a picture when something asks for one: an agent drawing a diagram for a report, or the

@@ -687,6 +687,14 @@ def _provider_options(store) -> list:
     return out
 
 
+def _card_models(store, o: dict) -> list:
+    """Every model AI card `o` can run, its own first - as last listed (llm.connector_models), shaped as a CLI's are. It carried only the one
+    its box names, so Dual mode's lists offered one model of a card that has several.
+    Not listed yet: none, and each picker does what it did."""
+    ms = (llm_mod.connector_models(store, o['connector_id'], for_picker=True) or {}).get('models') or []
+    return [{'id': m, 'label': m} for m in dict.fromkeys([o.get('model'), *ms]) if m] if ms else []
+
+
 def brain_options(store, keep: str = '') -> list:
     """The brains a general hand-off can choose - one entry per CLI tool that runs here, then the API connectors. A hand-off
     asks which BRAIN runs the job; which PROFILE it is, is a separate question (the 2026-09-16 split)."""
@@ -701,7 +709,7 @@ def brain_options(store, keep: str = '') -> list:
     out = [{**o, 'agent': o['pick'][4:], 'models': climodels.catalog(o['cmd'])['models'], 'browser': True,
             'signed_out': tests.get(o['pick'][4:]) is False}
            for o in options if o.get('type') == 'cli' and hub_agents.runs_here(brains.get(o['pick'][4:]))]
-    options = [{**o, 'browser': False} if o.get('type') != 'cli' else o for o in options]
+    options = [{**o, 'browser': False, 'models': _card_models(store, o)} if o.get('type') != 'cli' else o for o in options]
     out += [o for o in options if o.get('type') != 'cli']
     # ...but a pick already in use never vanishes from its own picker. Collapsing five Claude
     # profiles into one entry would otherwise blank the dropdown of a chat running on the fourth.

@@ -36,5 +36,18 @@ class ModelListTests(unittest.TestCase):
             self.assertEqual(llm.list_models('openai', {}, 'k'), ['gpt-4o-mini'])
 
 
+def test_dual_mode_offers_every_model_of_an_ai_card_its_own_first():
+    from taskuary import debate, general
+    from taskuary.store import MemoryStore
+    s = MemoryStore(); cid = s.save_connector({'Type': 'hipaa_ai', 'Name': 'HIPAA AI', 'ConfigJson': '{"model": "quick-1"}', 'Secret': 'k', 'Active': 1}, 'owner')
+    row = lambda: next(o for o in general.brain_options(s) if o['pick'] == f'connector:{cid}')
+    with mock.patch.dict(llm._models_cache, {cid: (0, {'models': ['hard-1', 'quick-1', 'claude-x']})}):
+        assert [m['id'] for m in row()['models']] == ['quick-1', 'hard-1']
+        p = f'connector:{cid}'
+        assert debate.pair(p, 'quick-1', p, 'hard-1', [row()]) == [[p, 'quick-1'], [p, 'hard-1']]
+    llm._models_cache.pop(cid, None)
+    assert not row()['models'] and row()['model'] == 'quick-1'
+
+
 if __name__ == '__main__':
     unittest.main()

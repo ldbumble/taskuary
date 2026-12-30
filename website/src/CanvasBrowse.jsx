@@ -45,7 +45,7 @@ const FADE = 56, edges = (el) => { const left = el.scrollLeft, right = el.scroll
 // The frame every area draws through. sections: [{key, label, n}]; cards: [{key, title, sub, badge, icon, onOpen}];
 // detail: the view's own element for the one open card, or null. `openLabel` names the open card for the assistant. `lands`: the detail brings
 // a place inside it into view itself (a search hit's setting, appLinks.focusPlace) - the frame moves nothing, so the press is one move
-export function BrowseFrame({ title, area = "", summary, sections: allSections = [], section, onSection, note, cards = [], detail = null,
+export function BrowseFrame({ title, area = "", summary, sections = [], section, onSection, note, cards = [], detail = null,
   openLabel = "", openKey = null, search = null, tools = null, onOpenCard, live = true, empty = null, query = "", plain = "", searched = "", onReopen = null, wide = false, noneAction = null,
   onePage = false, lands = false }) {
   // ONE WAY TO SAY A PAGE'S BOX FOUND NOTHING (verify, 2026-10-20): a page that forgot to pass its own line said "Nothing here." under
@@ -54,7 +54,7 @@ export function BrowseFrame({ title, area = "", summary, sections: allSections =
   // ...and a page with nothing opened on it still says WHERE the owner is: a question typed over the Connections wall went to the
   // assistant with no context at all, and "which AI agent tool do I need for this thing to work" was answered about the app in
   // general (the owner, 2026-10-01: "the open field should be the top of query ... that is current context")
-  const sectionLabel = allSections.find((s) => s.key === section)?.label || "";
+  const sectionLabel = sections.find((s) => s.key === section)?.label || "";
   const where = `the ${title} page${sectionLabel ? `, ${sectionLabel} section` : ""} - nothing opened on it yet`;
   useEffect(() => { if (live) onOpenCard?.(detail ? openLabel : where); }, [live, detail, openLabel, where, onOpenCard]);
   // a card opened, or a section picked, is brought into view - the conversation above it does not move
@@ -70,18 +70,18 @@ export function BrowseFrame({ title, area = "", summary, sections: allSections =
   useEffect(() => { if (live && section != null && !landsAt.current) root.current?.scrollIntoView({ block: "start", behavior: "smooth" }); }, [live, section]);
   // ...the lit chip stands in the middle of a row that slides: at once when the page or the whole picker comes up, moved there when it is pressed.
   // Only the row moves, never the page
-  // Phones already have a scrollable section row. Limit only the wrapped desktop catalogue.
-  const phone = useMediaQuery("(max-width:599.95px)");
-  const [expanded, setExpanded] = React.useState(false);
-  const compact = !phone && area === "connections" && allSections.length > MANY && !folded;
-  const sections = compact && !expanded
-    ? allSections.filter((s, i) => i < 4 || s.key === section)
-    : allSections;
   const chips = useRef(null), many = sections.length > MANY, lit = useRef(null);
+  const [expanded, setExpanded] = React.useState(false);
+  const phone = useMediaQuery("(max-width:599.95px)");
+  const compact = !phone && area === "connections" && many && !folded;
+  const slides = many && !folded && !compact;
+  const visibleSections = compact && !expanded
+    ? sections.filter((s, i) => i < 4 || s.key === section)
+    : sections;
   useLayoutEffect(() => {
     const box = chips.current;
     const place = (behavior) => {
-      if (!many || !box) return;
+      if (!slides || !box) return;
       edges(box);
       const chip = box.querySelector('[aria-pressed="true"]');
       if (!chip || box.scrollWidth <= box.clientWidth + 1) return;
@@ -91,12 +91,12 @@ export function BrowseFrame({ title, area = "", summary, sections: allSections =
     place(lit.current === folded && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto");
     lit.current = folded;
     // ...and again when the row's own width changes: a phone turned on its side, a window drawn narrow
-    if (!many || !box || typeof ResizeObserver === "undefined") return;
+    if (!slides || !box || typeof ResizeObserver === "undefined") return;
     let width = box.clientWidth;
     const seen = new ResizeObserver(() => { if (box.clientWidth !== width) { width = box.clientWidth; place("auto"); } });
     seen.observe(box);
     return () => seen.disconnect();
-  }, [many, section, folded, sections.length]);
+  }, [slides, section, folded, sections.length]);
   return (
     <Box ref={root} data-tq-view-label={detail ? openLabel : where} sx={{ display: "flex", flexDirection: "column", gap: 1.25, scrollMarginTop: "54px" }}>
       {/* 1. sections */}
@@ -115,10 +115,10 @@ export function BrowseFrame({ title, area = "", summary, sections: allSections =
         {!!sections.length && (
           // ...the shelves (each with its count) and the presses that make a new one (none) each a group that wraps as one: "+ New skill"
           // stood alone on a line of its own under the other three (the walk, 2026-11-21)
-          <Box ref={chips} onScroll={many ? (e) => edges(e.currentTarget) : undefined} data-tq-browse-chips={many && !folded ? "slides" : ""} sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 1.5, ...(many && !folded ? slideSx : {}) }}>
+          <Box ref={chips} onScroll={slides ? (e) => edges(e.currentTarget) : undefined} data-tq-browse-chips={slides ? "slides" : ""} sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 1.5, ...(slides ? slideSx : {}) }}>
             {/* ...and a group with nothing in it is not drawn: empty, it still took its gap - Settings' chips stood 8px off the page's edge */}
-            {[true, false].filter((shelf) => sections.some((s) => (!folded || s.key === section) && (s.n != null) === shelf)).map((shelf) => <Box key={String(shelf)} data-tq-browse-group={shelf ? "shelves" : "new"} sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
-              {sections.filter((s) => (!folded || s.key === section) && (s.n != null) === shelf).map((s) => (
+            {[true, false].filter((shelf) => visibleSections.some((s) => (!folded || s.key === section) && (s.n != null) === shelf)).map((shelf) => <Box key={String(shelf)} data-tq-browse-group={shelf ? "shelves" : "new"} sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+              {visibleSections.filter((s) => (!folded || s.key === section) && (s.n != null) === shelf).map((s) => (
                 <Box key={s.key} component="button" type="button" data-tq-browse-chip={s.key} aria-pressed={section === s.key}
                   onClick={() => onSection(s.key)} sx={{ ...chipSx(section === s.key),
                     ...(!shelf && area === "reports" ? { borderRadius: 1, fontWeight: 600, color: section === s.key ? "#fff" : INK } : {}) }}>
@@ -128,7 +128,7 @@ export function BrowseFrame({ title, area = "", summary, sections: allSections =
             </Box>)}
             {compact && <Box component="button" type="button" aria-expanded={expanded}
               onClick={() => setExpanded((value) => !value)} sx={{ ...chipSx(false), fontWeight: 600 }}>
-              {expanded ? "Show fewer" : `All categories (${allSections.length})`}
+              {expanded ? "Show fewer" : `All categories (${sections.length})`}
             </Box>}
           </Box>
         )}

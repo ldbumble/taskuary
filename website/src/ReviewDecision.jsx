@@ -605,8 +605,9 @@ function Decision({ review: r, original, closeout, onChanged, onOpenTask, onSent
   const versions = versionsOf(r);
   const vBox = proposal && versions.length && (changeTexts.find((t) => versions.some((v) => v.text.trim() === String(t.now ?? "").trim())) || changeTexts[changeTexts.length - 1]);
   const approved = approvedPreview?.rid === rid ? approvedPreview : null;
-  const sentText = r.FinalText ?? approved?.value ?? (WENT.includes(r.Status) ? "" : value);
-  const sp = wentNow ? { ...sentCardOf(r, sentText), ...(went || {}) } : null;
+  const sentText = approved?.value ?? (WENT.includes(r.Status) ? "" : value);
+  const sp = wentNow ? { ...sentCardOf(r, sentText), ...went } : null;
+  if (sp && r.FinalText != null) sp.text = r.FinalText;
   // ...settled by his press wherever it came from, as the newest read of the page has it (viewOf), though this card's own row is a read behind
   const over = !wentNow && !done && !isOpen(r);
   const shut = wentNow || !!done || over;                 // its words stand as they went: nothing to edit

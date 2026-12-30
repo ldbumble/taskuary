@@ -166,13 +166,14 @@ def _asks_him(store, d) -> dict:
     # ...the message its card answers, as the send itself reads it (verdicts); what came after that is said as later
     asked = [m for m in ms if m['MessageId'] in of] or ms[-3 if d['sort'] == 'trust' else -1:]; since = [m for m in ms if of and m['MessageId'] > max(of)][-2:]
     wrote = lambda xs: '\n\n'.join(f"{m.get('FromName') or m.get('FromEmail') or ''}, {m.get('SentAt') or ''}: {str(m.get('BodyText') or '')[:900]}" for m in xs)
-    return {k: v for k, v in {'waits_for_their_press': d['what'], 'the_same_press_starts': [x['title'] for x in d.get('starts') or ()], 'the_same_press_trusts': d.get('people'), 'and_from_then_on': d.get('after'), 'state': d['state'], 'title': d['title'], 'about': str(t.get('Summary') or '')[:600],
+    return {k: v for k, v in {'waits_for_their_press': d['what'], 'the_same_press_starts': [x['title'] for x in d.get('starts') or ()], 'the_same_press_trusts': d.get('people'), 'and_from_then_on': (d.get('hold') or {}).get('after'), 'state': d['state'], 'title': d['title'], 'about': str(t.get('Summary') or '')[:600],
                               'what_was_written_to_them': wrote(asked), 'written_since': wrote(m for m in since if m not in asked), 'its_agent_said': _agent_said(store, d['tid'])[-900:],
                               'on_its_card': '\n'.join(his_words(r) or str(r.get('DraftText') or '') for r in cards)[:900], 'it_goes': '\n'.join(filter(None, (_goes(store, r) for r in cards)))[:600], 'its_reason': '\n'.join(str(r.get('Reason') or '') for r in cards)[:400]}.items() if v}
 def _drawn(store, d) -> str:
     "What his press on it would send, by one name: what was said of it is of that, and of nothing written there since. His own edit is his, and changes no reason."
     rs = [r for i in d['rids'] if (r := store.get_review(i))]
-    return hashlib.sha1(json.dumps([[verdicts.draft_revision(store, r), _goes(store, r), r.get('Reason')] for r in rs], default=str).encode()).hexdigest()[:12]
+    does = origin.trust_covers(store, d['tid']) if d['sort'] == 'trust' else {}; grants = [(does.get('hold') or {}).get('seen'), does.get('people'), does.get('starts')]          # ...a Trust: whom it covers and what it starts, as they are by now
+    return hashlib.sha1(json.dumps([grants, *([verdicts.draft_revision(store, r), _goes(store, r), r.get('Reason')] for r in rs)], default=str).encode()).hexdigest()[:12]
 def _why(store, p) -> str:
     "What he was told of it, while it is of what stands there: another draft or another way for it to go since, and its card says the rest itself."
     if p.get('drawn') and p.get('why') and not p.get('came') and _drawn(store, p['d']) != p['drawn']: return _background(store, p['d'])
@@ -307,7 +308,7 @@ def show(store, st, waits, did: str):
     "Show: that very decision, over what he was on, which comes back after it."
     d, f = next((d for d in waits if d['id'] == did), None), _row(store, st['focus'])
     if not d: raise LookupError('That one was settled already.')
-    if f and 'd' in f and f['d']['id'] == did: return
+    if f and 'd' in f and f['d']['id'] == did and not _over(store, f, waits): return
     _aside(store, st, waits); _put(store, st, ('d', d), ())
 def handed(store, tid: int):
     "His words went to the agent of the item on his table: it is that agent's now, and the walk may go on."
@@ -376,8 +377,8 @@ def asks(store, words: str, at: str = None, llm=None) -> str:
     f = _row(store, at) if at else None
     last = f and store._one('SELECT Body FROM comment WHERE TaskId=? AND ActorType=? AND CommentId>? ORDER BY CommentId DESC LIMIT 1', (metachat._dock(store), general.ASSISTANT_TYPE, f.get('after') or 0))
     got = _asked(store, LEAVES, (f"THE LAST THING SAID TO THEM:\n{last['Body']}\n\nTHEIR LINE:\n" if last else '') + words + (f"\n\nTHE QUESTION IN FRONT OF THEM, from the agent on {q['title']}:\n{q['what']}" if q else ''), llm)
-    said = [k for k, can in (('leaves', at and going(store)), ('old', going(store)), ('answers', q)) if got.get(k) is True and can]
-    return said[0] if len(said) == 1 else ''
+    said = [k for k in ('leaves', 'old', 'answers') if got.get(k) is True]          # ...it says two things: it says none, whichever of them could be done here
+    return said[0] if len(said) == 1 and (q if said[0] == 'answers' else going(store) and (at or said[0] == 'old')) else ''
 def old(store, words: str, llm=None) -> bool:
     "He asks to go through his old open tasks: the model names them of all that stand open, and their list comes up now, over what he was on, which comes back after it. False where it names no two."
     with railwalk.seated(metachat.SEAT):
@@ -390,7 +391,9 @@ def old(store, words: str, llm=None) -> bool:
     return 'sweep' in pick and _bring(store, pick)
 @_moving
 def _bring(store, st, waits, pick) -> bool:
-    _aside(store, st, waits); _put(store, st, ('s', {'sweep': pick['sweep']}), (), why=pick['why'] if all(_stands(store, x['tid']) == x['stands'] for x in pick['sweep']) else ''); return True
+    now = [x for x in pick['sweep'] if _stands(store, x['tid']) == x['stands']]          # ...one something was said on since is not on it, nor what was said of them all
+    if len(now) < 2: return False
+    _aside(store, st, waits); _put(store, st, ('s', {'sweep': now}), (), why=pick['why'] if len(now) == len(pick['sweep']) else ''); return True
 
 
 def _words(store, tid) -> str | None:

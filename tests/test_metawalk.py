@@ -648,7 +648,7 @@ def test_a_trust_says_what_else_it_starts(w, monkeypatch):
     elsewhere = held('To the other mailbox', 'gail'); s._exec("UPDATE message SET SourceName='alex@portal.example' WHERE TaskId=?", (elsewhere,))
     assert origin.starts_too(s, a) == [b], 'never one that is held for somebody else as well, or came to a mailbox this press is not for'
     assert elsewhere in [x['tid'] for x in trusts()], '...which asks for itself'
-    assert len(origin.trust_covers(s, both)['people']) == 1 and origin.trust_covers(s, both)['people'][0] not in origin.hold(s, both)['who'].lower() and origin.trust_covers(s, both)['starts'] == [a, b, other] and 'next messages' in origin.trust_covers(s, both)['after'], 'all it trusts and starts is named before it'
+    assert len(origin.trust_covers(s, both)['people']) == 1 and origin.trust_covers(s, both)['people'][0] not in origin.hold(s, both)['who'].lower() and origin.trust_covers(s, both)['starts'] == [a, b, other] and 'next messages' in origin.trust_covers(s, both)['hold']['after'], 'all it trusts and starts is named before it'
     d = next(d for d in trusts() if d['tid'] == both); assert len(d['people']) == 1; s.update_task(both, {'Status': 'waiting'}, 'owner'); s.update_task(both, {'Status': 'dropped'}, 'owner')
     d = next(d for d in trusts() if d['tid'] == a); assert d['starts'] == [{'tid': b, 'title': 'Reconcile the feed'}] and b not in [x['tid'] for x in trusts()], 'one press on a person is asked once'
     seen, press = origin.hold(s, a)['seen'], lambda also: c.post(f'/api/tasks/{a}/trust', params={'seen': origin.hold(s, a)['seen'], 'also': also})
@@ -744,8 +744,33 @@ def test_a_trust_is_told_whole_and_pressed_as_it_was_drawn(w, monkeypatch):
     s, c = w; monkeypatch.setattr(server, '_trust_start', lambda t, *a: (t, ''))
     t = s.create_task({'Title': 'Order badges', 'Kind': 'general', 'Status': 'open', 'Origin': 'stranger'}, 'triage')
     wrote = lambda who, n: s.add_message({'TaskId': t, 'Channel': 'email', 'SourceName': 'alex@northwind.example', 'FromName': who, 'FromEmail': f'{who}@vendor.example', 'Subject': 'Badges', 'BodyText': 'Please do it.', 'ExternalId': f'b{n}', 'ConversationId': 'b', 'SentAt': f'2026-12-27 09:0{n}:00', 'Status': 'routed'})
-    wrote('gail', 1); d = read(c)['decisions'][0]; assert d['seen'] == origin.hold(s, t)['seen'] and 'next messages' in metawalk._asks_him(s, d)['and_from_then_on']
-    wrote('omar', 2); r = c.post(f'/api/tasks/{t}/trust', params={'seen': d['seen'], 'also': ''}); assert r.status_code == 409 and origin.hold(s, t), 'drawn for Gail alone, it grants nobody else'
+    wrote('gail', 1); d = read(c)['decisions'][0]; assert d['hold']['seen'] == origin.hold(s, t)['seen'] and 'next messages' in metawalk._asks_him(s, d)['and_from_then_on']
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda *x, **y: json.dumps({'rows': [1], 'why': 'Gail is known to you.'})); go(c, 'begin'); assert on(c)['why'] == 'Gail is known to you.'
+    wrote('omar', 2); assert 'Gail is known' not in on(c)['why'] and 'Gail is known' not in metawalk.told(s), 'said of Gail alone, it is not said of two'
+    r = c.post(f'/api/tasks/{t}/trust', params={'seen': d['hold']['seen'], 'also': ''}); assert r.status_code == 409 and origin.hold(s, t), 'drawn for Gail alone, it grants nobody else'
+
+
+def test_look_brings_back_the_last_card_he_passed_when_nothing_else_is_left(w, monkeypatch):
+    s, c = w; email(s, c, task(s, 'Offsite'), 'erin@northwind.example', '09:00'); monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None); go(c, 'begin'); did = on(c)['d']['id']
+    for _ in range(3):
+        if (f := read(c)['walk']['focus']) is None: break
+        c.post('/api/metachat/focus', json={'do': 'move', 'id': f}); c.post('/api/metachat/focus', json={'do': 'on'}) if read(c)['walk']['ready'] else None
+    assert read(c)['walk']['focus'] is None and read(c)['decisions']; c.post('/api/metachat/focus', json={'do': 'show', 'id': did}); assert on(c)['d']['id'] == did
+
+
+def test_a_reading_that_says_two_things_does_neither(w, monkeypatch):
+    s, c = w; both = lambda *a, **k: '{"leaves": true, "answers": true, "old": false}'; d = {'target': 'q', 'tid': 1, 'title': 'Signs', 'what': 'Which size?'}
+    for q, on_ in ((d, False), (None, True)):
+        monkeypatch.setattr(metawalk, 'question', lambda *a, q=q: q); monkeypatch.setattr(metawalk, 'going', lambda st, on_=on_: on_)
+        assert metawalk.asks(s, 'what is next?', at='x', llm=both) == ''
+
+
+def test_an_old_task_somebody_wrote_on_meanwhile_is_not_on_the_list_he_asked_for(jobs, monkeypatch):
+    s, c, t = jobs; go(c, 'begin'); late = []
+    def ai(system, user, **k):
+        if system != metawalk.ADVICE: return json.dumps({'rows': [1, 2, 3], 'why': 'All three are old.'})
+        late.append(s.add_comment(t[0], 'gail', 'We need this after all.', 'user')); return json.dumps({'tasks': [{'row': n, 'is': 'over', 'why': 'Done.'} for n in (1, 2, 3)]})
+    assert metawalk.old(s, 'the old ones', ai) and late; f = on(c); assert t[0] not in [x['tid'] for x in f['sweep']] and len(f['sweep']) == 2 and not f.get('why')
 
 
 def test_what_waits_for_him_is_not_left_behind_finished_work_that_keeps_coming(w, monkeypatch):

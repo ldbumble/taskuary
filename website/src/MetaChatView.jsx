@@ -228,7 +228,7 @@ function Decision({ d, why, does, open, active: shows, onSettled, onOpenTask, fo
   const [over, setOver] = useState(false), live = active && (open || !over);
   const { list, load, failed } = useConversation(d.tid, live), [read, setRead] = useState(false), changed = useNewest(() => { load(); });
   const card = cardIn(list, d), ask = card ? null : askIn(list, d), trust = d.sort === "trust", land = d.sort === "land", permit = d.sort === "permit";
-  const found = !!card || !!ask || (trust && open && !!list?.hold) || (permit && open), past = land && !!card && landedOver(list, card);
+  const found = !!card || !!ask || (trust && open && !!does?.hold) || (permit && open), past = land && !!card && landedOver(list, card);
   const waits = card ? card.status === "pending" : !!ask?.q.open, settled = settledIn(card, ask, d, open), done = settled && isOver(card, ask, open);
   // ...its card not in the list held, or that list not read: asked again until it is there - or, no longer his, until a list asked for since lacks it
   useEffect(() => { if (!live || found && !failed) return undefined;
@@ -247,7 +247,7 @@ function Decision({ d, why, does, open, active: shows, onSettled, onOpenTask, fo
       : card ? <Conversation items={[{ ...card, kind: "card" }]} drawCard={draw} landing={landing} name="Agent" tid={d.tid} onChanged={changed} />
       : permit && open ? said(`${wants(d)}. Allow or refuse it in its task, on the terminal's own screen.`)
       : ask ? <AskedCard qs={ask.qs} onAnswer={waits ? answer : null} />
-      : found ? <HeldStart taskId={d.tid} hold={list.hold} does={does} onChanged={changed} />
+      : found ? <HeldStart taskId={d.tid} hold={does.hold} does={does} onChanged={changed} />
       : failed ? null
       : over ? said(`This no longer waits on you: ${d.what}.`)
       : <CircularProgress size={18} sx={{ my: 2 }} />}

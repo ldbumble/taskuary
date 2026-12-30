@@ -262,9 +262,9 @@ test("a settled card is read no more, and one hidden with the tab reads nothing"
 });
 
 test("a stranger's Trust covers what its line had read, and a landing press names the work he saw", { timeout: 60000 }, async (t) => {
-  const T = { ...d(11, "Printer quote"), id: "11:trust:11:1", key: "trust:11:1", sort: "trust", rids: [], what: "Trust Ray", starts: [{ tid: 14, title: "Parking plan" }], people: ["Omar Keller"], after: "Their next messages start an agent too.", seen: "as-drawn" }, L = { ...d(12, "Fix rounding"), id: "12:land:5", key: "land:5", sort: "land", rids: [], what: "the branch" };
+  const T = { ...d(11, "Printer quote"), id: "11:trust:11:1", key: "trust:11:1", sort: "trust", rids: [], what: "Trust Ray", starts: [{ tid: 14, title: "Parking plan" }], people: ["Omar Keller"], hold: { line: "You have not trusted ray@other.example yet.", person: "Trust Ray", seen: "as-drawn", after: "Their next messages start an agent too." } }, L = { ...d(12, "Fix rounding"), id: "12:land:5", key: "land:5", sort: "land", rids: [], what: "the branch" };
   world.decisions = [T, L]; world.posts = []; world.rev += 1;
-  world.lists[11] = { items: [], hold: { line: "You have not trusted ray@other.example yet.", person: "Trust Ray", seen: "ab12" } };
+  world.lists[11] = { items: [], hold: { line: "You have not trusted omar@other.example yet.", person: "Trust Omar", seen: "ab12" } };
   world.lists[12] = { items: [{ kind: "turn", id: "t:1", state: "done", steps: [], cards: [{ id: "land:5", kind: "card", what: "land", status: "pending" }] }] };
   world.landing = { ask: true, own: true, ahead: 1, changed: 1, plus: 2, minus: 1, files: [], branch: "fix-rounding", base: "master", shown: "a@1", answers: [{ how: "merge", label: "Merge commit" }], proposal: { how: "merge", why: "ready" } };
   fresh(); const page = (await mount())(() => {}), { el } = page; t.after(() => { page.close(); window.close(); });

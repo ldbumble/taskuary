@@ -37,6 +37,9 @@ test("a report's rows say their chart, their columns' decimals and one line of w
   assert.equal(reportSummary([2024, 2025, 2026].map((year, i) => ({ year, revenue: 100 + i }))), "3 rows · peak 102 on 2026, the latest", "a year is when, not how much");
   for (const c of ["report_year", "FY", "Year of hire", "ReportYear"]) assert.equal(reportSummary([2024, 2025, 2026].map((y) => ({ [c]: y, headcount: 112 }))), "3 rows · peak 112 on 2024, latest 112", c);
   assert.equal(reportSummary([2024, 2025, 2026].map((period) => ({ period, headcount: 112 }))), "3 rows · peak 112 on 2024, latest 112");
+  assert.equal(reportSummary([[2025, "East"], [2025, "West"], [2026, "East"], [2026, "West"]].map(([period, site]) => ({ site, period, headcount: 112 }))), "4 rows · largest East at 112", "a year said twice is a year still");
+  assert.equal(reportSummary([202601, 202602, 202603].map((fiscal_period) => ({ fiscal_period, headcount: 112 }))).includes("in all"), false);
+  assert.equal(reportSummary([{ period: 2026, headcount: 112 }]), "2026 · 112 headcount");
   assert.equal(reportSummary([1, 2, 3].map((report_month) => ({ report_month, headcount: 112 }))).includes("in all"), false);
   assert.equal(reportSummary([{ site: "Lakeview", headcount: 112 }]), "Lakeview · 112 headcount", "one row is not ranked against itself");
   assert.equal(reportSummary([1, 2].map((y) => ({ site: `S${y}`, years_open: y }))), "2 rows · 3 years open in all · largest S2 at 2 (67%)", "how many years is how much");

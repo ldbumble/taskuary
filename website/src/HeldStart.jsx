@@ -10,7 +10,7 @@ import { Box, Button, CircularProgress, Typography } from "@mui/material";
 import { TRUST_PRESS, trustTask } from "./trustTask.js";
 import { heldPointer } from "./strangerLine.js";
 import { cleanText } from "./ui.jsx";
-export default function HeldStart({ taskId, hold, onChanged, onRow = false, quiet = false, does = null }) {
+export default function HeldStart({ taskId, hold, onChanged, onRow = false, quiet = false, does = null, onOpenTask = null }) {
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const trust = async () => {
     setBusy(true); setErr("");
@@ -37,7 +37,7 @@ export default function HeldStart({ taskId, hold, onChanged, onRow = false, quie
       {/* ...`does`: all the same press does, where it is asked once for all of it (MetaChat): whom else it trusts, and the other tasks it starts - those and no others */}
       {does?.people?.length > 0 && <Typography sx={{ fontSize: 13.5, mt: 0.75 }} data-tq-trust-people="">This also trusts {does.people.join(", ")}, whose words are on it too.</Typography>}
       {does?.starts?.length > 0 && <Typography component="div" sx={{ fontSize: 13.5, mt: 0.75, "& ul": { m: 0, pl: 2.25 } }} data-tq-trust-also="">This also starts {does.starts.length === 1 ? "their other task" : `their ${does.starts.length} other tasks`}:
-        <ul>{does.starts.map((x, i) => <li key={x.tid ?? i}>{x.title}</li>)}</ul></Typography>}
+        <ul>{does.starts.map((x, i) => <li key={x.tid ?? i}>{onOpenTask && x.tid ? <Box component="button" type="button" data-tq-trust-opens={x.tid} onClick={() => onOpenTask(x.tid)} sx={{ border: 0, p: 0, bgcolor: "transparent", font: "inherit", color: "var(--tq-link, #41525f)", cursor: "pointer", textAlign: "left", textDecoration: "underline", textUnderlineOffset: "3px" }}>{x.title}</Box> : x.title}</li>)}</ul></Typography>}
       {hold.after && <Typography variant="caption" sx={{ display: "block", color: "var(--tq-faint, #8a857b)", mt: 0.5, ...(does ? { fontSize: 13.5, color: "inherit", mt: 0.75 } : {}) }} data-tq-trust-after="">{hold.after}</Typography>}
       {does && press}
       {err && <Typography role="alert" variant="caption" sx={{ display: "block", color: "var(--tq-danger, #8a3646)", mt: 0.5 }}>{err}</Typography>}

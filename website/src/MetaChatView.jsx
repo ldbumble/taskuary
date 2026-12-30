@@ -175,10 +175,10 @@ function News({ r, active, focus, at, move, onReopen, onOpenTask }) {
     {by.map(({ under, items }) => <Box key={under} sx={{ mb: 1 }}>
       <Typography component="h2" sx={{ fontSize: 13.5, fontWeight: 600, color: INK, mb: 0.25 }}>
         <Box component="button" type="button" data-tq-meta-under-of={under} aria-expanded={!shut.has(under)} onClick={() => fold(under)} sx={{ ...link, fontWeight: 600, color: "inherit", textDecoration: "none" }}>{under} <Box component="span" sx={{ fontWeight: 400, color: DIM }}>{items.length}</Box> <ExpandMoreIcon aria-hidden sx={{ fontSize: 17, color: FAINT, verticalAlign: "-4px", transition: "transform .15s", transform: shut.has(under) ? "rotate(-90deg)" : "none" }} /></Box></Typography>
-      {!shut.has(under) && <div data-tq-meta-lines={under}>{items.map((c) => <Box key={c.key} sx={{ fontSize: 13.5, color: INK, py: 0.25 }}>
+      {!shut.has(under) && <div data-tq-meta-lines={under}>{items.map((c) => <Box key={c.key} sx={{ fontSize: 13.5, color: INK, py: 0.5 }}>
         <Box data-tq-meta-line-of={c.key} sx={{ display: "flex", flexWrap: "wrap", columnGap: 1, alignItems: "baseline", minWidth: 0 }}>
           <Box component="button" type="button" data-tq-meta-tell={c.key} aria-expanded={open.has(c.key)} onClick={() => turn(c.key)} sx={{ ...link, whiteSpace: "normal", textAlign: "left", textDecoration: "underline", textDecorationColor: "color-mix(in srgb, currentColor 35%, transparent)", "&:hover": { textDecorationColor: "currentColor" } }}>{c.title}</Box>
-          <Typography component="span" sx={{ fontSize: 12.5, color: DIM, minWidth: 0, overflowWrap: "anywhere" }}>{saidOf(c)}</Typography></Box>
+          {saidOf(c) && <Typography component="span" sx={{ flexBasis: "100%", fontSize: 12.5, color: DIM, minWidth: 0, overflowWrap: "anywhere" }}>{saidOf(c)}</Typography>}</Box>
         {open.has(c.key) && <Box sx={{ my: 1 }}><Whole c={c} turn={c.turn} active={active} onDone={() => {}} onOpenTask={onOpenTask} />
           {c.tid && <Box component="button" type="button" onClick={() => onOpenTask(c.tid)} sx={{ ...link, fontSize: 12.5, mt: 0.5 }}>Open the task</Box>}</Box>}</Box>)}</div>}</Box>)}
     <Moves r={r} move={move} next="batch" />
@@ -251,7 +251,7 @@ function Decision({ d, why, does, open, active: shows, onSettled, onOpenTask, fo
       : card ? <Conversation items={[{ ...card, kind: "card" }]} drawCard={draw} landing={landing} name="Agent" tid={d.tid} onChanged={changed} />
       : permit && open ? said(`${wants(d)}. Allow or refuse it in its task, on the terminal's own screen.`)
       : ask ? <AskedCard qs={ask.qs} onAnswer={waits ? answer : null} />
-      : found ? <div className="tq-turn-frame tq-mt-trust"><HeldStart taskId={d.tid} hold={does.hold} does={does} onChanged={changed} /></div>
+      : found ? <div className="tq-turn-frame tq-mt-trust"><HeldStart taskId={d.tid} hold={does.hold} does={does} onChanged={changed} onOpenTask={onOpenTask} /></div>
       : failed ? null
       : over ? said(`This no longer waits on you: ${d.what}.`)
       : <CircularProgress size={18} sx={{ my: 2 }} />}

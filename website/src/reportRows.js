@@ -11,12 +11,11 @@ export const jsonRows = (text) => {
 // number in every row is the measure, the first that is not is the name, and a run of dates is one line over time rather than bars
 export const numOf = (v) => (typeof v === "number" ? v : typeof v === "string" && /^\s*-?\$?[\d,]*\.?\d+\s*$/.test(v) ? Number(v.replace(/[$,\s]/g, "")) : null);
 const DATED = /^\s*(\d{4}[- ]?Q[1-4]|Q[1-4]\b|FY ?'?\d{2}|(January|February|March|April|May|June|July|August|September|October|November|December)\b|\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}(\/\d{2,4})?|\d{4}-\d{2}|[A-Z][a-z]{2} \d{1,2})/;
-const PERIOD = /^(fiscal[ _]?)?(year|quarter|month|week)$/i, YEAR = /year|(^|[^a-z])(yr|fy)([^a-z]|$)/i;
-// ...a column of when: the period it is of by its name, or years under a name that says so (report_year, FY)
-// ..., a month's or a week's number, or years that run one after another under any name at all
-const NTH = /(^|[ _])(month|quarter|week|period)([ _]|$)/i;
-const isPeriod = (rows, c) => { const v = rows.map((r) => r[c]).filter((x) => x != null && x !== "").map((x) => String(x).trim()), years = v.every((x) => /^(19|20)\d\d$/.test(x));
-  return PERIOD.test(c) || (NTH.test(c) && v.every((x) => /^\d\d?$/.test(x) && +x <= 53)) || (years && (YEAR.test(c) || (v.length > 1 && (v.every((x, i) => !i || +x > +v[i - 1]) || v.every((x, i) => !i || +x < +v[i - 1]))))); };
+// a column of WHEN, never a measure: a month's, quarter's or week's number by its name, or years (2026, 202601) in every row, whatever it is
+// called and however often one comes back - amounts that all happen to look like years lose a total, and nothing false is said
+const NTH = /(^|[ _])(year|month|quarter|week|period)([ _]|$)/i, WHEN = /^(19|20)\d\d(0[1-9]|1[0-2])?$/;
+const isPeriod = (rows, c) => { const v = rows.map((r) => r[c]).filter((x) => x != null && x !== "").map((x) => String(x).trim());
+  return v.every((x) => WHEN.test(x)) || (NTH.test(c) && v.every((x) => /^\d\d?$/.test(x) && +x <= 53)); };
 export const colWords = (c) => String(c || "").replace(/_/g, " ").trim();
 export function reportShape(rows) {
   const cols = [...new Set((rows || []).flatMap((r) => Object.keys(r)))];

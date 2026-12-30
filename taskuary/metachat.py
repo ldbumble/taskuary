@@ -296,6 +296,8 @@ def gate(store, kind: str, p: dict) -> dict | None:
     from . import metawalk
     if MAY.get(kind) == SHOW: return None
     on, op = _named(store, kind, p), _OP.get()
+    # ...an answer that names no task is to the question he wrote under: its tool says so
+    if kind in ('agent.answer', 'answer_agent') and not on and not _handle(p) and (q := metawalk.question(store, _params(op)['at'])): return _is_for(q['tid'], q['target'])
     if MAY.get(kind) == OFFER and on and on.get('tid') and (store.get_task(on['tid']) or {}).get('Status') not in ('done', 'dropped'):
         # ...the answer to the question he wrote under is that question's, a file with it too: given to the task as words beside it, it was refused for the very question it answers
         q = kind in ('agent.answer', 'answer_agent') and metawalk.question(store, _params(op)['at'])

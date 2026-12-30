@@ -456,10 +456,11 @@ def test_a_file_he_adds_under_a_question_is_no_answer_a_quick_model_gives_for_hi
 
 
 
-def test_an_answer_with_a_file_is_the_questions_it_was_written_under(w):
+@pytest.mark.parametrize('named', [True, False])
+def test_an_answer_with_a_file_is_the_questions_it_was_written_under(w, named):
     s, c = w; tid = task(s, 'Renew the plan'); question(s, c, tid, '09:00'); c.post('/api/metachat/focus', json={'do': 'begin'}); from taskuary import metawalk
     with mock.patch.object(concierge, 'brain', lambda *a, **k: None): f = metawalk.state(s)['focus'] or metawalk.advance(s) or metawalk.state(s)['focus']
-    got = metachat.turn(s, 'l1', 'Basic, see attached', [paper()], at=f, llm=lambda system, *a, **k: 'CALL: {"kind": "agent.answer", "params": {"ref": "TQ-%04d", "text": "Basic"}}' % tid)
+    got = metachat.turn(s, 'l1', 'Basic, see attached', [paper()], at=f, llm=lambda system, *a, **k: 'CALL: {"kind": "agent.answer", "params": {%s"text": "Basic"}}' % (f'"ref": "TQ-{tid:04d}", ' if named else ''))
     assert got['state'] != 'failed' and not read(c)['decisions'], got
 
 

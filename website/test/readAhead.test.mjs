@@ -70,7 +70,7 @@ test("each page's reads are the ones its view opens on, and index.html's the fir
   assert.deepEqual(Object.keys(PAGE_READS).sort(), Object.keys(views).sort());
   for (const [page, urls] of Object.entries(PAGE_READS)) for (const u of urls)
     assert.ok(src(views[page]).includes(`api.get("${u.split("?")[0]}"`), `${page}: ${u}`);
-  assert.match(src("HubView.jsx"), /topic: [^,]+, q: [^,]+,\s*kind: [^,]+, sort, status: [^,]+, limit: grouped \? 200 : undefined/, "the Hub's own order, which its address is built in");
+  assert.match(src("HubView.jsx"), /topic: [^,]+, q: [^,]+,\s*kind: [^,]+, sort: "new", status: [^,]+, limit: grouped \? 200 : undefined/, "the Hub's own order, which its address is built in");
   const html = readFileSync(fileURLToPath(new URL("../index.html", import.meta.url)), "utf8");
   const urls = JSON.parse(/for \(const url of (\[[^\]]+\])\)/.exec(html)[1]);
   assert.ok(urls[0] === "/api/funnel/pile?fyi=50" && src("funnelPile.js").includes("FYI_PAGE = 50"));

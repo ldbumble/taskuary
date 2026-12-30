@@ -29,6 +29,7 @@ def state(store) -> dict:
 def _save(store, st): store.set_setting(KEY, json.dumps(st), 'metachat')
 def _row(store, oid) -> dict | None:
     op = store.get_operation(oid) if oid else None
+    if op and op['TargetKind'] != SHOWN: return None          # ...put away with an old chat: nothing said now is about it
     return {**metachat._params(op), 'id': oid, 'tid': op['TargetId']} if op else None
 def _came(store, oid, **came):
     "What became of the row shown, kept on it: his conversation draws it under the card or the item."
@@ -305,9 +306,10 @@ def fresh(store):
     his still to be sent stays. What is being answered is finished first: put away under it, the answer came into the new one."""
     from . import clipool, concierge
     with _GO, railwalk.seated(metachat.SEAT), railwalk._LOCK, store.one_write():
-        if store._one("SELECT 1 AS x FROM operation WHERE TargetKind=? AND Status='running'", (metachat.LINE,)): raise LookupError('An answer is still being written. Press it again when it is done.')
+        if any(metachat._became(store, op)['state'] == 'running' for op in store._rows("SELECT * FROM operation WHERE TargetKind=? AND Status='running'", (metachat.LINE,))): raise LookupError('An answer is still being written. Press it again when it is done.')
         store._exec("UPDATE operation SET TargetKind=TargetKind||'.past' WHERE TargetKind=? OR TargetKind=? AND Status IN ('done','cancelled')", (SHOWN, metachat.LINE))
         dock = general.dock_of(store); general.retire_dock(store); store.set_setting(KEY, '{}', 'metachat'); railwalk._write(store, railwalk._blank())
+        if store._one('SELECT 1 AS x FROM operation WHERE TargetKind=?', (metachat.LINE,)): metachat._dock(store)          # ...what stays stands in the new one from its first read
     if dock: clipool.close(f"{concierge.LIVE_KEY}:{dock['TaskId']}"); store._poke('task-changed', task_id=dock['TaskId'])
 def advance(store, llm=None):
     """The next thing, where he is through with the one on his table: asked by his Next (or that word of his), and by nothing else.

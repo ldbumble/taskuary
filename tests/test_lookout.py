@@ -872,8 +872,8 @@ def test_an_idea_the_look_checked_is_never_taken_off_his_rail_by_a_second_model(
     assert i['Status'] == 'open' and i['DecidedBy'] != 'advisor'
 
 
-def test_it_reads_a_tasks_whole_chat_and_how_past_ones_ended_and_its_idea_keeps_the_research():
-    """The owner, 2026-12-28: "It should see full transcript of every task", "it should know we fixed this later on", "show in expand the research"."""
+def test_it_reads_a_tasks_whole_chat_and_how_past_ones_ended_and_its_idea_keeps_none_of_the_search():
+    """The owner, 2026-12-28: "It should see full transcript of every task", "it should know we fixed this later on"; 2026-12-30: "show what drives the idea not what you searche"."""
     from taskuary import chatlog, general
     s, ids = world()
     tid = s.create_task({'Title': 'Late ledger numbers', 'Kind': 'general', 'Status': 'done'}, 'owner')
@@ -887,8 +887,7 @@ def test_it_reads_a_tasks_whole_chat_and_how_past_ones_ended_and_its_idea_keeps_
     out = lookout.tick(s, brain({'reads': [rd('search_mail', q='invoices waiting'), rd('read_task', id=f'task{tid}')]},
                                 {'ideas': [idea('pitch', 'Invoices wait for approval every week', [ref])]}), force=True)
     act = json.loads(s.get_idea(out['raised'][0])['ActionJson'])
-    assert [r.get('ref') for r in act['research']] == [None, f'task{tid}'] and 'invoices waiting' in act['research'][0]['text'], act['research']
-    assert 'Late ledger numbers' in act['research'][1]['text']
+    assert 'research' not in act and [e['ref'] for e in act['evidence']] == [ref]
 
 
 def test_the_look_is_never_handed_a_list_of_follow_ups():

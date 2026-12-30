@@ -9,8 +9,8 @@ const A = d("rv1"), B = d("rv2"), Q = d("rv3", "question", { what: "Which plan s
 
 test("his agents at work, each with the picture of the step it is on, and those done", () => {
   const now = Date.parse("2026-12-30T10:00:00Z"), at = now / 1000, st = (id, name, args, tool_kind) => ({ id, at, name, args, tool_kind, status: "in_progress" });
-  const { work, done } = agentsOf({ working: [{ tid: 5, title: "Card feed", since: at - 300, steps: [st("a", "Read", { file_path: "a.py" }, "read"), st("b", "Bash", { command: "python totals.py" }, "execute")] },
-    { tid: 7, title: "Notes", since: at - 60, steps: [st("a", "Read", { file_path: "a.py" }, "read")] }, { tid: 6, ref: "TQ-0006" }], done: [{ tid: 8, title: "Spend by site", since: at - 7200 }] }, now);
+  const { work, done } = agentsOf({ working: [{ tid: 5, title: "Card feed", since: at - 300, step: st("b", "Bash", { command: "python totals.py" }, "execute") },
+    { tid: 7, title: "Notes", since: at - 60, step: st("a", "Read", { file_path: "a.py" }, "read") }, { tid: 6, ref: "TQ-0006" }], done: [{ tid: 8, title: "Spend by site", since: at - 7200 }] }, now);
   assert.deepEqual(work.map((r) => [r.title, r.at]), [["Card feed", "5m"], ["Notes", "1m"], ["TQ-0006", ""]]); assert.deepEqual(done.map((r) => [r.title, r.at]), [["Spend by site", "2h"]]);
   assert.ok(work.every((r) => r.icon)); assert.notEqual(work[0].icon, work[1].icon, "the step it is on now"); assert.deepEqual(agentsOf(null), { work: [], asks: [], done: [] });
 });
@@ -88,6 +88,10 @@ test("what is said and what was brought up stand in the order they came, one dec
   assert.deepEqual([drawn[2].state, drawn[2].steps[0].text], ["done", "Hello"], "the answer is the turn his line began");
   // ...at work it is that same turn, so the sign and the words that take its place are one row; and a thing put under a later answer is a line where it stood
   assert.deepEqual(laid([{ id: "l3", role: "user", text: "And now?", state: "running", at: "2026-12-30 09:00:00" }]).map((x) => [x.id, x.state]), [["l3", undefined], ["t:l3:0", "working"]]);
+  // ...two asked before the first was answered: each answer under its own line, whichever comes first
+  const ask = (id, state) => ({ id, role: "user", text: id, state }), two = [ask("a", "done"), ask("b", "running"), { id: "c9", role: "assistant", text: "Erin.", for: "a" }];
+  assert.deepEqual(laid(two).map((x) => [x.id, x.state]), [["a", undefined], ["t:a:0", "done"], ["b", undefined], ["t:b:0", "working"]]);
+  assert.deepEqual(laid([...two.slice(0, 1), ask("b", "done"), two[2], { id: "c10", role: "assistant", text: "Friday.", for: "b" }, { id: "c11", role: "assistant", text: "Noon.", for: "b" }]).map((x) => x.id), ["a", "t:a:0", "b", "t:b:0", "c11"]);
   assert.ok(laid([{ id: "s4", role: "shown", item: { key: "k", title: "Badges" }, came: { did: "below" } }])[0].again);
 });
 

@@ -88,22 +88,23 @@ def waiting(store) -> tuple:
 
 # WHAT EACH AGENT IS AT, beside his conversation: the call it is on, as its own chat's rows have it, or its last words once it is done - read off the newest end of
 # that one task's log, so a long chat costs what a short one does
-TRAIL = 28       # the steps of it his page draws behind the one it is on
 def _at_work(store, tid: int, t: dict) -> dict:
-    "An agent at work: its task, since when, the call it is on or made last in this turn (None before its first), and the ones before it, oldest first."
+    "An agent at work: its task, since when, and the call it is on or made last in this turn (None before its first)."
     from .swarmview import _shown
     since = _epoch(general.turn_started(store, tid))
     def one(r):
         b = json.loads(r['Body'] or '{}')
         return {'id': str(b.get('call') or b.get('id') or r['Id']), 'at': r['At'], 'name': b.get('name') or 'tool', 'args': _shown(b.get('args') or {}), 'status': b.get('status') or r['State'] or 'completed',
                 **{k: b[k] for k in ('title', 'tool_kind', 'paths', 'did') if b.get(k)}}
-    rows = store._rows("SELECT Id, At, Body, State FROM chatlog WHERE TaskId=? AND Kind='step' AND json_extract(Body,'$.k')='tool' ORDER BY Id DESC LIMIT ?", (tid, TRAIL)) if since else []
-    steps = [one(r) for r in reversed(rows) if r['At'] >= since]
-    return {'tid': tid, 'ref': task_ref(tid), 'title': t.get('Title') or '', 'since': since, 'moved': steps[-1]['at'] if steps else since, 'step': steps[-1] if steps else None, 'steps': steps}
+    rows = store._rows("SELECT Id, At, Body, State FROM chatlog WHERE TaskId=? AND Kind='step' AND json_extract(Body,'$.k')='tool' ORDER BY Id DESC LIMIT 1", (tid,)) if since else []
+    step = next((one(r) for r in rows if r['At'] >= since), None)
+    return {'tid': tid, 'ref': task_ref(tid), 'title': t.get('Title') or '', 'since': since, 'moved': step['at'] if step else since, 'step': step}
 DONE, DAY = 40, 86400
-def _finished(store, tasks, status, on) -> list:
-    "What his agents finished in the last day, the newest first, its task closed since or not: its task, since when, and what its agent said last."
-    ids = [r['TaskId'] for r in store._rows("SELECT TaskId FROM task t WHERE Status='done' AND ClosedAt>=? AND EXISTS (SELECT 1 FROM chatlog c WHERE c.TaskId=t.TaskId AND c.Kind='turn') ORDER BY ClosedAt DESC LIMIT ?", (f'{datetime.fromtimestamp(time.time() - DAY):%Y-%m-%d %H:%M:%S}', DONE))]
+def _finished(store, tasks, status, on) -> tuple:
+    "What his agents finished in the last day, the newest first, its task closed since or not: its task, since when, and what its agent said last. -> (the newest DONE of them, how many in all)"
+    day = f'{datetime.fromtimestamp(time.time() - DAY):%Y-%m-%d %H:%M:%S}', general.DOCK_TAG
+    ids = [r['TaskId'] for r in store._rows("SELECT TaskId FROM task t WHERE Status='done' AND ClosedAt>=? AND COALESCE(SourceRef,'')<>? AND EXISTS (SELECT 1 FROM chatlog c WHERE c.TaskId=t.TaskId AND c.Kind='turn') ORDER BY ClosedAt DESC", day)]
+    more, ids = ids[DONE:], ids[:DONE]
     shut = store.list_tasks(ids=ids) if ids else []
     tasks = tasks | {t['TaskId']: t for t in shut}
     def one(tid):
@@ -111,7 +112,7 @@ def _finished(store, tasks, status, on) -> list:
         return {'tid': tid, 'ref': task_ref(tid), 'title': tasks[tid].get('Title') or '', 'since': _epoch(b.get('ended')) or r.get('At') or 0, 'said': str(b.get('text') or '')[:400], 'turn': r.get('Key')}
     over = [i for i, st in status.items() if (st or {}).get('key') in ('agentdone', 'chat_done') and i not in on] + [t['TaskId'] for t in shut]
     rows = [one(i) for i in over if tasks[i].get('SourceRef') != general.DOCK_TAG]
-    return sorted((r for r in rows if r['since'] > time.time() - DAY), key=lambda r: -r['since'])[:DONE]
+    rows = sorted((r for r in rows if r['since'] > time.time() - DAY), key=lambda r: -r['since']); return rows[:DONE], len(rows) + len(more)
 
 
 def snapshot(store, since: float = 0) -> dict:
@@ -122,10 +123,10 @@ def snapshot(store, since: float = 0) -> dict:
     pile = funnel.pile(store, quiet=True, wait=False); rail = pile.get('items') or []
     card.UNREAD.set(set())
     with once():
-        (waits, tasks, status), (said, start, earlier) = waiting(store), talk(store, since); on = {d['tid'] for d in waits}
+        (waits, tasks, status), (said, start, earlier) = waiting(store), talk(store, since); on = {d['tid'] for d in waits}; done, n = _finished(store, tasks, status, on)
         return {'decisions': waits, 'working': sorted((_at_work(store, i, tasks[i]) for i, st in status.items()
                                                        if (st or {}).get('working') and i not in on and tasks[i].get('SourceRef') != general.DOCK_TAG), key=lambda a: (a['since'], a['tid'])),
-                'done': _finished(store, tasks, status, on),
+                'done': done, 'done_n': n,
                 'inbox': _counts(rail), 'on_you': lanes.census(funnel.one_state(store, pile)['items'])['on_you'], 'talk': said, 'since': start, 'earlier': earlier, 'walk': metawalk.seen(store, waits, rail), 'busy': any(r.get('state') == 'running' for r in said),
                 'unread': bool(card.UNREAD.get()), 'old': bool(pile.get('stood'))}
 
@@ -180,7 +181,7 @@ def _go(store, op, llm=None) -> dict:
 def _read(store, op, llm):
     "The Assistant's turn on it, or what it asks of his walk (metawalk.asks). An offer it made (offer) moved the row on already, and stands."
     from . import concierge, metawalk, railwalk, say
-    p, at, whom = _params(op), _OP.set(op), _FOR.set(to := [])
+    p, at, whom, kept = _params(op), _OP.set(op), _FOR.set(to := []), concierge.KEPT.set(said := [])
     try:
         if p.get('made'): _start(store, op, ''); _move(store, op, 'done'); return          # ...it is that task already, whatever a model would read in it now
         _whole(p); asks = '' if p['files'] else metawalk.asks(store, p['text'], p['at'], llm)
@@ -197,11 +198,11 @@ def _read(store, op, llm):
             if len(to) > 1: op = _move(store, op, 'running', answers=to)
             if op: _send(store, op, to[0])
             return
-        _move(store, op, 'done')
+        _move(store, op, 'done', said=[c for c in said if c])
     except Exception as e:
         logger.warning(f'metachat: a line was not answered - {e}')
         _move(store, op, 'error', why=say.plain(e) or 'It was not answered.')
-    finally: _OP.reset(at); _FOR.reset(whom)
+    finally: _OP.reset(at); _FOR.reset(whom); concierge.KEPT.reset(kept)
 
 
 def _start(store, op, kind: str):
@@ -423,7 +424,9 @@ def talk(store, since: float = 0) -> tuple:
     names = [c['line'] for c in said if c.get('line')]
     ops = {op['OpId']: op for op in store._rows(f"""SELECT * FROM operation WHERE TargetKind=? AND (Status IN ('running','proposed','error') OR OpId IN ({','.join('?' * len(names))})
         OR EXISTS (SELECT 1 FROM chatlog c WHERE c.TaskId=TargetId AND c.Key=json_extract(ParamsJson,'$.line') AND json_extract(c.Body,'$.err')<>''))""", (LINE, *names))}
-    out = [_row(store, ops.pop(c['line'])) if c.get('line') in ops else {'id': f"c{c['id']}", 'role': c['role'], 'text': c['text'], 'at': c['at']} for c in said]
+    # ...whose answer each is: kept with the line it was said for as that line is over, and until then the one being read
+    whose, read = {cid: op['OpId'] for op in ops.values() for cid in _params(op).get('said') or []}, next((n for n in names if n in ops and ops[n]['Status'] == 'running'), None)
+    out = [_row(store, ops.pop(c['line'])) if c.get('line') in ops else {**({'for': f} if c['role'] == 'assistant' and (f := whose.get(c['id']) or read) else {}), 'id': f"c{c['id']}", 'role': c['role'], 'text': c['text'], 'at': c['at']} for c in said]
     # ...of one second, as they came: what was brought up keeps the last thing said before it (`after`)
     all_ = [(r, c['id'], 0) for r, c in zip(out, said)] + [(r, after, 1) for r, after in shown] + [(_row(store, op), float('inf'), 0) for op in ops.values()]
     rows = [r for r, *_ in sorted(all_, key=lambda x: (_epoch(x[0]['at']), *x[1:]))]

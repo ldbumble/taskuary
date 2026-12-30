@@ -273,7 +273,7 @@ export default function MetaChatView({ onOpenTask, active = true }) {
     <h1 className="tq-mt-sr" aria-live="polite" data-tq-meta-head="">{!data ? (late ? head.rest : "Reading what is waiting…") : [head.needs, head.rest].filter(Boolean).join(" ")}</h1>
     <div className="tq-mt-chat" data-tq-meta-history="" {...pics.drop}>
     {/* ...the regular page's New chat, its icon and its word: this one is put away and he starts at the top - nothing is closed and nothing marked read */}
-    {!!data && (talk.length > 0 || walk.on) && <Tooltip title="New chat"><span className="tq-mt-new"><IconButton size="small" aria-label="New chat" data-tq-meta-new="" disabled={!!going || !!step || !!data.busy} onClick={() => go1("fresh")}><EditNoteIcon sx={{ fontSize: 19, color: DIM }} /></IconButton></span></Tooltip>}
+    {!!data && (talk.length > 0 || walk.on) && <Tooltip title="New chat"><span className="tq-mt-new"><IconButton size="small" aria-label="New chat" data-tq-meta-new="" disabled={!!going || !!step || !!data.busy} onClick={async () => { if (!await go1("fresh")) return; about.current.clear(); if (holds) began(stood.current = {}); }}><EditNoteIcon sx={{ fontSize: 19, color: DIM }} /></IconButton></span></Tooltip>}
     <AssistantThread task={HERE} chat list={list} reloadList={go} start={start} drawRow={draw} onTyped={setTyped} selectionRef={pick} attachmentsRef={files} pics={pics} onAttach={pics.add}
       onClearAttachments={(paths) => (paths == null ? pics.clear() : [paths].flat().forEach(pics.remove))}
       placeholder={table?.d?.kind === "question" ? "Answer, or say anything else" : "Ask, or say what you want done"}
@@ -285,6 +285,6 @@ export default function MetaChatView({ onOpenTask, active = true }) {
         {late && <span>{head.rest}</span>}{missed && <NotRead what={lost ? "What is waiting" : "Some of what is waiting"} onRetry={go} />}{lag && rest && <NotRead what="What comes next" onRetry={comes} />}
         {stuck && <Typography role="alert" data-tq-meta-stuck="" sx={{ fontSize: 12.5, color: ALERT_INK }}>{stuck}</Typography>}</div>} />
     </div>
-    <Agents rows={agents.work} asks={agents.asks} done={agents.done} inbox={data?.inbox} />
+    <Agents rows={agents.work} asks={agents.asks} done={agents.done} doneAll={data?.done_n} inbox={data?.inbox} />
   </Box>;
 }

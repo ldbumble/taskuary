@@ -2508,6 +2508,7 @@ def _ask(store, llm, tid: int, item: dict | None, instruction: str, pile_items: 
 PHONE_ACTOR = 'assistant-phone'
 
 
+KEPT = contextvars.ContextVar('kept_rows', default=None)     # ...the rows said while one line of his is read, by the reader that asks (metachat._read)
 def record(store, tid: int, role: str, text: str, card: dict = None, phone: bool = False, files=None, line: str = None):
     # A presentation revision is transport freshness, not conversation meaning.  Persisting it
     # made the same adjacent card into a second durable turn when surfacing changed only its read
@@ -2533,7 +2534,10 @@ def record(store, tid: int, role: str, text: str, card: dict = None, phone: bool
     add = store.add_comment if line else getattr(store, 'add_comment_once', store.add_comment)
     # ...A STORE THAT REFUSES THE WRITE NEVER SWALLOWS WHAT IS SAID (a disk I/O error): the line is still answered, and the failure logged
     # ...and his line keeps what he attached to it, a field beside the words (store.add_comment: on the record, as a desk line's are)
-    try: return add(tid, actor, actor_type, body, **({'files': list(files)} if files else {}), **({'line_id': line} if line else {}))
+    try:
+        cid = add(tid, actor, actor_type, body, **({'files': list(files)} if files else {}), **({'line_id': line} if line else {}))
+        if role != 'user' and (kept := KEPT.get()) is not None: kept.append(cid)
+        return cid
     except Exception as e:
         logger.warning(f"the Assistant's line was not kept on task {tid} - {e}"); return None
 

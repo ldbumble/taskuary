@@ -298,7 +298,6 @@ def test_who_works_says_at_what_and_who_is_done_says_so(w):
     assert at() == {'id': 'w1', 'name': 'Bash', 'args': {'command': 'pytest -q'}, 'status': 'in_progress'}
     chatlog.step(s, tid, sid, 'call:w2', {'k': 'tool', 'id': 'w2', 'name': 'Read', 'title': 'Read the reconciliation notes', 'tool_kind': 'read', 'paths': ['notes.md']}, state='in_progress')
     assert at() == {'id': 'w2', 'name': 'Read', 'args': {}, 'status': 'in_progress', 'title': 'Read the reconciliation notes', 'tool_kind': 'read', 'paths': ['notes.md']}
-    assert [x['id'] for x in read(c)['working'][0]['steps']] == ['w1', 'w2'], 'what it did in this turn, beside what it is on'
     s._exec("UPDATE chatlog SET At=? WHERE TaskId=? AND Kind='step'", (now - 60.5, tid))
     assert read(c)['working'][0]['step'] is None, 'an immediately preceding turn is not the one at work'
     turnend.end(s, tid, f't:{sid}', 'done', text='The feed is reconciled.', ended=time.time()); s.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, 'The feed is reconciled.'); ws.record(s, tid, sid, 'turn_end', text='The feed is reconciled.'); terminal.SESSIONS.pop(sid); a.busy = False; funnel.invalidate(); got = read(c)
@@ -783,3 +782,20 @@ def test_an_agent_done_today_is_there_with_its_task_closed(w):
     for t, ago in ((tid, 60), (old, 3 * 86400)): turnend.begin(s, t, f't:{t}', {'started': now - ago - 9, 'began': now - ago - 9}, state='working'); turnend.end(s, t, f't:{t}', 'done', text='Done.', ended=now - ago)
     for t in (tid, bare, old): s.update_task(t, {'Status': 'done'}, 'owner')
     assert [d['tid'] for d in read(c)['done']] == [tid]
+
+
+def test_each_answer_names_the_line_it_answers_and_the_done_are_all_counted(w, monkeypatch):
+    "Two asked before the first was answered: the first answer is the first line's, wherever it lands. And the picture shows the newest done, its number all of them."
+    from taskuary import metawalk
+    s, c = w; line = lambda lid, text: metachat.turn(s, lid, text, llm=lambda system, user, *a, **k: '{}' if system == metawalk.LEAVES else ask(user))
+    late = []
+    def ask(user):
+        if late: return 'Friday.'
+        late.append(threading.Thread(target=line, args=('l2', 'When is it due?'))); late[0].start()
+        while not s.get_operation('l2'): time.sleep(.01)
+        mid = [(r['role'], r.get('state')) for r in read(c)['talk']]; assert mid == [('user', 'running')] * 2
+        return 'Erin.'
+    line('l1', 'Who sent this?'); late[0].join(30); got = {r['text']: r.get('for') for r in read(c)['talk'] if r['role'] == 'assistant'}; assert got == {'Friday.': 'l2', 'Erin.': 'l1'}
+    monkeypatch.setattr(metachat, 'DONE', 2)
+    for n in range(4): t = task(s, f'Job {n}'); s._exec("INSERT INTO chatlog (TaskId, Kind, Key, Body, At) VALUES (?, 'turn', ?, ?, ?)", (t, f't:{t}', json.dumps({'ended': time.time()}), time.time())); s.update_task(t, {'Status': 'done'}, 'owner')
+    r = read(c); assert (len(r['done']), r['done_n']) == (2, 4)

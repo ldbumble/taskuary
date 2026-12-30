@@ -762,10 +762,10 @@ export function AssistantThread({ task, onAsked, onStop, selectionRef, attachmen
   const checkingSend = useRef(new Set());  // wait for the server read before restoring a failed send
   const backIn = useRef(new Set());       // ...once each: he can leave while the read after its failure is still out
   const boxAgain = (l) => { const c = chatOf(task.TaskId);
-    if (!l.text || backIn.current.has(l.id) || [...(c?.items || []), ...(c?.pending || [])].some((x) => x.id === l.id)) return;
+    if (!l.text || backIn.current.has(l.id) || [...(c?.items || []), ...(c?.pending || []), ...(listNow.current?.items || []), ...(listNow.current?.pending || [])].some((x) => x.id === l.id)) return;
     backIn.current.add(l.id); putBack(task.TaskId, l.said || l.text); };
   // ...as the chat closes, or the page does: a reload takes nothing down first
-  useEffect(() => { const back = () => mineNow.current.filter((l) => l.err && !checkingSend.current.has(l.id) && !backIn.current.has(l.id)).forEach(boxAgain); window.addEventListener("pagehide", back); return () => { window.removeEventListener("pagehide", back); back(); }; }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const back = (e) => !e?.persisted && mineNow.current.filter((l) => l.err && !checkingSend.current.has(l.id) && !backIn.current.has(l.id)).forEach(boxAgain); window.addEventListener("pagehide", back); return () => { window.removeEventListener("pagehide", back); back(); }; }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const stick = useRef(true), pinned = useRef(null), foot = useRef(Infinity), last = useRef(null), inner = useRef(null), viewport = useRef(null), listNow = useRef(list); listNow.current = list;
   const [dotsAt, dotsHost] = useDotsHost(true);
   // A LONG CHAT DRAWS WHAT HE CAN SEE AS IT OPENS, THE REST IN THE MOMENTS AFTER (lateRows.js): which rows wait is read once, as its rows are

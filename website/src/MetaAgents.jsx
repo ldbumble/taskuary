@@ -22,8 +22,8 @@ function Sky({ rows, asks, done }) {
   </svg>;
 }
 
-export function Agents({ rows, asks = [], done, inbox }) {
-  const kinds = [["work", rows.length, "working"], ["asks", asks.length, "waiting for you"], ["done", done.length, "done"]];
+export function Agents({ rows, asks = [], done, doneAll, inbox }) {
+  const kinds = [["work", rows.length, "working"], ["asks", asks.length, "waiting for you"], ["done", Math.max(doneAll || 0, done.length), "done"]];
   return <aside className="tq-mt-agents" data-tq-meta-now={rows.length} aria-label="All your agents">
     <Sky rows={rows} asks={asks} done={done} />
     <ul className="tq-mt-key">{kinds.map(([k, n, w]) => <li key={k} data-kind={k} data-none={n ? undefined : ""}><i aria-hidden /><b>{n}</b> {w}</li>)}</ul>

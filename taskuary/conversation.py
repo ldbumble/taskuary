@@ -212,7 +212,7 @@ def started_by(store, t: dict) -> dict | None:
     return {'head': f'From the {kind} {name}'.strip(), 'channel': kind, 'words': said, 'message': True}
 
 
-IDEA_SAYS = ('type', 'next_step', 'suggest', 'why', 'pitch', 'on', 'evidence', 'research', 'source', 'mid', 'tid', 'who')
+IDEA_SAYS = ('type', 'next_step', 'suggest', 'why', 'pitch', 'on', 'evidence', 'source', 'mid', 'tid', 'who')
 def idea_card(store, t: dict) -> dict:
     """{idea: ...} - the Advisor idea task `t` was made from, as its page has it: the prompt its look ran on and what it found, drawn as that page
     draws them (madeTask.ideaRows: the prompt right, the idea left; the owner, 2026-12-23). {} for any other task."""

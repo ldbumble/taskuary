@@ -910,7 +910,10 @@ def test_new_chat_puts_this_one_away_and_touches_nothing_else(w, monkeypatch):
     dock = metachat._dock(s); assert len(read(c)['talk']) > 1
     s.add_operation({'OpId': 'busy', 'Kind': 'agent.line', 'TargetKind': metachat.LINE, 'ParamsJson': json.dumps({'text': 'and?', 'files': [], 'to': None, 'target': None, 'at': None, 'boot': metachat._BOOT}), 'Actor': 'owner', 'Version': 1, 'Status': 'running'})
     assert c.post('/api/metachat/focus', json={'do': 'fresh'}).status_code == 409 and len(read(c)['talk']) > 1, 'an answer being written is not cut off'
-    s.update_operation('busy', {'Status': 'done'}); got = go(c, 'fresh')
+    # ...one the app closed on is not being written: it is his to send again, and holds nothing up
+    s.update_operation('busy', {'ParamsJson': json.dumps({'text': 'and?', 'files': [], 'to': None, 'target': None, 'at': None, 'boot': 'before'})}); got = go(c, 'fresh'); assert [x['state'] for x in got['talk']] == ['unfinished']
+    s.update_operation('busy', {'Status': 'done'}); got = read(c)
+    assert metawalk.table(s, was) is None and metawalk.question(s, was) is None, 'words still in his box from before are about nothing here'
     assert got['talk'] == [] and got['walk'] == {'on': False, 'focus': None, 'ready': True, 'left': False}
     assert [d['rids'] for d in got['decisions']] == [[r]] and s.get_task(tid)['Status'] == 'open' and s.get_task(dock)['Status'] == 'done'
     assert s.get_operation(was) and general.history(s, dock), 'put away, not lost'

@@ -41,22 +41,23 @@ test("a brief reads as its roll-ups side by side, each group of items, and its c
 test("an Advisor's idea is what it noticed and what to do; what it rests on is its Came from - each a link into the app", () => {
   const card = { title: "Payworth charged the October run twice", action: { type: "lookout", next_step: "Ask Payworth to refund the second charge.",
     pitch: "Caught a duplicate charge before close.", mid: 9, who: "Erin Blake", why: "the same amount twice", evidence: [{ ref: "msg9", label: "the invoice" }, { ref: "task7", label: "the close" }] } };
-  const spec = ideaView(card), [lead, pitch] = typed(spec, "text");
+  const spec = ideaView(card), [lead, why, from, pitch] = typed(spec, "text");
   assert.deepEqual(lead.props, { text: "Ask Payworth to refund the second charge." }, "its title once - the page's head - never again over its words");
-  assert.match(pitch.props.text, /\*\*Pitch\*\* - Caught a duplicate charge/);
+  assert.deepEqual([why.props, pitch.props], [{ title: "Why", text: "the same amount twice" }, { title: "Pitch", text: "Caught a duplicate charge before close." }]);
+  assert.deepEqual(from.props, { title: "What it comes from", text: "- [the invoice](#msg=9)\n- [the close](#task=7)" });
   assert.ok(normalise(spec));
   const src = ideaSource(card);
   assert.deepEqual(src.links, [{ label: "Erin Blake's message", href: "#msg=9" }, { label: "the invoice", href: "#msg=9" }, { label: "the close", href: "#task=7" }]);
   assert.deepEqual(src.rows, [["Why", "the same amount twice"]]);
 });
 
-test("an idea carries what it looked at, folded under it: each thing it opened a link, its words never read as markup", () => {
-  const card = { title: "The ledger runs two days behind", action: { type: "lookout", next_step: "Ask Payworth why.",
-    research: [{ text: "Searched mail for [posting]: 6 messages" }, { text: "Opened Ledger close", ref: "msg9" }, { text: "" }] } };
-  const last = typed(ideaView(card), "text").at(-1).props;
-  assert.equal(last.fold, "What it looked at · 2");
-  assert.equal(last.text, "- Searched mail for \\[posting\\]: 6 messages\n- [Opened Ledger close](#msg=9)");
-  assert.ok(typed(ideaView({ ...card, action: { ...card.action, research: [] } }), "text").every((e) => !e.props.fold), "nothing looked at, no line for it");
+test("an idea shows what drives it - each mail and task it cites, with the words it took - and never what was searched on the way", () => {
+  const card = { title: "The ledger runs two days behind", action: { type: "lookout", next_step: "Ask Payworth why.", why: "Two closes slipped.",
+    evidence: [{ ref: "task9", label: "task done: Ledger close", quote: "posted [two] days late" }, { ref: "msg4", label: "2026-12-29 the owner:" }, { ref: "mailbox", label: "the connected mailbox", quote: "We are late" }],
+    research: [{ text: "Searched mail for posting: 6 messages" }] } };
+  const all = typed(ideaView(card), "text").map((e) => e.props), from = all.find((p) => p.title === "What it comes from").text;
+  assert.equal(from, "- [Ledger close](#task=9)  \n  “posted \\[two\\] days late”\n- [2026-12-29 the owner](#msg=4)\n- the connected mailbox  \n  “We are late”");
+  assert.doesNotMatch(JSON.stringify(all), /Searched mail|looked at/);
 });
 
 test("a look's idea says the thread it is about and its person, as the look saved them - and an attachment it cites opens as its mail", () => {
@@ -70,7 +71,7 @@ test("a look's idea says the thread it is about and its person, as the look save
   assert.deepEqual(src.links.map((l) => l.href), ["#msg=31", "#msg=31"], "the attachment opens as the mail it came on");
   assert.equal(ideaSource({ action: { ...card.action, evidence: [] } }).rows[0][1], "Jordan Pike's message", "by its sender where no cite says it");
   // ...and the turn the page opens on says it too, under what to do: its Came from opens folded to an arrow
-  assert.deepEqual(typed(ideaView(card), "text").map((e) => e.props.text).at(-1), "**Based on** - 2026-11-24 Jordan Pike: QA inputs for the pilot");
+  assert.match(typed(ideaView(card), "text").at(-1).props.text, /2026-11-24 Jordan Pike: QA inputs for the pilot\]\(#msg=31\)/);
 });
 
 test("a report's source is its routine: name, schedule, prompt, what it reads, where it goes, and Edit", () => {

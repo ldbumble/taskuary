@@ -60,7 +60,7 @@ export const headline = (d, old = false) => { const n = d.on_you || 0, k = (d.de
 export function agentsOf(data, now = Date.now()) {
   const row = (x, more) => ({ tid: x.tid, title: x.title || x.ref, at: x.since ? age(x.since * 1000, now) : "", ...more });
   return {
-    work: (data?.working || []).map((a) => { const s = stepsIn({ steps: a.steps || (a.step ? [a.step] : []) }).at(-1), k = stepOf(s?.kind); return row(a, { icon: ICONS[s ? k.icon : "file"], light: k.light, dark: k.dark }); }),
+    work: (data?.working || []).map((a) => { const s = stepsIn({ steps: a.step ? [a.step] : [] }).at(-1), k = stepOf(s?.kind); return row(a, { icon: ICONS[s ? k.icon : "file"], light: k.light, dark: k.dark }); }),
     asks: [...new Map((data?.decisions || []).map((d) => [d.tid, d])).values()].map((d) => row(d)),
     done: (data?.done || []).map((a) => row(a)),
   };
@@ -78,16 +78,18 @@ export const wordStands = (word) => Object.values(word).every((w) => w.is !== "l
 // HIS CONVERSATION, in the order it was, as the one chat's rows (GeneralWorkspace.AssistantThread): his lines, the answers - each the turn his line began, by that name from his Enter on -
 // and as rows of its own ("own") what was brought up, and what is to say or press under a line of his. A thing brought up again is drawn at its newest place, a line where it stood before
 export function laid(talk = []) {
-  const out = [], newest = new Map(talk.filter((r) => r.d).map((r) => [r.d.id, r.id])); let line = null;
+  const out = [], newest = new Map(talk.filter((r) => r.d).map((r) => [r.d.id, r.id])), told = new Set(); let last = null;
   for (const r of talk) {
     if (r.role === "user") {
-      out.push({ kind: "line", id: r.id, text: r.text, at: r.at, files: r.files }); line = r.id;
+      out.push({ kind: "line", id: r.id, text: r.text, at: r.at, files: r.files }); last = r.id;
       if (receiptOf(r)) out.push({ kind: "own", id: `${r.id}:under`, under: r });
       if (r.state === "running") out.push({ kind: "turn", id: `t:${r.id}:0`, state: "working", started: tsMs(r.at) / 1000, cards: [], steps: [] });
     } else if (r.role === "shown") out.push({ kind: "own", id: r.id, ...(r.came?.did === "below" || r.d && newest.get(r.d.id) !== r.id ? { again: r } : { shown: r }) });
     else {
-      const at = line && out.findIndex((x) => x.id === `t:${line}:0`), turn = { kind: "turn", id: line ? `t:${line}:0` : r.id, at: r.at, state: "done", cards: [], steps: [{ k: "said", id: `${r.id}:s`, text: r.text }] };
-      if (line && at >= 0) out[at] = turn; else out.push(turn); line = null;
+      // ...the line it answers (`for`), not the newest: he can ask another while one is still being answered
+      const line = r.for || last, first = line && !told.has(line), id = first ? `t:${line}:0` : r.id, at = first ? out.findIndex((x) => x.id === id) : -1, own = first ? out.findIndex((x) => x.id === line) : -1;
+      const turn = { kind: "turn", id, at: r.at, state: "done", cards: [], steps: [{ k: "said", id: `${r.id}:s`, text: r.text }] }; if (first) told.add(line);
+      if (at >= 0) out[at] = turn; else if (own >= 0 && out.slice(own + 1).some((x) => x.kind === "line")) out.splice(own + 1, 0, turn); else out.push(turn);
     }
   }
   return out;

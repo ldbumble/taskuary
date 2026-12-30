@@ -2530,12 +2530,10 @@ def task_trust(task_id: int, scope: str = '', seen: str = '', also: str = None):
     `also`: the other tasks the card said this press starts, where it said so (origin.starts_too) - others by now, and nothing starts either."""
     from . import origin, senders, ingest as _ing
     if not store.get_task(task_id): raise HTTPException(404, 'task not found')
-    if also is not None and {int(x) for x in also.split(',') if x.strip().isdigit()} != set(origin.starts_too(store, task_id)):
-        raise HTTPException(409, 'What this starts changed since you saw it, so nobody was trusted. It is up to date now: press again if you still want it.')
     # ...a press that lifts nothing starts nothing new (pressed twice, or on the phone and the desk) - it hands only what was never given (_trusted_starts)
     lifts = store.task_has_tag(task_id, _ing.HOLD_TAG) or origin.of_task(store, task_id)[0] == 'stranger'
     h = origin.hold(store, task_id) or {}
-    try: org, others = _vouch(task_id, scope, seen)
+    try: org, others = _vouch(task_id, scope, seen, None if also is None else {int(x) for x in also.split(',') if x.strip().isdigit()})
     except senders.Moved as e: raise HTTPException(409, str(e))
     except ValueError as e: raise HTTPException(422, str(e))
     o, why = origin.of_task(store, task_id)
@@ -2547,15 +2545,15 @@ def task_trust(task_id: int, scope: str = '', seen: str = '', also: str = None):
             **({'released': others} if others else {})}
 
 
-def _vouch(task_id: int, scope: str = '', seen: str = '') -> tuple:
+def _vouch(task_id: int, scope: str = '', seen: str = '', also=None) -> tuple:
     """THE ONE TRUST PRESS (the task page, the phone, Trust and start): the sender its press names is trusted (origin.raise_to ->
     senders.vouch), or with scope 'org' their organisation (senders.trust_org) - and since a trust is a person's, not a task's, every
     other task their words held starts at once, as this one does (the owner, 2026-11-11). -> (org or None, [the other tasks it started]).
     Raises ValueError where there is no organisation to name."""
     from . import origin, senders
     was = origin.held_tasks(store, but=task_id, whole=scope == 'org')
-    org = senders.trust_org(store, task_id, ACTOR, seen) if scope == 'org' else origin.raise_to(store, task_id, 'trusted', ACTOR, seen)
-    others = []
+    org = senders.trust_org(store, task_id, ACTOR, seen) if scope == 'org' else origin.raise_to(store, task_id, 'trusted', ACTOR, seen, also)
+    if also is not None: was &= also          # ...one that came in since is not started by a press that never named it
     # ...each start that breaks is kept on its own task (_trust_start), never in the way of the one he pressed
     return org, [t for t in origin.released(store, was) if _trust_start(t)[0] is not None]
 

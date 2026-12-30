@@ -425,8 +425,10 @@ def test_a_line_read_again_never_says_an_agent_that_began_did_not(w):
     s, c = w; tid = task(s, 'Look into the hall')
     def cut(*a, made_, **kw): made_(tid); raise KeyboardInterrupt
     with mock.patch.object(concierge, 'handoff_task', cut), pytest.raises(KeyboardInterrupt): metachat.turn(s, 'l1', 'look into the hall', llm=brain('CALL: ' + json.dumps({'kind': 'regular_agent', 'params': {'text': 'x'}})))
-    with mock.patch.object(metachat, '_BOOT', 'another'), mock.patch.object(metachat.chatlog, '_newest_turn', lambda *a: {'Key': 't:1', 'Body': '{}'}): assert press(c, 'l1', again=True) == 200
-    assert read(c)['talk'][-1]['text'].startswith('Started [Look into the hall]')
+    for n, (body, says) in enumerate((('{"ahead": true}', 'was made, and Taskuary stopped as it started its agent'), ('{"text": "On it."}', 'Started [Look into the hall]'))):
+        if n: s._exec("UPDATE operation SET Status='running' WHERE OpId='l1'")
+        with mock.patch.object(metachat, '_BOOT', f'boot {n}'), mock.patch.object(metachat.chatlog, '_newest_turn', lambda *a: {'Id': -1, 'Key': 't:1', 'Body': body}): assert press(c, 'l1', again=True) == 200
+        assert says in read(c)['talk'][-1]['text'], 'a turn put up for an agent that never took it over is no start'
 
 
 def test_a_decision_that_says_no_new_job_goes_to_the_task_before_him(w):
@@ -435,6 +437,8 @@ def test_a_decision_that_says_no_new_job_goes_to_the_task_before_him(w):
     said = 'CALL: ' + json.dumps({'kind': 'regular_agent', 'params': {'text': 'x', 'new': False}})
     with mock.patch.object(concierge, 'handoff_task', side_effect=AssertionError('new work')), mock.patch.object(metachat, '_send') as sent: metachat.turn(s, 'l1', 'did they ask for lunch?', at=at, llm=lambda system, *a, **k: '{}' if system == metawalk.LEAVES else said)
     assert sent.call_args[0][2] == tid
+    with mock.patch.object(concierge, 'handoff_task', side_effect=AssertionError('new work')), mock.patch.object(metachat, '_send') as sent: metachat.turn(s, 'l2', 'did they ask for lunch?', llm=lambda system, *a, **k: '{}' if system == metawalk.LEAVES else said)
+    assert not sent.called and '#new-task' in read(c)['talk'][-1]['text'], 'nothing before him: New is offered with his words, and nothing is started'
 
 
 def test_a_task_and_the_line_it_came_from_are_kept_together_or_not_at_all(w):

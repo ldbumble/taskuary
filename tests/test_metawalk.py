@@ -603,14 +603,14 @@ def test_a_model_that_does_not_answer_in_time_holds_nothing_up(jobs, monkeypatch
 
 
 def test_one_step_waits_on_its_models_no_longer_than_one_limit(jobs, monkeypatch):
-    s, c, t = jobs; monkeypatch.setattr(metawalk, 'ANSWER_IN', 1.); gate, asked = threading.Event(), []
+    s, c, t = jobs; monkeypatch.setattr(metawalk, 'ANSWER_IN', 3.); gate, asked = threading.Event(), []
     def ai(system, user, **kw):
         asked.append(system)
-        if system == metawalk.PICKS: time.sleep(.8); return json.dumps({'rows': [1, 2], 'why': 'Both are old.'})
+        if system == metawalk.PICKS: time.sleep(2.); return json.dumps({'rows': [1, 2], 'why': 'Both are old.'})
         gate.wait(20); return '{}'
     monkeypatch.setattr(concierge, 'brain', lambda *a, **k: ai); metawalk._start(s)
     with metawalk.railwalk.seated(metachat.SEAT), metawalk.one_step(): at = time.monotonic(); metawalk._choose(s)
-    took = time.monotonic() - at; gate.set(); assert asked == [metawalk.PICKS, metawalk.ADVICE] and took < 1.6
+    took = time.monotonic() - at; gate.set(); assert asked == [metawalk.PICKS, metawalk.ADVICE] and took < 4.5
 
 
 def test_what_was_interrupted_twice_comes_back_each_in_its_turn(busy, monkeypatch):
@@ -697,6 +697,51 @@ def test_what_is_new_is_not_left_behind_approvals_that_keep_coming(w, monkeypatc
     for n in range(4):
         email(s, c, task(s, f'Offsite {n}'), 'erin@northwind.example', f'1{n}:00'); go(c, 'move', on(c)['id']) if n else go(c, 'begin'); came.append('d' if 'd' in on(c) else 'news')
     assert came == ['d', 'd', 'news', 'd']
+
+
+def test_a_trust_names_who_is_forwarded_too_and_starts_nothing_that_came_in_since(w, monkeypatch):
+    from unittest import mock
+    from taskuary import origin, senders
+    s, c = w; started = []; monkeypatch.setattr(server, '_trust_start', lambda t, *a: started.append(t) or (t, ''))
+    def held(title, who='gail'):
+        t = s.create_task({'Title': title, 'Kind': 'general', 'Status': 'open', 'Origin': 'stranger'}, 'triage')
+        s.add_message({'TaskId': t, 'Channel': 'email', 'SourceName': 'alex@northwind.example', 'FromName': who, 'FromEmail': f'{who}@vendor.example', 'Subject': title, 'BodyText': 'Please do it.', 'ExternalId': title, 'ConversationId': title, 'SentAt': '2026-12-27 09:00:00', 'Status': 'routed'}); return t
+    a = held('Order badges'); real = senders.outsider
+    with mock.patch.object(senders, 'outsider', lambda st, m, *x, **k: {'name': 'Omar Keller', 'addr': 'omar@vendor.example', 'said': ''} if m.get('from_email') == 'gail@vendor.example' else real(st, m, *x, **k)):
+        assert origin.trust_covers(s, a)['people'] == ['omar@vendor.example'], 'whom her mail forwards is trusted by the same press'
+    seen, tasks, late = origin.hold(s, a)['seen'], origin.held_tasks, []
+    def between(*x, **k):
+        if k.get('settle', True) and not late: late.append(held('Came in as he pressed'))
+        return tasks(*x, **k)
+    monkeypatch.setattr(origin, 'held_tasks', between)
+    r = c.post(f'/api/tasks/{a}/trust', params={'seen': seen, 'also': ''}); assert late and r.status_code == 409 and not started and origin.hold(s, a)
+
+
+def test_where_a_letter_goes_is_part_of_what_was_said_of_it(w, monkeypatch):
+    s, c = w; tid = task(s, 'Training dates', Summary='The dates of the training.'); r = email(s, c, tid, 'erin@northwind.example', '09:00'); heard = []
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda system, user, *x, **y: heard.append(user) or json.dumps({'rows': [1], 'why': 'Erin asked for Tuesday.'})); go(c, 'begin')
+    assert 'erin@northwind.example' in json.loads([x for x in heard[0].split('\n') if x.startswith('{')][0])['it_goes'] and on(c)['why'] == 'Erin asked for Tuesday.' and 'Tuesday' in metawalk.told(s)
+    s._exec('UPDATE review SET Deliver=? WHERE ReviewId=?', (json.dumps({'kind': 'new', 'channel': 'email', 'to': ['ray@northwind.example'], 'attachments': [{'name': 'rota.xlsx'}]}), r))
+    assert metawalk._goes(s, s.get_review(r)) == 'to: ray@northwind.example; files: rota.xlsx'
+    assert 'Tuesday' not in on(c)['why'] and 'Tuesday' not in metawalk.told(s), 'neither the page nor what the next line is read with'
+
+
+def test_what_waits_for_him_is_not_left_behind_finished_work_that_keeps_coming(w, monkeypatch):
+    s, c = w; monkeypatch.setattr(metawalk, '_informs', lambda st, r: 'Done' in (r.get('title') or '')); came = []
+    for n in range(4): task(s, f'Done {n}')
+    walkworld.reconcile(s); email(s, c, task(s, 'Offsite'), 'erin@northwind.example', '09:00')
+    def ai(system, user, *a, **k): rows = [json.loads(x) for x in user.split('\n') if x.startswith('{')]; return json.dumps({'rows': [next((r['row'] for r in rows if 'Done' in r['title']), 1)], 'why': 'This one.'})
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: ai)
+    for n in range(3): go(c, 'move', on(c)['id']) if n else go(c, 'begin'); came.append('his' if 'd' in on(c) else 'news')
+    assert came == ['news', 'news', 'his']
+
+
+def test_what_was_said_of_two_is_not_said_of_the_one_that_is_left(w, monkeypatch):
+    s, c = w; notice(s, 'The lift is fixed', 'n1'); notice(s, 'The canteen is shut', 'n2'); walkworld.reconcile(s); real = metawalk._news
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda *x, **y: json.dumps({'rows': [1, 2], 'why': 'Both are about the building.'})); metawalk._start(s)
+    with metawalk.railwalk.seated(metachat.SEAT): pick = metawalk._choose(s)
+    assert len(pick['keys']) == 2; monkeypatch.setattr(metawalk, '_news', lambda *a: real(*a)[:1]); metawalk._step(s, pick)
+    assert not on(c).get('why')
 
 
 def test_a_typed_next_has_one_limit_with_what_it_brings(jobs, monkeypatch):

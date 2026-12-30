@@ -205,7 +205,7 @@ def _start(store, op, kind: str):
     made = lambda tid: store.update_operation(op['OpId'], {'ParamsJson': json.dumps({**_params(store.get_operation(op['OpId'])), 'made': tid})})          # ...on his line as it is made: read again after a restart, it is that task
     try:
         # ...stopped somewhere between making it and saying so: its own chat says whether its agent began, and where it does not, nobody claims either
-        if tid := p.get('made'): why = '' if general.working(store, tid) or chatlog._newest_turn(store, tid) else 'cut'
+        if tid := p.get('made'): why = '' if general.working(store, tid) or (t := chatlog._newest_turn(store, tid)) and (chatlog._kids(store, t) or json.loads(t['Body'] or '{}').get('text')) else 'cut'          # ...a turn put up for it and never taken over is no agent's
         else: tid = concierge.handoff_task(store, p['text'], kind, 'owner', said=p['text'], files=p['files'] or None, dock_tid=_dock(store), about=metawalk.told(store, p['at']) if p['at'] else '', made_=made)['taskId']
     except Exception as e:
         if not (tid := _params(store.get_operation(op['OpId'])).get('made')): raise
@@ -299,6 +299,7 @@ def gate(store, kind: str, p: dict) -> dict | None:
     if kind in STARTS and p.get('verb') and not p.get('new') and not on and not _handle(p):          # ...a decision that says no new job is the hand-off of what stands before him, as at his desk
         before = metawalk.before(store, _params(op)['at'])
         if before and (store.get_task(before) or {}).get('Status') not in ('done', 'dropped', None): return _is_for(before)
+        if p.get('new') is False: return _shown(store, kind, p, on, _params(op)['text'])          # ...it said this is no new job and nothing stands before him: none is made of his question
     if (kind in STARTS or kind == 'task.create_from_text' and str(p.get('kind') or 'general') in ('general', 'coding')) and not on and not _handle(p) and _params(op)['text']:          # ...a task it named and that is not there is no new work
         return _is_for('new', 'coding' if kind == 'coding_agent' or p.get('kind') == 'coding' else 'general')
     return _shown(store, kind, p, on, _params(op)['text'])

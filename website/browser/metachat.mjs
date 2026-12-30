@@ -86,7 +86,7 @@ try {
   const q3 = await task("Signage order", "Order the signs", "ask_owner", { question: "Which size should the signs be?" }, true); await sleep(1500);
   const id3 = (await api("/api/metachat")).decisions.find((d) => d.tid === q3)?.id; await look(430, "light"); await bring(id3); await sleep(2000);
   say("brought up on a phone, its card in view", await page.evaluate((i) => { const r = document.querySelector(`[data-tq-meta-decision="${i}"]`).getBoundingClientRect(), h = document.querySelector("[data-tq-meta-history]").getBoundingClientRect();
-    return { top: Math.round(r.top - h.top), below: Math.round(r.bottom - h.bottom) }; }, id3)); await shot("11-shown-on-phone"); await click(`[data-tq-meta-decision="${id3}"] ~ * [data-tq-meta-move], [data-tq-meta-move]`); await sleep(1200);
+    return { top: Math.round(r.top - h.top), below: Math.round(r.bottom - h.bottom) }; }, id3)); await shot("11-shown-on-phone");
   // ...and a line to MetaChat itself, no AI connected: kept, and answered with why
   await look(1440, "light"); await fx("brain", { says: ["Only the sign sizes: the shop needs them by Friday to print in time."] }); await page.type("[data-tq-meta-words]", "What is left for today?"); await click("[data-tq-meta-send]"); await sleep(3500);
   say("his conversation", (await api("/api/metachat")).talk.map((r) => [r.role, r.text || r.words, r.state || ""].join(" | "))); await shot("12-talk-1440"); await look(430, "light"); await shot("12-talk-430"); await look(1440, "dark"); await shot("12-talk-1440-dark");

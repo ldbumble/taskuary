@@ -719,7 +719,7 @@ def parse_decision(text: str) -> tuple[str, dict | None]:
     # the decision is about ANOTHER item, named (PW-121) - in `ref` too, as HOW YOU ACT says a task the owner names goes: a live "mark it
     # done" called close with ref TQ-0004 and the ref was thrown away (2026-11-02)
     if (on := str(p.get('on') or p.get('ref') or '').strip()): d['on'] = on
-    if p.get('new') is True or str(p.get('new')).lower() == 'true': d['new'] = True  # a job of its own, not the item's hand-off
+    if (n := str(p.get('new')).lower()) in ('true', 'false'): d['new'] = n == 'true'  # a job of its own, not the item's hand-off - and "no" is kept as said (metachat.gate)
     if verb in ('next', 'remember') and str(p.get('section') or '').strip(): d['section'] = str(p['section']).strip()[:40]   # a rail heading (rail_section); a memory's place
     return text[:m.start()].strip(), d
 

@@ -13,7 +13,7 @@ from datetime import datetime
 
 from loguru import logger
 
-from . import chatlog, funnel, general, lanes, metachat, origin, railwalk, taskstate
+from . import chatlog, funnel, general, lanes, metachat, origin, outbound, railwalk, taskstate, verdicts
 from .store import his_words, task_ref
 
 KEY, SHOWN = 'metachat_walk', 'metachat.shown'
@@ -134,7 +134,8 @@ def _put(store, st, got, rows, note='', why=''):
         r = railwalk.find(rows, x['key']) or x; marks = {r['key']: _mark(store, r)}
         p = {'item': concierge.card_for(x), 'marks': marks, **({'heard': _heard(store, x['tid']), 'turn': _turn(store, x['tid'])} if x.get('tid') else {})}; st['seen'].update(marks)
         walk = railwalk.state(store); railwalk._put(walk, x, rows); railwalk._write(store, walk)
-    st['focus'] = _add(store, {**p, **({'note': note} if note else {}), **({'why': why} if why else {})}, None if what == 'n' else x.get('tid'))
+    sort = 'his' if what == 'd' else 'news' if what == 'n' or what == 'i' and _informs(store, railwalk.find(rows, x['key']) or x) else ''
+    st['focus'] = _add(store, {**p, 'sort': sort, **({'note': note} if note else {}), **({'why': why} if why else {})}, None if what == 'n' else x.get('tid'))
 
 
 def _over(store, f, waits) -> bool:
@@ -167,11 +168,20 @@ def _asks_him(store, d) -> dict:
     wrote = lambda xs: '\n\n'.join(f"{m.get('FromName') or m.get('FromEmail') or ''}, {m.get('SentAt') or ''}: {str(m.get('BodyText') or '')[:900]}" for m in xs)
     return {k: v for k, v in {'waits_for_their_press': d['what'], 'the_same_press_starts': [x['title'] for x in d.get('starts') or ()], 'state': d['state'], 'title': d['title'], 'about': str(t.get('Summary') or '')[:600],
                               'what_was_written_to_them': wrote(asked), 'written_since': wrote(m for m in since if m not in asked), 'its_agent_said': _agent_said(store, d['tid'])[-900:],
-                              'on_its_card': '\n'.join(str(r.get('DraftText') or '') for r in cards)[:900], 'its_reason': '\n'.join(str(r.get('Reason') or '') for r in cards)[:400]}.items() if v}
+                              'on_its_card': '\n'.join(str(r.get('DraftText') or '') for r in cards)[:900], 'it_goes': '\n'.join(filter(None, (_goes(store, r) for r in cards)))[:600], 'its_reason': '\n'.join(str(r.get('Reason') or '') for r in cards)[:400]}.items() if v}
 def _drawn(store, d) -> str:
     "What his press on it would send, by one name: what was said of it is of that, and of nothing written there since. His own edit is his, and changes no reason."
     rs = [r for i in d['rids'] if (r := store.get_review(i))]
-    return hashlib.sha1(json.dumps([[r.get('DraftText'), r.get('RecipientsJson'), r.get('Reason')] for r in rs], default=str).encode()).hexdigest()[:12]
+    return hashlib.sha1(json.dumps([[verdicts.draft_revision(store, r), r.get('Reason')] for r in rs], default=str).encode()).hexdigest()[:12]
+def _why(store, p) -> str:
+    "What he was told of it, while it is of what stands there: another draft or another way for it to go since, and its card says the rest itself."
+    if p.get('drawn') and p.get('why') and not p.get('came') and not any(his_words(store.get_review(i)) for i in p['d']['rids']) and _drawn(store, p['d']) != p['drawn']: return _background(store, p['d'])
+    return p.get('why') or ''
+def _goes(store, r) -> str:
+    "Where a letter on a card goes and what rides with it, as its send works it out - '' for a card that is no letter."
+    if r.get('Kind') == 'action': return ''
+    e = outbound.review_envelope(store, r); who = lambda k: ', '.join(map(str, e.get(k) or []))
+    return '; '.join(f'{k}: {v}' for k, v in (('to', who('to')), ('cc', who('cc')), ('bcc', who('bcc')), ('files', ', '.join(str(f.get('name') or '') for f in e.get('attachments') or [] if isinstance(f, dict)))) if v)
 def before(store, at: str) -> int | None:
     "The task that stood before him as he wrote (`at`)."
     f = _row(store, at) if at else None
@@ -188,7 +198,7 @@ def _brought(store) -> list:
 def _kinds(store) -> list:
     "...and what the last two were: 'his' waited for his press, 'news' only informed him, '' neither."
     ops = store._rows('SELECT ParamsJson FROM operation WHERE TargetKind=? ORDER BY rowid DESC LIMIT 2', (SHOWN,))
-    return ['his' if 'd' in p else 'news' if 'news' in p or 'item' in p and not p['item'].get('tid') else '' for p in (json.loads(o['ParamsJson']) for o in ops)]
+    return [json.loads(o['ParamsJson']).get('sort') or '' for o in ops]
 def _choose(store, llm=None) -> dict:
     "What comes up next, and what he is told of it, by a model that is shown everything as it stands: {keys, why}, or {sweep, why} for several tasks to settle together. {} where nothing can."
     st, waits, rows = state(store), _waits(store), railwalk._rows(store)
@@ -249,7 +259,7 @@ def _go(store, st, waits, pick):
     what, x = got; on = {r['key'] for r in x} if isinstance(x, list) else {x.get('id') if what == 'd' else x.get('key')}
     # ...what he is told was said of it as it stood when the model read it: anything of it moved since, and that is not said
     still = lambda k: pick.get('of', {}).get(k) == ((_asks_him(store, x), _drawn(store, x)) if what == 'd' else _facts(railwalk.find(rows, k) or {'lane': ''}))
-    _put(store, st, got, rows, note, pick['why'] if pick and (what == 's' if 'sweep' in pick else on <= set(pick.get('keys', ())) and all(map(still, on))) else '')
+    _put(store, st, got, rows, note, pick['why'] if pick and ([y['key'] for y in x['sweep']] == [y['key'] for y in pick['sweep']] if what == 's' and 'sweep' in pick else on == set(pick.get('keys', ())) and all(map(still, on))) else '')
 
 
 def _moving(f):
@@ -481,7 +491,7 @@ def told(store, at: str = None) -> str:
     if not f: return ''
     of = [f['d']] if 'd' in f else [f['item']] if 'item' in f else f.get('sweep') or f.get('news') or ()
     each = [' - '.join(dict.fromkeys(str(s).strip() for s in (x.get('title'), x.get('ref') or x.get('tid') and task_ref(x['tid']), x.get('who'), x.get('what'), x.get('summary') or x.get('preview'), x.get('why')) if s))[:400] for x in of]
-    return '\n'.join(s for s in (f.get('why'), *each) if s)[:3000]
+    return '\n'.join(s for s in (_why(store, f), *each) if s)[:3000]
 def table(store, at: str = None) -> str | None:
     "The rail key of what stood before him as he wrote (`at`), else of what stands on his table: what his words are about."
     f = _row(store, at or state(store)['focus'])
@@ -490,8 +500,7 @@ def shown(store, op) -> dict:
     "A row of his conversation: what was brought up, and what became of it."
     p = metachat._params(op)
     if 'sweep' in p: p['sweep'] = [{k: v for k, v in x.items() if k not in ('mark', 'stands', 'heard')} for x in p['sweep']]
-    # ...another draft on its card since: what was said is of the one before, and the card says the rest itself
-    if p.get('drawn') and p.get('why') and not p.get('came') and not any(his_words(store.get_review(i)) for i in p['d']['rids']) and _drawn(store, p['d']) != p['drawn']: p['why'] = _background(store, p['d'])
+    if p.get('why'): p['why'] = _why(store, p)
     return {'id': op['OpId'], 'role': 'shown', 'at': op['CreatedAt'], **{k: p[k] for k in ('d', 'item', 'news', 'day', 'sweep', 'word', 'turn', 'note', 'why', 'came') if k in p}}
 def seen(store, waits, rows) -> dict:
     """Where the walk stands, for the page: `ready` is that something can come up now, `left` that nothing is but he left some open. `rows`: the inbox that read

@@ -2,6 +2,13 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.44 - 2026-12-30
+
+- MetaChat's buttons are the regular page's own: same look, same words, same hints
+- MetaChat is the agent chat: one thread, one box, one way a line lands
+- An idea shows what drives it, and MetaChat's first review as its own chat
+- MetaChat brings up the mail that was asked for, and Next goes on from it
+
 ## 0.5.1.43 - 2026-12-30
 
 - An answer that names no task is to the question it was written under, and a briefing says each thing on its own line

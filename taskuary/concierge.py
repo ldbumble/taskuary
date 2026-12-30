@@ -1597,7 +1597,7 @@ def _page(store, tid: int, table: dict | None, href: str, said: str) -> dict:
     """An act whose button lives on a page: that page, opened beside the answer (appLinks), and where to press on it - said by the page's
     name, never "beside this", so the line is still true after a reload, when nothing is beside it."""
     from . import metachat, railwalk
-    if railwalk.seat() == metachat.SEAT: return metachat.linked(store, href, said.removeprefix('Opened ').rstrip('.'))
+    if railwalk.seat() == metachat.SEAT: return metachat.linked(store, href, said.removeprefix('Opened ').rstrip('.'), why=str((_TURN.get() or {}).get('lead') or ''))
     record(store, tid, 'assistant', said)
     return {'say': said, 'options': [], 'chips': chips_for(store, table), 'decision': None, 'open': href}
 
@@ -1648,6 +1648,11 @@ def _paged(store, tid: int, item: dict | None, kind: str, p: dict, text: str, ac
     """rule.change, deleted.restore, hub.comment, hub.vote (the whole-app design, 2026-10-28): each one's button is a page's alone, so the desk
     brings that page up at the thing, to press there; a phone, with no page, asks yes or no and runs the page's own road (server)."""
     if kind == 'page.open':
+        # ...a task or a message by its handle: itself, where its buttons are
+        if (on := str(p.get('ref') or p.get('on') or '').strip()) and routes():
+            it = funnel.item_for_key(store, key) if (key := _resolve_named(store, on, None)) and key != '?' else None
+            if not it or not (it.get('tid') or it.get('mid')): raise CallMiss(f'Nothing is named {on}. Nothing was opened.')
+            return _page(store, tid, item, f"#task={int(it['tid'])}" if it.get('tid') else f"#msg={int(it['mid'])}", f"Opened {it.get('title') or on}.")
         href, said = page_href(p.get('page'), p.get('query'))
         if not routes(): raise CallMiss(f'{said} is on the desk - a phone has no page to bring up. Nothing was opened.')
         return _page(store, tid, item, href, f'Opened {said}.')

@@ -370,7 +370,8 @@ def test_words_passed_on_are_kept_behind_a_strangers_trust(w):
 # ── what he says in MetaChat (metachat.turn) ──────────────────────────────────────────────────────────
 def brain(*answers):
     "A stand-in for the Assistant's model: each call gives the next answer, the last one again after that."
-    left = list(answers); return lambda system, user, **kw: left.pop(0) if len(left) > 1 else left[0]
+    from taskuary import metawalk
+    left = list(answers); return lambda system, user, **kw: '{}' if system == metawalk.LEAVES else left.pop(0) if len(left) > 1 else left[0]          # ...whether his line moves his walk is asked first, and these lines do not
 def call(tid, text='add the date', tool='agent.tell'): return 'On it.\nCALL: ' + json.dumps({'kind': tool, 'params': {'ref': metachat.task_ref(tid), 'text': text}})
 def lines(s, tid): return [general.his_line(r)['text'] for r in rows(s, tid)]
 SENT = 'has', 'waiting', 'stopped'       # ...with no AI connected here, the turn that took it may have failed by the read
@@ -452,7 +453,7 @@ def test_a_file_he_adds_under_a_question_is_no_answer_a_quick_model_gives_for_hi
     s, c = w; tid = task(s, 'Renew the plan'); question(s, c, tid, '09:00'); c.post('/api/metachat/focus', json={'do': 'begin'}); from taskuary import metawalk
     with mock.patch.object(concierge, 'brain', lambda *a, **k: None): f = metawalk.state(s)['focus'] or metawalk.advance(s) or metawalk.state(s)['focus']
     metachat.turn(s, 'l1', 'is this the cheaper one?', [paper()], at=f, llm=lambda system, *a, **k: '{"answers": true}' if system == metawalk.LEAVES else 'It is.')
-    assert read(c)['decisions'][0]['kind'] == 'question' and read(c)['talk'][-1]['text'] == 'It is.'
+    assert read(c)['decisions'][0]['kind'] == 'question' and [r.get('text') or r['d']['kind'] for r in read(c)['talk'][-2:]] == ['It is.', 'question']
 
 
 
@@ -707,7 +708,7 @@ def test_its_model_looks_up_shows_and_passes_his_words_on_and_does_nothing_else(
          'type': 'github', 'page': 'board', 'about': 'x', 'what': 'x', 'post': 1, 'body': 'x', 'note': 'x', 'key': 'x', 'setting': 'sign_replies', 'value': '1', 'until': '2027-01-04', 'verb': 'done', 'button': 'done', 'how': 'sync',
          'field': 'repo', 'repo': 'org/app', 'into': metachat.task_ref(other), 'item': '1', 'config': {'type': 'rss', 'title': 'Y'}, 'scope': 'sender', 'act': 'accept', 'mid': mid, 'section': 'task', 'id': tid, 'all': True}
     tables = [r['name'] for r in s._rows("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'chatlog%' AND name NOT LIKE 'sqlite%' AND name NOT IN ('audit','app_setting','processing_reconcile_state','processing_dirty_row')")]
-    look = lambda: {n: s._rows(f'SELECT * FROM {n}' + (f' WHERE TaskId<>{dock}' if n in ('comment', 'task') else ' WHERE TargetKind<>\'metachat.line\'' if n == 'operation' else '')) for n in tables}
+    look = lambda: {n: s._rows(f'SELECT * FROM {n}' + (f' WHERE TaskId<>{dock}' if n in ('comment', 'task') else ' WHERE TargetKind NOT LIKE \'metachat.%\'' if n == 'operation' else ' WHERE Name NOT LIKE \'%metachat%\'' if n == 'setting' else '')) for n in tables if n != 'change_gen'}
     read(c); was = look()
     with mock.patch.object(concierge, 'read_op', return_value='It says x.') as looked, mock.patch.object(concierge, 'call_turn', wraps=concierge.call_turn) as desk:
         got = metachat.turn(s, 'l1', 'please do it', llm=brain('On it.\nCALL: ' + json.dumps({'kind': kind, 'params': p}), 'That is all I found.'))
@@ -715,7 +716,7 @@ def test_its_model_looks_up_shows_and_passes_his_words_on_and_does_nothing_else(
     assert got['state'] == 'done' and not {'open', 'show'} & set(got), got
     ran, shown = {x.args[1] for x in looked.call_args_list} - {'tools.describe'}, {x.args[2]['kind'] for x in desk.call_args_list}
     assert ran <= {kind} & set(LOOKS) and shown <= {kind} & set(PAGES), (ran, shown)
-    now = look(); assert now == was, [n for n in tables if now[n] != was[n]]
+    now = look(); assert now == was, [n for n in now if now[n] != was[n]]          # ...what stands on his table is his place there, and no more
     assert not receipts(c) and not rows(s, tid)
     if kind not in (*LOOKS, *PAGES): assert not s._rows("SELECT 1 AS x FROM operation WHERE Status='proposed'")
 
@@ -724,7 +725,10 @@ def test_what_he_asks_for_is_shown_where_its_own_button_is_and_nothing_is_done(w
     s, c = w; tid, other, mid, src = world(s); rid = email(s, c, other, 'gail@northwind.example', '09:00'); n = iter(range(99))
     def asks_for(k_, line='that one is over', **p):
         got = metachat.turn(s, f'l{next(n)}', line, llm=brain('Done, I closed it.\nCALL: ' + json.dumps({'kind': k_, 'params': p}))); assert got == {'state': 'done'}, 'the page is told to open nothing'
-        text = read(c)['talk'][-1]['text']; assert text.startswith('Nothing was done. [Open ') and text.endswith(')') and 'I closed it' not in text; return text[:-1].rpartition('](')[2]
+        r = read(c)['talk'][-1]
+        # ...a task of his is its own card, with its buttons, under his line - and what it claimed it did is not said over it
+        if r['role'] == 'shown': assert r['why'] == metachat.HIS_PRESS and r['id'] == read(c)['walk']['focus']; return f"#task={(r.get('d') or r['item'])['tid']}"
+        text = r['text']; assert text.startswith('Nothing was done. [Open ') and text.endswith(')') and 'I closed it' not in text; return text[:-1].rpartition('](')[2]
     ref, waits = metachat.task_ref(tid), metachat.task_ref(other)
     assert asks_for('task.complete', ref=ref) == asks_for('close', on=ref) == asks_for('agent.stop', ref=ref) == f'#task={tid}'
     assert asks_for('close', on=waits) == f'#task={other}' and s.get_review(rid)['Status'] == 'pending', 'its own card, still his to press'
@@ -734,12 +738,9 @@ def test_what_he_asks_for_is_shown_where_its_own_button_is_and_nothing_is_done(w
 
 
 def test_next_shows_the_row_under_his_place_and_reads_nothing(w):
-    from taskuary import railwalk
     s, c = w; world(s); before = [(r['key'], r.get('unread')) for r in funnel.pile(s)['items']]
-    with railwalk.seated(metachat.SEAT): was = railwalk.state(s)
     got = [metachat.turn(s, f'l{i}', 'next', llm=brain('CALL: {"kind": "next", "params": {}}')) for i in range(2)]
-    links = [r['text'] for r in read(c)['talk'] if r['role'] == 'assistant']; assert got == [{'state': 'done'}] * 2 and links[0].startswith('[Open ') and set(links) == {links[0]} and [(r['key'], r.get('unread')) for r in funnel.pile(s)['items']] == before
-    with railwalk.seated(metachat.SEAT): assert railwalk.state(s) == was
+    up = [r['item']['key'] for r in read(c)['talk'] if r['role'] == 'shown']; assert got == [{'state': 'done'}] * 2 and up and read(c)['walk']['focus'] == read(c)['talk'][-1]['id'] and [(r['key'], r.get('unread')) for r in funnel.pile(s)['items']] == before
 
 
 def test_a_bare_yes_approves_nothing(w):
@@ -773,3 +774,12 @@ def test_with_no_model_his_line_is_kept_and_answered_with_why(w):
     s, c = w
     with mock.patch.object(llm, 'build_llm', return_value=None): assert c.post('/api/metachat/turn', json={'line_id': 'l1', 'text': 'what is left?'}).status_code == 200
     got = said(c); assert got[0] == ('user', 'what is left?') and got[1][0] == 'assistant' and 'AI' in got[1][1]
+
+
+def test_an_agent_done_today_is_there_with_its_task_closed(w):
+    "All of them in one look: a finished agent stays beside his conversation for a day, its task closed since or not; one that never had an agent is not an agent."
+    from taskuary import turnend
+    s, c = w; now = time.time(); tid, bare, old = task(s, 'Card feed'), task(s, 'Buy milk'), task(s, 'Last week')
+    for t, ago in ((tid, 60), (old, 3 * 86400)): turnend.begin(s, t, f't:{t}', {'started': now - ago - 9, 'began': now - ago - 9}, state='working'); turnend.end(s, t, f't:{t}', 'done', text='Done.', ended=now - ago)
+    for t in (tid, bare, old): s.update_task(t, {'Status': 'done'}, 'owner')
+    assert [d['tid'] for d in read(c)['done']] == [tid]

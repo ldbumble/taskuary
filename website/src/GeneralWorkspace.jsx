@@ -629,7 +629,7 @@ export function SkillLine({ x, tid, onChanged, more }) {
    `drawCard`: the nodes of one card of the list ([{key, rid, node}]), drawn from its own rows alone (`row`, `rows`, `post`: one transcript, pass 1);
    `next`: the reply that waits, at the card it is.
    `late`: the rows of a long chat not drawn yet (lateRows.js), each its room alone - only where what stands round it draws them as they near the view */
-export function Conversation({ items: list, drawCard = null, next = null, landing = null, name, shared = false, tid, onChanged, ask = null, askAt = "", asked = {}, onAnswer = null, late = null }) {
+export function Conversation({ items: list, drawCard = null, next = null, landing = null, name, shared = false, tid, onChanged, ask = null, askAt = "", asked = {}, onAnswer = null, late = null, drawRow = null }) {
   const items = useMemo(() => (list || []).flatMap((x) => itemRows(x, !!drawCard)), [list, !drawCard]);        // ...what Taskuary made its two rows: its prompt, then the result
   // EVERY CARD STANDS WHERE THE AGENT RAISED IT (the owner, 2026-12-01: "just cards should show where the agent needs the user"): its call is
   // held at it, so nothing waits out of sight. Separate calls are separate cards, never tabs of one another (the owner, 2026-11-26); a set
@@ -675,6 +675,7 @@ export function Conversation({ items: list, drawCard = null, next = null, landin
     // once), and a card's own row is marked as one from its room on (data-tq-row-cards: chatStream.openRow never opens a chat on it)
     if (late?.has(String(x.id)) && i >= (runs?.at || 0) && !standsNow(x) && x.id !== askAt) return <div key={x.id} className="tq-aui-message" data-tq-item={x.id} data-tq-late=""
       data-tq-row-cards={x.kind === "card" ? "" : undefined} />;
+    if (x.kind === "own") return <div key={x.id} className="tq-aui-message tq-aui-own" data-tq-item={x.id}>{drawRow?.(x)}</div>;          // ...a thing the chat's own page draws (MetaChat)
     const prev = i === runs?.at ? null : items[i - 1];       // ...a run's first row starts its own chat, never under the last run's
     // ...ONE HEAD A TURN, BY ITS STORED ROWS (turnHeads): a row it went on in draws none of its own, and the head above says it works and since when
     if (x.kind === "turn") return <Turn key={x.id} slot={last <= i ? slot : null} t={x} more={heads[i].head !== i} ran={heads[i].ran} going={heads[i].live} name={x.by || name} pill={pills.get(x.id) || null} ask={x.id === askAt ? ask : null} asked={asked?.[x.id] || null}
@@ -731,10 +732,12 @@ const PendingStrip = ({ items, now = false, later = "", onRetry = null, onDrop =
     className="tq-aui-arrived-more-btn" data-tq-try-again="" onClick={() => onRetry(x)}>{btn("try_again")}</button></>}</div>)}
 </div>; };
 
-function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, onClearAttachments, onAttach, pics = null,
+// ...THE ONE CHAT, whoever is talked to: a task's agent, an item's, or the one over all of them (MetaChatView: `list` its own, `start` its send, `drawRow` a row that is a thing
+// brought up, `onTyped` whether words stand in its box) - so a line lands, waits, fails and scrolls the same everywhere (the owner, 2026-12-30: "should use the same code as the agent chat")
+export function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, onClearAttachments, onAttach, pics = null,
   prompt, onPromptUsed, onAnswering, name = "Taskuary", asking, answers = null, onAnswer, acts = [], onDraftDecided,
   chat = false, reading = null, came = null, noAi = null, closedLine = "", road = null, cards = null, landing = null, drawCard = null, queued = null,  trustOnRow = false, trustQuiet = false, onHold = null, idle = "", onTrusted, hint = "", placeholder = "",
-  empty = "", list = null, reloadList = null, start = null, switchAi = null }) {
+  empty = "", list = null, reloadList = null, start = null, switchAi = null, drawRow = null, onTyped = null }) {
   // A TASK'S CHAT DRAWS THE SERVER'S LIST (Conversation) - whatever agent works it; this holds the box, what it sent, and the view's end
   const turnName = React.useContext(AgentNameCtx);
   // ...and the turn his Trust started, under it from the press (trustTask.withPressedStart) until this list has its own at work
@@ -761,7 +764,8 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   const boxAgain = (l) => { const c = chatOf(task.TaskId);
     if (!l.text || backIn.current.has(l.id) || [...(c?.items || []), ...(c?.pending || [])].some((x) => x.id === l.id)) return;
     backIn.current.add(l.id); putBack(task.TaskId, l.said || l.text); };
-  useEffect(() => () => mineNow.current.filter((l) => l.err && !checkingSend.current.has(l.id)).forEach(boxAgain), []);   // eslint-disable-line react-hooks/exhaustive-deps
+  // ...as the chat closes, or the page does: a reload takes nothing down first
+  useEffect(() => { const back = () => mineNow.current.filter((l) => l.err && !checkingSend.current.has(l.id) && !backIn.current.has(l.id)).forEach(boxAgain); window.addEventListener("pagehide", back); return () => { window.removeEventListener("pagehide", back); back(); }; }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const stick = useRef(true), pinned = useRef(null), foot = useRef(Infinity), last = useRef(null), inner = useRef(null), viewport = useRef(null), listNow = useRef(list); listNow.current = list;
   const [dotsAt, dotsHost] = useDotsHost(true);
   // A LONG CHAT DRAWS WHAT HE CAN SEE AS IT OPENS, THE REST IN THE MOMENTS AFTER (lateRows.js): which rows wait is read once, as its rows are
@@ -811,6 +815,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     return { get, sub: (f) => c.subscribe(f), set: (f) => c.setText(typeof f === "function" ? f(get()) : f) }; }, [runtime]);
   // ...and the things he picked in it (SuggestChips.usePicks): the line typed in the box carries them, for its agent to hear what each one is
   const boxPicks = usePicks();
+  useEffect(() => { if (!onTyped) return undefined; const say = () => onTyped(!!boxWords.get().trim()); say(); return boxWords.sub(say); }, [boxWords, onTyped]);
   /* ONE ROAD FOR A LINE HE SENDS, whatever the agent is and whatever it is doing: named here, drawn at once, posted with that name - the
      server's list answers for it from then on (general.take_line: heard now by an agent at rest, kept for one at work) */
   // ...THE BOX'S FILES GO WITH THE LINE TYPED IN IT, ONCE (the Hydrogen walk, 2026-11-19: a file's chip stayed in the box after its line went and
@@ -1056,7 +1061,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
               <div className="tq-aui-welcome-title">Work on this with your assistant</div>
               <div className="tq-aui-welcome-copy">Research, plan, write, analyze, or coordinate. This conversation stays on the task.</div></div></div>}
             <RetryCtx.Provider value={retry}><AgainCtx.Provider value={again}><WaitOnCtx.Provider value={waitingOn(list)}><SlowCtx.Provider value={list?.State?.slow || ""}><DotsSlot.Provider value={dotsAt}><Conversation items={merged.items} drawCard={drawCard} next={askedFirst(asking, nextAt?.reviews) ? null : nextAt?.next || null}
-              landing={landNode} name={turnName} shared={!!task.AgentPair} tid={task.TaskId} onChanged={nextAt?.refresh} ask={askNode} askAt={askAt} asked={askedBy} onAnswer={onAnswer} late={late} /></DotsSlot.Provider></SlowCtx.Provider></WaitOnCtx.Provider></AgainCtx.Provider></RetryCtx.Provider>
+              landing={landNode} name={turnName} shared={!!task.AgentPair} tid={task.TaskId} onChanged={nextAt?.refresh} ask={askNode} askAt={askAt} asked={askedBy} onAnswer={onAnswer} late={late} drawRow={drawRow} /></DotsSlot.Provider></SlowCtx.Provider></WaitOnCtx.Provider></AgainCtx.Provider></RetryCtx.Provider>
             {/* WHAT THE SOURCE WAITS ON THE OWNER FOR, while it works too (`cards`): a CLI's screen while it asks */}
             {cards}
             {/* ...under everything only while the list names no turn for it (a read behind, a chat with no turn yet) */}
@@ -1085,7 +1090,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
             {/* A SWARM'S HELPERS AT WORK, over the box and never in the chat (SwarmStrip): lanes that change all the time would write above newer lines */}
             {chat && !!task.SwarmPick && <SwarmStrip taskId={task.TaskId} working={!!list?.working} />}
             <div className="tq-aui-over-box">
-              <PendingStrip items={merged.pending} now={!!list?.now} later={list?.later || ""} onRetry={retry} onDrop={dropLine} onNow={sendNow} />
+              <PendingStrip items={merged.pending} now={!!list?.now} later={list?.later || ""} onRetry={retry} onDrop={start ? null : dropLine} onNow={sendNow} />
               {/* NO AI: one small line over the box, its Connect an AI beside it (the owner, 2026-11-06) - the box stays the box */}
               {noAi}
             </div>
@@ -1124,7 +1129,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
                     top of the chat and never resolved): the one attach road every box takes (promptImages.usePromptImages) */}
                 {pics && <>{fileChips(pics)}{fileState(pics)}</>}</> : null}
               input={<ComposerPrimitive.Input asChild onKeyDown={onKey}><GrowBox className="tq-aui-input" placeholder={askWords || placeholder || MESSAGE} /></ComposerPrimitive.Input>}
-              onMic={micInto(boxWords.set)} words={boxWords} suggest={{ where: "task", taskId: task?.TaskId ?? null, picks: start ? null : boxPicks }}
+              onMic={micInto(boxWords.set)} words={boxWords} suggest={{ where: "task", taskId: Number(task?.TaskId) ? task.TaskId : null, picks: start ? null : boxPicks }}
               send={<button type="button" className="tq-aui-send" aria-label="Send" data-tq-send="" disabled={sendHeld} onClick={sendBox}>
                 {sendHeld ? <CircularProgress size={14} color="inherit" /> : <SendIcon fontSize="small" />}</button>} /></div>
             <div className="tq-aui-hint">{hint || "Enter sends · Shift+Enter adds a line · paste, drop or attach a file"}</div></>}

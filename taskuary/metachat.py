@@ -100,13 +100,17 @@ def _at_work(store, tid: int, t: dict) -> dict:
     rows = store._rows("SELECT Id, At, Body, State FROM chatlog WHERE TaskId=? AND Kind='step' AND json_extract(Body,'$.k')='tool' ORDER BY Id DESC LIMIT ?", (tid, TRAIL)) if since else []
     steps = [one(r) for r in reversed(rows) if r['At'] >= since]
     return {'tid': tid, 'ref': task_ref(tid), 'title': t.get('Title') or '', 'since': since, 'moved': steps[-1]['at'] if steps else since, 'step': steps[-1] if steps else None, 'steps': steps}
-DONE, DAY = 5, 86400
+DONE, DAY = 40, 86400
 def _finished(store, tasks, status, on) -> list:
-    "What his agents finished in the last day, the newest first: its task, since when, and what its agent said last."
+    "What his agents finished in the last day, the newest first, its task closed since or not: its task, since when, and what its agent said last."
+    ids = [r['TaskId'] for r in store._rows("SELECT TaskId FROM task t WHERE Status='done' AND ClosedAt>=? AND EXISTS (SELECT 1 FROM chatlog c WHERE c.TaskId=t.TaskId AND c.Kind='turn') ORDER BY ClosedAt DESC LIMIT ?", (f'{datetime.fromtimestamp(time.time() - DAY):%Y-%m-%d %H:%M:%S}', DONE))]
+    shut = store.list_tasks(ids=ids) if ids else []
+    tasks = tasks | {t['TaskId']: t for t in shut}
     def one(tid):
         r = chatlog._newest_turn(store, tid) or {}; b = json.loads(r.get('Body') or '{}')
         return {'tid': tid, 'ref': task_ref(tid), 'title': tasks[tid].get('Title') or '', 'since': _epoch(b.get('ended')) or r.get('At') or 0, 'said': str(b.get('text') or '')[:400], 'turn': r.get('Key')}
-    rows = [one(i) for i, st in status.items() if (st or {}).get('key') in ('agentdone', 'chat_done') and i not in on and tasks[i].get('SourceRef') != general.DOCK_TAG]
+    over = [i for i, st in status.items() if (st or {}).get('key') in ('agentdone', 'chat_done') and i not in on] + [t['TaskId'] for t in shut]
+    rows = [one(i) for i in over if tasks[i].get('SourceRef') != general.DOCK_TAG]
     return sorted((r for r in rows if r['since'] > time.time() - DAY), key=lambda r: -r['since'])[:DONE]
 
 
@@ -186,6 +190,7 @@ def _read(store, op, llm):
             return
         if not _walked(store, p, asks, llm):
             with _TURN, railwalk.seated(SEAT): concierge.say(store, p['text'] or 'What is this?', key=metawalk.table(store, p['at']), llm=llm, images=p['files'] or None, line=op['OpId'])
+            if not to: metawalk.again(store, p['at'])
         # ...once its turn is over, with none of that turn's locks held
         if to and to[0] == 'new': _start(store, op, to[1])
         elif to:
@@ -220,6 +225,7 @@ def _walked(store, p, asks, llm) -> bool:
     "What his line asks of his walk, done: words move on, and read or close nothing - that is a press. False where it asks nothing of it: an ordinary line."
     from . import metawalk
     if asks == 'old': return metawalk.old(store, p['text'], llm)
+    if asks == 'starts': metawalk.begin(store, llm, typed=True)
     if asks == 'leaves': metawalk.move(store, p['at'], typed=True); metawalk.advance(store)
     return bool(asks)
 
@@ -332,8 +338,12 @@ def _named(store, kind: str, p: dict) -> dict | None:
     return (funnel.next_item(store, key) or funnel.item_for_key(store, key)) if key and key != '?' else None
 
 
-def linked(store, href: str, name: str, note: str = 'Nothing was done. ') -> dict:
-    "What its model brings up is a link he presses: nothing opens, and nothing is read, by itself."
+HIS_PRESS = 'Nothing was done: it is yours to press, here.'
+def linked(store, href: str, name: str, note: str = 'Nothing was done. ', why: str = HIS_PRESS) -> dict:
+    """What its model brings up, brought up: a task or a message of his inbox is its own card under his line, its buttons with it, over what is said of it (`why`) - and what is
+    not there is a link he presses. Nothing is read or changed by itself."""
+    from . import metawalk
+    if (m := re.fullmatch(r'#(task|msg)=(\d+)', href)) and metawalk.bring_up(store, **{{'task': 'tid', 'msg': 'mid'}[m[1]]: int(m[2])}, why=why): return {'say': '', 'options': [], 'chips': [], 'decision': None}
     return _says(store, f"{note}[Open {re.sub(r'[][]', '', name)}]({href})")
 def _says(store, said: str) -> dict:
     from . import concierge
@@ -360,7 +370,7 @@ def _shown(store, kind: str, p: dict, on: dict | None, typed: str) -> dict:
         c = appfacts.find_connection(store, str(p.get('name') or ''), p.get('connector_id')); to = f"#connector={c['type'] if c else ''}", c['name'] if c else 'Connections'
     elif about in ('memory', 'person') or kind == 'remember': to = places.href('memory'), 'Memory'
     elif kind == 'agents.stop': to = '#board', 'the Board'
-    if to: return linked(store, *to, *([''] if kind == 'next' else []))
+    if to: return linked(store, *to, *(['', ''] if kind == 'next' else []))
     return _says(store, 'Nothing else is waiting.' if kind == 'next' else 'Nothing was done. Name the task, report or page and its link comes up here.')
 
 

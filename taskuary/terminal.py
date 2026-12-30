@@ -1832,6 +1832,10 @@ def _tickable(md: str) -> bool: return bool(_OPEN_BOX.search(md or ''))    # an 
 
 
 # A CLI agent's tools are the `taskuary` command: this names where they are listed, never how to use one - each flag's help says that
+# ...to a CLI that has no other way to them: one our server reaches has them in its own list, and sent there it read the whole --help for a tool it held (23 tasks of his, 2026-12-30)
+def tools_line(cli: str = '') -> str:
+    from . import agenttools
+    return '' if cli and agenttools.wired(cli) else TOOLS_HELP
 TOOLS_HELP = 'Your tools are the `taskuary` command - `taskuary --help` lists each (--reply, --waiting-on, --tick and the rest) and how it is used.'
 
 
@@ -1916,7 +1920,7 @@ def seed_text(store, tid: int, instruction: str = None, repo: str = None, cwd: s
     a minute of tool calls re-fetching what it was already handed."""
     from .store import task_ref
     from . import batch as _batch
-    if _batch.is_batch(store, tid): return _batch.seed(store, tid, repo, cwd, instruction)
+    if _batch.is_batch(store, tid): return _batch.seed(store, tid, repo, cwd, instruction, cli)
     from . import ingest as _ingest
     _ingest.mark_browser(store, tid)                 # what triage read the work to need, before the brief below reads the tag (2026-10-29)
     from . import agentdesktop as _ad
@@ -2072,7 +2076,7 @@ def seed_text(store, tid: int, instruction: str = None, repo: str = None, cwd: s
     from .wrapup import no_correspondent, nobody_line
     facts = [nobody_line(store, tid) if not stranger and no_correspondent(store, tid) else '',
              'GitHub is this team\'s issue tracker.' if store.github_permissions()[0] else '']
-    parts.append(' '.join(x for x in (*facts, TOOLS_HELP, selfclose.guidance(store)) if x))
+    parts.append(' '.join(x for x in (*facts, tools_line(cli), selfclose.guidance(store)) if x))
     # that earlier agents worked out what is still true here, and how to look it up and judge it (handbook.pointer). The
     # wall says what is happening in this checkout this hour; the Hub says what is still true next month. A pointer, not the
     # entries: the agent has a shell and searches for what its work turns on.

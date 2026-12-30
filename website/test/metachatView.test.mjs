@@ -14,7 +14,7 @@ const AXIOS = { name: "axios", setup(b) { b.onResolve({ filter: /^axios$/ }, () 
 const { JSDOM, VirtualConsole } = await import("jsdom");
 const { window } = new JSDOM("<!doctype html><html><body></body></html>", { pretendToBeVisual: true, url: "http://localhost/", virtualConsole: new VirtualConsole() });
 for (const k of ["window", "document", "navigator", "HTMLElement", "Element", "Node", "SVGElement", "MutationObserver", "getComputedStyle", "requestAnimationFrame",
-  "cancelAnimationFrame", "DOMParser", "HTMLCanvasElement", "Image", "Blob", "CustomEvent", "localStorage", "sessionStorage"]) {
+  "cancelAnimationFrame", "Event", "DOMParser", "HTMLCanvasElement", "Image", "Blob", "CustomEvent", "localStorage", "sessionStorage"]) {
   try { globalThis[k] = typeof window[k] === "function" && /^[a-z]/.test(k) ? window[k].bind(window) : window[k]; } catch { /* a getter keeps */ }
 }
 globalThis.matchMedia = window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
@@ -73,7 +73,7 @@ test("MetaChat, from nothing on the table to a card settled elsewhere", { timeou
   t.after(() => page.close());
   const start = await until(() => $(el, "[data-tq-meta-begin]"));
   assert.deepEqual(ids(el), [], "nothing is on the table until he asks");
-  assert.ok($(el, "form[data-tq-one-box] textarea[data-tq-meta-words]"), "his box here is the one box New and every task draw (AgentSummary.OneBox)");
+  assert.ok($(el, "[data-tq-one-box] textarea.tq-aui-input"), "his box here is the one box New and every task draw (AgentSummary.OneBox)");
   fire(start, "click"); const first = await until(() => $(el, '[data-tq-meta-decision="rv1"] [data-tq-review-card]') && $(el, '[data-tq-meta-decision="rv1"]'));
   // ...it reads down: whose it is and why, the card, and what he can do under it
   const [why, card, moves] = ["[data-tq-meta-why]", "[data-tq-review-card]", "[data-tq-meta-moves]"].map((s) => $(first, s)), after = (a, b) => !!(a.compareDocumentPosition(b) & window.Node.DOCUMENT_POSITION_FOLLOWING);
@@ -99,29 +99,28 @@ test("MetaChat, from nothing on the table to a card settled elsewhere", { timeou
 const Q = (tid, n, text = "Which plan should I renew?") => ({ id: `${tid}:ask:${tid}:q1#${n}`, tid, ref: `TQ-000${tid}`, title: "Renew the plan", kind: "question", sort: "question", state: "pending", what: text, rids: [], request: "q1", target: `q1#${n}` });
 const asked = (n, more = {}) => ({ request_id: "q1", target: `q1#${n}`, text: "Which plan should I renew?", choices: ["Basic", "Pro"], open: true, answer: null, ...more });
 const turn = (tid, q, live = {}) => ({ items: [{ kind: "turn", id: "t:1", state: "done", steps: [], cards: [] }], asked: { "t:1": [q] }, asking: q.open ? { ...q, kind: "input_needed", sid: "old", ...live } : null });
-const kept = () => JSON.parse(sessionStorage.getItem("tq-meta-box")), err = (el) => $(el, "[data-tq-meta-err]")?.textContent || "";
+const err = (el) => $(el, "[data-tq-line-failed]")?.textContent || "", said = (el) => [...el.querySelectorAll("[data-tq-chat-line]")].filter((e) => !e.closest('[data-tq-item^="t:"]')).map((e) => e.textContent);
 const lines = () => world.posts.filter(([u]) => /metachat\/turn/.test(u)).map(([, b]) => b);
-const box = (el) => $(el, "textarea[data-tq-meta-words]"), sendIt = (el) => fire($(el, "[data-tq-meta-send]"), "click");
+const box = (el) => $(el, "textarea.tq-aui-input"), sendIt = (el) => fire($(el, "[data-tq-send]"), "click");
 const type = (e, v) => { Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set.call(e, v); e.dispatchEvent(new window.Event("input", { bubbles: true })); };
 const press = (el, w) => fire([...el.querySelectorAll("button")].find((b) => b.textContent.trim() === w), "click");
 // ...the coordinator brings one up, as his walk does; `look` is his own press on the line one he went past leaves
 const showIt = async (el, id) => { await until(() => $(el, "[data-tq-meta-history]")); put({ d: world.decisions.find((x) => x.id === id) }); push("task-changed"); return until(() => $(el, `[data-tq-meta-decision="${id}"]`)); };
 const look = async (el, id) => { fire(await until(() => $(el, `[data-tq-meta-show="${id}"]`)), "click"); return until(() => $(el, `[data-tq-meta-decision="${id}"]`)); };
 
-test("his one box keeps his words through whatever comes up and a slow send, and says only what stood before him as he began", { timeout: 60000 }, async (t) => {
+test("his line is on the canvas the moment he sends it, the box empty: failed it stands there with why and Try again, by the same name, about what stood before him", { timeout: 60000 }, async (t) => {
   const q = Q(4, 1), other = d(5, "Offsite agenda");
   world.decisions = [q, other]; world.lists[4] = turn(4, asked(1)); world.posts = []; world.rev += 1;
-  fresh(); const page = (await mount())(() => {}), { el } = page; t.after(() => { page.close(); world.answer = world.talk = null; sessionStorage.clear(); });
+  fresh(); const page = (await mount())(() => {}), { el } = page; t.after(() => { page.close(); world.answer = world.talk = null; localStorage.clear(); });
   await showIt(el, q.id); const at = world.walk.focus; await until(() => /Answer/.test(box(el).placeholder)); type(box(el), "Basic");
-  await showIt(el, other.id); assert.equal(box(el).value, "Basic"); assert.equal(el.querySelectorAll("textarea[data-tq-meta-words]").length, 1);
-  // ...refused, it stays with why; one that never arrived goes again by the name it had; changed, it is another line
-  world.answer = () => { throw no(409, "Not now."); }; sendIt(el); await until(() => err(el)); assert.deepEqual([box(el).value, err(el)], ["Basic", "Not now."]); assert.equal(el.querySelectorAll("[data-tq-chat-line]").length, 0, "nothing the server does not have is drawn as said");
-  assert.deepEqual([lines()[0].at, "to" in lines()[0], "ask" in lines()[0]], [at, false, false], "whose it is, is the coordinator's to read");
-  world.posts = []; world.answer = noAnswer; sendIt(el); await until(() => /did not arrive/.test(err(el))); let done; world.answer = () => new Promise((r) => { done = r; }); sendIt(el); await until(() => done);
-  const [a, b] = lines(); assert.deepEqual([b.text, a.line_id === b.line_id], ["Basic", true]);
-  world.talk = [{ id: b.line_id, role: "user", line: b.line_id, text: "Basic", state: "running" }]; world.rev += 1; push("task-changed", { task_id: 4 }); await until(() => box(el).value === ""); type(box(el), "and tell Gail"); done({}); await sleep(200);
-  assert.equal(box(el).value, "and tell Gail", "the server has the first: what he types since is his next, and stays");
-  world.answer = noAnswer; sendIt(el); await until(() => err(el)); type(box(el), "Basic, and tell Gail"); sendIt(el); await until(() => lines().length === 4); assert.notEqual(lines()[2].line_id, lines()[3].line_id); await until(() => err(el));
+  await showIt(el, other.id); assert.equal(box(el).value, "Basic", "whatever comes up, what he types stays"); assert.equal(el.querySelectorAll("[data-tq-one-box]").length, 1);
+  let done; world.answer = () => new Promise((_, no_) => { done = no_; }); sendIt(el);
+  await until(() => said(el).length); assert.deepEqual([box(el).value, said(el)[0].includes("Basic"), lines()[0].at], ["", true, at], "gone from the box while its answer is still to come");
+  await until(() => $(el, '[data-tq-item^="t:"]')); assert.ok($(el, '[data-tq-item^="t:"]'), "and it is worked on under it");
+  type(box(el), "and tell Gail"); done(new Error("down")); await until(() => /did not arrive/.test(err(el))); assert.equal(box(el).value, "and tell Gail", "what he types since is his next line");
+  world.answer = (_, b) => { world.talk = [{ id: b.line_id, role: "user", line: b.line_id, text: b.text, state: "done" }, { id: "c1", role: "assistant", text: "Basic it is." }]; world.rev += 1; return {}; };
+  fire($(el, "[data-tq-try-again]"), "click"); await until(() => /Basic it is/.test(el.textContent)); const [a, b] = lines();
+  assert.deepEqual([b.text, a.line_id === b.line_id, a.at === b.at, said(el).length], ["Basic", true, true, 1]); assert.equal($(el, `[data-tq-item="t:${b.line_id}:0"]`).textContent.includes("Basic it is."), true, "its answer is the turn it began");
 });
 
 test("MetaChat hears what he says, a receipt says who has it, and one that fits no task is his to place", { timeout: 60000 }, async (t) => {
@@ -137,6 +136,9 @@ test("MetaChat hears what he says, a receipt says who has it, and one that fits 
   assert.equal($(el, "[data-tq-meta-head]").textContent, "No waiting cards. 2 agents are working.");
   // ...and beside it the agents at work, to look at only
   const side = $(el, "[data-tq-meta-now]"); assert.deepEqual([...side.querySelectorAll("[data-tq-meta-agent] b")].map((b) => b.textContent), ["Venue", "Parking"]); assert.equal(side.querySelectorAll("button,a,[role=button],[tabindex]").length, 0, "nothing there is pressed"); assert.deepEqual(went, []);
+  world.inbox = { task: { word: "Tasks", n: 2 }, fyi: { word: "FYI", n: 5 } }; push("feed-changed"); await until(() => $(side, "[data-tq-meta-inbox]")); assert.equal($(side, '[data-tq-meta-count="fyi"]').textContent, "5FYI");
+  // ...and New chat puts it away, on his press alone
+  fire($(el, "[data-tq-meta-new]"), "click"); await until(() => world.steps.some(([x]) => x === "fresh")); assert.ok(world.steps.some(([x]) => x === "fresh"));
 });
 
 test("a line pressed while its file uploads goes once the file is there, with it", { timeout: 60000 }, async (t) => {
@@ -152,18 +154,8 @@ test("a file picked while a line is on its way stays in the box for the next one
   let up, done; world.answer = (url) => new Promise((r) => { if (/prompt-file/.test(url)) up = r; else done = r; }); await until(() => box(el)); type(box(el), "what is left?"); sendIt(el); await until(() => done);
   const drop = new window.Event("drop", { bubbles: true, cancelable: true }); Object.defineProperty(drop, "dataTransfer", { value: { files: [new window.File(["x"], "quote.pdf", { type: "application/pdf" })], types: ["Files"] } });
   box(el).dispatchEvent(drop); await until(() => up); done({}); await until(() => box(el).value === ""); up({ path: "C:/x/quote.pdf" }); await sleep(200);
-  world.answer = () => ({}); type(box(el), "and this one"); await until(() => !$(el, "[data-tq-meta-send]").disabled); sendIt(el); await until(() => lines().length > 1);
+  world.answer = () => ({}); type(box(el), "and this one"); await until(() => !$(el, "[data-tq-send]").disabled); sendIt(el); await until(() => lines().length > 1);
   assert.deepEqual(lines().map((x) => x.attachments), [[], ["C:/x/quote.pdf"]]);
-});
-
-test("two tabs hold their own drafts: the same words sent from each are two lines, each with its own files", { timeout: 60000 }, async (t) => {
-  world.decisions = []; world.talk = []; world.posts = []; world.rev += 1; localStorage.clear(); sessionStorage.clear();
-  const open = await mount(), a = open(() => {}); let b; t.after(() => { a.close(); b?.close(); world.answer = world.talk = null; localStorage.clear(); sessionStorage.clear(); });
-  await until(() => box(a.el)); type(box(a.el), "tell TQ-1 to add lunch"); await until(() => kept()?.text === "tell TQ-1 to add lunch"); assert.equal(Object.keys(localStorage).filter((k) => /meta/.test(k)).length, 0); sessionStorage.clear();
-  b = open(() => {}); await until(() => box(b.el)); type(box(b.el), "tell TQ-1 to add lunch"); world.answer = (url) => (/prompt-file/.test(url) ? { path: "C:/x/menu.pdf" } : noAnswer());
-  const drop = new window.Event("drop", { bubbles: true, cancelable: true }); Object.defineProperty(drop, "dataTransfer", { value: { files: [new window.File(["x"], "menu.pdf", { type: "application/pdf" })], types: ["Files"] } });
-  box(b.el).dispatchEvent(drop); await until(() => world.posts.length); sendIt(a.el); sendIt(b.el); await until(() => lines().length > 1);
-  assert.notEqual(lines()[0].line_id, lines()[1].line_id); assert.deepEqual(lines().map((x) => x.attachments).sort(), [[], ["C:/x/menu.pdf"]]);
 });
 
 test("an answer lost on its way back is that line's row, never sent again, and let go from there", { timeout: 60000 }, async (t) => {
@@ -175,19 +167,12 @@ test("an answer lost on its way back is that line's row, never sent again, and l
   world.answer = null; fire($(el, "[data-tq-meta-letgo]"), "click"); await until(() => world.posts.length > 1); assert.deepEqual(world.posts[1].slice(0, 2), [`/api/metachat/line/${id}`, {}]);
 });
 
-test("closed on a line that never arrived, the page opens with it in its box, files and all, and it goes by the name it had", { timeout: 60000 }, async (t) => {
-  world.decisions = []; world.talk = []; world.posts = []; world.rev += 1; const line = { text: "what is left?", attachments: ["C:/x/a.pdf"], line_id: "old2" };
-  sessionStorage.setItem("tq-meta-box", JSON.stringify({ text: "what is left?", files: [{ path: "C:/x/a.pdf", name: "a.pdf", key: "C:/x/a.pdf", url: "" }], sent: { line, typed: "what is left?" } }));
-  fresh(); const page = (await mount())(() => {}), { el } = page; t.after(() => { page.close(); world.talk = null; sessionStorage.clear(); });
-  await until(() => box(el)?.value && el.textContent.includes("a.pdf")); await sleep(100); assert.equal(world.posts.length, 0, "nothing goes by itself"); sendIt(el); await until(() => lines().length);
-  assert.deepEqual(lines()[0], line); await until(() => box(el).value === "" && !el.textContent.includes("a.pdf")); assert.equal(kept(), null);
-});
-
-test("a browser that keeps nothing keeps his line in the box until an answer comes, and it goes again by the same name", { timeout: 60000 }, async (t) => {
-  world.decisions = []; world.talk = []; world.posts = []; world.rev += 1; const put = window.Storage.prototype.setItem; window.Storage.prototype.setItem = () => { throw new Error("full"); };
-  fresh(); const page = (await mount())(() => {}), { el } = page; t.after(() => { page.close(); window.Storage.prototype.setItem = put; world.answer = world.talk = null; });
-  await until(() => box(el)); type(box(el), "what is left?"); world.answer = noAnswer; sendIt(el); await until(() => err(el)); assert.equal(box(el).value, "what is left?");
-  world.answer = null; sendIt(el); await until(() => lines().length > 1); assert.equal(lines()[0].line_id, lines()[1].line_id); await until(() => !box(el).value);
+test("closed on a line that never arrived, the page opens with his words in the box, and nothing goes by itself", { timeout: 60000 }, async (t) => {
+  world.decisions = []; world.talk = []; world.posts = []; world.rev += 1; localStorage.clear(); fresh(); const open = await mount(), a = open(() => {}); let b; t.after(() => { b?.close(); world.answer = world.talk = null; localStorage.clear(); });
+  await until(() => box(a.el)); type(box(a.el), "what is left?"); world.answer = noAnswer; sendIt(a.el); await until(() => err(a.el)); a.close(); world.posts = []; world.answer = null;
+  b = open(() => {}); await until(() => box(b.el)?.value); assert.equal(box(b.el).value, "what is left?"); await sleep(100); assert.deepEqual(lines(), []);
+  // ...the page reloaded, which takes nothing down first
+  localStorage.clear(); world.answer = noAnswer; sendIt(b.el); await until(() => err(b.el)); window.dispatchEvent(new window.Event("pagehide")); assert.match(Object.values({ ...localStorage }).join(), /what is left\?/);
 });
 
 test("whatever the Assistant answers, the page stays where he is: what it brings up is a link he presses", { timeout: 60000 }, async (t) => {
@@ -390,15 +375,6 @@ test("however long he looks, nothing comes by itself while a thing stands before
   fire($(el, "[data-tq-meta-earlier]"), "click"); await until(() => world.since === 1798300000); assert.equal(world.since, 1798300000);
 });
 
-test("what came of the task he moves on from comes into view as it is said, while the next one is still being picked", { timeout: 60000 }, async (t) => {
-  fresh(); world.decisions = []; world.status = {}; world.talk = null; world.rev += 1; world.walk = { on: true, focus: "i1" };
-  world.shown = [{ id: "i1", role: "shown", item: { key: "msg:11", kind: "todo", mid: 11, who: "Erin Blake", title: "Order the badges" } }];
-  const page = (await mount())(() => {}), { el } = page; t.after(() => { page.close(); fresh(); }); await until(() => $(el, "[data-tq-meta-item]"));
-  const room = $(el, "[data-tq-meta-history]"); Object.defineProperty(room, "scrollHeight", { configurable: true, value: 900 }); Object.defineProperty(room, "clientHeight", { configurable: true, value: 500 }); await sleep(300); room.scrollTop = 380; fire(room, "scroll"); await sleep(300); assert.equal(room.scrollTop, 380);
-  world.shown = world.shown.map((r) => ({ ...r, came: { did: "kept" } })); world.walk = { on: true, focus: null }; push("task-changed");
-  await until(() => $(el, "[data-tq-meta-came]")); await until(() => room.scrollTop === 900); assert.equal(room.scrollTop, 900);
-});
-
 test("old open tasks stand together with the advice on each: his to change, one press for them all, and each says what came of it", { timeout: 60000 }, async (t) => {
   fresh(); world.decisions = []; world.status = {}; world.talk = null; world.rev += 1;
   const sweep = [{ tid: 1, ref: "TQ-0001", title: "Order a scanner", is: "over", why: "Erin has it." }, { tid: 2, ref: "TQ-0002", title: "Site map", is: "later", until: "", why: "It starts in spring." }, { tid: 3, ref: "TQ-0003", title: "Badges", is: "wanted", why: "" }];
@@ -448,15 +424,3 @@ test("a card that did what he pressed is no move on, a turn after it changes not
   world.walk.left = true; world.came = { did: "kept" }; fire($(el, "[data-tq-meta-move]"), "click"); assert.match((await until(() => $(el, "[data-tq-meta-end]"))).textContent, /still in your inbox/); assert.ok($(el, "[data-tq-meta-begin]"));
 });
 
-test("a long text never moves the chat: all that stands on his box goes up over its end, and it keeps its height", { timeout: 60000 }, async (t) => {
-  fresh(); world.decisions = []; world.status = {}; world.rev += 1; const Was = globalThis.ResizeObserver, seen = []; let tall = 74.85;
-  globalThis.ResizeObserver = class { constructor(f) { this.f = f; } observe(e) { seen.push([e, this.f]); } unobserve() {} disconnect() {} }; window.CSS = { supports: () => true };
-  const { offsetHeight } = Object.getOwnPropertyDescriptors(window.HTMLElement.prototype), rect = window.Element.prototype.getBoundingClientRect;
-  Object.defineProperty(window.HTMLElement.prototype, "offsetHeight", { configurable: true, get() { return this.classList.contains("tq-aui-composer") ? Math.round(tall) : 0; } });
-  window.Element.prototype.getBoundingClientRect = function () { return this.classList.contains("tq-aui-composer") ? { x: 0, y: 0, top: 0, left: 0, right: 0, bottom: tall, width: 500, height: tall } : rect.call(this); };
-  const page = (await mount())(() => {}), { el } = page;
-  t.after(() => { page.close(); fresh(); globalThis.ResizeObserver = Was; delete window.CSS; window.Element.prototype.getBoundingClientRect = rect; Object.defineProperty(window.HTMLElement.prototype, "offsetHeight", offsetHeight); });
-  const foot = await until(() => $(el, ".tq-mt-foot")), grow = (h) => { tall = h; seen.filter(([e]) => e === foot).forEach(([, f]) => f([])); return parseFloat(foot.style.marginTop) || 0; };
-  assert.equal(grow(74.85), 0); assert.equal(Math.round(grow(150.25)), -75, "four more lines, taken from over the chat"); assert.equal(grow(74.85), 0, "and given back");
-  assert.match(readFileSync(new URL("../src/metaThreads.css", import.meta.url), "utf8"), /\.tq-mt-foot \{[^}]*background: var\(--tq-canvas/, "the chat does not show through it");
-});

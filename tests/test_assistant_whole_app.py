@@ -387,12 +387,14 @@ class TheBoardAndSearch(unittest.TestCase):
         self.assertEqual(out['open'], '#search=May%20close%20numbers'); self.assertIn('May close numbers', out['say'])
         self.assertEqual(call(s, 'page.open', page='search')['open'], '#search=')
         with self.assertRaises(concierge.CallMiss): call(s, 'page.open', page='calendar')
+        tid = ask(s); self.assertIn(f'#task={tid}', call(s, 'page.open', ref=task_ref(tid))['open'])
+        with self.assertRaises(concierge.CallMiss): call(s, 'page.open', ref='TQ-99999')
         with concierge.delivering(concierge.PHONE), self.assertRaises(concierge.CallMiss): call(s, 'page.open', page='board')
 
     def test_the_index_offers_both_within_its_limit(self):
         b = toolcatalog.block()
         self.assertLess(len(b), 7950)
-        for k in ('agents.stop(refs|all)', 'page.open(page, query?)'): self.assertIn(k, b)
+        for k in ('agents.stop(refs|all)', 'page.open(page|ref, query?)'): self.assertIn(k, b)
         for k in ('agents.stop', 'page.open'): self.assertIn(k, operations.KINDS)
         self.assertEqual(toolcatalog.valid('page.open', {'page': 'board'}), ''); self.assertIn('needs page', toolcatalog.valid('page.open', {}))
 

@@ -945,14 +945,14 @@ async def run() -> None:
                 return json.dumps({"rows": old[7:8], "why": "Erin is waiting on this one."})
             if system == metawalk.ADVICE:
                 return json.dumps({"tasks": [{"row": r["row"], "is": ("over", "wanted", "later")[r["row"] % 3], "until": "2027-02-01", "why": "Nobody has written on it since."} for r in rows if "row" in r]})
-            if system == metawalk.LEAVES: return json.dumps({"answers": "THE QUESTION IN FRONT" in user and "?" not in user.split("\n\nTHE QUESTION")[0]})
+            if system == metawalk.LEAVES: return json.dumps({"starts": "from the beginning" in user, "answers": "THE QUESTION IN FRONT" in user and "?" not in user.split("\n\nTHE QUESTION")[0]})
             return "{}" if "JSON" in system else "All right. Nothing was closed."
         concierge.brain = lambda *a, **k: None if how["model"] == "down" else picks
 
         # ...agents at work that are nobody's: what stands beside his conversation is drawn off them (metachat._at_work)
         from taskuary import metachat
-        shot, crew = metachat.snapshot, {"working": []}
-        metachat.snapshot = lambda *a, **k: (lambda d: {**d, "working": d["working"] + crew["working"]})(shot(*a, **k))
+        shot, crew = metachat.snapshot, {"working": [], "done": []}
+        metachat.snapshot = lambda *a, **k: (lambda d: {**d, "working": d["working"] + crew["working"], "done": crew["done"] + d["done"]})(shot(*a, **k))
 
         @app.post("/api/fixture/day/working")
         def day_working(body: dict): crew.update(body); return {"ok": True}

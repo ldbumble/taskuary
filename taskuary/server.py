@@ -8095,10 +8095,10 @@ class MetaFocusBody(BaseModel): do: str; id: str | None = None; tid: int | None 
 def metachat_focus(body: MetaFocusBody):
     """What stands on his table in MetaChat (metawalk). `begin`: walk me through it all; `show`: that decision (`id`); `on`: where what stood there is through
     with, bring the next - reads and closes nothing; `word`: what he chose so far on the list `id`; `did`: a card on `id` did what he pressed, and it may be through with; `move`: his Next on the card `id`, or its Mark done (`done`); `settle`: his `word` on each task gone through together
-    there; `reopen`: what that move put down is back - `tid`, of several."""
+    there; `reopen`: what that move put down is back - `tid`, of several; `fresh`: New chat."""
     from . import metawalk
-    if body.do in ('reopen', 'show', 'settle', 'word', 'move'):
-        try: metawalk.move(store, body.id, body.done) if body.do == 'move' else metawalk.show(store, body.id) if body.do == 'show' else metawalk.word(store, body.id, body.word or {}) if body.do == 'word' else metawalk.reopen(store, body.id, body.tid) if body.do == 'reopen' else metawalk.settle(store, body.id, body.word or {})
+    if body.do in ('reopen', 'show', 'settle', 'word', 'move', 'fresh'):
+        try: metawalk.fresh(store) if body.do == 'fresh' else metawalk.move(store, body.id, body.done) if body.do == 'move' else metawalk.show(store, body.id) if body.do == 'show' else metawalk.word(store, body.id, body.word or {}) if body.do == 'word' else metawalk.reopen(store, body.id, body.tid) if body.do == 'reopen' else metawalk.settle(store, body.id, body.word or {})
         except LookupError as e: raise HTTPException(409, e.args[0])
     elif body.do == 'did': metawalk.did(store, body.id)
     elif body.do in ('begin', 'on'): (metawalk.begin if body.do == 'begin' else metawalk.advance)(store)

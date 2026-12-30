@@ -34,3 +34,9 @@ def test_new_harness_receives_the_corrections_even_in_long_inputs():
         assert cli.rfind(terminal.FENCE_OPEN, 0, cli.index(deadline)) > cli.rfind(terminal.FENCE_CLOSE, 0, cli.index(deadline))
         assert terminal.FENCE_LINE in cli and terminal.TOOLS_HELP in cli
         assert len(cli) <= limit
+
+
+def test_an_agent_that_holds_our_tools_is_not_sent_to_the_commands_help(tmp_path):
+    "It read the whole --help for a tool in its own list. A CLI our server does not reach is still told where they are."
+    from taskuary import terminal
+    assert terminal.tools_line('claude') == terminal.tools_line('codex') == '' and terminal.tools_line('') == terminal.tools_line('some-cli') == terminal.TOOLS_HELP

@@ -205,7 +205,7 @@ test("Enter carries the tokens: New's start and a task's line post them with his
   const gw = src("GeneralWorkspace.jsx");
   assert.match(gw, /const things = given == null \? boxPicks\.list : own\.things \|\| \[\];/, "a line typed in the box carries them, and its Try again");
   assert.match(gw, /sayLine\(task\.TaskId, \{ text: w, [^\n]*\.\.\.\(things\.length \? \{ picked: things \} : \{\}\) \}/);
-  assert.match(gw, /words=\{boxWords\} suggest=\{\{ where: "task", taskId: task\?\.TaskId \?\? null, picks: start \? null : boxPicks \}\}/);
+  assert.match(gw, /words=\{boxWords\} suggest=\{\{ where: "task", taskId: Number\(task\?\.TaskId\) \? task\.TaskId : null, picks: start \? null : boxPicks \}\}/);
 });
 
 // WALK 11: typing a long line into a task's box crashed the page ("Maximum update depth exceeded") - the layer behind the words re-laid

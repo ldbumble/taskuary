@@ -136,16 +136,16 @@ def test_a_line_not_plainly_read_as_a_move_is_an_ordinary_line_and_his_button_ne
     s, c = w
     tid = task(s, 'Scanner is down'); mail(s, 'Scanner is down', 'c1', tid); go(c, 'begin'); f = on(c); shown = []
     monkeypatch.setattr(concierge, 'brain', lambda *a, **k: answer and (lambda *x, **y: answer)); monkeypatch.setattr(concierge, 'say', lambda st, text, **k: shown.append(text))
-    metachat.turn(s, 'l1', 'move on', at=f['id']); assert shown == ['move on'] and on(c)['id'] == f['id'] and 'came' not in on(c)
-    go(c, 'move', f['id']); assert next(r for r in read(c)['talk'] if r['id'] == f['id'])['came']['did'] == 'kept'
+    metachat.turn(s, 'l1', 'move on', at=f['id']); assert shown == ['move on'] and on(c)['item'] == f['item'] and 'came' not in on(c)
+    f = on(c); go(c, 'move', f['id']); assert next(r for r in read(c)['talk'] if r['id'] == f['id'])['came']['did'] == 'kept'
 
 
 def test_his_words_answer_the_question_before_him_only_where_they_are_its_answer(w):
     s, c = w
     a = task(s, 'Renew the plan'); q = question(s, c, a, '08:00'); go(c, 'begin'); f = on(c); heard = []
     def ai(is_): return lambda system, user, *a, **k: heard.append(system) or json.dumps({'answers': is_}) if system == metawalk.LEAVES else 'It is $200 a month.'
-    metachat.turn(s, 'l1', 'what does Basic cost?', at=f['id'], llm=ai(False)); assert s.get_review(q)['Status'] == 'pending' and on(c)['id'] == f['id']
-    metachat.turn(s, 'l2', 'the cheaper one', at=f['id'], llm=ai(True)); r = next(x for x in read(c)['talk'] if x.get('line') == 'l2')
+    metachat.turn(s, 'l1', 'what does Basic cost?', at=f['id'], llm=ai(False)); assert s.get_review(q)['Status'] == 'pending' and on(c)['d'] == f['d'] and read(c)['talk'][-1]['id'] == on(c)['id'], 'the question stands under the answer'
+    metachat.turn(s, 'l2', 'the cheaper one', at=on(c)['id'], llm=ai(True)); r = next(x for x in read(c)['talk'] if x.get('line') == 'l2')
     assert s.get_review(q)['Status'] != 'pending' and (r['tid'], r['text']) == (a, 'the cheaper one') and len(heard) == 2
     assert read(c)['walk']['focus'] is None, 'answered, it is history: nothing on the page waits on it'
 
@@ -161,7 +161,7 @@ def test_asked_for_the_next_one_an_approval_above_his_place_is_it(w):
     tid = task(s, 'Scanner is down'); mail(s, 'Scanner is down', 'c1', tid); go(c, 'begin'); assert on(c)['item']['tid'] == tid
     a = task(s, 'Venue'); email(s, c, a, 'erin@northwind.example', '10:00'); funnel.invalidate(); f = on(c)
     metachat.turn(s, 'l1', 'what is the next one?', llm=lambda *x, **y: 'CALL: {"kind": "next", "params": {}}')
-    said = [r['text'] for r in read(c)['talk'] if 'text' in r][-1]; assert f'#task={a}' in said and 'Nothing else' not in said and on(c)['id'] == f['id']
+    r = read(c)['talk'][-1]; assert r['d']['tid'] == a and on(c)['id'] == r['id'] and metawalk.state(s)['back'] == [f['id']], 'the card itself, and what he was on comes back after it'
 
 
 def test_a_reply_with_no_conversation_of_its_own_is_read_by_its_subject(w, monkeypatch):
@@ -581,15 +581,15 @@ def test_with_no_model_to_read_them_his_words_answer_no_question(w, monkeypatch)
 def test_no_words_of_his_close_or_put_away_what_a_list_says_only_his_press_on_it(jobs, monkeypatch):
     s, c, t = jobs; sweeps(monkeypatch, [1, 2, 3], OLD); go(c, 'begin'); f = on(c)
     for n, said in enumerate(({'agrees': True}, {'answers': True}, {'agrees': True, 'answers': True}, {'leaves': True})):
-        metachat.turn(s, f'l{n}', 'yes, close them', at=f['id'], llm=lambda system, user, *a, **k: json.dumps(said) if system == metawalk.LEAVES else 'All right.')
-    assert all(s.get_task(i)['Status'] == 'open' and not s.get_task(i)['RemindAt'] for i in t) and next(r for r in read(c)['talk'] if r['id'] == f['id'])['came'] == {'did': 'kept'}
+        metachat.turn(s, f'l{n}', 'yes, close them', at=on(c)['id'], llm=lambda system, user, *a, **k: json.dumps(said) if system == metawalk.LEAVES else 'All right.')
+    assert all(s.get_task(i)['Status'] == 'open' and not s.get_task(i)['RemindAt'] for i in t) and next(r for r in read(c)['talk'] if r['id'] == f['id'])['came'] == {'did': 'below'} and [r['came']['did'] for r in read(c)['talk'] if r.get('sweep') and r.get('came')][-1] == 'kept'
 
 
 def test_words_that_move_him_on_read_nothing_and_what_was_said_before_them_is_what_they_answer(busy, monkeypatch):
     s, c, _ = busy; monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None); concierge.record(s, metachat._dock(s), 'assistant', 'Shall I look for the parking plan?'); go(c, 'begin'); f = on(c)
     assert says(s, c, 'hm', False, lid='l0')[0][1] == 'hm', 'what was said before this came up is not what he answers'
     heard = says(s, c, 'next one', True); assert 'All right.' in heard[0][1] and heard[0][1].index('All right.') < heard[0][1].index('next one')
-    assert unread(s) == 3 and told(c)[0]['came'] == {'did': 'unread'} and on(c)['id'] != f['id']
+    assert unread(s) == 3 and told(c)[-1]['came'] == {'did': 'unread'} and on(c)['id'] != f['id']
 
 
 def test_a_line_is_about_what_stood_there_as_he_began_it(jobs, monkeypatch):
@@ -825,7 +825,7 @@ def test_a_typed_next_has_one_limit_with_what_it_brings(jobs, monkeypatch):
 def test_what_he_writes_the_second_a_card_comes_up_stands_under_it(w):
     s, c = w; tid = task(s, 'Offsite agenda'); email(s, c, tid, 'gail@northwind.example', '09:00'); metachat.turn(s, 'l0', 'morning', llm=lambda *a, **k: 'Morning.'); go(c, 'begin'); f = on(c); metachat.turn(s, 'l1', 'who is that?', at=f['id'], llm=lambda *a, **k: 'Gail.')
     s._exec("UPDATE operation SET CreatedAt='2026-12-27 10:00:00'"); s._exec("UPDATE comment SET CreatedAt='2026-12-27 10:00:00' WHERE TaskId=?", (metachat._dock(s),))
-    assert [r.get('text') or 'card' for r in read(c)['talk']] == ['morning', 'Morning.', 'card', 'who is that?', 'Gail.']
+    assert [r.get('text') or 'card' for r in read(c)['talk']] == ['morning', 'Morning.', 'card', 'who is that?', 'Gail.', 'card'], 'and it stands under the answer again, its buttons there'
 
 
 def test_the_model_reads_what_was_written_to_him_before_it_says_what_he_should_do(w, monkeypatch):
@@ -901,3 +901,28 @@ def test_a_line_is_read_against_every_question_that_stands_there(w, monkeypatch)
     assert metawalk.asks(s, 'Boston.', at=at, llm=lambda how, what, **k: heard.append(what) or '{"answers": false}') == ''
     assert '$540' in heard[0] and '$540' in metawalk._asks_him(s, read(c)['decisions'][0])['the_question_whole']
     assert 'Which city?' in heard[0] and 'Which date?' in heard[0], 'one answer settles both, so both are what it is read against'
+
+
+def test_new_chat_puts_this_one_away_and_touches_nothing_else(w, monkeypatch):
+    "The regular page's New chat, here: nothing he was shown or said is drawn again, the card still waits, no mail is read, and an answer under way is finished first."
+    s, c = w
+    tid = task(s, 'Offsite agenda'); r = email(s, c, tid, 'gail@northwind.example', '09:00'); go(c, 'begin'); was = on(c)['id']; says(s, c, 'who is Gail?', False)
+    dock = metachat._dock(s); assert len(read(c)['talk']) > 1
+    s.add_operation({'OpId': 'busy', 'Kind': 'agent.line', 'TargetKind': metachat.LINE, 'ParamsJson': json.dumps({'text': 'and?', 'files': [], 'to': None, 'target': None, 'at': None, 'boot': metachat._BOOT}), 'Actor': 'owner', 'Version': 1, 'Status': 'running'})
+    assert c.post('/api/metachat/focus', json={'do': 'fresh'}).status_code == 409 and len(read(c)['talk']) > 1, 'an answer being written is not cut off'
+    s.update_operation('busy', {'Status': 'done'}); got = go(c, 'fresh')
+    assert got['talk'] == [] and got['walk'] == {'on': False, 'focus': None, 'ready': True, 'left': False}
+    assert [d['rids'] for d in got['decisions']] == [[r]] and s.get_task(tid)['Status'] == 'open' and s.get_task(dock)['Status'] == 'done'
+    assert s.get_operation(was) and general.history(s, dock), 'put away, not lost'
+    go(c, 'begin'); assert on(c)['d']['rids'] == [r], 'and he starts at the top'
+
+
+@pytest.mark.parametrize('line', ['start from the beginning', 'I mean of my tasks'])
+def test_asked_to_be_taken_through_it_he_is_from_the_top_with_a_card_and_not_told_about_it(w, line):
+    "Typed instead of pressed: the walk starts, the first thing stands under his line with its buttons, what stood there is put aside unsettled - and no answer in words takes its place."
+    s, c = w
+    tid = task(s, 'Offsite agenda'); r = email(s, c, tid, 'gail@northwind.example', '09:00'); go(c, 'begin'); was = on(c)
+    metachat.turn(s, 'l1', line, at=was['id'], llm=lambda system, user, *a, **k: json.dumps({'starts': True}) if system == metawalk.LEAVES else '{}' if 'JSON' in system else 'Your list opens with the offsite.')
+    talk = read(c)['talk']; i = next(n for n, x in enumerate(talk) if x.get('line') == 'l1')
+    assert [x['role'] for x in talk[i:]] == ['user', 'shown'] and on(c)['id'] == talk[-1]['id'] != was['id'] and read(c)['walk']['on']
+    assert s.get_review(r)['Status'] == 'pending' and s.get_task(tid)['Status'] == 'open'

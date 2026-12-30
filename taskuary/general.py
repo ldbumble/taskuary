@@ -1838,9 +1838,8 @@ def retire_dock(store, actor='owner'):
     restart a new chat should be there not same chat"): the dock task id lives in settings, so
     without this the same conversation - and the same model session - came back forever. A dock
     nobody said anything in is left alone, or every launch would archive an empty guide task."""
-    raw = store.get_setting('assistant_dock_task_id')
-    task = store.get_task(int(raw)) if str(raw or '').isdigit() else None
-    if not (task and is_dock(task) and task.get('Status') not in ('done', 'dropped')): return None
+    task = dock_of(store)
+    if not task: return None
     if not history(store, task['TaskId']): return None
     from . import concierge
     store.update_task(task['TaskId'], {'Status': 'done'}, actor)

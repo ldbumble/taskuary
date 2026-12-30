@@ -196,7 +196,6 @@ def _read(store, op, llm):
             return
         if not _walked(store, p, asks, llm):
             with _TURN, railwalk.seated(SEAT): concierge.say(store, p['text'] or 'What is this?', key=metawalk.table(store, p['at']), llm=llm, images=p['files'] or None, line=op['OpId'])
-            if not to: metawalk.again(store, p['at'])
         # ...once its turn is over, with none of that turn's locks held
         if to and to[0] == 'new': _start(store, op, to[1]); metawalk.go_on(store, p['at'], llm)
         elif to:

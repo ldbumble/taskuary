@@ -144,7 +144,7 @@ def test_his_words_answer_the_question_before_him_only_where_they_are_its_answer
     s, c = w
     a = task(s, 'Renew the plan'); q = question(s, c, a, '08:00'); go(c, 'begin'); f = on(c); heard = []
     def ai(is_): return lambda system, user, *a, **k: heard.append(system) or json.dumps({'answers': is_}) if system == metawalk.LEAVES else 'It is $200 a month.'
-    metachat.turn(s, 'l1', 'what does Basic cost?', at=f['id'], llm=ai(False)); assert s.get_review(q)['Status'] == 'pending' and on(c)['d'] == f['d'] and read(c)['talk'][-1]['id'] == on(c)['id'], 'the question stands under the answer'
+    metachat.turn(s, 'l1', 'what does Basic cost?', at=f['id'], llm=ai(False)); assert s.get_review(q)['Status'] == 'pending' and on(c)['id'] == f['id'] and read(c)['talk'][-1]['text'] == 'It is $200 a month.', 'answered under it, the question stays where it was asked'
     metachat.turn(s, 'l2', 'the cheaper one', at=on(c)['id'], llm=ai(True)); r = next(x for x in read(c)['talk'] if x.get('line') == 'l2')
     assert s.get_review(q)['Status'] != 'pending' and (r['tid'], r['text']) == (a, 'the cheaper one') and len(heard) == 2
     assert read(c)['walk']['focus'] is None, 'answered, it is history: nothing on the page waits on it'
@@ -582,7 +582,7 @@ def test_no_words_of_his_close_or_put_away_what_a_list_says_only_his_press_on_it
     s, c, t = jobs; sweeps(monkeypatch, [1, 2, 3], OLD); go(c, 'begin'); f = on(c)
     for n, said in enumerate(({'agrees': True}, {'answers': True}, {'agrees': True, 'answers': True}, {'leaves': True})):
         metachat.turn(s, f'l{n}', 'yes, close them', at=on(c)['id'], llm=lambda system, user, *a, **k: json.dumps(said) if system == metawalk.LEAVES else 'All right.')
-    assert all(s.get_task(i)['Status'] == 'open' and not s.get_task(i)['RemindAt'] for i in t) and next(r for r in read(c)['talk'] if r['id'] == f['id'])['came']['did'] == 'below' and [r['came']['did'] for r in read(c)['talk'] if r.get('sweep') and r.get('came')][-1] == 'kept'
+    assert all(s.get_task(i)['Status'] == 'open' and not s.get_task(i)['RemindAt'] for i in t) and [r['came']['did'] for r in read(c)['talk'] if r.get('sweep')] == ['kept'], 'one list, drawn once, passed by at his word'
 
 
 def test_words_that_move_him_on_read_nothing_and_what_was_said_before_them_is_what_they_answer(busy, monkeypatch):
@@ -857,7 +857,7 @@ def test_a_typed_next_has_one_limit_with_what_it_brings(jobs, monkeypatch):
 def test_what_he_writes_the_second_a_card_comes_up_stands_under_it(w):
     s, c = w; tid = task(s, 'Offsite agenda'); email(s, c, tid, 'gail@northwind.example', '09:00'); metachat.turn(s, 'l0', 'morning', llm=lambda *a, **k: 'Morning.'); go(c, 'begin'); f = on(c); metachat.turn(s, 'l1', 'who is that?', at=f['id'], llm=lambda *a, **k: 'Gail.')
     s._exec("UPDATE operation SET CreatedAt='2026-12-27 10:00:00'"); s._exec("UPDATE comment SET CreatedAt='2026-12-27 10:00:00' WHERE TaskId=?", (metachat._dock(s),))
-    assert [r.get('text') or 'card' for r in read(c)['talk']] == ['morning', 'Morning.', 'card', 'who is that?', 'Gail.', 'card'], 'and it stands under the answer again, its buttons there'
+    assert [r.get('text') or 'card' for r in read(c)['talk']] == ['morning', 'Morning.', 'card', 'who is that?', 'Gail.'] and on(c)['id'] == f['id'], 'and it stays where it stands, his to press: asked about it, nothing is said twice'
 
 
 def test_the_model_reads_what_was_written_to_him_before_it_says_what_he_should_do(w, monkeypatch):
@@ -982,9 +982,9 @@ def test_a_mail_asked_for_by_name_is_that_mail_and_next_goes_on_from_it(w):
 
 
 def test_what_was_advised_before_it_changed_is_not_said_of_it_now(w):
-    "Drawn again under an answer: with its advice while it is as it was, and without once somebody wrote on it."
+    "Asked for by name while it stands there: with its advice while it is as it was, and without once somebody wrote on it."
     s, c = w; tid = task(s, 'Site map'); mail(s, 'Site map', 'c-map', tid)
     assert metawalk.bring_up(s, tid=tid, why='I would close it.'); first = on(c)
-    metawalk.again(s, first['id']); same = on(c); assert same['id'] != first['id'] and 'I would close it.' in same['why']
+    metawalk.bring_up(s, tid=tid); same = on(c); assert same['id'] != first['id'] and 'I would close it.' in same['why']
     mail(s, 'Site map', 'c-map', tid, when='2026-12-27 09:00:00', body='Please keep it open.'); funnel.invalidate()
-    metawalk.again(s, same['id']); now = on(c); assert now['id'] != same['id'] and now['note'] == 'new' and not now.get('why')
+    metawalk.bring_up(s, tid=tid); now = on(c); assert now['id'] != same['id'] and now['note'] == 'new' and not now.get('why')

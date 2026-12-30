@@ -453,7 +453,7 @@ def test_a_file_he_adds_under_a_question_is_no_answer_a_quick_model_gives_for_hi
     s, c = w; tid = task(s, 'Renew the plan'); question(s, c, tid, '09:00'); c.post('/api/metachat/focus', json={'do': 'begin'}); from taskuary import metawalk
     with mock.patch.object(concierge, 'brain', lambda *a, **k: None): f = metawalk.state(s)['focus'] or metawalk.advance(s) or metawalk.state(s)['focus']
     metachat.turn(s, 'l1', 'is this the cheaper one?', [paper()], at=f, llm=lambda system, *a, **k: '{"answers": true}' if system == metawalk.LEAVES else 'It is.')
-    assert read(c)['decisions'][0]['kind'] == 'question' and [r.get('text') or r['d']['kind'] for r in read(c)['talk'][-2:]] == ['It is.', 'question']
+    assert read(c)['decisions'][0]['kind'] == 'question' and [r.get('text') or r['d']['kind'] for r in read(c)['talk'][-3:]] == ['question', 'is this the cheaper one?', 'It is.']
 
 
 

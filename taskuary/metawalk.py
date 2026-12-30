@@ -405,10 +405,6 @@ def _afresh(store, st, waits, f, why=''):
     # ...what was said since it first came up is still what his next line may answer (asks)
     if st['focus'] != was: op = store.get_operation(st['focus']); store.update_operation(st['focus'], {'ParamsJson': json.dumps({**metachat._params(op), 'since': f.get('since', f.get('after') or 0)})})
 @_moving
-def again(store, st, waits, fid: str):
-    "He was answered about something else while `fid` stood there: it is still his to press, so it comes up under the answer - an answer never ends on nothing to do."
-    if fid and st['focus'] == fid: _afresh(store, st, waits, _row(store, fid))
-@_moving
 def show(store, st, waits, did: str, said=None):
     "Show: that very decision, over what he was on, which comes back after it."
     d, f = next((d for d in waits if d['id'] == did), None), _row(store, st['focus'])
@@ -423,7 +419,7 @@ def _lay_by(store, st, waits, fid):
     for k in f.get('marks') or (): st['seen'].pop(k, None)          # ...he did not pass it: it may be what is spoken of next
 def go_on(store, fid: str, llm=None):
     "His line had something done meanwhile: the conversation goes on from there, in its own words and with what it picks - what he was on is still his, and may be it."
-    if not going(store): return again(store, fid)
+    if not going(store): return
     if fid: _lay_by(store, fid)
     advance(store, llm)
 def handed(store, tid: int):

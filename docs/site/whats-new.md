@@ -2,6 +2,19 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.47 - 2026-12-30
+
+- Keep email approvals stable through delivery and improve workspace navigation and recovery
+- Honor delivery receipt text and verify Connections navigation
+- Simplify board and browse views, restore mobile categories and improve search recovery
+- Keep the approved signature until delivery details arrive
+- MetaChat: what waits stays where it was brought up, and every card says whose it is
+- MetaChat: one coordinator reads the line, answers it and says what comes next
+- WhatsApp and Teams speak with the same coordinator as MetaChat, one channel at a time
+- The coordinator's AI stays open on Codex too, and its words show as they are written
+- A press and a typed line are one conversation on the phone, and every box takes any file
+- What he did on the phone is said as done, whatever comes next
+
 ## 0.5.1.46 - 2026-12-30
 
 - MetaChat leads a conversation, and five faults of the day are fixed

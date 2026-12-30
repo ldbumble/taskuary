@@ -95,8 +95,11 @@ def tidy(text: str) -> str:
     return _FENCE.sub('', t).strip() if marked or re.search(r'\bCALL:', t, re.I) else t.strip()
 def _call_json(s: str) -> dict:
     """The CALL's JSON - the FIRST one, when the model wrote two CALL lines (the greedy match takes both, and was no JSON at all)."""
-    try: got = json.loads(s)
-    except ValueError: got = json.JSONDecoder().raw_decode(s)[0]
+    def once(pairs):          # ...a field given twice names two things: whom it is for is not the last one's to say
+        if len(dict(pairs)) < len(pairs): raise ValueError('a field was given twice')
+        return dict(pairs)
+    try: got = json.loads(s, object_pairs_hook=once)
+    except json.JSONDecodeError: got = json.JSONDecoder(object_pairs_hook=once).raw_decode(s)[0]
     if not isinstance(got, dict): raise ValueError('a CALL is one JSON object')
     return got
 # what the owner can decide about the thing on the table - each is a button the card already has

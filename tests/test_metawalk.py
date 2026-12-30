@@ -127,7 +127,7 @@ def test_what_the_model_makes_of_a_question_moves_and_closes_nothing(w, monkeypa
 def test_a_line_that_asks_to_move_on_is_that_press_in_any_words(w):
     s, c = w
     a = task(s, 'Renew the plan'); q = question(s, c, a, '08:00'); go(c, 'begin')
-    heard = says(s, c, 'ok, next one', True); (_, u), = heard; assert u.startswith('ok, next one\n') and u.endswith('Which plan should I renew?'), 'his line and the question there, read once'
+    heard = says(s, c, 'ok, next one', True); (_, u), = heard; assert u.startswith('ok, next one\n') and u.endswith('Which plan should I renew? (Basic / Pro)'), 'his line and the question there, read once'
     assert s.get_review(q)['Status'] == 'pending' and next(x for x in read(c)['talk'] if x.get('d'))['came']['did'] == 'waits'
 
 
@@ -839,9 +839,32 @@ def test_a_choice_said_late_writes_over_none_made_since_in_another_tab(jobs, mon
     assert say(keep, over_) == day, 'the first tab is heard late' ; assert say(day, over_) == day
 
 
+def test_one_of_several_that_could_not_be_read_keeps_them_all_on_his_card(busy, monkeypatch):
+    s, c = busy[:2]; monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None); go(c, 'begin')
+    while len((f := on(c)).get('news') or ()) < 2: go(c, 'move', f['id'])
+    real, n = funnel.settle, itertools.count(); monkeypatch.setattr(funnel, 'settle', lambda *a, **k: real(*a, **k) if next(n) else (_ for _ in ()).throw(RuntimeError('locked')))
+    assert c.post('/api/metachat/focus', json={'do': 'move', 'id': f['id']}).status_code == 409 and not on(c).get('came')
+    monkeypatch.setattr(funnel, 'settle', real); go(c, 'move', f['id']); assert len(next(r for r in read(c)['talk'] if r['id'] == f['id'])['came']['keys']) == len(f['news'])
+
+
+def test_a_question_that_cannot_be_read_just_now_stays_before_him(w, monkeypatch):
+    s, c = w; workerstate.record(s, task(s, 'Renew the plan'), 'g1', 'input_needed', request_id='q1', text='Which plan?'); email(s, c, task(s, 'Offsite'), 'erin@northwind.example', '09:10'); monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None); go(c, 'begin')
+    while on(c)['d']['kind'] != 'question': go(c, 'move', on(c)['id'])
+    at = on(c)['id']
+    with monkeypatch.context() as m:
+        m.setattr(general, 'session_for', lambda *a, **k: (_ for _ in ()).throw(RuntimeError('busy'))); metachat._KEPT.clear(); assert read(c)['unread'] and not read(c)['walk']['ready']; go(c, 'on')
+    assert read(c)['walk']['focus'] == at, 'nothing came over it'
+
+
+def test_a_call_that_names_two_tasks_goes_to_neither():
+    assert concierge.parse_call('CALL: {"kind": "agent.tell", "params": {"ref": "TQ-12", "ref": "TQ-13", "text": "go"}}')[1] is None
+    assert concierge.parse_decision('CALL: {"kind": "regular_agent", "params": {"new": true, "new": false, "text": "go"}}')[1] is None
+
+
 def test_a_line_is_read_against_every_question_that_stands_there(w, monkeypatch):
     s, c = w; tid = task(s, 'Book the flight'); g = workerstate.group_key('g1:both'); heard = []
-    for i, q in enumerate(('Which city?', 'Which date?'), 1): workerstate.record(s, tid, 'g1', 'input_needed', request_id=workerstate.question_id(g, i), text=q)
+    for i, q in enumerate(('Which city?', 'Which date?'), 1): workerstate.record(s, tid, 'g1', 'input_needed', request_id=workerstate.question_id(g, i), text=q, choices=['Pro - $540', 'Basic - $200'] if i == 1 else None)
     monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None); go(c, 'begin'); at = read(c)['walk']['focus']
     assert metawalk.asks(s, 'Boston.', at=at, llm=lambda how, what, **k: heard.append(what) or '{"answers": false}') == ''
+    assert '$540' in heard[0] and '$540' in metawalk._asks_him(s, read(c)['decisions'][0])['the_question_whole']
     assert 'Which city?' in heard[0] and 'Which date?' in heard[0], 'one answer settles both, so both are what it is read against'

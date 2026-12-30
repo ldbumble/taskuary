@@ -13,7 +13,7 @@ from datetime import datetime
 
 from loguru import logger
 
-from . import chatlog, funnel, general, lanes, metachat, origin, outbound, railwalk, taskstate, verdicts
+from . import card, chatlog, funnel, general, lanes, metachat, origin, outbound, railwalk, taskstate, verdicts
 from .store import his_edit, his_words, task_ref
 
 KEY, SHOWN = 'metachat_walk', 'metachat.shown'
@@ -33,7 +33,9 @@ def _row(store, oid) -> dict | None:
 def _came(store, oid, **came):
     "What became of the row shown, kept on it: his conversation draws it under the card or the item."
     op = store.get_operation(oid); store.update_operation(oid, {'ParamsJson': json.dumps({**metachat._params(op), 'came': came})})
-def _waits(store) -> list: return metachat.waiting(store)[0]
+def _waits(store) -> list:
+    if card.UNREAD.get() is None: card.UNREAD.set(set())
+    return metachat.waiting(store)[0]
 def going(store) -> bool: return state(store)['on']
 
 
@@ -148,7 +150,8 @@ def _put(store, st, got, rows, note='', why=''):
 
 def _over(store, f, waits) -> bool:
     "Is what stands on his table through with: a decision no longer his, an item he moved on from or handed to its agent."
-    return not f or bool(f.get('came')) or 'd' in f and f['d']['id'] not in {d['id'] for d in waits}
+    # ...one whose task could not be read just now is not known to be settled
+    return not f or bool(f.get('came')) or 'd' in f and f['d']['id'] not in {d['id'] for d in waits} and f['d']['tid'] not in (card.UNREAD.get() or ())
 def _mine(rows, f) -> list: return [r for k in f['marks'] if (r := railwalk.find(rows, k))]
 def _moved(store, mine, f) -> bool: return any(_mark(store, r)[:2] != f['marks'][k][:2] for k in f['marks'] if (r := railwalk.find(mine, k)))
 def _through(store, f, rows) -> str:
@@ -174,7 +177,9 @@ def _asks_him(store, d) -> dict:
     # ...the message its card answers, as the send itself reads it (verdicts); what came after that is said as later
     asked = [m for m in ms if m['MessageId'] in of] or ms[-3 if d['sort'] == 'trust' else -1:]; since = [m for m in ms if of and m['MessageId'] > max(of)][-2:]
     wrote = lambda xs: '\n\n'.join(f"{m.get('FromName') or m.get('FromEmail') or ''}, {m.get('SentAt') or ''}: {str(m.get('BodyText') or '')[:900]}" for m in xs)
-    return {k: v for k, v in {'waits_for_their_press': d['what'], 'the_same_press_starts': [x['title'] for x in d.get('starts') or ()], 'the_same_press_trusts': d.get('people'), 'and_from_then_on': (d.get('hold') or {}).get('after'), 'state': d['state'], 'title': d['title'], 'about': str(t.get('Summary') or '')[:600],
+    from . import workerstate
+    asks_them = '\n'.join(workerstate.asked_whole(store, d['tid'], d['target']))[:900] if d.get('target') and d['kind'] == 'question' else ''
+    return {k: v for k, v in {'waits_for_their_press': d['what'], 'the_question_whole': asks_them, 'the_same_press_starts': [x['title'] for x in d.get('starts') or ()], 'the_same_press_trusts': d.get('people'), 'and_from_then_on': (d.get('hold') or {}).get('after'), 'state': d['state'], 'title': d['title'], 'about': str(t.get('Summary') or '')[:600],
                               'what_was_written_to_them': wrote(asked), 'written_since': wrote(m for m in since if m not in asked), 'its_agent_said': _agent_said(store, d['tid'])[-900:],
                               'on_its_card': '\n'.join(his_words(r) or str(r.get('DraftText') or '') for r in cards)[:900], 'it_goes': '\n'.join(filter(None, (_goes(store, r) for r in cards)))[:600], 'its_reason': '\n'.join(str(r.get('Reason') or '') for r in cards)[:400]}.items() if v}
 def _drawn(store, d) -> str:
@@ -458,7 +463,8 @@ def _move(store, st, waits, fid, done, typed):
         same = [k for k, m in f['marks'].items() if (r := railwalk.find(rows, k)) and _mark(store, r) == m]
         with store.one_write():
             read = railwalk.read_rows(store, rows, same, False, 'owner')
-            if not read and any(not railwalk._his_again(store, railwalk.find(rows, k)) for k in same): raise LookupError(NOT_READ)
+            # ...all of it or none: one left out would be off his list unread, with nothing to press
+            if any(r['key'] not in read and not railwalk._his_again(store, r) for r in (railwalk.find(rows, k) for k in same)): raise LookupError(NOT_READ)
             _came(store, fid, did='read', keys=read)
         funnel.invalidate()
     elif f and 'item' in f and not f.get('came'):

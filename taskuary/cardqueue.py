@@ -34,6 +34,7 @@ def fresh(store, key, fn):
     v = fn(); _SEEN[k] = (w, time.monotonic(), v, weakref.ref(store)); return v
 
 
+def unkeep(store, key) -> None: _SEEN.pop((id(store), key), None)          # ...a read that failed is no answer to the next one
 def moved(store) -> None:
     """What a task's reads stand on moved outside the store's tables (a start in flight: turnend._BEHIND): what fresh kept for this store goes. A
     read once wrote (origin's hold, a task's workstream) and so let it go; no read writes now (the owner, 2026-12-09), so the move says so itself."""

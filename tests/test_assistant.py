@@ -28,6 +28,7 @@ def _mail(s, frm, subject, body, days=3, conv=None, status='filed', tid=None, na
                           'SentAt': _ago(days, hours), 'BodyText': body, 'Status': status, **cols})
 
 
+OWE = {'promise': True, 'what': 'send the reconciled ledger'}
 ASK = {'asks': True}           # what the sent-words judge (sentjudge.py) said of a line: the model's call, never a word list
 
 
@@ -42,7 +43,7 @@ def _mine(s, subject, body, days, conv, tid=None, said=None):
 
 
 class FollowupCandidateTests(unittest.TestCase):
-    def test_a_chase_that_grew_is_said_even_when_the_model_lets_it_go_and_says_only_the_facts(self):
+    def test_a_chase_that_grew_goes_to_its_agent_even_when_the_model_lets_it_go(self):
         # told "be useful, not busy", the model let a vendor's twelve days of silence go twice; the owner's ask was still open
         s = _store()
         _mail(s, DANA, 'SSO', 'Here are our settings.', days=13, conv='c1')
@@ -52,9 +53,9 @@ class FollowupCandidateTests(unittest.TestCase):
         s.set_setting('assistant_producers', 'followup', 't')
         silent = lambda system, user, **k: json.dumps({'say': [], 'notes': 'nothing new'})
         out = assistant.run(s, llm=silent, force=True)
-        self.assertEqual(out['said'], 1)
-        body = s.get_message(out['message_id'])['BodyText']
-        self.assertIn('No answer from Dana', body); self.assertNotIn('RAISED BEFORE', body); self.assertNotIn('say it again', body)
+        self.assertEqual(out['said'], 0, 'never a note telling him to chase')
+        [k] = s._rows('SELECT * FROM checkback')
+        self.assertIn('Dana has not answered what the owner asked', k['What'])
 
     def test_nobody_is_chased_behind_a_report_or_a_calendar_response(self):
         s = _store()
@@ -120,7 +121,7 @@ class PostTests(unittest.TestCase):
     def _seed(self):
         s = _store()
         _mail(s, DANA, 'Q3 ledger', 'Here is the ledger.', days=6, conv='c1')
-        _mine(s, 'Re: Q3 ledger', 'Could you send the reconciled version by Friday?', days=4, conv='c1', said=ASK)
+        _mine(s, 'Re: Q3 ledger', 'Could you send the reconciled version by Friday?', days=4, conv='c1', said=OWE)
         return s
 
     def test_configured_report_views_are_pulled_live_without_filing_intermediate_rows(self):
@@ -229,16 +230,16 @@ class PostTests(unittest.TestCase):
         seen = []
         def llm(system, user, **k):
             seen.append(user)
-            return json.dumps({'say': [{'key': 'followup:c1', 'text': "Dana owes you the reconciled ledger since Tuesday - I'd nudge.", 'mid': None},
+            return json.dumps({'say': [{'key': 'promise:c1', 'text': "Dana owes you the reconciled ledger since Tuesday - I'd nudge.", 'mid': None},
                                        {'key': 'idea:ledger-close', 'text': 'Q3 close is a week out; I would book the sign-off now.', 'mid': None, 'task': None, 'section': 'loose'}]})
         out = assistant.run(s, llm=llm, force=True)
         self.assertEqual(out['said'], 2)
         row = s.get_message(out['message_id'])
         self.assertEqual((row['Channel'], row['FromName'], row['Status']), ('assistant', 'Advisor', 'feed'))
         ideas = json.loads(row['Brief'])['ideas']
-        self.assertEqual([i['kind'] for i in ideas], ['followup', 'idea'])
-        self.assertEqual(ideas[0]['action']['type'], 'followup')            # the candidate keeps its buttons
-        self.assertIn('CANDIDATES:\n[followup:c1]', seen[0])
+        self.assertEqual([i['kind'] for i in ideas], ['promise', 'idea'])
+        self.assertEqual(ideas[0]['action']['type'], 'message')            # the candidate keeps its buttons
+        self.assertIn('CANDIDATES:\n[promise:c1]', seen[0])
         # the feed wears it as its own category
         feed = s.feed(limit=10)
         self.assertEqual([r['Category'] for r in feed if r['Channel'] == 'assistant'], ['assistant'])
@@ -254,34 +255,34 @@ class PostTests(unittest.TestCase):
         the model's own; the post records what it was built from and what it let go."""
         s = self._seed()
         _mail(s, 'lee@x.com', 'Invoice 88', 'Attached.', days=5, conv='c2')
-        _mine(s, 'Re: Invoice 88', 'Can you confirm the PO number?', days=3, conv='c2', said=ASK)
+        _mine(s, 'Re: Invoice 88', 'Can you confirm the PO number?', days=3, conv='c2', said=OWE)
         def llm(system, user, **k):
             self.assertIn('"why":', system)
-            return json.dumps({'say': [{'key': 'followup:c1', 'text': "Dana owes you the ledger - I'd nudge.", 'why': 'four days is long for her', 'mid': None},
+            return json.dumps({'say': [{'key': 'promise:c1', 'text': "Dana owes you the ledger - I'd nudge.", 'why': 'four days is long for her', 'mid': None},
                                        {'key': 'idea:po-numbers', 'text': 'Two PO questions this week - I would keep a PO sheet.', 'why': 'mails on "Invoice 88" and "Q3 ledger" both circle a reference number', 'mid': None, 'task': None, 'section': 'people'},
                                        {'key': 'idea:hunch', 'text': 'Something feels off with the close.', 'mid': None, 'task': None, 'section': 'loose'}]})
         out = assistant.run(s, llm=llm, force=True)
         row = s.get_message(out['message_id']); brief = json.loads(row['Brief'])
         ideas = brief['ideas']
-        self.assertTrue(ideas[0]['why'].startswith('You wrote Dana on')); self.assertIn("The model's read: four days is long", ideas[0]['why'])
+        self.assertTrue(ideas[0]['why'].startswith('You told Dana on')); self.assertIn("The model's read: four days is long", ideas[0]['why'])
         self.assertEqual(ideas[1]['why'], 'mails on "Invoice 88" and "Q3 ledger" both circle a reference number')
         self.assertIn('gave no reason', ideas[2]['why'])
         self.assertNotIn('why', ideas[0]['action'])                          # rides in ActionJson, lifted out for the API
         rv = brief['reviewed']
-        self.assertEqual(rv['candidates'], {'followup': 2}); self.assertTrue(rv['model'])
-        self.assertEqual([c['key'] for c in rv['skipped']], ['followup:c2']); self.assertIn('Can you confirm the PO', rv['skipped'][0]['facts'])
+        self.assertEqual(rv['candidates'], {'promise': 2}); self.assertTrue(rv['model'])
+        self.assertEqual([c['key'] for c in rv['skipped']], ['promise:c2']); self.assertIn('Can you confirm the PO', rv['skipped'][0]['facts'])
         self.assertEqual(rv['said'], 0); self.assertTrue(all(isinstance(rv[k], int) for k in ('recent', 'week', 'open')))
-        self.assertIn('    why: You wrote Dana', row['BodyText']); self.assertIn('Reviewed: 2 follow up; let go: 1', row['BodyText'])
+        self.assertIn('    why: You told Dana', row['BodyText']); self.assertIn('Reviewed: 2 promise; let go: 1', row['BodyText'])
         self.assertEqual(out['reviewed'], rv)
         # nothing to say still reports what it read - the Reports tab's run result carries it
-        self.assertEqual([c['key'] for c in assistant.run(s, llm=lambda *a, **k: '{"say": []}', force=True)['reviewed']['skipped']], ['followup:c2'])
+        self.assertEqual([c['key'] for c in assistant.run(s, llm=lambda *a, **k: '{"say": []}', force=True)['reviewed']['skipped']], ['promise:c2'])
 
     def test_no_model_still_posts_the_facts(self):
         s = self._seed()
         with mock.patch('taskuary.llm.build_llm', return_value=None):
             out = assistant.run(s, force=True)
         self.assertEqual(out['said'], 1)
-        self.assertIn('No answer from Dana', s.get_message(out['message_id'])['BodyText'])
+        self.assertIn('You told Dana', s.get_message(out['message_id'])['BodyText'])
 
     def test_the_reports_tab_is_the_switch_the_clock_and_the_instruction(self):
         """The 'Advisor' report ships seeded like the Morning digest: hourly, on startup, its prompt the
@@ -386,7 +387,7 @@ class ButtonTests(unittest.TestCase):
     def _posted(self):
         s = _store()
         mid = _mail(s, DANA, 'Q3 ledger', 'Here is the ledger.', days=6, conv='c1')
-        _mine(s, 'Re: Q3 ledger', 'Could you send the reconciled version by Friday?', days=4, conv='c1', said=ASK)
+        _mine(s, 'Re: Q3 ledger', 'Could you send the reconciled version by Friday?', days=4, conv='c1', said=OWE)
         with mock.patch('taskuary.llm.build_llm', return_value=None):
             out = assistant.run(s, force=True)
         idea = s.list_ideas('open')[0]
@@ -474,7 +475,7 @@ class ButtonTests(unittest.TestCase):
         self.assertEqual(s.get_idea(idea['IdeaId'])['Status'], 'dismissed')
         with mock.patch('taskuary.llm.build_llm', return_value=None):
             self.assertEqual(assistant.run(s, force=True)['said'], 0)                # same silence: not said again
-            _mine(s, 'Re: Q3 ledger', 'Dana - still need that file, could you send it?', days=2, conv='c1', said=ASK)
+            _mine(s, 'Re: Q3 ledger', 'Dana - still need that file, could you send it?', days=2, conv='c1', said=OWE)
             self.assertEqual(assistant.run(s, force=True)['said'], 1)                # you wrote again: new facts, new line
         self.assertEqual(s.get_idea(idea['IdeaId'])['SaidCount'], 2)
 
@@ -634,7 +635,7 @@ class ApiTests(unittest.TestCase):
             self.addCleanup(s.set_setting, k, s.get_setting(k) if s.get_setting(k) is not None else '1', 't')
         s.set_setting('calendar_enabled', '0', 't')
         _mail(s, DANA, 'API ledger', 'Here.', days=6, conv='api-c1')
-        _mine(s, 'Re: API ledger', 'Could you send the reconciled version?', days=4, conv='api-c1', said=ASK)
+        _mine(s, 'Re: API ledger', 'Could you send the reconciled version?', days=4, conv='api-c1', said=OWE)
         c = TestClient(server.app)
         sid = assistant.source(s)['SourceId']
         from taskuary import reports
@@ -649,7 +650,7 @@ class ApiTests(unittest.TestCase):
         r = c.post(f"/api/assistant/ideas/{ideas[0]['id']}/snooze", json={'until': 'tomorrow'})
         self.assertEqual(r.status_code, 200); self.assertEqual(r.json()['verb'], 'snooze'); self.assertTrue(r.json()['when'])
         # the words that are gone are refused, not quietly run: a follow-up and a discussion are a task's agent's now
-        for gone in ('nonsense', 'followup', 'discuss'):
+        for gone in ('nonsense', 'promise', 'discuss'):
             self.assertEqual(c.post(f"/api/assistant/ideas/{ideas[0]['id']}/{gone}").status_code, 422)
 
 
@@ -696,16 +697,16 @@ class LastRunRecord(unittest.TestCase):
         from taskuary import reports
         s = _store()
         _mail(s, DANA, 'Q3 ledger', 'Here is the ledger.', days=6, conv='c1')
-        _mine(s, 'Re: Q3 ledger', 'Could you send the reconciled version by Friday?', days=4, conv='c1', said=ASK)
+        _mine(s, 'Re: Q3 ledger', 'Could you send the reconciled version by Friday?', days=4, conv='c1', said=OWE)
         src = next(x for x in s.list_sources(active_only=False) if json.loads(x['ConfigJson'] or '{}').get('type') == 'assistant')
         reports.run_report_source(s, src, lambda *a, **k: '{"say": [], "notes": "quiet"}')
-        reports.run_report_source(s, src, lambda *a, **k: json.dumps({'say': [{'key': 'followup:c1', 'text': "Dana owes you the ledger - I'd nudge.", 'why': 'four days is long for her'}]}))
+        reports.run_report_source(s, src, lambda *a, **k: json.dumps({'say': [{'key': 'promise:c1', 'text': "Dana owes you the ledger - I'd nudge.", 'why': 'four days is long for her'}]}))
         runs = s.report_runs(src['SourceId'])
         self.assertEqual([(r['said'], r['failed'], r['type']) for r in runs], [(1, False, 'assistant'), (0, False, 'assistant')])   # newest first
         self.assertNotIn('inputs', runs[0]); self.assertGreater(runs[0]['inputChars'], 100)                                # the list is light
-        self.assertEqual(runs[0]['lines'][0]['kind'], 'followup'); self.assertIn("The model's read: four days", runs[0]['lines'][0]['why'])
+        self.assertEqual(runs[0]['lines'][0]['kind'], 'promise'); self.assertIn("The model's read: four days", runs[0]['lines'][0]['why'])
         whole = s.get_report_run(runs[0]['runId'])
-        self.assertIn('ALREADY SAID', whole['inputs']); self.assertEqual(whole['reviewed']['candidates'], {'followup': 1})
+        self.assertIn('ALREADY SAID', whole['inputs']); self.assertEqual(whole['reviewed']['candidates'], {'promise': 1})
         self.assertEqual(whole['messageId'], s.get_message(whole['messageId'])['MessageId'])
         self.assertIsNone(s.get_report_run(99999))
         # a failed run is kept too, with its error
@@ -828,10 +829,10 @@ class WhatItReadsTests(unittest.TestCase):
         import threading, time
         s = _store()
         _mail(s, DANA, 'Q3 ledger', 'Here is the ledger.', days=6, conv='c1')
-        _mine(s, 'Re: Q3 ledger', 'Could you send the reconciled version by Friday?', days=4, conv='c1', said=ASK)
+        _mine(s, 'Re: Q3 ledger', 'Could you send the reconciled version by Friday?', days=4, conv='c1', said=OWE)
         def llm(system, user, **k):
             time.sleep(0.2)                # the sleep is the point: a slow model, so the two checks overlap
-            return json.dumps({'say': [{'key': 'followup:c1', 'text': "Dana owes you the ledger - I'd nudge.", 'mid': None}]})
+            return json.dumps({'say': [{'key': 'promise:c1', 'text': "Dana owes you the ledger - I'd nudge.", 'mid': None}]})
         outs = []
         ts = [threading.Thread(target=lambda: outs.append(assistant.run(s, llm=llm, force=True))) for _ in range(2)]
         for t in ts: t.start()

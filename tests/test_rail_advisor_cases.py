@@ -56,4 +56,4 @@ def test_every_kind_the_rail_advisor_raises_has_a_case_both_ways():
     kinds = {c[0] for c in C.CASES}
     assert kinds >= {'followup', 'promise', 'cold', 'health', 'connect', 'idea', 'rule'}
     for k in kinds:
-        assert {c[2] for c in C.CASES if c[0] == k} == {True, False}, f'{k} needs a should-fire and a should-not case'
+        assert {c[2] for c in C.CASES if c[0] == k} == ({False} if k == 'followup' else {True, False}), f'{k} needs a should-fire and a should-not case'

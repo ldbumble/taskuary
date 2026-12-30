@@ -198,3 +198,37 @@ def test_a_slipped_put_down_closes_as_mark_done_does(s, kind, status):
     assert s.get_task(a)['Status'] == status
     assert s.pending_review(a, live_only=False) is None and s.pending_review(b, live_only=False) is None
     assert not s._rows("SELECT 1 FROM review WHERE TaskId IN (?,?) AND Status IN ('pending','held')", (a, b))
+
+
+# ── nobody's silence is a note telling him to chase (the owner, 2026-12-30) ──────────────────────────────────────────────
+def asked(s, cid, days, tid=None):
+    "Ray wrote, Alex asked him something `days` ago, nothing since."
+    s.add_message({'ConversationId': cid, 'Channel': 'email', 'Subject': 'Permissions', 'FromEmail': RAY, 'FromName': 'Ray Colton', 'SentAt': ago(days=days + 1), 'BodyText': 'Granted.', 'Status': 'routed' if tid else 'filed', 'TaskId': tid})
+    mid = s.add_message({'ConversationId': cid, 'Channel': 'email', 'Subject': 'Re: Permissions', 'FromEmail': 'alex@northwind.example', 'SentAt': ago(days=days), 'BodyText': 'Still shows not granted?', 'Status': 'context', 'TaskId': tid})
+    s.put_sent_verdict(mid, cid, True, False, None, None, 'test'); return mid
+
+def said_all(system, user, **k):
+    return json.dumps({'say': [{'key': c['key'], 'text': 'Send a short chase.'} for c in said_all.cands]})
+
+def look(s):
+    said_all.cands = assistant.followups(s, 24, ('followup',))
+    return assistant.run(s, llm=said_all, force=True)
+
+def test_a_late_silence_is_its_agents_work_and_never_a_note_to_him(s):
+    s.set_setting('calendar_enabled', '0', 't'); mine = asked(s, 'p1', 5)
+    assert look(s)['said'] == 0
+    tid = s.get_message(mine)['TaskId']; [k] = s._rows('SELECT * FROM checkback')
+    assert tid and k['TaskId'] == tid and 'Ray Colton has not answered' in k['What']
+    assert [i['Status'] for i in s.list_ideas() if i['Kind'] == 'followup'] == ['done']
+    look(s)
+    assert len(s._rows('SELECT * FROM checkback')) == 1 and len(s._rows("SELECT 1 FROM task WHERE Title LIKE '%Permissions%'")) == 1, 'one silence, one piece of work'
+
+def test_a_silence_not_late_yet_says_nothing_and_starts_nothing(s):
+    s.set_setting('calendar_enabled', '0', 't'); mine = asked(s, 'p2', 3)
+    assert look(s)['said'] == 0
+    assert not s.get_message(mine)['TaskId'] and not s.list_ideas()
+
+def test_a_late_silence_on_a_task_he_closed_leaves_it_closed_until_its_agent_looks(s):
+    s.set_setting('calendar_enabled', '0', 't'); t = s.create_task({'Title': 'Permissions', 'Kind': 'general'}, 'owner'); asked(s, 'p3', 6, t); s.update_task(t, {'Status': 'done'}, 'owner')
+    assert look(s)['said'] == 0
+    assert s.get_task(t)['Status'] == 'done' and s.get_task(t)['CheckBackAt']

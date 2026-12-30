@@ -811,8 +811,8 @@ function group(steps) {
   for (let i = 0; i < steps.length;) {
     const s = steps[i];
     if (!("raw" in s) || s.kids?.length) { out.push(s); i += 1; continue; }
-    let j = i + 1;
-    while (j < steps.length && "raw" in steps[j] && !steps[j].kids?.length && steps[j].kind === s.kind
+    let j = i + 1, end = s.end || 0;
+    while (j < steps.length && s.kind !== "helper" && !(steps[j].at && steps[j].at < end - APART) && "raw" in steps[j] && !steps[j].kids?.length && steps[j].kind === s.kind
            // ..."(2 times)" only for the same command: two scripts of one length are two - and a call the agent titled stands as its own row,
            // in its own words, never merged into ours ("Read a.ts, b.ts and 2 more"): only the same title again is "(2 times)"
            // ...and only calls of ONE tool: a kind is a guess, a tool is what it is (walk 2: a read of his documents joined "Read 2 files")
@@ -821,7 +821,7 @@ function group(steps) {
                || (steps[j].summary === s.summary && (s.kind !== "run" || steps[j].raw === s.raw))
                || (s.kind === "mail" && s.q !== undefined && steps[j].q !== undefined))
            // ...and a call that did nothing never joins one that did: each reads its own outcome
-           && idle(steps[j]) === idle(s)) j += 1;
+           && idle(steps[j]) === idle(s)) { end = Math.max(end, steps[j].end || 0); j += 1; }
     const run = steps.slice(i, j);
     const summary = run.length > 1 ? together(run) : null;
     // ...and a run still under way is doing its NEWEST call: "Reading 3 files" said less than "Reading BudgetTable.js"

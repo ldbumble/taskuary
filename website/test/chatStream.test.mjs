@@ -586,3 +586,22 @@ test("a turn still writing holds back the table its words end in, and draws it w
   assert.equal(whole("Here it is.\n\n### By month", true), "Here it is.", "a heading the words end in is not drawn until what is under it is known");
   assert.equal(whole("Here it is.\n\n### By month\n\n| Month |", true), "Here it is.");
 });
+
+test("a later helper step stays nested across an approval card", async () => {
+  const { eventsOf, turnParts } = await import("../src/chatStream.js");
+  const [helper, child] = eventsOf([
+    { id: "helper-row", k: "tool", name: "Agent", call: "helper-call", args: { description: "Check refunds" }, status: "in_progress" },
+    { id: "read-row", k: "tool", name: "Read", parent: "helper-call", args: { file_path: "refunds.py" }, status: "in_progress" },
+  ], true);
+  const [work, card] = turnParts([helper, { type: "card", id: "approval" }, child], { live: true });
+  assert.deepEqual(work.steps.map((step) => [step.id, step.kids.map((kid) => kid.id)]), [["helper-row", ["read-row"]]]);
+  assert.equal(card.id, "approval");
+});
+
+test("simultaneous calls of the same kind keep separate rows", async () => {
+  const { eventsOf, turnParts } = await import("../src/chatStream.js");
+  const steps = [{ id: "first", at: 1, end: 3 }, { id: "second", at: 2, end: 4 }].map((step) => ({
+    ...step, k: "tool", name: "Read", args: { file_path: `${step.id}.py` }, status: "completed",
+  }));
+  assert.deepEqual(turnParts(eventsOf(steps, false))[0].steps.map((step) => step.id), ["first", "second"]);
+});

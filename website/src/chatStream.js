@@ -143,7 +143,7 @@ export function planOf(e) {
 // own repeat of its words is the server's to leave out (chatlog.read `tail`). A call's result is its own wherever it came - a run of steps
 // cut by an edit keeps the results that arrived after the edit, so nothing it started is left spinning
 export function turnParts(events, { keepStart = false, live = false, broke = false } = {}) {
-  const evs = (events || []).filter(Boolean), results = new Map(), parts = [], special = new Set();
+  const evs = (events || []).filter(Boolean), results = new Map(), parts = [];
   for (const e of evs) if (e.type === "tool_result") results.set(e.detail?.tool_call_id || e.name, e);
   let run = [], first = true;
   const flush = () => {
@@ -156,15 +156,28 @@ export function turnParts(events, { keepStart = false, live = false, broke = fal
     }
     run = []; first = false;
   };
+  // Collect ordinary child calls before splitting the timeline at cards, views and edits.
+  const roots = new Map(), children = new Map(), rows = [];
   for (const e of evs) {
     if (e.type === "tool_result") continue;
-    if (e.type === "card") { flush(); parts.push({ type: "card", id: e.id, card: e.card }); continue; }
-    // ...and a VIEW the agent showed (agenttools `show`) is its own part, drawn as the UI it describes (ViewSpec.jsx)
-    // ...and the FILES it showed with it (viewSpec.filesOf): the pictures themselves, over any view the same call drew
-    // ...each part by the call it is of (its row's own id in the log), never by where it falls: one drawn later never re-keys those after it
-    const cid = e.detail?.tool_call_id, res = results.get(cid), ps = [filesOf(e, res), exchangeOf(e) || editOf(e, res, live) || planOf(e) || viewOf(e, res)].filter(Boolean)
-      .map((p, j) => ({ ...p, id: j ? `${cid}:${j}` : cid }));
-    if (ps.length) { flush(); special.add(cid); parts.push(...ps); } else run.push(e);
+    if (e.type === "card") { rows.push({ e, parts: [{ type: "card", id: e.id, card: e.card }] }); continue; }
+    const cid = e.detail?.tool_call_id, res = results.get(cid);
+    const shown = [filesOf(e, res), exchangeOf(e) || editOf(e, res, live) || planOf(e) || viewOf(e, res)].filter(Boolean)
+      .map((p, i) => ({ ...p, id: i ? `${cid}:${i}` : cid }));
+    if (shown.length) { rows.push({ e, parts: shown }); continue; }
+    const host = e.detail?.parent && roots.get(e.detail.parent);
+    if (e.type === "tool_call") {
+      roots.set(cid, host || e);
+      if (e.detail?.call) roots.set(e.detail.call, host || e);
+    }
+    if (host) {
+      if (!children.has(host)) children.set(host, []);
+      children.get(host).push(e);
+    } else rows.push({ e });
+  }
+  for (const row of rows) {
+    if (row.parts) { flush(); parts.push(...row.parts); }
+    else run.push(row.e, ...(children.get(row.e) || []));
   }
   flush();
   // ...an edit that failed and was then made is no failure (agentSteps' `recovered`): Claude's first try at a string not found, its second made

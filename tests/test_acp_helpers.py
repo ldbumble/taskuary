@@ -99,10 +99,10 @@ def test_a_helper_only_its_session_tells_of_has_a_row_and_its_steps_stand_under_
 
 def test_what_a_helper_says_is_never_in_the_answer():
     c = acp.ACPClient.__new__(acp.ACPClient)
-    c.session_id, c.state, c.options, c.on_update, c._alive, c.unnamed_own, c.joins = LEAD, {}, [], None, True, False, False
+    c.session_id, c.state, c.options, c.on_update, c._alive, c.unnamed_own, c.joins = LEAD, {}, [], None, True, True, False
     c.verify_model = lambda: None
     def request(method, params=None, timeout=None, sent=None):
-        for sid, u in [*STARTED, (LEAD, words('Refunds are ', 'm2')), (KID, words('Halfway through.', 'k3', **of('toolu_1'))), (LEAD, words('fine.', 'm2')), DONE[0]]:
+        for sid, u in [*STARTED, (LEAD, words('Refunds are ', 'm2')), (KID, words('Halfway through.', None, **of('toolu_1'))), (LEAD, words('fine.', 'm2')), DONE[0]]:
             c._notified({'method': 'session/update', 'params': {'sessionId': sid, 'update': u}})
         return {'stopReason': 'end_turn'}
     c.request = request

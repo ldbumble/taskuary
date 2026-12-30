@@ -389,6 +389,9 @@ class ACPClient:
         def collect(u):
             kind = u.get('sessionUpdate')
             if first[0] is None: first[0] = time.time(); logger.info(f'acp: first update {first[0] - t0:.1f}s after the prompt ({kind})')
+            # ...A HELPER'S WORDS AND CALLS ARE ITS OWN, never the answer's and never a break in it: at work beside the lead, what it said was
+            # filed in the middle of the lead's reply
+            if parent_of(u): return outer and outer(u)
             # ...THE ADAPTER'S OWN LINE IS NEVER THE AGENT'S WORDS (clis.ADAPTERS `unnamed_own`): Codex's "Warning: Model metadata ... not found"
             # stood above every answer, and a turn's provider error stood as its answer, raw JSON and all (the gateway walk, 2026-11-20). It
             # goes to the log; a turn that said nothing else failed, in those words (say.turn_failed reads them for him)
@@ -399,9 +402,6 @@ class ACPClient:
             if kind in ('agent_message_chunk', 'tool_call', 'plan'): tail.clear()
             if kind in ('tool_call', 'plan'): called[0] = True
             if kind in ('tool_call', 'tool_call_update'): steps.setdefault(u.get('toolCallId'), {}).update({k: u[k] for k in ('title', 'rawInput') if u.get(k)})
-            # ...A HELPER'S WORDS AND CALLS ARE ITS OWN, never the answer's and never a break in it: at work beside the lead, what it said was
-            # filed in the middle of the lead's reply
-            if parent_of(u): return outer and outer(u)
             if kind == 'agent_thought_chunk': note.append(_text_of(u.get('content')))
             elif kind in ('tool_call', 'plan'): note.clear()
             # a message resumed after a tool call is a new paragraph: copilot and devin both stream

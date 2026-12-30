@@ -459,6 +459,8 @@ def end_handoff(store, actor: str = 'owner', note: str = CLOSED) -> dict:
     store.audit('task', task['TaskId'], 'assistant_handoff_end', actor, detail={'channel': h['channel']})
     concierge.record(store, task['TaskId'], 'assistant',
                      f"Back at the desk. The walkthrough on {LABELS[h['channel']]} has ended.")
+    from . import metachat, metawalk, railwalk
+    with railwalk.seated(metachat.SEAT): metawalk.again(store)          # ...what stood in the tab as he left it, as it is by now
     c = connector_for_chat(store, h['channel'], h['chat'])
     strict = c and listens(store, c) in ('during', 'off')
     try: send(store, h['channel'], h['chat'], 'Walk ended. Start again from the desktop.' if strict else farewell(store, h['channel'], note), h.get('connector_id'))
@@ -1549,10 +1551,11 @@ def _here(store) -> str:
     return _brought(store, r) if r else ''
 def _opens(store, again: bool) -> str:
     "Walk me through it, sent here from the desk: this chat's conversation goes on where it stood (`again`), or begins anew."
-    from . import metachat, metawalk
-    # ...still his to decide: one settled on another channel since is over, and is never asked again
-    if again and (at := metawalk.standing(store)) and (r := next((r for r in metachat.talk(store)[0] if r['id'] == at), None)): return _brought(store, r)
-    if not again: metawalk.fresh(store)
+    from . import metawalk
+    if again:
+        metawalk.again(store)
+        if here := _here(store): return here
+    else: metawalk.fresh(store)
     return coordinated(store, lambda: metawalk.advance(store) if again and metawalk.going(store) else metawalk.begin(store))
 def speaks_here(store, channel: str, chat: str, connector_id):
     "ONE CHANNEL AT A TIME (the owner, 2026-12-30: \"WE should not allow both. eihter whatsapp/teams or metachat tab\"): he wrote here, so the coordinator is here, and the tab says so."

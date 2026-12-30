@@ -987,3 +987,12 @@ def test_what_was_advised_before_it_changed_is_not_said_of_it_now(w):
     metawalk.bring_up(s, tid=tid); same = on(c); assert same['id'] != first['id'] and 'I would close it.' in same['why']
     mail(s, 'Site map', 'c-map', tid, when='2026-12-27 09:00:00', body='Please keep it open.'); funnel.invalidate()
     metawalk.bring_up(s, tid=tid); now = on(c); assert now['id'] != same['id'] and now['note'] == 'new' and not now.get('why')
+
+
+# ── what the review of 2026-12-30 left open ───────────────────────────────────
+def test_back_from_the_phone_the_tab_shows_what_stands_as_it_is_now(w, monkeypatch):
+    from taskuary import remote_assistant as ra
+    s, c = w; over(monkeypatch); t = task(s, 'Order a scanner'); walkworld.reconcile(s); go(c, 'begin'); f = on(c); assert f['item']['tid'] == t
+    monkeypatch.setattr(ra, 'connector_for_chat', lambda *a, **k: {'ConnectorId': 1, 'Type': 'whatsapp', 'Active': 1}); monkeypatch.setattr(ra, 'send', lambda *a, **k: None); ra.speaks_here(s, 'whatsapp', '1555@s.whatsapp.net', 1)
+    concierge.close_task(s, t, 'owner'); walkworld.reconcile(s); assert c.post('/api/concierge/handoff/end', json={}).status_code == 200
+    assert next(r for r in read(c)['talk'] if r['id'] == f['id'])['came']['did'] == 'gone' and not read(c)['walk']['focus']

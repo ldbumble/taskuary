@@ -90,7 +90,7 @@ def _pick(store, st, waits, rows, pick={}):
 
 def _back(store, st, waits) -> dict | None:
     "What he was taken from last and is not through with: one thing over another comes back in its turn."
-    return next((r for b in reversed(st['back']) if not _over(store, r := _row(store, b), waits) and ('sweep' not in r or _same(store, r))), None)
+    return next((r for b in reversed(st['back']) if not _over(store, r := _row(store, b), waits) and ('sweep' not in r or _same(store, r)) and (not r.get('news') or _mine(railwalk._rows(store), r))), None)
 def _same(store, f) -> list:
     "Those of a list of old tasks nothing was said on since it was made: its advice is of them."
     return [x for x in f['sweep'] if _stands(store, x['tid']) == x['stands']]
@@ -137,6 +137,8 @@ def _put(store, st, got, rows, note='', why=''):
         if x.get('id'):          # ...what he was on comes again at the foot, with what he chose on it: nothing takes him back up his conversation
             p = {k: v for k, v in metachat._params(store.get_operation(x['id'])).items() if k not in ('came', 'after', 'since', 'shape')}
             if 'sweep' in p and len(now := _same(store, p)) < len(p['sweep']): p.update(sweep=now, why='')
+            # ...and of what only informs him, what is there still: read or settled elsewhere since, it is not told again
+            if p.get('news') and len(now := [n for n in p['news'] if railwalk.find(rows, n['key'])]) < len(p['news']): p.update(news=now, marks={n['key']: p['marks'][n['key']] for n in now}, why='')
             _came(store, x['id'], did='below'); st['focus'] = _add(store, {**p, 'was': x['id']}); return
     if what == 'd':
         p, why = {'d': x, 'drawn': _drawn(store, x)}, why or _background(store, x)
@@ -402,11 +404,19 @@ def _afresh(store, st, waits, f, why=''):
     was = st['focus']
     if 'd' in f:
         if d := next((d for d in waits if d['id'] == f['d']['id']), None): _put(store, st, ('d', d), (), why=why or _why(store, f))
-    elif 'item' not in f: _put(store, st, ('s' if 'sweep' in f else 'n', f), ())
+    elif 'item' not in f: _put(store, st, ('s' if 'sweep' in f else 'n', f), railwalk._rows(store))
     elif mine := _mine(rows := railwalk._rows(store), f):
         new = _moved(store, mine, f); _came(store, f['id'], did='below'); _put(store, st, ('i', railwalk.as_item(store, mine)), rows, 'new' if new else '', why or ('' if new else f.get('why') or ''))          # ...what was advised before it changed is no advice on it now
     # ...what was said since it first came up is still what his next line may answer (asks)
     if st['focus'] != was: op = store.get_operation(st['focus']); store.update_operation(st['focus'], {'ParamsJson': json.dumps({**metachat._params(op), 'since': f.get('since', f.get('after') or 0)})})
+@_moving
+def again(store, st, waits):
+    "He comes back to a conversation he left: what stood before him is held against its own record as it is now - over if it was settled meanwhile, drawn again as it is if it changed."
+    f = _row(store, st['focus'])
+    if _over(store, f, waits) or 'd' in f: return
+    left = _same(store, f) if 'sweep' in f else _mine(railwalk._rows(store), f)
+    if not left and (f.get('sweep') or f.get('news') or 'item' in f): _came(store, f['id'], did='gone')
+    elif len(left) < len(f.get('sweep') or f.get('news') or ()) or 'item' in f and _moved(store, left, f): _afresh(store, st, waits, f)
 @_moving
 def show(store, st, waits, did: str, said=None):
     "Show: that very decision, over what he was on, which comes back after it."

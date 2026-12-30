@@ -212,6 +212,13 @@ def turn(store, lid: str, text: str, files=(), to: int = None, target: str = Non
     return _go(store, store.get_operation(lid), llm, cancel)
 
 
+def heard(store, lid: str, text: str, files=(), at: str = None, cancel=None) -> dict:
+    "A line of his from a phone, by its message's own name: one a process that ended had not finished is read again as that same line, and one that was answered is that answer."
+    if not (op := store.get_operation(lid)): return turn(store, lid, text, files, at=at, cancel=cancel)
+    if _became(store, op)['state'] == 'unfinished': press(store, lid, again=True)
+    return _became(store, store.get_operation(lid))
+
+
 def _go(store, op, llm=None, cancel=None) -> dict:
     from . import metawalk
     p = _params(op); to = p['to'] or addressed(p['text'])
@@ -242,7 +249,7 @@ def _read(store, op, llm, cancel=None):
         _move(store, op, 'done', said=[c for c in said if c])
     except Exception as e:
         logger.warning(f'metachat: a line was not answered - {e}')
-        _move(store, op, 'error', why=say.plain(e) or 'It was not answered.')
+        _move(store, op, 'error', why=say.plain(e) or 'It was not answered.', said=[c for c in said if c])
     finally: _OP.reset(at); _FOR.reset(whom); metawalk.HAND.reset(has); concierge.KEPT.reset(kept)
 
 

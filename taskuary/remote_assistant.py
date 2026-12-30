@@ -16,7 +16,7 @@ Only messages the owner themself sent in that named, private chat are accepted. 
 chats and groups continue through the normal funnel. And the chat is SPOKEN TO only while the owner is talking
 in it (in_session): nothing reaches the owner's phone that the owner did not start there.
 """
-import collections, json, re, threading, time, uuid
+import collections, hashlib, json, re, threading, time, uuid
 
 from loguru import logger
 from . import kinds as task_kinds
@@ -1190,7 +1190,8 @@ def respond(store, channel: str, chat: str, question: str, connector_id: int, po
             item, asked = concierge.restore_current(store, tid), shown_asking(store, channel, chat)
             # ...the question his words answer is the one he was SHOWN, never one its agent asked since
             if item: item = concierge.as_shown(item, asked)
-            if doing:
+            line = 'ph-' + hashlib.sha1(str(getattr(_SAID, 'owed', None) or uuid.uuid4()).encode()).hexdigest()[:24]          # ...his message, by its own name: the coordinator answers it once (metachat.heard)
+            if doing and not store.get_operation(line):
                 send(store, channel, chat, stuck(store, 'It had begun on that, so I cannot say whether it was done. Look at it before you ask again.'), connector_id)
                 return
             creating = f'phone_create:{channel}:{chat}'
@@ -1343,9 +1344,9 @@ def respond(store, channel: str, chat: str, question: str, connector_id: int, po
                 send(store, channel, chat, run_act(store, land_pick, item), connector_id)
                 return
             if not picked and coordinating(store):
-                from . import general, metachat, metawalk
-                speaks_here(store, channel, chat, connector_id); went = {}
-                said = coordinated(store, lambda: went.update(metachat.turn(store, general.new_line_id(), question, images, at=metawalk.state(store)['focus'], cancel=cancel)))
+                from . import metachat, metawalk
+                speaks_here(store, channel, chat, connector_id)
+                said = coordinated(store, lambda: metachat.heard(store, line, question, images, at=metawalk.state(store)['focus'], cancel=cancel), line=line)
                 if cancel is not None and cancel.is_set(): return          # ...a pick came in behind it and answers instead: its choices stand
                 forget_offered(store, channel, chat)
                 send(store, channel, chat, said, connector_id)
@@ -1520,18 +1521,32 @@ def coordinating(store) -> bool:
     if railwalk.seat() in ('', metachat.SEAT): return False
     try: return bool(concierge.pick(store)) and not concierge.waits(store)
     except Exception: return False
-def coordinated(store, act, lead: str = '') -> str:
-    "What it said and brought up as `act()` ran, as one message of this chat."
-    from . import chatformat, metachat
-    was = {r['id'] for r in metachat.talk(store)[0]}; act()
-    rows = [r for r in metachat.talk(store)[0] if r['id'] not in was or r['role'] == 'user' and r.get('state') not in ('done', None)]
-    new = [r for r in rows if r['id'] not in was]; card = next((r for r in reversed(new) if r['role'] == 'shown'), None)
-    said = [lead] + [_line_went(store, r) if r['role'] == 'user' else str(r.get('text') or '') for r in new if r is not card and r['role'] != 'shown']
-    said = '\n\n'.join(unlinked(x) for x in said if x)
+def coordinated(store, act, lead: str = '', line: str = None) -> str:
+    "What it said and brought up as `act()` ran, as one message of this chat: what that turn itself recorded - of his `line`, on the line's own row, whichever process answered it."
+    from . import chatformat, concierge, metachat
+    at = concierge.KEPT.set(kept := [])
+    try: came = act()
+    finally: concierge.KEPT.reset(at)
+    if line: kept = metachat._params(store.get_operation(line)).get('said') or []
+    rows = [r for r in metachat.talk(store)[0] if r['id'] in {k if isinstance(k, str) else f'c{k}' for k in kept}]; card = next((r for r in reversed(rows) if r['role'] == 'shown'), None)
+    said = '\n\n'.join(unlinked(x) for x in (lead, *(str(r.get('text') or '') for r in rows if r['role'] != 'shown'), _line_went(store, came) if line else '') if x)
     if card: return chatformat.BREAK.join(x for x in (said, _brought(store, card)) if x)
-    # ...ALL CLEAR ONLY WHERE IT IS: nothing brought up is not nothing waiting
-    n = len(metachat.waiting(store)[0]) if not said else 0
-    return turn_text({'say': said or (f"{plural(n, 'thing')} still {'waits' if n == 1 else 'wait'} for you. Say what you want to see, or press Next." if n else 'Nothing else needs you right now.'), 'item': None}, store=store, extra=_on_from_here(store))
+    if not said and not line: return _nothing_new(store)
+    return turn_text({'say': said or EMPTY_ANSWER, 'item': None}, store=store, extra=_on_from_here(store))
+def _nothing_new(store) -> str:
+    "His press brought up nothing: what stands before him still, or - ALL CLEAR ONLY WHERE IT IS - what is left, as his records have it."
+    from . import card, metachat, metawalk, railwalk
+    if here := _here(store): return here
+    waits = metachat.waiting(store)[0]; n = len(waits)
+    said = ('Some of what waits for you could not be read just now. Press Next to look again.' if card.UNREAD.get()
+            else f"{plural(n, 'thing')} still {'waits' if n == 1 else 'wait'} for you. Say what you want to see, or press Next." if n
+            else 'That is everything new. What you left open is still in your inbox.' if metawalk.seen(store, waits, railwalk._rows(store))['left'] else 'Nothing else needs you right now.')
+    return turn_text({'say': said, 'item': None}, store=store, extra=_on_from_here(store))
+def _here(store) -> str:
+    "What stands before him in this chat, drawn again - '' where nothing does: one settled on another channel since is over, and is never asked again."
+    from . import metachat, metawalk
+    at = metawalk.standing(store); r = next((r for r in metachat.talk(store)[0] if r['id'] == at), None) if at else None
+    return _brought(store, r) if r else ''
 def _opens(store, again: bool) -> str:
     "Walk me through it, sent here from the desk: this chat's conversation goes on where it stood (`again`), or begins anew."
     from . import metachat, metawalk
@@ -1553,7 +1568,8 @@ def _on_from_here(store) -> list:
 def _line_went(store, r: dict) -> str:
     "What came of words he had passed on: whom they went to - followed up here when that agent is done with them."
     from .store import task_ref
-    if r.get('state') in (None, 'done', 'running'): return ''
+    if r['state'] == 'done': return ''
+    if r['state'] in ('running', 'unfinished'): return 'That is not finished, and what it did so far is not known. Ask again to go on.'
     on = f"{task_ref(r['tid'])} {r.get('title') or ''}".strip() if r.get('tid') else ''
     if r['state'] in ('has', 'waiting', 'unsure', 'stopped'): return f'Passed on to the agent on {on}.' + (f' {PROMISE_LINE}' if promise(store, r['tid']) else '')
     if r['state'] == 'trust': return f'Kept for the agent on {on}, until you trust who wrote it.'

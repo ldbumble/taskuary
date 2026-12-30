@@ -120,7 +120,9 @@ def _turn(store, tid) -> str | None:
     return (chatlog._newest_turn(store, tid) or {}).get('Key')
 def _said(store) -> int: return store._one('SELECT MAX(CommentId) AS n FROM comment WHERE TaskId=?', (metachat._dock(store),))['n'] or 0
 def _add(store, p: dict, tid=None) -> str:
+    from . import concierge
     oid = general.new_line_id()
+    if (kept := concierge.KEPT.get()) is not None: kept.append(oid)          # ...of the turn that brings it up, as what it says is
     store.add_operation({'OpId': oid, 'Kind': 'walk.shown', 'TargetKind': metachat.of_seat(SHOWN), 'TargetId': tid, 'ParamsJson': json.dumps({**p, 'after': _said(store), 'shape': SHAPE}, default=str), 'Actor': 'owner', 'Version': 1, 'Status': 'done'})
     return oid
 def _rows(store, r) -> dict:

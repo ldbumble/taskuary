@@ -8061,6 +8061,13 @@ def _pile_along(only: str = None, include_surfaced: bool = False, exclude: str =
     except Exception as e:
         logger.debug(f'the pile did not ride along: {e}'); return None
 
+@app.get('/api/funnel/old')
+def funnel_old(days: int = 14):
+    "What clearing everything older than `days` would close, mark read and leave - and the very rows, which the press names (concierge.old_items)."
+    from . import concierge
+    return concierge.old_items(store, max(1, days) * 24)
+
+
 @app.get('/api/funnel/pile')
 def funnel_pile(force: bool = False, current: str = None, only: str = None,
                 include_surfaced: bool = False, exclude: str = None, fyi: int = None, since: str = None):

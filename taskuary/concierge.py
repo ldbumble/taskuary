@@ -2837,12 +2837,39 @@ def clear_refused(e) -> str:
     return t[:160] or type(e).__name__
 
 
+def age_words(hours) -> str:
+    "Hours as a person says them: 336 is 2 weeks, 72 is 3 days, 30 is 30 hours."
+    h = int(float(hours))
+    return plural(h // 168, 'week') if h and h % 168 == 0 else plural(h // 24, 'day') if h >= 48 and h % 24 == 0 else plural(h, 'hour')
+
+
+# OLD THINGS GO TOGETHER, COUNTED FIRST (the owner, 2026-12-30: "remove anything older than x amoutn of days"; "maybe on filter button"): the filter's line
+# and his words read this one count, and the press closes exactly the rows counted - one that moved since is old no more, and stays
+def old_items(store, hours, verb: str = 'close', sel: dict | None = None) -> dict:
+    """What a clear of everything older than `hours` would do -> {tasks: closed, notices: marked read, stay: left alone, select: the very rows counted}."""
+    hits = select_items(store, {**(sel or {'everything': True}), 'older_than_hours': float(hours)})
+    go = [i for i in hits if not bulk_mod.refusal(i, verb) and not (verb == 'clear' and lanes.on_you(i))]
+    opened = {i['tid'] for i in go if i.get('tid') and (store.get_task(i['tid']) or {}).get('Status') not in ('done', 'dropped', None)} if verb == 'close' else set()
+    tasks = sum(i.get('tid') in opened for i in go)
+    return {'tasks': tasks, 'notices': len(go) - tasks, 'stay': len(hits) - len(go), 'select': {'keys': [i['key'] for i in go], 'older_than_hours': float(hours)}}
+
+
+def _ask_old(store, tid: int, item: dict | None, kind: str, sel: dict, actor: str) -> dict | None:
+    "His words asking for an age to go: the count, and his yes. None when nothing that old may go."
+    o = old_items(store, sel['older_than_hours'], kind.split('.')[1], sel)
+    if not (n := len(o['select']['keys'])): return None
+    said = [f"{plural(o['tasks'], 'task')} closed"] * bool(o['tasks']) + [f"{plural(o['notices'], 'item')} marked read"] * bool(o['notices'])
+    stay = f". {o['stay']} {'stays' if o['stay'] == 1 else 'stay'}: an agent or your own answer is on {'it' if o['stay'] == 1 else 'them'}" if o['stay'] else ''
+    prop = _propose_raw(store, tid, kind, 0, {'select': o['select']}, f"Clear {plural(n, 'item')} {_set_words(sel)}", ', '.join(said) + stay, WAITS, actor, item)
+    return {'say': prop['say'], 'options': [], 'chips': [], 'decision': None, 'proposal': prop}
+
+
 def _set_words(sel: dict) -> str:
     """A set, said: "from Gail", "about the export" - what the receipt names so the owner reads which ones."""
     sel = {k: v for k, v in (sel or {}).items() if v not in (None, '', [], False)}
     # ...in words: "kind: fyi" was the selector's own field read out (F23) - what it IS is the count's noun (_set_noun)
     bits = ([f"from {sel['sender']}"] if sel.get('sender') else []) + ([f"about {sel['contains']}"] if sel.get('contains') else []) \
-        + ([f"older than {plural(int(float(sel['older_than_hours'])), 'hour')}"] if str(sel.get('older_than_hours') or '').replace('.', '', 1).isdigit() else []) \
+        + ([f"older than {age_words(sel['older_than_hours'])}"] if str(sel.get('older_than_hours') or '').replace('.', '', 1).isdigit() else []) \
         + [f"{k}: {v}" for k, v in sel.items() if k not in ('sender', 'contains', 'everything', 'kind', 'lane', 'category', 'older_than_hours', 'keys')]
     return ' '.join(bits) or ('' if _what_of(sel) else 'in the pipe')
 
@@ -2882,9 +2909,11 @@ def close_selected(store, sel: dict, actor: str = 'owner') -> dict:
     # ...never a draft waiting for its Send, an agent at work or a goal: Mark done would throw the draft away (bulk.refusal, 2026-10-28)
     refused = [(i, w) for i in hits if (w := bulk_mod.refusal(i, 'close'))]
     hits = [i for i in hits if not bulk_mod.refusal(i, 'close')]
+    # ...put down for its age, never done: nobody finished it, and a task marked done has what its agent learned written up (skill_learn.closed)
+    end = 'dropped' if sel.get('older_than_hours') else 'done'
     for i in hits:
         try:
-            if i.get('tid'): close_task(store, int(i['tid']), actor)
+            if i.get('tid'): close_task(store, int(i['tid']), actor, status=end)
             if _clear_one(store, i['key'], actor, 'closed by the owner'): done.append(i)
         except (ValueError, RuntimeError) as e: logger.warning(f"concierge: {i['key']} was not closed - {e}")
     return {'done': len(done), 'stuck': len(hits) - len(done), 'titles': [i['title'] for i in done][:8], 'links': [bulk_mod.link(i) for i in done],
@@ -3438,6 +3467,7 @@ def call_turn(store, tid: int, call: dict, item: dict | None, text: str, actor: 
         hits = select_items(store, sel)
         if not any(v not in (None, '', [], False) for v in sel.values()):
             raise CallMiss(f'{kind} needs `select` naming the set - a sender, words, a kind. Nothing was changed.')
+        if kind == 'pipe.close' and sel.get('older_than_hours') and not sel.get('keys') and (asked := _ask_old(store, tid, item, kind, sel, actor)): return asked
         if not hits:
             # ...said whole when the set is only a kind or a lane: "Nothing waiting is , so nothing was closed." (the rail audit, 2026-11-02)
             sw = _set_words(sel)
@@ -3467,6 +3497,7 @@ def call_turn(store, tid: int, call: dict, item: dict | None, text: str, actor: 
         return {'say': say_, 'options': [], 'chips': [], 'decision': {'verb': 'next' if off else 'setting'}, 'did': kind}
     if kind == 'pipe.clear':
         sel = params.get('select') or {}
+        if sel.get('older_than_hours') and not sel.get('keys') and (asked := _ask_old(store, tid, item, kind, sel, actor)): return asked
         hits = select_items(store, sel)
         # what is on the table: the walk's own, or the item the turn is about (a batch is its members)
         table_keys = ({i['key'] for i in _on_the_table(store, actor) if i.get('key')}
@@ -5412,6 +5443,9 @@ def _outcome_line(kind: str, p: dict, o: dict | None) -> str:
                        ' - say it again and they go too.' if o.get('stuck') else '')
                     )
         return ' Nothing waiting matches those words.'
+    if kind == 'pipe.close':
+        return (f" Cleared {plural(o['done'], 'item')}. Search still finds them." if o.get('done') else ' None of those could go just then - they are still on the rail.') \
+            + (f" {plural(o['stuck'], 'item')} would not go." if o.get('stuck') else '')
     if kind in bulk_mod.VERBS:
         v = bulk_mod.VERBS[kind]
         if not o.get('done'): return ' None of those could go just then - they are still on the rail.'
@@ -5577,7 +5611,7 @@ def _past(store, op: dict, ref: str) -> str:
     if kind == 'task.create_from_message' and str((op.get('params') or {}).get('kind')) == 'task' and o.get('ref'): return f"{o['ref']} is on your list."
     if kind == 'message.file': return f'{ref} filed as not ours.' if ref.startswith('TQ-') else f'Filed as not ours: {ref}.' if ref else 'Filed as not ours.'
     # ...and a set marked read is its count and what it was: "Done - <the tool's description>." led it (the overnight walk, 2026-10-26)
-    if kind in ('pipe.clear', 'agents.stop') or kind in bulk_mod.VERBS: return _outcome_line(kind, op.get('params') or {}, o).strip()
+    if kind in ('pipe.clear', 'pipe.close', 'agents.stop') or kind in bulk_mod.VERBS: return _outcome_line(kind, op.get('params') or {}, o).strip()
     if kind == 'task.defer' and ref.startswith('TQ-'):
         if not o.get('remindAt'): return f'{ref} is back on your rail now.'
         return f"{ref} is away until {o['when']} - back in front of you that morning." + (f" {o['warn']}" if o.get('warn') else '')

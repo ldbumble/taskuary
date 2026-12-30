@@ -587,9 +587,25 @@ DRIVER = '[agent-browser]'
 # file box only, and most composers hide theirs behind a button - "Node is not a file input element". The button is pressed with the browser's
 # file picker intercepted (DevTools Page.setInterceptFileChooserDialog), and the files go to the box the picker was opened for - any site
 PICKER_WAIT = 10
+def _rich(sid, ref) -> bool:
+    "Does box `ref` hold words and no value - a box the page makes editable, as a composer is?"
+    try:
+        rc, v = _run(sid, ['get', 'value', ref], 15, 'fill')
+        if rc == 0 and str(v or '').strip(): return False
+        rc, x = _run(sid, ['get', 'text', ref], 15, 'fill')
+        return rc == 0 and bool(str(x or '').strip())
+    except Exception as e: logger.debug(f'browsergate: what box {ref} held was not read - {e}'); return False
+
+
 def run_act(sid, args, wait, tag, cwd=None):
     """Direct and approved uploads use the same picker. Never click after a timeout or an unrelated failure."""
     opts = {'cwd': cwd} if cwd else {}
+    # A FILL REPLACES WHAT THE BOX HELD, in a box of words the page makes editable too (2026-12-30: the driver put the new words in front of the old ones
+    # there and said Done, and its read-back found the words it looked for): emptied first, as a person does it - all of it selected, then deleted
+    if args[:1] == ['fill'] and len(args) == 3 and _rich(sid, args[1]):
+        for step in (['focus', args[1]], ['press', 'Control+a'], ['press', 'Delete']):
+            rc, said = _run(sid, step, 15, tag, **opts)
+            if rc != 0: return rc, said
     rc, said = _run(sid, args, wait, tag, **opts)
     if (args[:1] != ['upload'] or len(args) < 3 or rc <= 0 or rc == 124
             or not re.search(r'not (?:an? )?file input|not (?:an? )?input element|not (?:an? )?input\[type=file\]', str(said), re.I)):

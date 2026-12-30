@@ -690,8 +690,8 @@ def _provider_options(store) -> list:
 def _card_models(store, o: dict) -> list:
     """Every model AI card `o` can run, its own first - as last listed (llm.connector_models), shaped as a CLI's are. It carried only the one
     its box names, so Dual mode's lists offered one model of a card that has several.
-    Not listed yet: none, and each picker does what it did."""
-    ms = (llm_mod.connector_models(store, o['connector_id'], for_picker=True) or {}).get('models') or []
+    Not listed yet, or an AI with no card of its own: none, and each picker does what it did."""
+    ms = o.get('connector_id') and (llm_mod.connector_models(store, o['connector_id'], for_picker=True) or {}).get('models')
     return [{'id': m, 'label': m} for m in dict.fromkeys([o.get('model'), *ms]) if m] if ms else []
 
 

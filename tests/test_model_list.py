@@ -49,5 +49,15 @@ def test_dual_mode_offers_every_model_of_an_ai_card_its_own_first():
     assert not row()['models'] and row()['model'] == 'quick-1'
 
 
+def test_an_ai_with_no_card_of_its_own_is_offered_with_no_list_and_every_chat_still_opens():
+    "Its number was read without asking whether it had one, and each task's chat answered 500."
+    from taskuary import general
+    from taskuary.store import MemoryStore
+    s = MemoryStore()
+    with mock.patch.object(general, 'provider_options', return_value=[{'id': 'demo', 'pick': 'demo', 'type': 'openai', 'model': 'm1', 'label': 'Demo'}]):
+        got, = [o for o in general.brain_options(s) if o['pick'] == 'demo']
+    assert got['models'] == []
+
+
 if __name__ == '__main__':
     unittest.main()

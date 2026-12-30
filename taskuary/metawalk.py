@@ -34,7 +34,7 @@ def _came(store, oid, **came):
     "What became of the row shown, kept on it: his conversation draws it under the card or the item."
     op = store.get_operation(oid); store.update_operation(oid, {'ParamsJson': json.dumps({**metachat._params(op), 'came': came})})
 def _waits(store) -> list:
-    if card.UNREAD.get() is None: card.UNREAD.set(set())
+    card.UNREAD.set(set())          # ...what could not be read is of this read, never of one before it
     return metachat.waiting(store)[0]
 def going(store) -> bool: return state(store)['on']
 

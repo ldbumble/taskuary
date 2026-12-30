@@ -871,6 +871,11 @@
 .tq-arow.inline { width: 100%; margin: 0; padding: 6px 4px 2px; }
 /* a phone's line and the row it lights, one unit at the view's foot; the strip holds its height from Thinking to the answer */
 .tq-docked { flex: 0 0 auto; display: flex; flex-direction: column; position: sticky; bottom: 0; z-index: 2; background: var(--tq-canvas, #f6f4f1); }
+/* A phone's delivery status occupies one line below the actions. Reserve it
+   while an email is visible so the receipt doesn't shift the conversation. */
+[data-tq-canvas-item]:has([data-tq-review-kind="email"]) > .tq-docked .tq-arow.inline:not(:has(.tq-arow-why))::after {
+  content: ""; font-size: 11px; height: 1.25em; flex: none;
+}
 .tq-docked .tq-next { margin: 0; padding: 4px 8px; justify-content: flex-start; }   /* a phone's task view carries its own row: the dock is behind the pinned view */
 @media (min-width: 1100px) { .tq-arow { width: 100%; } }
 

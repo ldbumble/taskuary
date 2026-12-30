@@ -116,18 +116,20 @@ export default function AgentWall({ onOpenTask, refresh, active = true }) {
   const [busy, setBusy] = useState(false);
   const [all, setAll] = useState(false);      // durable history, or sessions alive right now
   const [ownerName, setOwnerName] = useState("");
+  const [readError, setReadError] = useState(false);
+  const [postError, setPostError] = useState(false);
   const load = useCallback(async () => {
-    try { const { data } = await api.get("/api/board/notes", { params: { all } }); setRows(data.data || []); setOwnerName(data.owner || ""); }
-    catch { setRows([]); }
+    try { const { data } = await api.get("/api/board/notes", { params: { all } }); setRows(data.data || []); setOwnerName(data.owner || ""); setReadError(false); }
+    catch { setReadError(true); }
   }, [all]);
   useEffect(() => { if (active) load(); }, [active, load, refresh]);
   useEffect(() => { if (!active) return undefined; const t = setInterval(load, 10000); return () => clearInterval(t); }, [active, load]);
 
   const post = async () => {
-    if (!body.trim()) return;
-    setBusy(true);
-    try { await api.post("/api/board/notes", { body, kind, agent: "you" }); setBody(""); await load(); }
-    catch { /* the box keeps the words */ }
+    if (busy || !body.trim()) return;
+    setBusy(true); setPostError(false);
+    try { await api.post("/api/board/notes", { body, kind, agent: "you" }); setBody((current) => current === body ? "" : current); await load(); }
+    catch { setPostError(true); }
     setBusy(false);
   };
 
@@ -142,15 +144,17 @@ export default function AgentWall({ onOpenTask, refresh, active = true }) {
     return [...by.entries()];
   }, [rows]);
 
-  if (rows === null) return <CircularProgress size={22} sx={{ m: 4 }} />;
+  if (rows === null && !readError) return <CircularProgress size={22} sx={{ m: 4 }} />;
   return (
     <Box sx={{ maxWidth: 780, mx: "auto" }}>
+      {readError && <Box role="alert">Couldn't refresh handoffs. <Button onClick={load}>Retry</Button></Box>}
+      {postError && <Box role="alert">Handoff not posted. Your text is still here.</Box>}
       <Box sx={{ ...card, p: 1.5, mb: 1.5 }}>
         <Box sx={{ display: "flex", gap: 1.25, alignItems: "flex-start" }}>
           <Face who="you" />
           <TextField fullWidth multiline maxRows={4} size="small" value={body} placeholder="Leave a live handoff for the agents…"
             onChange={(e) => setBody(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); post(); } }}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); post(); } }}
             sx={{ bgcolor: "var(--tq-panel, #fff)", "& textarea": { fontSize: 13 } }} />
         </Box>
         <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: 1, pl: { xs: 0, sm: 5.5 }, flexWrap: { xs: "wrap", sm: "nowrap" } }}>
@@ -176,7 +180,7 @@ export default function AgentWall({ onOpenTask, refresh, active = true }) {
         </Box>
       </Box>
 
-      {!rows.length ? (
+      {readError && !rows?.length ? null : !rows.length ? (
         <Empty title="Nothing on the wall yet">
           Agents post here as they work — what they are taking, what they
           found, and “ready to push” when a tree is safe to build on — and read it before they start.

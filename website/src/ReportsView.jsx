@@ -2,6 +2,7 @@
 // Connections tab, or an inline one), write the query, optionally an AI summary prompt,
 // preview the whole pipeline, schedule it - results land on the Timeline. Connections
 // stay pure connections; this tab is where reports are built and managed.
+import { FOCUS_RING, pressable } from "./pressable.js";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { sectionOr } from "./browseSection.js";
 import { RowPressLine, useRowPress } from "./rowPress.jsx";
@@ -1524,7 +1525,7 @@ function ReportWizard({ sourceId, sources, types, connectors, reload, onBack, on
                       onCopy={() => setWatchSrcs((cur) => [...cur.slice(0, i + 1), { ...src, label: `${src.label || src.type} copy` }, ...cur.slice(i + 1)])}
                       onRemove={() => setWatchSrcs((cur) => cur.filter((_, k) => k !== i))} />
                   ))}
-                  <Box onClick={() => setWatchSrcs((cur) => [...cur, { type: "mssql" }])}
+                  <Box component="button" type="button" onClick={() => setWatchSrcs((cur) => [...cur, { type: "mssql" }])}
                     sx={{ ...card, width: { xs: 280, sm: 354 }, minHeight: 108, display: "flex", flexDirection: "column", alignItems: "center",
                       justifyContent: "center", gap: 0.5, cursor: "pointer", borderStyle: "dashed", bgcolor: "var(--tq-panel, #fff)",
                       color: DIM, "&:hover": { borderColor: "var(--tq-border, #d8cfbe)", color: "var(--tq-link, #55697a)" } }}>
@@ -1583,7 +1584,7 @@ function ReportWizard({ sourceId, sources, types, connectors, reload, onBack, on
                   onCopy={() => setSrcs((cur) => [...cur.slice(0, i + 1), { ...src, label: `${src.label || src.type} copy` }, ...cur.slice(i + 1)])}
                   onRemove={() => setSrcs((cur) => cur.filter((_, k) => k !== i))} />
               ))}
-              {!isAssistant && <Box onClick={() => setSrcs((cur) => [...cur, { type: "mssql" }])}
+              {!isAssistant && <Box component="button" type="button" onClick={() => setSrcs((cur) => [...cur, { type: "mssql" }])}
                 sx={{ ...card, width: { xs: "100%", sm: 354 }, minHeight: 120, display: "flex", flexDirection: "column", alignItems: "center",
                   justifyContent: "center", gap: 0.5, cursor: "pointer", borderStyle: "dashed",
                   color: DIM, "&:hover": { borderColor: "var(--tq-border, #d8cfbe)", color: "var(--tq-link, #55697a)" } }}>
@@ -1680,7 +1681,7 @@ function ReportWizard({ sourceId, sources, types, connectors, reload, onBack, on
                 <Typography variant="overline" sx={{ color: ACCENT2, fontSize: 11, flex: 1 }}>
                   SEND IT SOMEWHERE (OPTIONAL)
                 </Typography>
-                <Switch size="small" checked={!!cfg.deliver}
+                <Switch size="small" inputProps={{ "aria-label": "Deliver report results" }} checked={!!cfg.deliver}
                   onChange={(e) => setCfg({ ...cfg, deliver: e.target.checked ? { ...firstDest() } : undefined })} />
               </Box>
               {!cfg.deliver ? (
@@ -1727,7 +1728,7 @@ function ReportWizard({ sourceId, sources, types, connectors, reload, onBack, on
                 <Typography variant="overline" sx={{ color: ACCENT2, fontSize: 11.5, flex: 1 }}>
                   Retire the previous run
                 </Typography>
-                <Switch size="small" checked={cfg.expire !== false}
+                <Switch size="small" inputProps={{ "aria-label": "Clear the previous run" }} checked={cfg.expire !== false}
                   onChange={(e) => setCfg({ ...cfg, expire: e.target.checked })} />
               </Box>
               <Typography variant="caption" sx={{ color: FAINT }}>
@@ -1791,7 +1792,7 @@ function ReportWizard({ sourceId, sources, types, connectors, reload, onBack, on
               <SchedulePicker sched={sched} setSched={setSched} cron={cfg.cron} />
               <Box sx={{ display: "flex", alignItems: "center" }}
                 title="It's local — opening the app IS a schedule. Runs once per launch, after the startup catch-up.">
-                <Switch checked={!!cfg.on_startup}
+                <Switch inputProps={{ "aria-label": "Run on startup" }} checked={!!cfg.on_startup}
                   onChange={(e) => { if (e.target.checked) setSchedState({ mode: "manual" });
                     setCfg({ ...(e.target.checked ? withSchedule(cfg, { mode: "manual" }) : cfg), on_startup: e.target.checked }); }} />
                 <Typography variant="caption" sx={{ color: DIM }}>or on app startup</Typography>
@@ -2268,8 +2269,8 @@ function LastRun({ r, sid, embedded, flush, onFix, fixing, onChanged }) {
         </Box>
         {/* every run, not only the last: what each one read and why it said what it said (the owner, 2026-08-30) */}
         {sid != null && (
-          <Box component="span" onClick={(e) => { e.stopPropagation(); setHist(true); }}
-            sx={{ ml: 1, whiteSpace: "nowrap", color: "var(--tq-link, #55697a)", cursor: "pointer", fontWeight: 600, "&:hover": { textDecoration: "underline" } }}>history ↗</Box>
+          <Box component="span" {...pressable((e) => { e.stopPropagation(); setHist(true); })}
+            sx={{ ...FOCUS_RING, ml: 1, whiteSpace: "nowrap", color: "var(--tq-link, #55697a)", cursor: "pointer", fontWeight: 600, "&:hover": { textDecoration: "underline" } }}>history ↗</Box>
         )}
         {/* ...and the Advisor's own looks for ideas about his job, which run apart from its posts (lookout.py, AdvisorRuns.jsx) */}
         {r.type === "assistant" && rv?.scope !== "sources" && (
@@ -2377,14 +2378,14 @@ function RunHistory({ sid, title, onClose, onFix }) {
         <Box sx={{ flex: 1 }} />
         <Button size="small" onClick={onClose} startIcon={<CloseIcon sx={{ fontSize: 14 }} />}>Close</Button>
       </DialogTitle>
-      <DialogContent sx={{ display: "flex", gap: 1.5, minHeight: 420 }}>
-        <Box sx={{ width: 260, flexShrink: 0, borderRight: `1px solid ${BORDER}`, pr: 1, overflowY: "auto", maxHeight: "70vh" }}>
+      <DialogContent sx={{ display: "flex", flexDirection: { xs: "column", sm: "row" }, gap: 1.5, minHeight: 420 }}>
+        <Box sx={{ width: { xs: "100%", sm: 260 }, flexShrink: 0, borderRight: { sm: `1px solid ${BORDER}` }, pr: 1, overflowY: "auto", maxHeight: { xs: "25vh", sm: "70vh" } }}>
           {lost && <Alert severity="warning" action={<Button color="inherit" size="small" onClick={() => setTries((n) => n + 1)}>{btnLabel("try_again")}</Button>}>
             The run history could not be loaded.</Alert>}
           {!lost && runs && !runs.length && <Empty title="No runs kept yet">The history starts with the next run.</Empty>}
           {(runs || []).map((r) => (
-            <Box key={r.runId} onClick={() => setPick(r.runId)}
-              sx={{ px: 1, py: 0.6, mb: 0.4, borderRadius: 1, cursor: "pointer", bgcolor: pick === r.runId ? "var(--tq-inset, #eef3ea)" : "transparent",
+            <Box key={r.runId} {...pressable(() => setPick(r.runId))} aria-pressed={pick === r.runId}
+              sx={{ ...FOCUS_RING, px: 1, py: 0.6, mb: 0.4, borderRadius: 1, cursor: "pointer", bgcolor: pick === r.runId ? "var(--tq-inset, #eef3ea)" : "transparent",
                 border: `1px solid ${pick === r.runId ? "var(--tq-border, #cfd8c8)" : "transparent"}`, "&:hover": { bgcolor: "var(--tq-panel, #f4f3ef)" } }}>
               <Typography variant="caption" sx={{ display: "block", color: INK, fontWeight: 600, lineHeight: 1.4 }}>{(r.at || "").slice(0, 16)}</Typography>
               <Typography variant="caption" sx={{ display: "block", color: r.failed ? "var(--tq-danger, #8a3646)" : DIM, lineHeight: 1.4 }}>

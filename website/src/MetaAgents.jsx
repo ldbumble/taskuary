@@ -18,7 +18,7 @@ function Sky({ rows, asks, done }) {
     {rounds[2].of.map((x, i) => <circle key={x.tid} data-kind="done" cx={x.x} cy={x.y} r="4" style={{ "--i": i }} />)}
     {rounds[1].of.map((x, i) => <g key={x.tid} data-kind="asks" transform={`translate(${x.x} ${x.y})`} style={{ "--i": i }}><circle className="tq-mt-call" r="7" /><circle r="7" /></g>)}
     {works.of.map((x, i) => <g key={x.tid} className="tq-mt-star" transform={`translate(${x.x} ${x.y})`} style={{ ...inks(x), "--i": i }}><g><circle r="14" /><Pic d={x.icon} size={15} /></g></g>)}
-    <text className="tq-mt-n" y="8">{rows.length}</text>
+    <text className="tq-mt-n" aria-label={`${rows.length} working`} y="8">{rows.length}</text>
   </svg>;
 }
 
@@ -47,7 +47,7 @@ export function Agents({ rows, asks = [], done, doneAll, inbox }) {
   const kinds = [["work", rows.length, "working"], ["asks", asks.length, "waiting for you"], ["done", Math.max(doneAll || 0, done.length), "done in the last day"]], holds = Object.entries(inbox || {});
   return <aside className="tq-mt-agents" data-tq-meta-now={rows.length} role="img" aria-label={[...kinds.map(([, n, w]) => `${n} ${w}`), ...holds.map(([, s]) => `${s.word} ${s.n}`)].join(", ")}>
     <Sky rows={rows} asks={asks} done={done} />
-    <ul className="tq-mt-key">{kinds.map(([k, n]) => <li key={k} data-kind={k} data-none={n ? undefined : ""}><i aria-hidden /><b>{n}</b></li>)}</ul>
+    <ul className="tq-mt-key">{kinds.map(([k, n, label]) => <li key={k} title={`${n} ${label}`} data-kind={k} data-none={n ? undefined : ""}><i aria-hidden /><b>{n}</b></li>)}</ul>
     <div className="tq-mt-lanes">{rows.map((x, i) => <Lane key={x.tid} x={x} i={i} />)}{asks.map((x, i) => <Lane key={x.tid} x={x} i={i} asks />)}</div>
     <Day done={done} />
     {holds.length > 0 && <ul className="tq-mt-tally" data-tq-meta-inbox="">{holds.map(([k, s]) => <li key={k} data-tq-meta-count={k} data-none={s.n ? undefined : ""}><svg viewBox="-12 -12 24 24" width="17" height="17"><Pic d={SHAPE[k] || SHAPE.fyi} size={24} /></svg><b>{s.n}</b></li>)}</ul>}

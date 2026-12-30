@@ -71,6 +71,11 @@ export function BrowseFrame({ title, area = "", summary, sections = [], section,
   // ...the lit chip stands in the middle of a row that slides: at once when the page or the whole picker comes up, moved there when it is pressed.
   // Only the row moves, never the page
   const chips = useRef(null), many = sections.length > MANY, lit = useRef(null);
+  const [expanded, setExpanded] = React.useState(false);
+  const compact = area === "connections" && many && !folded;
+  const visibleSections = compact && !expanded
+    ? sections.filter((s, i) => i < 4 || s.key === section)
+    : sections;
   useLayoutEffect(() => {
     const box = chips.current;
     const place = (behavior) => {
@@ -108,16 +113,21 @@ export function BrowseFrame({ title, area = "", summary, sections = [], section,
         {!!sections.length && (
           // ...the shelves (each with its count) and the presses that make a new one (none) each a group that wraps as one: "+ New skill"
           // stood alone on a line of its own under the other three (the walk, 2026-11-21)
-          <Box ref={chips} onScroll={many ? (e) => edges(e.currentTarget) : undefined} data-tq-browse-chips={many && !folded ? "slides" : ""} sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 1.5, ...(many && !folded ? slideSx : {}) }}>
+          <Box ref={chips} onScroll={many ? (e) => edges(e.currentTarget) : undefined} data-tq-browse-chips={many && !folded ? "slides" : ""} sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 1.5, ...(many && !folded && !compact ? slideSx : {}) }}>
             {/* ...and a group with nothing in it is not drawn: empty, it still took its gap - Settings' chips stood 8px off the page's edge */}
-            {[true, false].filter((shelf) => sections.some((s) => (!folded || s.key === section) && (s.n != null) === shelf)).map((shelf) => <Box key={String(shelf)} data-tq-browse-group={shelf ? "shelves" : "new"} sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
-              {sections.filter((s) => (!folded || s.key === section) && (s.n != null) === shelf).map((s) => (
+            {[true, false].filter((shelf) => visibleSections.some((s) => (!folded || s.key === section) && (s.n != null) === shelf)).map((shelf) => <Box key={String(shelf)} data-tq-browse-group={shelf ? "shelves" : "new"} sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+              {visibleSections.filter((s) => (!folded || s.key === section) && (s.n != null) === shelf).map((s) => (
                 <Box key={s.key} component="button" type="button" data-tq-browse-chip={s.key} aria-pressed={section === s.key}
-                  onClick={() => onSection(s.key)} sx={chipSx(section === s.key)}>
+                  onClick={() => onSection(s.key)} sx={{ ...chipSx(section === s.key),
+                    ...(!shelf && area === "reports" ? { borderRadius: 1, fontWeight: 600, color: section === s.key ? "#fff" : INK } : {}) }}>
                   {s.label}{s.n != null ? ` · ${s.n}` : ""}
                 </Box>
               ))}
             </Box>)}
+            {compact && <Box component="button" type="button" aria-expanded={expanded}
+              onClick={() => setExpanded((value) => !value)} sx={{ ...chipSx(false), fontWeight: 600 }}>
+              {expanded ? "Show fewer" : `All categories (${sections.length})`}
+            </Box>}
           </Box>
         )}
       </Box>

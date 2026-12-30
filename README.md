@@ -61,6 +61,8 @@ Taskuary checks where a message came from, who sent it, what’s already in the 
 
 ### Six messages, three decisions
 
+When reviewing an email, choose **Change** to edit the recipient or **Cc** and **Bcc** to copy someone. Apply or cancel each edit before sending. The Send button shows separate counts for Cc and Bcc.
+
 In the example below, three audit emails become one task. Agents gather the audit files, investigate a discrepancy in the accounts and draft a WhatsApp reply. You can review, edit or dismiss each proposed message. A thank-you on Teams goes to **FYI**.
 
 <picture>

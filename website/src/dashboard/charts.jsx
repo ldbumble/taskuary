@@ -1,6 +1,7 @@
 // THE PRESET COMPONENTS a dashboard is built from - the only shapes its AI setup may choose (compose.DASHBOARD_SYSTEM). Plain
 // HTML and SVG, no chart library: thin marks, one axis, a hairline grid, values on the tip, a legend for two series or more, a
 // tooltip on every mark that the table view also carries (docs/notes/dashboards.md). Text wears the ink; marks wear the slots.
+import { pressable } from "../pressable.js";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { DASH } from "../words.js";
 import { OTHER, aggregate, delta, fmt, fmtOf, itemLink, slices, sortRows, timeSeries, withoutSeries } from "./slice.js";
@@ -275,7 +276,7 @@ export function PieBody({ groups, f = fmt, onPick }) {
         </svg>
         <div className="mid"><b style={{ fontSize: holeFont(said) }}>{said}</b><span>{DASH.total}</span></div>
       </div>
-      <ul>{ss.map((g, i) => <li key={g.key} className={onPick ? "go" : ""} onClick={onPick ? () => onPick(g) : undefined}>
+      <ul>{ss.map((g, i) => <li key={g.key} className={onPick ? "go" : ""} {...pressable(() => onPick(g), !!onPick)}>
         <i style={{ background: g.other ? "var(--d-other)" : slotColor(g.slot ?? i) }} /><span title={label(g.key)}>{label(g.key)}</span>
         <b>{f(g.value)}</b><em>{Math.round(g.share * 100)}%</em></li>)}</ul>
     </div>
@@ -308,14 +309,15 @@ export function Line({ c, points, onDrill, stale }) {
   const segs = []; let cur = [];
   points.forEach((p, i) => { if (p.value === null) { if (cur.length) segs.push(cur); cur = []; } else cur.push([x(i), y(p.value)]); });
   if (cur.length) segs.push(cur);
-  const pick = (e) => { const r = e.currentTarget.getBoundingClientRect(); const i = Math.round(((e.clientX - r.left - L) / iw) * (points.length - 1)); return Math.max(0, Math.min(points.length - 1, i)); };
-  const h = hover !== null ? points[hover] : null;
+  const pick = (e) => { const r = e.currentTarget.getBoundingClientRect(); const i = Math.round(((e.clientX - r.left) / r.width) * (points.length - 1)); return Math.max(0, Math.min(points.length - 1, i)); };
+  const activePoint = Math.min(hover ?? 0, points.length - 1);
+  const h = hover !== null ? points[activePoint] : null;
   const table = <TwinTable head={["day", c.agg && c.agg !== "count" ? `${c.agg} ${cleanCol(c.y)}` : "count"]} rows={points.map((p) => [shortDay(p.key), p.value ?? "–"])} />;
   return (
     <Card c={c} w={c.w || 2} stale={stale} table={table}>
       <div ref={ref} style={{ position: "relative" }}>
         {!points.length ? <div className="tq-dash-none">{DASH.no_rows}</div> : w > 0 && (
-          <svg className="tq-dash-svg" width={w} height={H} role="img" aria-label={`${c.title}, ${points.length} days`}>
+          <svg className="tq-dash-svg" width={w} height={H} role="group" aria-label={`${c.title}, ${points.length} days`}>
             {[0, 0.5, 1].map((k) => <g key={k}><line className={k === 0 ? "axis" : "grid"} x1={L} x2={L + iw} y1={y(top * k)} y2={y(top * k)} />
               <text x={L - 6} y={y(top * k) + 4} textAnchor="end">{f(top * k)}</text></g>)}
             {c.kind === "area" && <Fade id={id} />}
@@ -329,14 +331,27 @@ export function Line({ c, points, onDrill, stale }) {
             {lastI >= 0 && <><circle className="dot" cx={x(lastI)} cy={y(points[lastI].value)} r={4} />
               <text className="end" x={x(lastI) + 7} y={y(points[lastI].value) + 4}>{f(points[lastI].value)}</text></>}
             {points.map((p, i) => p.on && p.value !== null && <circle key={`p${i}`} className="dot pick" cx={x(i)} cy={y(p.value)} r={5} />)}
-            {h && <><line className="xh" x1={x(hover)} x2={x(hover)} y1={T} y2={T + ih} />
-              {h.value !== null && <circle className="dot" cx={x(hover)} cy={y(h.value)} r={4} />}</>}
+            {h && <><line className="xh" x1={x(activePoint)} x2={x(activePoint)} y1={T} y2={T + ih} />
+              {h.value !== null && <circle className="dot" cx={x(activePoint)} cy={y(h.value)} r={4} />}</>}
             <rect x={L} y={T} width={iw} height={ih} fill="transparent" style={{ cursor: "pointer" }}
+              role="slider" tabIndex={0} aria-label="Report date. Press Enter to view rows."
+              aria-valuemin={0} aria-valuemax={points.length - 1} aria-valuenow={activePoint}
+              aria-valuetext={shortDay((h || points[0]).key)}
+              onFocus={() => setHover((i) => i ?? 0)} onBlur={() => setHover(null)}
+              onKeyDown={(e) => {
+                const i = activePoint;
+                const next = { ArrowLeft: i - 1, ArrowDown: i - 1, ArrowRight: i + 1, ArrowUp: i + 1, Home: 0, End: points.length - 1 };
+                if (Object.hasOwn(next, e.key)) {
+                  e.preventDefault(); setHover(Math.max(0, Math.min(points.length - 1, next[e.key])));
+                } else if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault(); const p = points[i]; onDrill({ title: `${c.title} · ${shortDay(p.key)}`, rows: p.rows });
+                }
+              }}
               onPointerMove={(e) => setHover(pick(e))} onPointerLeave={() => setHover(null)}
               onClick={(e) => { const p = points[pick(e)]; onDrill({ title: `${c.title} · ${shortDay(p.key)}`, rows: p.rows }); }} />
           </svg>
         )}
-        {h && <div className="tq-dash-tip" style={{ left: Math.min(x(hover) + 10, Math.max(0, w - 130)), top: 4 }} role="status">
+        {h && <div className="tq-dash-tip" style={{ left: Math.min(x(activePoint) + 10, Math.max(0, w - 130)), top: 4 }} role="status">
           <TipRows k={shortDay(h.key)} rows={[["", h.value]]} /></div>}
       </div>
     </Card>
@@ -356,7 +371,7 @@ function TableBody({ c, rows, columns, onOpen }) {
           <thead><tr>{cols.map((k) => <th key={k} aria-sort={sort === k ? "ascending" : sort === `-${k}` ? "descending" : "none"}>
             <button type="button" onClick={() => setSort(sort === k ? `-${k}` : k)}>{cleanCol(k)}{sort === k ? " ↑" : sort === `-${k}` ? " ↓" : ""}</button></th>)}</tr></thead>
           <tbody>{shown.map((r, i) => { const go = itemLink(r); return (
-            <tr key={i} className={go ? "go" : ""} onClick={go ? () => onOpen(go) : undefined}>
+            <tr key={i} className={go ? "go" : ""} {...pressable(() => onOpen(go), !!go)}>
               {cols.map((k) => <td key={k} title={String(r[k] ?? "")}>{typeof r[k] === "number" ? fmt(r[k]) : String(r[k] ?? "")}</td>)}</tr>); })}</tbody>
         </table></div>
   );

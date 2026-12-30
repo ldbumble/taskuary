@@ -11,24 +11,26 @@ export default function SharedLinks() {
     .catch((e) => setErr(e?.response?.data?.detail || "The links could not be read - Taskuary did not answer."));
   useEffect(() => { load(); }, []);
   const revoke = async (id) => {
-    setBusy(id);
-    try { await api.delete(`/api/shares/${id}`); await load(); }
+    setBusy(id); setErr("");
+    try { await api.delete(`/api/shares/${id}`); setRows((prev) => prev.filter((row) => row.id !== id)); await load(); }
     catch (e) { setErr(e?.response?.data?.detail || "That link was not revoked - try again."); }
     finally { setBusy(0); }
   };
-  if (err) return <Typography variant="body2" role="alert" sx={{ color: "var(--tq-danger, #a33b3b)", py: 1.5 }}>{err}</Typography>;
-  if (!rows?.length) return null;
+  if (!rows?.length && !err) return null;
   return (
     <Box data-tq-shared-links="" sx={{ py: 1.5 }}>
-      <Typography sx={{ color: INK, fontWeight: 600, fontSize: 13.5, mb: 0.5 }}>Links open now</Typography>
-      {rows.map((r) => (
+      {err && <Box role="alert" sx={{ color: "var(--tq-danger, #a33b3b)", fontSize: 13 }}>
+        {err} <Button size="small" onClick={load}>Refresh links</Button>
+      </Box>}
+      {!!rows?.length && <Typography sx={{ color: INK, fontWeight: 600, fontSize: 13.5, mb: 0.5 }}>Links open now</Typography>}
+      {rows?.map((r) => (
         <Box key={r.id} sx={{ display: "flex", alignItems: "center", gap: 1.5, py: 1, borderBottom: `1px solid ${BORDER}` }}>
           <Box sx={{ flex: 1, minWidth: 0 }}>
             <Typography noWrap sx={{ fontSize: 13, color: INK }} title={r.title}>{r.title}</Typography>
             <Typography variant="caption" sx={{ color: FAINT, display: "block" }}>
               {r.kind} · shared {String(r.created || "").slice(0, 16)} · open until {String(r.expires || "").slice(0, 16)} · opened {r.views || 0}×</Typography>
           </Box>
-          <Button size="small" variant="outlined" disabled={busy === r.id} onClick={() => revoke(r.id)} sx={{ color: DIM, borderColor: BORDER }}
+          <Button size="small" variant="outlined" disabled={!!busy} onClick={() => revoke(r.id)} sx={{ color: DIM, borderColor: BORDER }}
             title="Ends this link now - whoever has it sees nothing">{busy === r.id ? "Revoking…" : "Revoke"}</Button>
         </Box>
       ))}

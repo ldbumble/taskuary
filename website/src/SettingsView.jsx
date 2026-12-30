@@ -1476,8 +1476,15 @@ const auditWho = (r) => ACTOR_LABEL[r.Actor] || r.Actor || r.ActorType || "?";
 const AuditHistory = () => {
   const [rows, setRows] = useState(null);
   const [q, setQ] = useState("");
-  useEffect(() => { api.get("/api/audit/recent", { params: { limit: 300 } }).then(({ data }) => setRows(data.data || [])).catch(() => setRows([])); }, []);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(() => {
+    setFailed(false);
+    api.get("/api/audit/recent", { params: { limit: 300 } })
+      .then(({ data }) => setRows(data.data || [])).catch(() => setFailed(true));
+  }, []);
+  useEffect(load, [load]);
   const words = useMemo(() => logWords(rows || [], auditWho), [rows]);
+  if (failed) return <Alert severity="error" action={<Button color="inherit" onClick={load}>Retry</Button>}>Couldn't load the activity log.</Alert>;
   if (rows === null) return <CircularProgress size={16} sx={{ display: "block", mt: 3 }} />;
   const said = readWords(q, words), who = auditWho;
   const shown = rows.filter((r) => passes(said.on, r) && (!said.plain || matches(said.plain, r.Actor, r.Action, r.EntityType, r.EntityId, r.Detail || "")));
@@ -1490,7 +1497,7 @@ const AuditHistory = () => {
       </Box>
       {!shown.length && <Empty>Nothing matches.</Empty>}
       {shown.map((r) => (
-        <Box key={r.Id} sx={{ display: "grid", gridTemplateColumns: "150px 110px 150px minmax(0, 1fr) 70px", gap: 1.5, alignItems: "baseline", py: 0.75, borderBottom: `1px solid ${BORDER}` }}>
+        <Box key={r.Id} sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "150px 110px 150px minmax(0, 1fr) 70px" }, overflowWrap: "anywhere", gap: 1.5, alignItems: "baseline", py: 0.75, borderBottom: `1px solid ${BORDER}` }}>
           <Typography variant="caption" sx={{ ...mono, color: FAINT, fontSize: 11 }}>{String(r.CreatedAt || "").slice(0, 16)}</Typography>
           <Typography variant="caption" sx={{ color: r.ActorType === "human" ? "var(--tq-success, #47654a)" : DIM, fontWeight: 600 }}>{who(r)}</Typography>
           <Typography variant="caption" sx={{ color: INK, fontWeight: 600 }}>{String(r.Action || "").replace(/_/g, " ")}</Typography>

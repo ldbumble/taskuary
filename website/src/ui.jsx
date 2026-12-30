@@ -6,6 +6,7 @@ import { WORD } from "./lanes.js";
 import { ago, agoMins, durSince, plural } from "./timeWords.js";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NO_CODING_TOOL } from "./capabilities.js";
+import { validEmail } from "./recipientOptions.js";
 import { addressLines, bareAddresses } from "./replyDelivery.js";
 import { keepAddresses, linkParts } from "./mailLinks.js";
 import { Alert, Autocomplete, Box, Button, Chip, CircularProgress, Dialog, DialogContent,
@@ -1412,7 +1413,7 @@ export const usePeopleSearch = (q, channel = "email") => {
 
 // `channel`: a chat's picker offers that channel's chats (their handle is what goes); the address book is email's alone
 export const ContactPicker = ({ value, onChange, onPick, placeholder = "name or email address",
-                               people, autoFocus, size = "small", sx, onKeyDown, clearOnPick, channel = "email" }) => {
+                               people, autoFocus, size = "small", sx, onKeyDown, disabled = false, clearOnPick, channel = "email" }) => {
   const rows = String(channel || "email").toLowerCase() === "email" ? people || [] : [];
   const found = usePeopleSearch(value, channel);
   const q = String(value || "").trim().toLowerCase();
@@ -1422,7 +1423,7 @@ export const ContactPicker = ({ value, onChange, onPick, placeholder = "name or 
   const opts = withFound(local, found, value).slice(0, 50);
   const of = (o) => opts.find((x) => x.to === o) || {};
   return (
-    <Autocomplete freeSolo autoHighlight size={size} sx={sx}
+    <Autocomplete freeSolo autoHighlight disabled={disabled} size={size} sx={sx}
       options={opts.map((o) => o.to)}
       inputValue={value ?? ""}
       onInputChange={(_e, v) => onChange?.(v || "")}
@@ -1469,7 +1470,24 @@ export const personsOf = (to, book = []) => addressLines(to).map((s) => {
   return { name: name && name.toLowerCase() !== addr.toLowerCase() ? name : "", addr }; });
 // ...EACH ON ONE LINE (the owner, 2026-12-14: a long display name broke in the stub, its last word alone on a line): a name or an address too long
 // for the stub is cut with an ellipsis, the whole of it on hover - never wrapped, never broken after its "@". Its Remove beside it, on its line's middle
-const Line = ({ cls, text, dim, tail }) => <span className={cls} style={dim ? { color: DIM } : undefined}><span className="tq-tk-clip" title={text}>{text}</span>{tail}</span>;
+function Line({ cls, text, dim, tail }) {
+  const ref = useRef(null);
+  const [clipped, setClipped] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const measure = () => setClipped(el.scrollWidth > el.clientWidth);
+    measure();
+    if (!window.ResizeObserver) return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [text]);
+  return <span className={cls} style={dim ? { color: DIM } : undefined}>
+    <Tooltip title={text} disableInteractive disableTouchListener={!clipped} enterTouchDelay={0} placement="bottom" describeChild>
+      <span ref={ref} className="tq-tk-clip" tabIndex={clipped ? 0 : undefined}>{text}</span>
+    </Tooltip>{tail}
+  </span>;
+}
 export const Person = ({ p, dim = false, tail = null }) => <Box data-tq-person-line="" className="tq-tk-person">
   {p.name && <Line cls="tq-tk-name" text={p.name} dim={dim} tail={!p.addr ? tail : null} />}
   {p.addr && <Line cls={p.name ? "tq-tk-addr" : "tq-tk-name"} text={p.addr} dim={dim && !p.name} tail={tail} />}</Box>;
@@ -1477,17 +1495,39 @@ export const Person = ({ p, dim = false, tail = null }) => <Box data-tq-person-l
 export const StubLabel = ({ children, end = null }) => <Box className="tq-tk-label-row"><span className="tq-tk-label">{children}</span>{end}</Box>;
 const STUB_LINK = (disabled) => ({ ...FOCUS_RING, fontSize: 11.5, fontWeight: 600, whiteSpace: "nowrap", display: "inline-block",
   ...(disabled ? { visibility: "hidden" } : { color: "var(--tq-link, #55697a)", cursor: "pointer", "&:hover": { textDecoration: "underline" } }) });   // ...once it went, kept unseen in place: no press left standing
-export const ToRow = ({ to, onSave, disabled, needs = false, who = "", stacked = false, trail = null }) => {
+// Hold approval while any recipient field is open, including during the To save.
+function useRecipientEdit(editors, name, open) {
+  useLayoutEffect(() => {
+    if (!editors || !open) return;
+    editors((prev) => ({ ...prev, [name]: true }));
+    return () => editors((prev) => ({ ...prev, [name]: false }));
+  }, [editors, name, open]);
+}
+
+function RecipientActions({ label, apply, cancel, saving = false }) {
+  return <Box sx={{ display: "flex", gap: 1, mt: 0.5 }}>
+    <Button size="small" disabled={saving} onClick={apply}>{saving ? "Saving…" : label}</Button>
+    <Button size="small" disabled={saving} onClick={cancel}>Cancel</Button>
+  </Box>;
+}
+
+export const ToRow = ({ editors, to, onSave, disabled, needs = false, who = "", stacked = false, trail = null }) => {
   const [open, setOpen] = useState(needs && !disabled);
   useEffect(() => { if (needs && !disabled) setOpen(true); }, [needs, disabled]);
   const [text, setText] = useState("");
   const [err, setErr] = useState("");
   const people = useContacts();
+  const [saving, setSaving] = useState(false);
+  useRecipientEdit(editors, "To", open && !disabled);
+  const cancel = () => { if (!saving) { setOpen(false); setErr(""); } };
   const save = async (a) => {
+    if (saving) return;
     const v = bareAddresses(a);
-    if (!v.length || !v.every((x) => x.includes("@"))) { setErr("pick a person or type their email address"); return; }
+    if (!v.length || !v.every(validEmail)) { setErr("Choose a contact or enter a valid email address."); return; }
+    setSaving(true);
     try { await onSave(v); setText(""); setErr(""); setOpen(false); }
     catch (e) { setErr(e?.response?.data?.detail || "could not change who it goes to"); }
+    finally { setSaving(false); }
   };
   // ...IN A TICKET'S STUB (docs/card-design-d): its label over its people, one a line - Change and the Cc / Bcc adds at the label's end, greyed
   // in place once it went, so the stub keeps its size
@@ -1495,8 +1535,9 @@ export const ToRow = ({ to, onSave, disabled, needs = false, who = "", stacked =
     <Box data-tq-to-line="" className="tq-tk-fact">
       <StubLabel end={<Box sx={{ display: "flex", gap: 1, alignItems: "baseline" }}>{trail}{!needs && !open && <Typography component="span"
         {...(disabled ? { "aria-hidden": "true" } : pressable(() => { setText(bareAddresses(to).join(", ")); setOpen(true); }))} data-tq-to-change sx={STUB_LINK(disabled)}>Change</Typography>}</Box>}>To</StubLabel>
-      {open ? <ContactPicker people={people} value={text} onChange={setText} onPick={save} autoFocus placeholder="name or email address" sx={{ width: "100%" }}
-          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); save(text); } if (e.key === "Escape") { setOpen(false); setErr(""); } }} />
+      {open ? <><ContactPicker disabled={saving} people={people} value={text} onChange={setText} onPick={save} autoFocus placeholder="name or email address" sx={{ width: "100%" }}
+          onKeyDown={(e) => { if (e.key === "Escape") cancel(); }} />
+          <RecipientActions label="Apply" saving={saving} apply={() => save(text)} cancel={cancel} /></>
         : needs ? <Typography {...(disabled ? {} : pressable(() => { setText(""); setOpen(true); }))} data-tq-to-change
           sx={{ ...FOCUS_RING, fontSize: 13, color: "var(--tq-warning, #6b4a1f)", fontWeight: 600, cursor: disabled ? "default" : "pointer" }}>needs an email address</Typography>
         : to ? personsOf(to, people).map((p, i) => <Person key={i + ":" + p.addr} p={p} dim={disabled} />) : <span className="tq-tk-name">nobody yet</span>}
@@ -1539,9 +1580,11 @@ export const ToRow = ({ to, onSave, disabled, needs = false, who = "", stacked =
 
 // ...ONE ROW FOR CC AND BCC (the owner, 2026-11-08: "share code as much as possible with to/cc/bcc"): `label` names it, BCC the same row
 // ...`disabled`: once it went - the same row, its people and its presses greyed (a settled card keeps every option: drawn another way, it moved the card)
-export const CcRow = ({ cc, setCc, channel, label: name = "Cc", autoOpen = false, onClose, disabled = false, stacked = false }) => {
+export const CcRow = ({ editors, cc, setCc, channel, label: name = "Cc", autoOpen = false, onClose, disabled = false, stacked = false }) => {
   // `autoOpen`: opened from the To line's Cc / Bcc, its box ready; `onClose`: left empty, the row folds back to that link
   const [open, setOpen] = useState(!!autoOpen);
+  useRecipientEdit(editors, name, open && !disabled);
+  const cancel = () => { setOpen(false); setText(""); setErr(""); if (!cc?.length) onClose?.(); };
   const [text, setText] = useState("");
   const [err, setErr] = useState("");
   const people = useContacts();
@@ -1550,8 +1593,7 @@ export const CcRow = ({ cc, setCc, channel, label: name = "Cc", autoOpen = false
   const entries = addressLines(cc);
   const add = (a) => {
     const next = addressLines(a, true);
-    if (!next.length) return;
-    if (!bareAddresses(next).every(x => x.includes("@"))) { setErr("pick a person or type their email address"); return; }
+    if (!next.length || !bareAddresses(next).every(validEmail)) { setErr("Choose a contact or enter a valid email address."); return; }
     const added = new Set(next.map(x => x.toLowerCase()));
     setCc([...entries.filter(x => !added.has(x.toLowerCase())), ...next]);
     setText(""); setErr(""); setOpen(false);
@@ -1564,12 +1606,15 @@ export const CcRow = ({ cc, setCc, channel, label: name = "Cc", autoOpen = false
         {(cc || []).length ? "Add" : `Add ${name}`}</Typography>}>{name}</StubLabel>
       {entries.map((entry, i) => {
         const [p] = personsOf([entry], people);
-        return p && <Person key={i + ":" + entry} p={p} dim={disabled} tail={disabled ? null : <Box component="button" type="button" aria-label={`Remove ${p.addr} from ${name}`}
-          onClick={() => drop(entry)} sx={{ cursor: "pointer", color: FAINT, fontSize: 11, lineHeight: 1, border: 0, bgcolor: "transparent", p: 0, ml: 0.75, fontFamily: "inherit",
+        return p && <Person key={i + ":" + entry} p={p} dim={disabled} tail={disabled
+          ? <Box component="span" aria-hidden="true" sx={{ width: 24, height: 24, ml: 0.25 }} />
+          : <Box component="button" type="button" aria-label={`Remove ${p.addr} from ${name}`}
+          onClick={() => drop(entry)} sx={{ cursor: "pointer", color: FAINT, fontSize: 12, lineHeight: 1, border: 0, bgcolor: "transparent", p: 0, width: 24, minHeight: 24, ml: 0.25, fontFamily: "inherit",
           "&:hover": { color: "var(--tq-danger, #6b2733)" } }}>✕</Box>} />;
       })}
-      {open && !disabled && <ContactPicker people={people} value={text} onChange={setText} onPick={add} autoFocus placeholder="name or email address" sx={{ width: "100%" }}
-        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(text); } if (e.key === "Escape") { setOpen(false); setErr(""); if (!(cc || []).length) onClose?.(); } }} />}
+      {open && !disabled && <><ContactPicker people={people} value={text} onChange={setText} onPick={add} autoFocus placeholder="name or email address" sx={{ width: "100%" }}
+        onKeyDown={(e) => { if (e.key === "Escape") cancel(); }} />
+        <RecipientActions label="Add" apply={() => add(text)} cancel={cancel} /></>}
       {!!err && open && <Typography variant="caption" sx={{ color: "var(--tq-danger, #6b2733)" }}>{err}</Typography>}
     </Box>);
   return (

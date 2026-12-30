@@ -41,11 +41,12 @@ const day = (v) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || ""));
 const NO_TOTAL = /avg|average|mean|median|rate|ratio|pct|percent|share|score|index|age_days|days_old/i;
 export function reportSummary(rows, shape = reportShape(rows)) {
   const n = rows.length, { lab, val, dated } = shape;
-  const count = dated ? `${n} days` : `${n} ${n === 1 ? "row" : "rows"}`;
+  // ...called days where each is one, and never summed: a headcount on five dates is no five headcounts
+  const count = dated && new Set(rows.map((r) => (/^\s*\d{4}-\d{2}-\d{2}/.exec(String(r[lab])) || [""])[0])).size === n ? `${n} days` : `${n} ${n === 1 ? "row" : "rows"}`;
   if (!val || !n) return count;
   const p = places(rows, val), vs = rows.map((r) => numOf(r[val]) ?? 0), top = Math.max(...vs), at = rows[vs.indexOf(top)];
   const sum = vs.reduce((a, b) => a + b, 0), what = colWords(val);
-  const total = NO_TOTAL.test(val) ? "" : `${fmtNum(sum, p)} ${what} in all`;
+  const total = dated || NO_TOTAL.test(val) ? "" : `${fmtNum(sum, p)} ${what} in all`;
   const stand = !lab ? "" : dated ? `peak ${fmtNum(top, p)} on ${day(at[lab])}${vs.length > 1 && vs.indexOf(top) !== vs.length - 1 ? `, latest ${fmtNum(vs[vs.length - 1], p)}` : ", the latest day"}`
     : `largest ${at[lab]} at ${fmtNum(top, p)}${total && sum > 0 && n > 1 ? ` (${Math.round((top / sum) * 100)}%)` : ""}`;
   return [count, total, stand].filter(Boolean).join(" · ");

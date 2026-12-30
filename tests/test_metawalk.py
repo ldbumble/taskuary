@@ -4,7 +4,7 @@ import itertools, json, threading, time
 import pytest
 from fastapi.testclient import TestClient
 
-from taskuary import channels, concierge, funnel, general, metachat, metawalk, origin, server, terminal
+from taskuary import channels, concierge, funnel, general, metachat, metawalk, origin, server, terminal, workerstate
 import walkworld
 from taskuary.testing import Factory
 from test_walk_table import world   # noqa: F401
@@ -749,6 +749,7 @@ def test_a_trust_is_told_whole_and_pressed_as_it_was_drawn(w, monkeypatch):
     wrote('omar', 2); assert 'Gail is known' not in on(c)['why'] and 'Gail is known' not in metawalk.told(s), 'said of Gail alone, it is not said of two'
     assert 'omar' in metawalk.told(s) and 'next messages' in metawalk.told(s), 'what his next line is read with names who is on it by now'
     r = c.post(f'/api/tasks/{t}/trust', params={'seen': d['hold']['seen'], 'also': ''}); assert r.status_code == 409 and origin.hold(s, t), 'drawn for Gail alone, it grants nobody else'
+    at = read(c)['walk']['focus']; c.post(f'/api/tasks/{t}/trust', params={'seen': origin.hold(s, t)['seen']}); now = metawalk.told(s, at); assert 'no longer waits' in now and 'next messages' not in now, now
 
 
 def test_look_brings_back_the_last_card_he_passed_when_nothing_else_is_left(w, monkeypatch):
@@ -760,10 +761,10 @@ def test_look_brings_back_the_last_card_he_passed_when_nothing_else_is_left(w, m
 
 
 def test_a_reading_that_says_two_things_does_neither(w, monkeypatch):
-    s, c = w; both = lambda *a, **k: '{"leaves": true, "answers": true, "old": false}'; odd = lambda *a, **k: '{"leaves": "true", "answers": true}'; d = {'target': 'q', 'tid': 1, 'title': 'Signs', 'what': 'Which size?'}
+    s, c = w; both = lambda *a, **k: '{"leaves": true, "answers": true, "old": false}'; odd = lambda *a, **k: '{"leaves": "true", "answers": true}'; twice = lambda *a, **k: '{"answers": true}\n{"answers": false, "leaves": true}'; d = {'target': 'q', 'tid': 1, 'title': 'Signs', 'what': 'Which size?'}
     for q, on_ in ((d, False), (None, True)):
         monkeypatch.setattr(metawalk, 'question', lambda *a, q=q: q); monkeypatch.setattr(metawalk, 'going', lambda st, on_=on_: on_)
-        assert metawalk.asks(s, 'what is next?', at='x', llm=both) == '' == metawalk.asks(s, 'what is next?', at='x', llm=odd)
+        assert metawalk.asks(s, 'what is next?', at='x', llm=both) == '' == metawalk.asks(s, 'what is next?', at='x', llm=odd) == metawalk.asks(s, 'what is next?', at='x', llm=twice)
 
 
 def test_an_old_task_somebody_wrote_on_meanwhile_is_not_on_the_list_he_asked_for(jobs, monkeypatch):
@@ -824,3 +825,11 @@ def test_a_choice_said_late_writes_over_none_made_since_in_another_tab(jobs, mon
     say = lambda w, *was: (c.post('/api/metachat/focus', json={'do': 'word', 'id': f['id'], 'word': {at: {**w, 'was': list(was)}}}), on(c)['word'][at])[1]
     assert say(keep, over_) == keep and say(day, over_, keep) == day, 'his own, one after another'
     assert say(keep, over_) == day, 'the first tab is heard late' ; assert say(day, over_) == day
+
+
+def test_a_line_is_read_against_every_question_that_stands_there(w, monkeypatch):
+    s, c = w; tid = task(s, 'Book the flight'); g = workerstate.group_key('g1:both'); heard = []
+    for i, q in enumerate(('Which city?', 'Which date?'), 1): workerstate.record(s, tid, 'g1', 'input_needed', request_id=workerstate.question_id(g, i), text=q)
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None); go(c, 'begin'); at = read(c)['walk']['focus']
+    assert metawalk.asks(s, 'Boston.', at=at, llm=lambda how, what, **k: heard.append(what) or '{"answers": false}') == ''
+    assert 'Which city?' in heard[0] and 'Which date?' in heard[0], 'one answer settles both, so both are what it is read against'

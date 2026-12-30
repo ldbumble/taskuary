@@ -52,7 +52,7 @@ import CloseIcon from "@mui/icons-material/Close";
 import { openAppLink } from "./appLinks.js";
 import { place, placeName } from "./words.js";
 import ConnectAi from "./ConnectAi.jsx";
-import { AttachImage, AttachRow, fileChips, fileState, usePromptImages } from "./promptImages.jsx";
+import { AttachImage, AttachRow, fileChips, fileState, usePromptImages, useSendWhenUp } from "./promptImages.jsx";
 import { Logo, hasLogo } from "./logos.jsx";
 import PublishedPages, { isPublished } from "./PublishedPages.jsx";
 import { choice, label as btnLabel } from "./buttons.js";   // buttons.json's words; theme.jsx owns `label`
@@ -1032,7 +1032,7 @@ export const TellAgent = ({ taskId, taskRef, compact = false, onQueued }) => {
   const sending = React.useRef(false);
   const [busy, setBusy] = React.useState(false);
   const queue = async () => {
-    if (sending.current || pics.busy || (!text.trim() && !pics.imgs.length)) return;
+    if (sending.current || (!text.trim() && !pics.imgs.length)) return;
     if (many && pics.imgs.length) {
       failed("Switch to one note to send files with your text, or remove the files to queue a list.");
       return;
@@ -1053,6 +1053,8 @@ export const TellAgent = ({ taskId, taskRef, compact = false, onQueued }) => {
     } catch (e) { failed(`Not sent - ${e?.response?.data?.detail || "Taskuary didn't answer"}. Your words are still in the box; try again.`); }
     finally { sending.current = false; setBusy(false); }
   };
+  // ...Enter while a file uploads waits for it, as in every box
+  const { go: queueUp, waiting: held } = useSendWhenUp(pics, queue);
   const pending = wait.data.filter((w) => !w.DeliveredAt);
   const peekQueue = () => {
     if (!pending.length) return;
@@ -1074,8 +1076,8 @@ export const TellAgent = ({ taskId, taskRef, compact = false, onQueued }) => {
   const input = (
     <TextField fullWidth multiline minRows={many ? 6 : 1} maxRows={many ? 14 : (compact ? 1 : 5)} size="small" value={text}
       disabled={busy} placeholder={compact && flash ? flash : ph}
-      onChange={(e) => setText(e.target.value)} onPaste={pics.drop.onPaste}
-      onKeyDown={(e) => { if (!many && e.key === "Enter" && !e.shiftKey) { e.preventDefault(); queue(); } }}
+      onChange={(e) => setText(e.target.value)} {...pics.drop}
+      onKeyDown={(e) => { if (!many && e.key === "Enter" && !e.shiftKey) { e.preventDefault(); queueUp(); } }}
       sx={{ bgcolor: "var(--tq-panel, #fffdfb)", "& .MuiInputBase-input": { fontSize: compact ? 11.5 : 12.5 },
         ...(compact ? { "& .MuiInputBase-root": { py: "3px", px: 1 } } : {}) }} />
   );
@@ -1140,7 +1142,7 @@ export const TellAgent = ({ taskId, taskRef, compact = false, onQueued }) => {
           {input}
           {thumbs}
           <MicButton size={15} sx={{ color: "var(--tq-secondary, #6b5f45)", p: 0.25 }} onText={(t) => setText((s) => (s.trim() ? `${s.trimEnd()} ${t}` : t))} />
-          <Button size="small" variant="contained" disableElevation onClick={queue} disabled={busy || pics.busy || (!text.trim() && !pics.imgs.length)}
+          <Button size="small" variant="contained" disableElevation onClick={queueUp} disabled={busy || held || (!text.trim() && !pics.imgs.length && !pics.busy)}
             sx={{ color: "#fff", bgcolor: "#8a7a5c", "&:hover": { bgcolor: "#6b5f45" }, minWidth: 0, px: 1, py: 0.2, fontSize: 11, lineHeight: 1.4, whiteSpace: "nowrap" }}>{verb}</Button>
           </Box>
         </Box>
@@ -1163,7 +1165,7 @@ export const TellAgent = ({ taskId, taskRef, compact = false, onQueued }) => {
       <Box sx={{ display: "flex", gap: 1 }}>
         {input}
         <MicButton sx={{ alignSelf: "flex-end", color: "var(--tq-secondary, #6b5f45)" }} onText={(t) => setText((s) => (s.trim() ? `${s.trimEnd()} ${t}` : t))} />
-        <Button size="small" variant="contained" disableElevation onClick={queue} disabled={busy || pics.busy || (!text.trim() && !pics.imgs.length)}
+        <Button size="small" variant="contained" disableElevation onClick={queueUp} disabled={busy || held || (!text.trim() && !pics.imgs.length && !pics.busy)}
           sx={{ alignSelf: "flex-end", color: "#fff", bgcolor: "#8a7a5c", "&:hover": { bgcolor: "#6b5f45" }, whiteSpace: "nowrap" }}>
           {many ? `Queue ${lines || ""} prompt${lines === 1 ? "" : "s"}` : verb}</Button>
       </Box>

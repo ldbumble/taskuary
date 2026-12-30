@@ -2237,6 +2237,7 @@ def run_cli(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
     # trust prompt, so every one of those died before the model was reached (issue #34). The flag
     # only relaxes WHERE codex may run; the sandbox flags decide what it may do.
     if is_codex and '--skip-git-repo-check' not in args: args.append('--skip-git-repo-check')
+    if is_codex and profile.get('bare'): args += [x for k in BARE_CODEX for x in ('-c', f'{k}=false')]          # ...as the open conversation has none (acp_launch)
     cmd = _resolve_cmd(name) + _own_settings(profile, name, args) + _model_args(profile, name)
     # A CONVERSATION KEPT OPEN: the Assistant and the general agent name theirs (`keep_alive`), and claude's
     # stream-json input serves every turn from one process instead of starting the CLI per call (clipool).

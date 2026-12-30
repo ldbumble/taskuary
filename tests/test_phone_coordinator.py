@@ -88,3 +88,17 @@ def test_after_his_press_on_a_card_it_goes_on_talking(phone):
         m.setattr(concierge, 'brain', lambda *a, **k: lambda system, user, *x, **kw: brings(of(user, 'Venue'), 'Next, Erin on the venue.'))
         out = ra.press_card(s, r, 'reject')
     assert 'Next, Erin on the venue.' in out
+def _presses(s, r, ai):
+    with pytest.MonkeyPatch.context() as m, railwalk.seated(f'whatsapp:{CHAT}'), concierge.delivering(concierge.PHONE):
+        m.setattr(concierge, 'brain', lambda *a, **k: ai); return ra.press_card(s, r, 'reject')
+def test_what_he_did_is_said_as_done_when_the_next_thing_fails(phone, monkeypatch):
+    s, c, sent, says = phone; a = task(s, 'Offsite agenda'); r = email(s, c, a, 'gail@northwind.example', '09:00')
+    says('hi', lambda system, user, *x, **k: brings(of(user, 'Offsite agenda'), 'Gail waits.')); monkeypatch.setattr(ra, '_next_said', mock.Mock(side_effect=RuntimeError('the store is busy')))
+    out = _presses(s, r, lambda *x, **k: ''); assert s.get_review(r)['Status'] == 'rejected' and 'Not done' not in out and out.strip()
+def test_a_card_opened_beside_it_moves_nothing_else_off_the_table(phone):
+    from taskuary import metawalk
+    s, c, sent, says = phone; a, b = task(s, 'Offsite agenda'), task(s, 'Venue'); email(s, c, a, 'gail@northwind.example', '09:00'); r = email(s, c, b, 'erin@northwind.example', '10:00')
+    says('hi', lambda system, user, *x, **k: brings(of(user, 'Offsite agenda'), 'Gail waits.'))
+    with railwalk.seated(f'whatsapp:{CHAT}'): at = metawalk.state(s)['focus']
+    _presses(s, r, lambda *x, **k: 'More.')
+    with railwalk.seated(f'whatsapp:{CHAT}'): assert at and metawalk.state(s)['focus'] == at

@@ -30,7 +30,7 @@ test("TellAgent submits once during upload and permits retry after refusal", asy
         if (posts.length === 1) throw new Error("refused");
         return { data: { queued: many ? 2 : 1, state: "held" } };
       } },
-      failed: () => failures++, setText: () => cleared++, setMany: noop,
+      useSendWhenUp: (p, send) => ({ go: send, waiting: false }), failed: () => failures++, setText: () => cleared++, setMany: noop,
       setFail: noop, setFlash: noop, setTimeout: noop, load: noop, onQueued: noop,
     };
     const queue = Function(...Object.keys(deps), section + "\nreturn queue;")(...Object.values(deps));

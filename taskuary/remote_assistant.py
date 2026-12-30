@@ -1204,7 +1204,7 @@ def respond(store, channel: str, chat: str, question: str, connector_id: int, po
                                            f'Tap one: {", ".join(_tg_buttons(store, chat) or offered)}.', connector_id, choices=offered)
                 return
             act = acts.get(question) if picked else None
-            if picked and coordinating(store): speaks_here(store, channel, chat, connector_id)          # ...a tap is talking here, as words are
+            if act and not images and coordinating(store): speaks_here(store, channel, chat, connector_id)          # ...a tap is talking here, as words are
             # a pick that IS words (Try again): the same line goes to the model again, as if typed
             if act and act.get('t') == 'ask': question, picked, act = str(act.get('text') or question), False, None
             # ...a pick takes no file: said before the choices are spent, nothing dropped unsaid
@@ -1472,7 +1472,7 @@ def _tell_answer(store, item: dict, words: str, actor: str, files=None) -> str:
     except ValueError as e: return stuck(store, str(e), _anyway(store, tid, words, files))
     if workerstate.accepted(out):
         got = _with_it(store, tid, who, words, out)
-        return _next_said(store, _CHOICES_BLOCK.sub('', got).strip()) if coordinating(store) else got
+        return _goes_on(store, _CHOICES_BLOCK.sub('', got).strip(), tid) if coordinating(store) else got
     return stuck(store, f'Not sent to {who}: {out.get("why") or "it is not asking any more"}.'.replace('..', '.'), _anyway(store, tid, words, files))
 
 
@@ -1572,6 +1572,18 @@ def _next_said(store, lead: str = '') -> str:
     "His Next here: off what stands before him, settled by nothing, and on to what it says next."
     from . import metawalk
     return coordinated(store, lambda: (metawalk.move(store, metawalk.state(store)['focus']), metawalk.advance(store) if metawalk.going(store) else metawalk.begin(store)), lead)
+
+
+def _goes_on(store, said: str, tid, rid: int = None) -> str:
+    """What he pressed is done (`said`), and the conversation goes on. WHAT IS DONE IS SAID WHATEVER COMES NEXT: a next thing that failed read "Not done" over
+    a letter that had gone. And only what he settled is moved off the table - another thing standing there is still his to read."""
+    from . import metawalk
+    f = metawalk._row(store, metawalk.state(store)['focus']) or {}; d = f.get('d') or {}
+    its = (rid in d['rids'] if rid and d.get('rids') else bool(tid) and d.get('tid') == tid) if d else bool(tid) and (f.get('item') or {}).get('tid') == tid
+    if its or not f or f.get('came'):
+        try: return _next_said(store, said)
+        except Exception as e: logger.warning(f'phone: what comes next was not read - {e}')
+    return turn_text({'say': said, 'item': None}, store=store, extra=_on_from_here(store))
 
 
 def _settled_the_table(prop: dict, item: dict | None) -> bool:
@@ -2553,7 +2565,7 @@ def press_card(store, rid: int, verb: str, words: str = None, shown: str = None)
     got = card.press(store, int(rid), verb, words)
     if not got['ok']: return stuck(store, got['did'])
     said = got['did'] or 'Done.'
-    if coordinating(store): return _next_said(store, said)          # ...his yes is done, and the conversation goes on
+    if coordinating(store): return _goes_on(store, said, rv.get('TaskId'), int(rid))          # ...his yes is done, and the conversation goes on
     tid = rv.get('TaskId')
     extra = ([(f'Open TQ-{int(tid):04d}', {'t': 'open', 'key': f'task:{int(tid)}'})] if tid else []) + [(_next_word(), {'t': 'next'})]
     return turn_text({'say': said, 'item': None}, store=store, extra=extra)

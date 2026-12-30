@@ -56,7 +56,7 @@ function AboutWorkstreams({ first }) {
         later="What you work on is still being read from your mail - it fills in on its own." />}
       {d && d.state !== "running" && (adding === null
         ? <Box component="button" type="button" data-tq-add-profile="" onClick={() => { setMsg(""); setAdding(""); }}
-          sx={{ mt: 0.75, p: 0, border: 0, bgcolor: "transparent", cursor: "pointer", font: "inherit", fontSize: 12.5, color: FAINT, "&:hover": { color: INK, textDecoration: "underline" } }}>Add a profile</Box>
+          sx={{ minHeight: 36, mt: 0.75, p: 0, border: 0, bgcolor: "transparent", cursor: "pointer", font: "inherit", fontSize: 12.5, color: FAINT, "&:hover": { color: INK, textDecoration: "underline" } }}>Add a profile</Box>
         : <Box sx={{ mt: 0.75, display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
           <TextField size="small" autoFocus value={adding} placeholder="Profile name" onChange={(e) => setAdding(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") add(); if (e.key === "Escape") setAdding(null); }} onBlur={add}
@@ -115,7 +115,7 @@ export default function AboutYou() {
           <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 0.5, width: 128 }}>
             {p.styles.map((s) => (
               <Box key={s} component="button" type="button" aria-pressed={activeStyle === s} onClick={() => shuffle(s)}
-                sx={{ px: 0.9, py: 0.25, borderRadius: 99, cursor: "pointer", fontSize: 11, fontWeight: 600, userSelect: "none", textAlign: "center", fontFamily: "inherit",
+                sx={{ px: 0.9, py: 0.25, minHeight: 32, borderRadius: 99, cursor: "pointer", fontSize: 11, fontWeight: 600, userSelect: "none", textAlign: "center", fontFamily: "inherit",
                   bgcolor: activeStyle === s ? "var(--tq-inset, #eae4d8)" : "var(--tq-panel, #fff)",
                   border: `1px solid ${BORDER}`, color: "var(--tq-link, #55697a)" }}>{s}</Box>
             ))}

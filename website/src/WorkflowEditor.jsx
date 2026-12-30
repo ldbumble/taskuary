@@ -281,7 +281,7 @@ export default function WorkflowEditor({ sourceId, sources, connectors, types, d
             <Button size="small" variant="outlined" disabled={!!busy || !String(cfg.prompt || "").trim()} onClick={turnIntoSteps}
               startIcon={busy === "steps" ? <CircularProgress size={12} /> : null}>{busy === "steps" ? "Drafting steps…" : "Turn into steps"}</Button>
             <Typography component="button" type="button" onClick={() => set("flow", [])}
-              sx={{ border: 0, bgcolor: "transparent", p: 0, cursor: "pointer", color: "var(--tq-link, #55697a)", fontSize: 12, fontWeight: 600 }}>or build the steps yourself</Typography>
+              sx={{ minHeight: 36, border: 0, bgcolor: "transparent", p: 0, cursor: "pointer", color: "var(--tq-link, #55697a)", fontSize: 12, fontWeight: 600 }}>or build the steps yourself</Typography>
             <Typography variant="caption" sx={{ color: FAINT }}>so the same reads and writes run as code, and the AI only judges</Typography>
           </Box>
         </Field>}

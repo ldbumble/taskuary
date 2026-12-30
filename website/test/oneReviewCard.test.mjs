@@ -302,6 +302,26 @@ test("a sent email keeps its files and no Attach", async () => {
 // row lost Attach. Every option it had stays, greyed; the files' row stands as tall as its Attach was
 // ...AND ONCE IT WENT NO PRESS STANDS ON IT (the owner, 2026-12-12: "don't have extra buttons after"): Change, Add another, Cc and Bcc keep their
 // room unseen - the card its size, nothing a stop for Tab or a screen reader - and its files' row the height its Attach gave it
+test("a new email identifies its mode once and counts both visible and blind copies", async () => {
+  const { card } = await P;
+  const envelope = { channel: "email", to: ["erin@northwind.example"], subject: "Re: Plans",
+    cc: ["gail@northwind.example"], bcc: ["alex@northwind.example"] };
+  const html = card(reply({ Deliver: JSON.stringify(envelope) }));
+  assert.match(html, /data-tq-kind=""[^>]*>New email</);
+  assert.doesNotMatch(html, /data-tq-card-view="email-thread"/);
+  assert.match(html, /Send · Cc 1 · Bcc 1/);
+  const threaded = card(reply({ Deliver: JSON.stringify({ ...envelope, kind: "reply" }) }));
+  assert.match(threaded, /data-tq-card-view="email-thread"/);
+});
+
+test("a delivery receipt replaces the optimistic sent text", async () => {
+  const { card } = await P;
+  const html = card(reply({ Status: "approved", FinalText: "Text from the delivery receipt." }),
+    { went: { text: "Original approval text." } });
+  assert.match(html, /Text from the delivery receipt/);
+  assert.doesNotMatch(html, /Original approval text/);
+});
+
 test("a sent email keeps Change, Cc and Bcc's room unseen, and its Attach stood in its foot", async () => {
   const { card } = await P, d = { channel: "email", to: ["erin@northwind.example"], subject: "Re: Plans", attachments: [{ name: "plans.pdf", size: 2048 }] };
   const went = card(reply({ Status: "approved", FinalText: "Thanks Erin.", DecidedAt: "2026-11-24 09:05:00", Deliver: JSON.stringify(d) }));

@@ -2466,7 +2466,9 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
     onBrowseState?.({ ...browseState, add: null, connector: String(card.ConnectorId), at: (browseState?.at || 0) + 1 });
   }
 
-  if (!connectors) return <CircularProgress size={22} sx={{ m: 4 }} />;
+  if (!connectors) return err
+    ? <Alert severity="error" sx={{ m: 2 }} action={<Button color="inherit" onClick={() => { setErr(""); load(); }}>Retry</Button>}>{err}</Alert>
+    : <CircularProgress size={22} sx={{ m: 4 }} />;
 
   // back to the list: the tab's own state, and the canvas's line when it is browsing
   const back = () => { setOpen(null); onBrowseState?.({ ...browseState, open: null, connector: "" }); };

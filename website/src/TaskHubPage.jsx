@@ -299,10 +299,10 @@ export const ViewSwitch = ({ view, onView, dev }) => (
     {SWITCH_VIEWS.filter((v) => inMenu(v.k, { dev, demo: DEMO })).map((v) => {
       const on = view === v.k;
       return (
-        <Box key={v.k} component="button" type="button" role="tab" aria-selected={on} data-tq-view={v.k} data-tq-ahead={v.k} title={v.title}
+        <Box key={v.k} component="button" type="button" role="tab" aria-label={v.label} aria-selected={on} data-tq-view={v.k} data-tq-ahead={v.k} title={v.title}
           // ...and Chat during setup is setup, as it was left: a page opened over it goes (W2; AssistantView acts on it only in setup)
           onClick={() => { onView(v.k); if (v.k === "chat") window.dispatchEvent(new Event("tq-setup-back")); }}
-          sx={{ display: "flex", alignItems: "center", gap: 0.8, height: 34, px: { xs: 1.1, md: 1.8 }, borderRadius: 99, border: 0, cursor: "pointer",
+          sx={{ display: "flex", alignItems: "center", gap: 0.8, height: 34, px: { xs: 0.85, sm: 1.1, md: 1.8 }, borderRadius: 99, border: 0, cursor: "pointer",
             fontFamily: "inherit", fontSize: 13.5, fontWeight: 600, whiteSpace: "nowrap", color: on ? "#fff" : INK,
             background: on ? BRAND.solid : "transparent", "&:hover": on ? {} : { bgcolor: "var(--tq-panel, #fff)" } }}>
           {v.icon(on)}<Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>{v.label}</Box>
@@ -559,7 +559,7 @@ export default function TaskHubPage() {
   // the Assistant as a chat or as the game - remembered per browser, like any view choice
   // The public demo always opens on the chat: a visitor who tried the game once still lands on the chat next visit.
   const [asstGame, setAsstGame] = useState(() => {
-    if (import.meta.env.VITE_DEMO === "1") return false;
+    if (import.meta.env.VITE_DEMO === "1" || canvasRequestFromHash(window.location.hash, 0)) return false;
     try { return localStorage.getItem("taskuary.assistantMode") === "game"; } catch { return false; }
   });
   const pickAsstGame = (on) => { setAsstGame(on); try { localStorage.setItem("taskuary.assistantMode", on ? "game" : "chat"); } catch { /* private window */ } };
@@ -593,13 +593,14 @@ export default function TaskHubPage() {
     if (VIEW_AT[h]) { setTab(VIEW_AT[h]); tabRef.current = VIEW_AT[h]; return; }
     const req = canvasRequestFromHash(h, 0);
     readAhead(req);
-    if (req || (back && !h)) { ask({ ...(req || { kind: "home" }), fromUrl: true }); setTab("Assistant"); tabRef.current = "Assistant"; }
+    if (req || (back && !h)) { setAsstGame(false); ask({ ...(req || { kind: "home" }), fromUrl: true }); setTab("Assistant"); tabRef.current = "Assistant"; }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), []);
   // A terminal belongs to the task it is working. Opening a task with start=true means "and put your CLI on it now";
   // `act` opens it with one of its dialogs up (a card's "Not a task…")
   const openTask = (taskId, opts) => {
     readAhead({ kind: "task", tid: taskId });
+    setAsstGame(false);
     selectTask(taskId);
     ask({ kind: "task", tid: taskId, start: opts?.start ? { agent: opts.agent, model: opts.model } : null, act: opts?.act || null, row: opts?.row || null });
     // ...from the Board or MetaChat it is a step, as leaving them by the switch is (go): Back returns there
@@ -637,7 +638,7 @@ export default function TaskHubPage() {
         {/* ...and on a phone it WRAPS. Logo, view switch, Chat/Task/Game, the set-up ring and three icons are ~540px
             in one row; at 390 that row set the page's layout width to 493, so every screen drew zoomed out with
             the right-hand icons off the edge (the 2026-10-02 pane pass, a 390-wide phone on a task with a browser). */}
-        <Box id="tqTopNav" sx={{ display: "flex", alignItems: "center", gap: { xs: 0.75, md: 1.25 },
+        <Box id="tqTopNav" sx={{ display: "flex", alignItems: "center", gap: { xs: 0.25, sm: 0.75, md: 1.25 },
           flexWrap: { xs: "wrap", md: "nowrap" }, rowGap: 0.5,
           px: { xs: 1.25, md: 2.5 }, py: 1,
           bgcolor: PANEL, borderBottom: `1px solid ${BORDER}`, position: "sticky", top: 0, zIndex: 30 }}>

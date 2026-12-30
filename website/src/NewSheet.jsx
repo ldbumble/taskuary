@@ -212,9 +212,12 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
   const [err, setErr] = useState("");
   const [errAi, setErrAi] = useState(false);      // the error is "no AI is connected": it carries Connect an AI
   const [ok, setOk] = useState("");
+  const [unplanned, setUnplanned] = useState(null);
 
   // send
   const [targets, setTargets] = useState([]);          // [{channel, to: [{to, name, hint}]}]
+  const [targetError, setTargetError] = useState(false);
+  const [targetAttempt, setTargetAttempt] = useState(0);
   const [targetsRead, setTargetsRead] = useState(false);   // an empty list before the answer is not "nothing can send"
   const [channel, setChannel] = useState("");
   const [to, setTo] = useState("");
@@ -276,17 +279,18 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
   useEffect(() => { if (open) api.get("/api/desktop").then(({ data }) => setDeskOn(!!data?.active)).catch(() => setDeskOn(false)); }, [open]);
   useEffect(() => {
     if (!open) return;
+    let current = true;
+    setTargetsRead(false); setTargetError(false); setTargets([]);
     api.get("/api/send-targets").then(({ data }) => {
+      if (!current) return;
       const list = data.data || [];
       setTargets(list); setTargetsRead(true);
       const asked = sendPrefill(list, initialChannel, initialTo);
       setChannel((c) => asked.channel || c || list[0]?.channel || "");
       if (asked.emailTo.length) setEmailTo(asked.emailTo); else if (asked.to) setTo(asked.to);
-      // NOTHING CAN SEND: New opened on Send something anyway, a whole form to fill that could only fail (the walk click-through,
-      // 2026-10-17). It opens on the next tab that works; Send something stays one click away and says what it needs.
-      if (!list.length) setKind((k) => (k === "send" && initialKind === "send" ? "agent" : k));
-    }).catch(() => setTargets([]));
-  }, [open]);
+    }).catch(() => { if (current) setTargetError(true); });
+    return () => { current = false; };
+  }, [open, targetAttempt]);
   // A CONNECTOR NAMED IN AN AGENT'S JOB is offered its card on the row, beside Start (connectorCatalog.connectorNamed): "connect taskuary
   // to linkedin" was only ever an agent job, with no way to Connections (a tester, 2026-10-20). The words still go to an agent if pressed.
   const words = useWords(initialText), setText = words.set;
@@ -310,7 +314,9 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
   const close = () => { if (!busy) onClose?.(); };
 
   const boxPicks = usePicks();
+  const channelReady = targetsRead && targets.some((t) => t.channel === channel);
   const submit = useCallback(async () => {
+    if (kind === "send" && !channelReady) return;
     setBusy(true); setErr(""); setErrAi(false); setOk("");
     const about = String((agentBoxRef.current ? words.get() : aboutRef.current?.value) || "").trim();
     // THE BUTTON SPINS UNTIL WHAT IT MADE IS UP (the owner, 2026-11-09: "it should open new task right away or if it needs a second the create
@@ -392,23 +398,30 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
         const { data } = await api.post("/api/tasks", { Title: title, Summary: who ? `${about}\nInvolved: ${who}` : about, Files: pics.paths,
           DoneWhen: about.slice(0, 1000), DueAt: by || null, Kind: "task", Tags: "goal" });
         // the model writes the steps (server.plan_goal); "Track it" leaves the boxes to you
-        if (plan && !noPlanner) api.post(`/api/tasks/${data.taskId}/read-ask`, { goal: true }).catch(() => null);
+        if (plan && !noPlanner) {
+          try { await api.post(`/api/tasks/${data.taskId}/read-ask`, { goal: true }); }
+          catch {
+            setUnplanned(data.taskId);
+            aboutRef.current?.clear(); setHasAbout(false); pics.clear(); onDone?.(); setBusy(false);
+            return;
+          }
+        }
         // ...and with no AI nothing plans them: it promised steps that never came (the UI audit, 2026-10-21)
         setOk(`${data.ref} — ${!plan ? "on your rail; add the steps on the task." : noPlanner ? "on your rail. No AI is connected, so nothing can plan the steps - add them on the task."
           : "planning the steps; they land on the task in a moment."}`);
         aboutRef.current?.clear(); setHasAbout(false); setBy(""); setWho(""); pics.clear(); onDone?.(); openIt(data.taskId);
       } else {
-        const { data } = await api.post("/api/notes", { title: about.slice(0, 300), body: "", when: when || null });
+        const { data } = await api.post("/api/notes", { title: about.slice(0, 300), body: about.length > 300 || about.includes("\n") ? about : "", when: when || null });
         setOk(`Noted — it sits on ${String(data.at).slice(0, 16)} and nothing will touch it.`);
         aboutRef.current?.clear(); setHasAbout(false); setWhen(""); onDone?.();
       }
     } catch (e) { setErr(e?.response?.data?.detail || "That did not go through"); }
     if (!(inline && opened)) setBusy(false);
-  }, [kind, channel, to, emailTo, cc, how, when, by, who, plan, noAi, noPlanner, onDone, onOpenTask, onClose, pics, line, inline]);
+  }, [kind, channelReady, channel, to, emailTo, cc, how, when, by, who, plan, noAi, noPlanner, onDone, onOpenTask, onClose, pics, line, inline]);
 
   // ...and no live session without a coding tool the owner chose (owner-approved, 2026-10-21): Send to coding agent stays disabled
   const noCodingTool = kind === "agent" && how === "terminal" && (!agentsRead || !codingReady);
-  const canGo = hasWords({ agentBox, typed, field: hasAbout }) && !noCodingTool && (kind !== "send" || (channel && (channel === "email" ? emailTo.length : to.trim())));
+  const canGo = hasWords({ agentBox, typed, field: hasAbout }) && !noCodingTool && (kind !== "send" || (channelReady && (channel === "email" ? emailTo.length : to.trim())));
   // a hand-off is the one Send to agent / Send to coding agent (buttons.json); the others are this form's own words
   const verb = kind === "send" ? btn("regular_agent")
     : kind === "agent" ? btn(how === "general" ? "regular_agent" : "coding_agent") : kind === "goal" ? (plan ? "Plan it" : "Track it")
@@ -447,7 +460,7 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
               <Label>Channel</Label>
               <Box sx={{ display: "flex", gap: 0.75, flexWrap: "wrap" }}>
                 {targets.map((t) => (
-                  <Box key={t.channel} onClick={() => { setChannel(t.channel); setTo(""); setEmailTo([]); setCc([]); }}
+                  <Box key={t.channel} component="button" type="button" aria-pressed={channel === t.channel} onClick={() => { setChannel(t.channel); setTo(""); setEmailTo([]); setCc([]); }}
                     sx={{ display: "flex", alignItems: "center", gap: 0.75, px: 1.25, py: 0.75, cursor: "pointer",
                       border: `1px solid ${channel === t.channel ? ACCENT : BORDER}`, borderRadius: 2,
                       boxShadow: channel === t.channel ? `inset 0 0 0 1px ${ACCENT}` : "none",
@@ -455,11 +468,11 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
                     <ChannelIcon channel={t.channel} sx={{ fontSize: 15 }} />{t.channel}
                   </Box>
                 ))}
-                {!targets.length && (
-                  <Typography variant="caption" sx={{ color: FAINT }}>
-                    Nothing here can send yet - connect a mailbox, or turn replies on for a chat (the button below).
-                  </Typography>
-                )}
+                {targetError ? <Alert severity="error" action={<Button color="inherit" onClick={() => setTargetAttempt((i) => i + 1)}>Retry</Button>}>
+                  Couldn't load sending channels.
+                </Alert> : !targets.length && <Typography role="status" variant="caption" sx={{ color: DIM }}>
+                  {targetsRead ? "Connect a mailbox or turn on replies for a chat to send messages." : "Loading sending channels…"}
+                </Typography>}
               </Box>
             </Box>
             <Box>
@@ -518,7 +531,7 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
           {kind === "chat" && !noAi && <DebatePicker swarm={swarm} swarmWait={swarmWait(candidatePick, known)} roles={known?.roles} choices={choices} pair={pair} change={setPair} busy={busy} primary={ai} />}
           {noAi && <Typography data-tq-new-no-ai="" variant="caption" sx={{ color: DIM, display: "block", mt: 0.75 }}>
             No AI is connected, so an agent can't run this yet - <Box component="a" href={place("ai").href}
-              onClick={(e) => { e.preventDefault(); onClose?.(); openAppLink(place("ai").href); }} sx={{ color: "inherit", fontWeight: 600 }}>connect one</Box>.</Typography>}
+              target="_blank" rel="noopener noreferrer" sx={{ color: "inherit", fontWeight: 600 }}>connect one in a new tab</Box>.</Typography>}
         </Box> : !REPEATS.includes(kind) && kind !== "meeting" && <Box>
           <Label>{aboutLabel}</Label>
           <AboutField ref={aboutRef} kind={kind} how={how} onReady={setHasAbout} bus={said} pics={pics} initial={initialText} onWords={setText} label={aboutLabel} />
@@ -576,6 +589,10 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
           </Box>
         )}
 
+        {unplanned && <Alert severity="warning" onClose={() => setUnplanned(null)}>
+          Goal saved. Planning didn't start. Open the goal to retry or add steps yourself.
+          <Button color="inherit" onClick={() => onOpenTask?.(unplanned)}>Open goal</Button>
+        </Alert>}
         {err && <Alert severity="error"
           action={errAi ? <ConnectAi onGo={() => onClose?.()} /> : null}>{err}</Alert>}
         {ok && <Alert severity="success">{ok}</Alert>}

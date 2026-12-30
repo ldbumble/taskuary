@@ -4,8 +4,9 @@
 // the top of the rail (or Ctrl+K anywhere) opens it, and every hit wears its kind's or its channel's mark, under its kind's name (searchHits.js).
 // ...AND IT KNOWS ITS FILTER WORDS (the owner, 2026-12-25, of GitHub's: "I love that search as well"): typed or picked in the one box, nothing
 // beside it - the row of chips, Done today among them, is `is:closed when:today` now (searchWords.js).
+import { label as buttonLabel } from "./buttons.js";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Box, Dialog, IconButton, Tooltip } from "@mui/material";
+import { Box, Button, Dialog, IconButton, Tooltip } from "@mui/material";
 import SearchIcon from "@mui/icons-material/Search";
 import CloseIcon from "@mui/icons-material/Close";
 import api from "./api";
@@ -155,6 +156,7 @@ const ASK_MS = 60, LATE_MS = 400;
 const isStart = (text) => !String(text || "").trim();
 
 export default function SearchEverything({ open, onClose, onOpenTask, onOpenMessage, onPickSource, query = "" }) {
+  const [retry, setRetry] = useState(0);
   const [q, setQ] = useState(""), [res, setRes] = useState(null), [late, setLate] = useState(null), [known, setKnown] = useState(null);
   useOverlay(open, onClose);              // ...one overlay at a time, shut when the page under it moves (overlays.js)
   const [at, setAt] = useState(null);     // the row he moved to; null, the one Enter means by itself (`first`)
@@ -189,7 +191,7 @@ export default function SearchEverything({ open, onClose, onOpenTask, onOpenMess
       .then(({ data }) => { const r = { ...data, hits: data?.hits || [], q: t }; kept.current.set(t, r); show(r); })
       .catch(() => show({ q: t, hits: [], failed: true })), ASK_MS);
     return () => { alive = false; stop.abort(); clearTimeout(wait); };
-  }, [q]);
+  }, [q, retry]);
   const hits = res?.hits || [];
   // ...one kind asked for by name is shown whole; everything at once, a few of each
   const whole = parts(q).some((p) => p.key === "is" && !["open", "closed"].includes(p.value));
@@ -265,7 +267,7 @@ export default function SearchEverything({ open, onClose, onOpenTask, onOpenMess
     // ...and a pick puts it away in the frame that draws what it opened: fading out, it stood over the task already drawn under it (2026-11-18)
     <Dialog open={open} onClose={onClose} data-tq-search="true" data-tq-view="search" data-tq-view-label={q.trim() ? `Search everything, for “${q.trim()}”` : "Search everything"}
       sx={{ "& .MuiDialog-container": { alignItems: "flex-start" }, ...(open ? {} : { visibility: "hidden" }) }}
-      PaperProps={{ sx: { mt: { xs: "8px", sm: "9vh" }, width: 640, maxWidth: { xs: "calc(100vw - 16px)", sm: "calc(100vw - 32px)" }, bgcolor: PANEL, overflow: "hidden", m: { xs: 1, sm: 2 } } }}>
+      PaperProps={{ "aria-label": "Search everything", sx: { mt: { xs: "8px", sm: "9vh" }, width: 640, maxWidth: { xs: "calc(100vw - 16px)", sm: "calc(100vw - 32px)" }, bgcolor: PANEL, overflow: "hidden", m: { xs: 1, sm: 2 } } }}>
       <Box sx={{ display: "flex", alignItems: "center", gap: 1.25, pl: 2, pr: 1, height: 52, borderBottom: `1px solid ${BORDER}`, fontSize: 16 }}>
         <SearchIcon aria-hidden sx={{ fontSize: 20, color: FAINT, flexShrink: 0 }} />
         <SearchLine {...box.line} autoFocus onKeyDown={key} placeholder="Search or type a filter" aria-label="Search everything" data-tq-search-input="true" sx={{ height: 28 }}
@@ -280,7 +282,8 @@ export default function SearchEverything({ open, onClose, onOpenTask, onOpenMess
         <WordRows rows={offered} at={now} id="tq-search" onPick={box.pick} onHover={setAt} />
         <Box sx={{ opacity: res && !settled ? 0.5 : 1, transition: res && !settled ? "opacity .15s .35s" : "none" }}>
           {settled && !rows.length && !noCard && <Box data-tq-search-none="" sx={{ px: 3, pt: 8, textAlign: "center", fontSize: 13, color: DIM }}>
-            {res.failed ? "Search didn't answer - try again in a moment." : words.length ? nothingMatches(res.q) : "Nothing here fits that."}</Box>}
+            {res.failed ? <><span role="alert">Search failed. </span>
+              <Button size="small" onClick={() => { setRes(null); setRetry((n) => n + 1); }}>{buttonLabel("try_again")}</Button></> : words.length ? nothingMatches(res.q) : "Nothing here fits that."}</Box>}
           {shown.groups.map((g) => { const t = totalOf(res, g.group), cut = t.n > g.hits.length || t.more, by = kindsIn(g.group).map((k) => KIND_WORDS[k]).filter(Boolean);
             return <Box key={g.group}>{head(g.group, cut ? `${g.hits.length} of ${countWords(t)}` : g.hits.length, cut && !whole && by.length ? () => box.set(added(q, ...by)) : null)}{g.hits.map(line)}</Box>; })}
           {noCard && <Box sx={{ px: 2, pt: 2, pb: 1 }}><NoCard q={words.join(" ")} onSignins={() => { onClose(); searchPicked(); openAppLink("#connections=Sign-ins"); }} onDone={onClose} /></Box>}

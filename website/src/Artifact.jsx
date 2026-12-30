@@ -597,8 +597,8 @@ function ReviewVideo({ f }) {
 }
 function StubField({ f }) {
   const [open, setOpen] = useState(false);
-  if (f.type === "to") return <ToRow stacked to={f.value} disabled={!f.editable} needs={!!f.needs} who={f.who || ""} onSave={f.onSave} trail={f.trail} />;
-  if (f.type === "people") return <CcRow stacked cc={f.value} setCc={f.onChange} channel="email" label={f.label === "BCC" ? "Bcc" : f.label} autoOpen={!!f.autoOpen} onClose={f.onClose} disabled={!f.editable} />;
+  if (f.type === "to") return <ToRow stacked editors={f.editors} to={f.value} disabled={!f.editable} needs={!!f.needs} who={f.who || ""} onSave={f.onSave} trail={f.trail} />;
+  if (f.type === "people") return <CcRow stacked editors={f.editors} cc={f.value} setCc={f.onChange} channel="email" label={f.label === "BCC" ? "Bcc" : f.label} autoOpen={!!f.autoOpen} onClose={f.onClose} disabled={!f.editable} />;
   const shut = f.type === "read" && folds(f.value) && !open;
   return <Box className="tq-tk-fact" data-tq-field-row={f.key}><StubLabel>{f.label}</StubLabel>
     {f.type === "choice" ? <Choice f={f} />
@@ -700,7 +700,7 @@ function Field({ f, onView, stub = false, title = false, plain = false }) {
       sx={{ "& .MuiInputBase-input.Mui-disabled": { color: DIM, WebkitTextFillColor: "currentColor" } }}
       inputProps={{ readOnly: !f.editable, "aria-label": f.label || "Reply draft", style: { fontSize: 13, lineHeight: 1.5, ...(f.code ? CODE_WRAP : {}) }, ...(f.code ? { "data-tq-code": "" } : {}) }} />
     {/* ...what stands under his words as it is sent (an email's signature): his typing leaves it be, so nothing moves under his hand, and a press on it opens it as text, his to change or take out */}
-    {f.preview && rawDraft === null && <Box {...(f.editable ? { role: "button", tabIndex: 0, "aria-label": f.preview.label, onKeyDown: (e) => { if (e.key === "Enter" && e.target === e.currentTarget) { e.preventDefault(); e.currentTarget.click(); } },
+    {f.preview && rawDraft === null && <Box {...(f.editable ? { role: "button", tabIndex: 0, "aria-label": f.preview.label, onKeyDown: (e) => { if (["Enter", " "].includes(e.key) && e.target === e.currentTarget) { e.preventDefault(); e.currentTarget.click(); } },
       onClick: (e) => { if (e.target.closest("a")) return; const box = e.currentTarget.parentElement; setRawDraft(box.offsetHeight); setTimeout(() => { const input = box.querySelector("textarea[data-tq-draft]"); input?.focus(); input?.setSelectionRange(input.value.length, input.value.length); }); } } : {})}
       sx={{ cursor: f.editable ? "text" : "default" }}>{f.preview.footer}</Box>}
     {press}

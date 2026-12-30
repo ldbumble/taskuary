@@ -829,8 +829,10 @@ function SettingsPages({ q, setQ, onNavigate, onJump, onSections, docSel, setDoc
               check, not a thing to read - and ON THE NAME'S LINE, cut short where it runs out: a line of its own under the words grew the row
               21px at the flip, moved the switch out from under a second press (the screen walk, 2026-12-02) */}
           <Typography sx={{ color: INK, fontWeight: 600, fontSize: 13.5, display: "flex", alignItems: "center", gap: 0.75, minWidth: 0 }}>
-            <Box component="span" sx={{ flexShrink: 0 }}>{m.label}</Box>
-            {m.help && <HelpOutlineIcon sx={{ fontSize: 15, color: "var(--tq-muted, #cfc9bf)", flexShrink: 0 }} />}
+            <Box component="span" sx={{ minWidth: 0, flexShrink: 0, maxWidth: "calc(100% - 40px)", overflowWrap: "anywhere" }}>{m.label}</Box>
+            {m.help && <IconButton size="small" aria-label={`Help for ${m.label}`} sx={{ flexShrink: 0, color: DIM, my: -0.5 }}>
+              <HelpOutlineIcon sx={{ fontSize: 16 }} />
+            </IconButton>}
             {defaultNote(s, m) && <Typography component="span" variant="caption" data-tq-knob-changed="" title={defaultNote(s, m)}
               sx={{ color: FAINT, fontWeight: 400, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{defaultNote(s, m)}</Typography>}
           </Typography>
@@ -876,7 +878,7 @@ function SettingsPages({ q, setQ, onNavigate, onJump, onSections, docSel, setDoc
             <Typography variant="body2" sx={{ color: DIM }}>
               {/* the page title above already says what these are; this line is the door to the rules of the rules */}
               <Typography component="button" type="button" variant="body2" onClick={() => setHelp(SECTION_HELP.policies)}
-                sx={{ color: "var(--tq-link, #55697a)", cursor: "pointer", border: 0, background: "none", padding: 0, font: "inherit", "&:hover": { textDecoration: "underline" } }}>
+                sx={{ color: "var(--tq-link, #55697a)", cursor: "pointer", border: 0, background: "none", padding: 0, minHeight: 36, font: "inherit", "&:hover": { textDecoration: "underline" } }}>
                 How precedence works →
               </Typography>
             </Typography>
@@ -976,7 +978,7 @@ function SettingsPages({ q, setQ, onNavigate, onJump, onSections, docSel, setDoc
             after the fact breaks every hash from that point on. <b>Verify</b> recomputes the chain and says whether the record you see is
             the record that was written.
             <Typography component="button" type="button" variant="body2" onClick={() => setHelp(SECTION_HELP.audit)}
-              sx={{ color: "var(--tq-link, #55697a)", cursor: "pointer", border: 0, background: "none", padding: 0, font: "inherit", ml: 0.75, "&:hover": { textDecoration: "underline" } }}>
+              sx={{ color: "var(--tq-link, #55697a)", cursor: "pointer", border: 0, background: "none", padding: 0, minHeight: 36, font: "inherit", ml: 0.75, "&:hover": { textDecoration: "underline" } }}>
               How to read it →
             </Typography>
           </Typography>
@@ -1291,7 +1293,7 @@ export default function SettingsView({ onNavigate, browse = null, browseState = 
     const where = about ? "About you" : "Settings";
     return browse({
       title: where, wide: about && section === "memory", onePage: onePage(section, SHELF), lands: !!(open && browseState.knob),
-      summary: about ? "how you sound, how you do your job, and what Taskuary has learned" : "how Taskuary works for you",
+      summary: about ? "Your profile, documents and memory" : "",
       sections: mine.map((k) => ({ key: k, label: label(k) })),
       section: asking ? "" : section,
       // a section that is one page opens from its chip, with no card to press first (settingsMap.onePage)
@@ -1476,8 +1478,15 @@ const auditWho = (r) => ACTOR_LABEL[r.Actor] || r.Actor || r.ActorType || "?";
 const AuditHistory = () => {
   const [rows, setRows] = useState(null);
   const [q, setQ] = useState("");
-  useEffect(() => { api.get("/api/audit/recent", { params: { limit: 300 } }).then(({ data }) => setRows(data.data || [])).catch(() => setRows([])); }, []);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(() => {
+    setFailed(false);
+    api.get("/api/audit/recent", { params: { limit: 300 } })
+      .then(({ data }) => setRows(data.data || [])).catch(() => setFailed(true));
+  }, []);
+  useEffect(load, [load]);
   const words = useMemo(() => logWords(rows || [], auditWho), [rows]);
+  if (failed) return <Alert severity="error" action={<Button color="inherit" onClick={load}>Retry</Button>}>Couldn't load the activity log.</Alert>;
   if (rows === null) return <CircularProgress size={16} sx={{ display: "block", mt: 3 }} />;
   const said = readWords(q, words), who = auditWho;
   const shown = rows.filter((r) => passes(said.on, r) && (!said.plain || matches(said.plain, r.Actor, r.Action, r.EntityType, r.EntityId, r.Detail || "")));
@@ -1490,7 +1499,7 @@ const AuditHistory = () => {
       </Box>
       {!shown.length && <Empty>Nothing matches.</Empty>}
       {shown.map((r) => (
-        <Box key={r.Id} sx={{ display: "grid", gridTemplateColumns: "150px 110px 150px minmax(0, 1fr) 70px", gap: 1.5, alignItems: "baseline", py: 0.75, borderBottom: `1px solid ${BORDER}` }}>
+        <Box key={r.Id} sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "150px 110px 150px minmax(0, 1fr) 70px" }, overflowWrap: "anywhere", gap: 1.5, alignItems: "baseline", py: 0.75, borderBottom: `1px solid ${BORDER}` }}>
           <Typography variant="caption" sx={{ ...mono, color: FAINT, fontSize: 11 }}>{String(r.CreatedAt || "").slice(0, 16)}</Typography>
           <Typography variant="caption" sx={{ color: r.ActorType === "human" ? "var(--tq-success, #47654a)" : DIM, fontWeight: 600 }}>{who(r)}</Typography>
           <Typography variant="caption" sx={{ color: INK, fontWeight: 600 }}>{String(r.Action || "").replace(/_/g, " ")}</Typography>

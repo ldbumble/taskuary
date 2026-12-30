@@ -603,7 +603,7 @@ export default function DocsView({ sel = null, onSel = null, onCatalog = null, c
           sx={{ bgcolor: "var(--tq-panel, #fff)", flex: { md: 1 }, minHeight: 0,
                 "& .MuiInputBase-root": { md: { height: "100%" }, alignItems: "flex-start", overflow: "auto" },
                 "& .MuiInputBase-inputMultiline": { height: { md: "100% !important" }, overflow: "auto !important" } }}
-          inputProps={{ style: { fontFamily: "'IBM Plex Mono', Consolas, monospace", fontSize: 12, lineHeight: 1.6, color: INK } }} />
+          inputProps={{ "aria-label": isPb(docName) ? "Skill content" : docName, style: { fontFamily: "'IBM Plex Mono', Consolas, monospace", fontSize: 12, lineHeight: 1.6, color: INK } }} />
         </>
         )}
         <Typography variant="caption" sx={{ color: FAINT, display: "block", pt: 1.25, lineHeight: 1.6, flexShrink: 0 }}>

@@ -86,7 +86,10 @@ def _pick(store, st, waits, rows, pick={}):
 
 def _back(store, st, waits) -> dict | None:
     "What he was taken from last and is not through with: one thing over another comes back in its turn."
-    return next((r for b in reversed(st['back']) if not _over(store, r := _row(store, b), waits)), None)
+    return next((r for b in reversed(st['back']) if not _over(store, r := _row(store, b), waits) and ('sweep' not in r or _same(store, r))), None)
+def _same(store, f) -> list:
+    "Those of a list of old tasks nothing was said on since it was made: its advice is of them."
+    return [x for x in f['sweep'] if _stands(store, x['tid']) == x['stands']]
 def _aside(store, st, waits):
     f = _row(store, st['focus'])
     if not _over(store, f, waits): st['back'] = [*(b for b in st['back'] if b != f['id']), f['id']]
@@ -122,6 +125,7 @@ def _put(store, st, got, rows, note='', why=''):
     if isinstance(x, dict) and what in ('s', 'n'):
         if x.get('id'):          # ...what he was on comes again at the foot, with what he chose on it: nothing takes him back up his conversation
             p = {k: v for k, v in metachat._params(store.get_operation(x['id'])).items() if k not in ('came', 'after', 'shape')}
+            if 'sweep' in p and len(now := _same(store, p)) < len(p['sweep']): p.update(sweep=now, why='')
             _came(store, x['id'], did='below'); st['focus'] = _add(store, p); return
     if what == 'd':
         p, why = {'d': x, 'drawn': _drawn(store, x)}, why or _background(store, x)
@@ -377,7 +381,8 @@ def asks(store, words: str, at: str = None, llm=None) -> str:
     f = _row(store, at) if at else None
     last = f and store._one('SELECT Body FROM comment WHERE TaskId=? AND ActorType=? AND CommentId>? ORDER BY CommentId DESC LIMIT 1', (metachat._dock(store), general.ASSISTANT_TYPE, f.get('after') or 0))
     got = _asked(store, LEAVES, (f"THE LAST THING SAID TO THEM:\n{last['Body']}\n\nTHEIR LINE:\n" if last else '') + words + (f"\n\nTHE QUESTION IN FRONT OF THEM, from the agent on {q['title']}:\n{q['what']}" if q else ''), llm)
-    said = [k for k in ('leaves', 'old', 'answers') if got.get(k) is True]          # ...it says two things: it says none, whichever of them could be done here
+    if any(not isinstance(got.get(k, False), bool) for k in ('leaves', 'old', 'answers')): return ''
+    said = [k for k in ('leaves', 'old', 'answers') if got.get(k)]          # ...it says two things: it says none, whichever of them could be done here
     return said[0] if len(said) == 1 and (q if said[0] == 'answers' else going(store) and (at or said[0] == 'old')) else ''
 def old(store, words: str, llm=None) -> bool:
     "He asks to go through his old open tasks: the model names them of all that stand open, and their list comes up now, over what he was on, which comes back after it. False where it names no two."
@@ -391,7 +396,7 @@ def old(store, words: str, llm=None) -> bool:
     return 'sweep' in pick and _bring(store, pick)
 @_moving
 def _bring(store, st, waits, pick) -> bool:
-    now = [x for x in pick['sweep'] if _stands(store, x['tid']) == x['stands']]          # ...one something was said on since is not on it, nor what was said of them all
+    now = _same(store, pick)          # ...one something was said on since is not on it, nor what was said of them all
     if len(now) < 2: return False
     _aside(store, st, waits); _put(store, st, ('s', {'sweep': now}), (), why=pick['why'] if len(now) == len(pick['sweep']) else ''); return True
 
@@ -493,9 +498,12 @@ def told(store, at: str = None) -> str:
     "What stood before him as he wrote (`at`), and what he was told of it: what \"that\" is, in his line."
     f = _row(store, at or state(store)['focus'])
     if not f: return ''
-    of = [f['d']] if 'd' in f else [f['item']] if 'item' in f else f.get('sweep') or f.get('news') or ()
+    # ...a Trust as it is by now, whom it names and all it does: it is still that card when somebody else has written there
+    d = f.get('d'); d = next((w for w in _waits(store) if w['id'] == d['id']), d) if d and d['sort'] == 'trust' else d
+    does = [f'the same press trusts {n}' for n in d.get('people') or ()] + [f"the same press starts {x['title']}" for x in d.get('starts') or ()] + [(d.get('hold') or {}).get('after')] if d else []
+    of = [d] if d else [f['item']] if 'item' in f else f.get('sweep') or f.get('news') or ()
     each = [' - '.join(dict.fromkeys(str(s).strip() for s in (x.get('title'), x.get('ref') or x.get('tid') and task_ref(x['tid']), x.get('who'), x.get('what'), x.get('summary') or x.get('preview'), x.get('why')) if s))[:400] for x in of]
-    return '\n'.join(s for s in (_why(store, f), *each) if s)[:3000]
+    return '\n'.join(s for s in (_why(store, f), *each, *does) if s)[:3000]
 def table(store, at: str = None) -> str | None:
     "The rail key of what stood before him as he wrote (`at`), else of what stands on his table: what his words are about."
     f = _row(store, at or state(store)['focus'])

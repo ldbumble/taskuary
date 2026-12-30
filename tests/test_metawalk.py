@@ -747,6 +747,7 @@ def test_a_trust_is_told_whole_and_pressed_as_it_was_drawn(w, monkeypatch):
     wrote('gail', 1); d = read(c)['decisions'][0]; assert d['hold']['seen'] == origin.hold(s, t)['seen'] and 'next messages' in metawalk._asks_him(s, d)['and_from_then_on']
     monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda *x, **y: json.dumps({'rows': [1], 'why': 'Gail is known to you.'})); go(c, 'begin'); assert on(c)['why'] == 'Gail is known to you.'
     wrote('omar', 2); assert 'Gail is known' not in on(c)['why'] and 'Gail is known' not in metawalk.told(s), 'said of Gail alone, it is not said of two'
+    assert 'omar' in metawalk.told(s) and 'next messages' in metawalk.told(s), 'what his next line is read with names who is on it by now'
     r = c.post(f'/api/tasks/{t}/trust', params={'seen': d['hold']['seen'], 'also': ''}); assert r.status_code == 409 and origin.hold(s, t), 'drawn for Gail alone, it grants nobody else'
 
 
@@ -759,10 +760,10 @@ def test_look_brings_back_the_last_card_he_passed_when_nothing_else_is_left(w, m
 
 
 def test_a_reading_that_says_two_things_does_neither(w, monkeypatch):
-    s, c = w; both = lambda *a, **k: '{"leaves": true, "answers": true, "old": false}'; d = {'target': 'q', 'tid': 1, 'title': 'Signs', 'what': 'Which size?'}
+    s, c = w; both = lambda *a, **k: '{"leaves": true, "answers": true, "old": false}'; odd = lambda *a, **k: '{"leaves": "true", "answers": true}'; d = {'target': 'q', 'tid': 1, 'title': 'Signs', 'what': 'Which size?'}
     for q, on_ in ((d, False), (None, True)):
         monkeypatch.setattr(metawalk, 'question', lambda *a, q=q: q); monkeypatch.setattr(metawalk, 'going', lambda st, on_=on_: on_)
-        assert metawalk.asks(s, 'what is next?', at='x', llm=both) == ''
+        assert metawalk.asks(s, 'what is next?', at='x', llm=both) == '' == metawalk.asks(s, 'what is next?', at='x', llm=odd)
 
 
 def test_an_old_task_somebody_wrote_on_meanwhile_is_not_on_the_list_he_asked_for(jobs, monkeypatch):
@@ -771,6 +772,14 @@ def test_an_old_task_somebody_wrote_on_meanwhile_is_not_on_the_list_he_asked_for
         if system != metawalk.ADVICE: return json.dumps({'rows': [1, 2, 3], 'why': 'All three are old.'})
         late.append(s.add_comment(t[0], 'gail', 'We need this after all.', 'user')); return json.dumps({'tasks': [{'row': n, 'is': 'over', 'why': 'Done.'} for n in (1, 2, 3)]})
     assert metawalk.old(s, 'the old ones', ai) and late; f = on(c); assert t[0] not in [x['tid'] for x in f['sweep']] and len(f['sweep']) == 2 and not f.get('why')
+
+
+def test_a_list_he_comes_back_to_leaves_out_what_was_written_on_since(jobs, monkeypatch):
+    s, c, t = jobs; go(c, 'begin'); r = email(s, c, task(s, 'Offsite'), 'erin@northwind.example', '09:00')
+    def ai(system, user, **k): return json.dumps({'tasks': [{'row': n, 'is': 'over', 'why': 'Done.'} for n in (1, 2, 3)]} if system == metawalk.ADVICE else {'rows': [1, 2, 3], 'why': 'All three are old.'})
+    assert metawalk.old(s, 'the old ones', ai) and len(on(c)['sweep']) == 3 and on(c)['why']; monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None)
+    c.post('/api/metachat/focus', json={'do': 'show', 'id': read(c)['decisions'][0]['id']}); s.add_comment(t[0], 'gail', 'We need this after all.', 'user')
+    go(c, 'move', on(c)['id']); f = on(c); assert t[0] not in [x['tid'] for x in f['sweep']] and len(f['sweep']) == 2 and not f.get('why')
 
 
 def test_what_waits_for_him_is_not_left_behind_finished_work_that_keeps_coming(w, monkeypatch):

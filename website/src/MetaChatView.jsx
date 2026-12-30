@@ -75,7 +75,9 @@ function Composer({ stands, asked, busy, going, got, onSend, onTyped }) {
   const drawn = useRef(false); useEffect(() => { if (drawn.current) kept(); drawn.current = true; }, [text, pics.imgs]);   // eslint-disable-line react-hooks/exhaustive-deps
   // ...what he has typed there since one that did not seem to arrive is not that line, and stays
   const over = (line) => { const s = sent.current; if (s?.line.line_id !== line) return; sent.current = null; setErr("");
-    if (s.typed === text && s.line.attachments.join() === files.map((x) => x.path).join()) { keepBox(null); setText(""); pics.clear(); } else kept(); };
+    // ...the files that went leave the box, and no others: one he picked since, up already or still on its way, is his next line's
+    const went = s.line.attachments, same = s.typed === text; keepBox({ text: same ? "" : text, files: files.filter((x) => !went.includes(x.path)), sent: null, stood: same ? null : stood.current });
+    if (same) { setText(""); stood.current = null; } went.forEach(pics.remove); };
   const { go, waiting } = useSendWhenUp(pics, async () => {
     const said = text.trim(), paths = files.map((f) => f.path); if (!said && !paths.length || busy) return;
     const line = lineFor(sent.current?.line, { text: said, attachments: paths }, lineName, stood.current || stands());

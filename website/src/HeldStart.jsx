@@ -17,20 +17,23 @@ export default function HeldStart({ taskId, hold, onChanged, onRow = false, quie
     catch (e) { setErr(e?.response?.data?.detail || "It was not trusted - try again."); onChanged?.(); }
     finally { setBusy(false); }
   };
+  // ...under all it does, where it does more than its line says (MetaChat): nobody presses it before the last of that
+  const press = !onRow && <Button size="small" variant={quiet ? "outlined" : "contained"} disableElevation disabled={busy} onClick={trust} data-tq-trust-sender="" {...TRUST_PRESS}
+    startIcon={busy ? <CircularProgress size={12} color="inherit" /> : null} sx={{ flexShrink: 0, fontSize: 12.5, minHeight: 30, textTransform: "none", ...(does ? { mt: 1.25 } : {}) }}>
+    {busy ? "Starting…" : hold?.person || "Trust them"}</Button>;
   // The optimistic turn hides the note while Trust is pending. Keep this component mounted so a refusal survives.
   if (!hold) return null;
   return (
     <Box data-tq-held-start="" className="tq-aui-summary" sx={{ flex: "0 1 auto", minHeight: 0, overflowY: "auto", px: 2.25, py: 1.25, borderBottom: "1px solid var(--tq-border, #e4e0d9)" }}>
       <Box sx={{ display: "flex", alignItems: "center", columnGap: 1.5, rowGap: 0.75, flexWrap: "wrap" }}>
         <Typography sx={{ flex: "1 1 260px", minWidth: 0, fontSize: 13.5, color: "var(--tq-text, #292824)" }}>{hold.line}{onRow ? ` ${heldPointer(hold)}` : ""}</Typography>
-        {!onRow && <Button size="small" variant={quiet ? "outlined" : "contained"} disableElevation disabled={busy} onClick={trust} data-tq-trust-sender="" {...TRUST_PRESS}
-          startIcon={busy ? <CircularProgress size={12} color="inherit" /> : null} sx={{ flexShrink: 0, fontSize: 12.5, minHeight: 30, textTransform: "none" }}>
-          {busy ? "Starting…" : hold.person || "Trust them"}</Button>}
+        {!does && press}
       </Box>
       {/* ...`does`: all the same press does, where it is asked once for all of it (MetaChat): whom else it trusts, and the other tasks it starts - those and no others */}
       {does?.people?.length > 0 && <Typography sx={{ fontSize: 13.5, mt: 0.75 }} data-tq-trust-people="">This also trusts {does.people.join(", ")}, whose words are on it too.</Typography>}
       {does?.starts?.length > 0 && <Typography sx={{ fontSize: 13.5, mt: 0.75 }} data-tq-trust-also="">This also starts {does.starts.length === 1 ? "their other task" : `their ${does.starts.length} other tasks`}: {does.starts.map((x) => x.title).join("; ")}.</Typography>}
-      {hold.after && <Typography variant="caption" sx={{ display: "block", color: "var(--tq-faint, #8a857b)", mt: 0.5 }} data-tq-trust-after="">{hold.after}</Typography>}
+      {hold.after && <Typography variant="caption" sx={{ display: "block", color: "var(--tq-faint, #8a857b)", mt: 0.5, ...(does ? { fontSize: 13.5, color: "inherit", mt: 0.75 } : {}) }} data-tq-trust-after="">{hold.after}</Typography>}
+      {does && press}
       {err && <Typography role="alert" variant="caption" sx={{ display: "block", color: "var(--tq-danger, #8a3646)", mt: 0.5 }}>{err}</Typography>}
     </Box>);
 }

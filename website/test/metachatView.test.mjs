@@ -147,6 +147,15 @@ test("a line pressed while its file uploads goes once the file is there, with it
   up({ path: "C:/x/quote.pdf" }); await until(() => lines().length); assert.deepEqual([lines()[0].text, lines()[0].attachments], ["Pro, see the quote", ["C:/x/quote.pdf"]]);
 });
 
+test("a file picked while a line is on its way stays in the box for the next one", { timeout: 60000 }, async (t) => {
+  world.decisions = []; world.talk = []; world.posts = []; world.rev += 1; fresh(); const page = (await mount())(() => {}), { el } = page; t.after(() => { page.close(); world.answer = world.talk = null; sessionStorage.clear(); });
+  let up, done; world.answer = (url) => new Promise((r) => { if (/prompt-file/.test(url)) up = r; else done = r; }); await until(() => box(el)); type(box(el), "what is left?"); sendIt(el); await until(() => done);
+  const drop = new window.Event("drop", { bubbles: true, cancelable: true }); Object.defineProperty(drop, "dataTransfer", { value: { files: [new window.File(["x"], "quote.pdf", { type: "application/pdf" })], types: ["Files"] } });
+  box(el).dispatchEvent(drop); await until(() => up); done({}); await until(() => box(el).value === ""); up({ path: "C:/x/quote.pdf" }); await sleep(200);
+  world.answer = () => ({}); type(box(el), "and this one"); await until(() => !$(el, "[data-tq-meta-send]").disabled); sendIt(el); await until(() => lines().length > 1);
+  assert.deepEqual(lines().map((x) => x.attachments), [[], ["C:/x/quote.pdf"]]);
+});
+
 test("two tabs hold their own drafts: the same words sent from each are two lines, each with its own files", { timeout: 60000 }, async (t) => {
   world.decisions = []; world.talk = []; world.posts = []; world.rev += 1; localStorage.clear(); sessionStorage.clear();
   const open = await mount(), a = open(() => {}); let b; t.after(() => { a.close(); b?.close(); world.answer = world.talk = null; localStorage.clear(); sessionStorage.clear(); });

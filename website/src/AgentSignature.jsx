@@ -29,7 +29,7 @@ function SignaturePreview({ pet, agent, first, base, plain, look, tone, saved = 
       const html = table.current.cloneNode(true);
       // Local blob URLs only work inside this window. Use the public mascot for email clients.
       html.querySelector("img").src = `https://taskuary.com/email/${pet}/${look}-${tone}.gif`;
-      await navigator.clipboard.write([new ClipboardItem({
+      await navigator.clipboard.write([new window.ClipboardItem({
         "text/html": new Blob([html.outerHTML], { type: "text/html" }),
         "text/plain": new Blob([plain], { type: "text/plain" }),
       })]);

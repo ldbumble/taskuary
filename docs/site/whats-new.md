@@ -2,6 +2,17 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.40 - 2026-12-29
+
+- Notes, switches and pick lists in the app's own look (#351)
+- A finished pull request task stays on the list until Next, his merge or not
+- A task whose pull request or issue ended upstream waits for Next, whoever ended it
+- The GitHub card says what really happens when an agent pushes (#352)
+- Every step says what the agent is doing, side by side, with its helpers (#353)
+- An agent signature with its mascot, visitors browsed by keyboard in Game, and a build that never pulls a page's files
+- Dual mode offers every model of an AI card, not only the one its box names
+- The animated signature's copy names the browser's clipboard item by its window
+
 ## 0.5.1.39 - 2026-12-29
 
 - MetaChat: a long text goes up over the chat's end and never moves it (#350)

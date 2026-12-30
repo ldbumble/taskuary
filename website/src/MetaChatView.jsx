@@ -97,7 +97,7 @@ function Composer({ stands, asked, busy, going, got, onSend, onTyped }) {
 
 // UNDER A LINE OF HIS: what came of it, and - while it is his to move - whom it goes to, once more, or let go
 function Under({ r, busy, onPress, onOpenTask }) {
-  const [at, setAt] = useState(false), does = (f) => async () => { setAt(true); await f(); setAt(false); }, off = busy || at, his = ["pick", "failed", "unfinished"].includes(r.state);
+  const [at, setAt] = useState(false), [err, setErr] = useState(""), does = (f) => async () => { setAt(true); setErr(""); setErr(await f() || ""); setAt(false); }, off = busy || at, his = ["pick", "failed", "unfinished"].includes(r.state);
   return <Box data-tq-meta-under={r.state} sx={{ mb: 2.5, mt: -1, textAlign: "right", fontSize: 12.5, color: his && r.state !== "pick" || r.state === "unsure" ? ALERT_INK : DIM }}>
     <span role="status">{receiptOf(r)}</span>{" "}
     {r.tid && <Box component="button" type="button" onClick={() => onOpenTask(r.tid)} sx={{ ...link, fontSize: 12.5 }}>Open the task</Box>}
@@ -105,6 +105,7 @@ function Under({ r, busy, onPress, onOpenTask }) {
       {r.among?.map((a) => <Button key={a.tid} variant="outlined" disabled={off} data-tq-meta-pick={a.tid} onClick={does(() => onPress(r, { tid: a.tid }))} sx={small}>{r.state === "pick" ? `Send to ${taskOf(a)}` : `Send again to ${taskOf(a)}`}</Button>)}
       {!r.among && <Button variant="outlined" disabled={off} data-tq-meta-again="" onClick={does(() => onPress(r, { again: true }))} sx={small}>{label("try_again")}</Button>}
       <Button disabled={off} data-tq-meta-letgo="" onClick={does(() => onPress(r, {}))} sx={small}>{label("let_go")}</Button></Box>}
+    {err && <div role="alert" data-tq-meta-press-err="" style={{ color: ALERT_INK, marginTop: 4 }}>{err}</div>}
   </Box>;
 }
 
@@ -222,7 +223,7 @@ function Item({ r, active: shows, focus, at, move, onDid, onReopen, onOpenTask }
 
 // ONE DECISION OF HIS HISTORY: whose it is, then its task's own card, wherever it now stands - waiting, pressed, failed, answered in its task. `open`:
 // the server still counts it as waiting. Its task is read while something can still come of it and MetaChat is on his screen, never after
-function Decision({ d, why, open, active: shows, onSettled, onOpenTask, focus, at, move, onSend }) {
+function Decision({ d, why, starts, open, active: shows, onSettled, onOpenTask, focus, at, move, onSend }) {
   const { box, head, near } = useBrought(focus, at), active = shows && near;
   const [over, setOver] = useState(false), live = active && (open || !over);
   const { list, load, failed } = useConversation(d.tid, live), [read, setRead] = useState(false), changed = useNewest(() => { load(); });
@@ -246,7 +247,7 @@ function Decision({ d, why, open, active: shows, onSettled, onOpenTask, focus, a
       : card ? <Conversation items={[{ ...card, kind: "card" }]} drawCard={draw} landing={landing} name="Agent" tid={d.tid} onChanged={changed} />
       : permit && open ? said(`${wants(d)}. Allow or refuse it in its task, on the terminal's own screen.`)
       : ask ? <AskedCard qs={ask.qs} onAnswer={waits ? answer : null} />
-      : found ? <HeldStart taskId={d.tid} hold={list.hold} onChanged={changed} />
+      : found ? <HeldStart taskId={d.tid} hold={list.hold} also={starts} onChanged={changed} />
       : failed ? null
       : over ? said(`This no longer waits on you: ${d.what}.`)
       : <CircularProgress size={18} sx={{ my: 2 }} />}
@@ -287,7 +288,7 @@ export default function MetaChatView({ onOpenTask, active = true }) {
     const why = await api.post("/api/metachat/turn", line, { timeout: 0 }).then(() => "", (e) => (e?.response?.status < 500 && e.response.data?.detail) || "This did not arrive, as far as is known. Sent again, it goes once.");
     await go(); setGoing(""); return got(line.line_id, read.current?.talk) ? "" : why;
   };
-  const press = async (r, body) => { setGoing(r.line); await api.post(`/api/metachat/line/${r.line}`, body, { timeout: 0 }).catch(() => {}); await go(); setGoing(""); };      // ...what came of it is on its row
+  const press = async (r, body) => { setGoing(r.line); const why = await api.post(`/api/metachat/line/${r.line}`, body, { timeout: 0 }).then(() => "", (e) => e?.response?.data?.detail || "That did not arrive. Try again."); await go(); setGoing(""); return why; };      // ...what came of it is on its row, and why it did not arrive under it
   const reply = !!data?.busy || !!going || ["begin", "move", "settle"].includes(step?.what) || step?.what === "on" && !table, begins = !!data && !step && (walk.on ? !table && (walk.ready ? typed && !going : waits.length > 0 || !!walk.left) : !!walk.ready);          // ...held by words he has not sent, the next is his to bring
   const down = () => { const e = room.current; if (e) e.scrollTop = e.scrollHeight; }, first = useRef(true);
   // ...what is said comes into view as it is said, and what came of it under it, unless he has scrolled away or it is news while a card of his stands there; and the page opens on its newest words
@@ -307,11 +308,12 @@ export default function MetaChatView({ onOpenTask, active = true }) {
   const stands = () => (table ? { at: table.id } : {});          // ...what is before him as he presses Enter
   const draw = (x) => (x.rows ? <Conversation key={x.rows[0].id} items={x.rows} name="MetaChat" tid={null} onChanged={go} />
         : x.under ? <Under key={`${x.under.id}:under`} r={x.under} busy={!!going} onPress={press} onOpenTask={onOpenTask} />
+        : x.again ? <p key={`${x.again.id}:again`} className="tq-mt-words" data-tq-meta-up-again={x.again.d.id}>{x.again.d.title} came up again further down.</p>
         : x.shown.news ? <News key={x.shown.id} r={x.shown} active={active} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onReopen={(r) => go1("reopen", r.id)} onOpenTask={onOpenTask} />
         : x.shown.sweep ? <Sweep key={x.shown.id} r={x.shown} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onWord={(r, word) => tell(r.id, "word", { word }).then(async (ok) => ok && (await go(), true))} onSettle={(r, word) => go1("settle", r.id, { word })} onReopen={(r, tid) => go1("reopen", r.id, { tid })} onOpenTask={onOpenTask} />
         : x.shown.item ? <Item key={x.shown.id} r={x.shown} active={active} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onDid={(r) => did(r.id)} onReopen={(r) => go1("reopen", r.id)} onOpenTask={onOpenTask} />
         : isDown(x.shown, table?.id, waits, settled) ? <Passed key={x.shown.d.id} d={x.shown.d} onShow={() => show(x.shown.d)} />
-        : <Decision key={x.shown.d.id} d={x.shown.d} why={x.shown.why} open={waits.some((w) => w.id === x.shown.d.id)} active={active} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onSettled={settle} onOpenTask={onOpenTask} onSend={send} />);
+        : <Decision key={x.shown.d.id} d={x.shown.d} why={x.shown.why} starts={waits.find((w) => w.id === x.shown.d.id)?.starts} open={waits.some((w) => w.id === x.shown.d.id)} active={active} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onSettled={settle} onOpenTask={onOpenTask} onSend={send} />);
   const head = headline(data || {}, late), start = begins && <Button variant="outlined" data-tq-meta-begin="" onClick={() => go1(walk.on && walk.ready ? "on" : "begin")} sx={small}>{label("walk")}</Button>;
   return <Box data-tq-metachat="" className="tq-mt" sx={{ mx: { xs: -1.5, md: -1.75 }, my: { xs: -1.5, md: -2.25 } }}>
     <h1 className="tq-mt-sr" aria-live="polite" data-tq-meta-head="">{!data ? (late ? head.rest : "Reading what is waiting…") : [head.needs, head.rest].filter(Boolean).join(" ")}</h1>

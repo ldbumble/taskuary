@@ -4263,7 +4263,7 @@ def his_words(kind: str, params: dict) -> dict:
 
 
 def setup_task(store, text: str, actor: str = 'owner', title: str = '', kind: str = SETUP_KIND,
-               agent_job: bool = False, repo: str = None, said: str = None, door: str = 'the Assistant chat', files=None, debate=None, swarm=None) -> dict:
+               agent_job: bool = False, repo: str = None, said: str = None, door: str = 'the Assistant chat', files=None, debate=None, swarm=None, made_=None) -> dict:
     """'Set up a report that...': a task with the owner's words in it, opened for the agent that can
     walk them through it. `kind` is 'general' for a walk-through and 'coding' for a hand-off the owner
     asked for (concierge's `coding_agent` verb), which is the only path that starts an agent in a checkout.
@@ -4282,7 +4282,8 @@ def setup_task(store, text: str, actor: str = 'owner', title: str = '', kind: st
     # leading verb off it, and "Add Erin to payroll" became "Erin to payroll" (the owner, 2026-10-11: no word lists)
     title = general.title_of(title) or general.title_of(words)
     from . import browserview
-    tid = store.create_task({'Title': title, 'Summary': own, 'Goal': own, 'Files': list(files or []), 'Kind': kind, 'Status': 'open', 'Priority': 'normal', 'OriginBase': 'owner',
+    with store.one_write():          # ...with whoever asked for it told in the same write: stopped after it, it is never made twice
+        tid = store.create_task({'Title': title, 'Summary': own, 'Goal': own, 'Files': list(files or []), 'Kind': kind, 'Status': 'open', 'Priority': 'normal', 'OriginBase': 'owner',
                              # a CODING hand-off is the owner's own job, not a Taskuary set-up: marked
                              # assistant:setup it read as "Taskuary's own work" and opened in Taskuary's
                              # checkout, whatever it was about (the owner, 2026-09-24: an issue in another repository)
@@ -4294,6 +4295,7 @@ def setup_task(store, text: str, actor: str = 'owner', title: str = '', kind: st
                              # the checkout the owner confirmed on the card is the override (terminal.repo_tag)
                              'Tags': browserview.WANTS if kind == SETUP_KIND and not agent_job else (f'repo:{repo}' if repo else '')}, actor,
                             **({'swarm': swarm} if swarm else {}), **({'debate': json.dumps(debate)} if debate else {}))
+        if made_: made_(tid)
     # ...and a file he attached is the task's own, in its folder, named there (outputs.take_in_ask - New's own road too)
     from . import outputs
     files = outputs.take_in_ask(store, tid, actor)
@@ -4615,8 +4617,7 @@ def handoff_task(store, text: str, kind: str = 'coding', actor: str = 'owner', t
     # ...TITLED BY WHAT IT IS: the job as written (his words at New; the model's at the Assistant), never his sentence around it - 'Start a
     # new task "find a dentist ..."' was the title of the dentist task (walk 9, 44)
     made = setup_task(store, job if kind == 'general' else brief, actor, title=title or _handoff_title(store, tid, general.his_line(job)['text']), kind=kind, agent_job=kind == 'general',
-                      repo=repo, said=said, door=door or 'the Assistant chat', files=files, **({'swarm': swarm} if swarm else {}), **({'debate': debate} if debate else {}))
-    if made_: made_(made['taskId'])
+                      repo=repo, said=said, door=door or 'the Assistant chat', files=files, made_=made_, **({'swarm': swarm} if swarm else {}), **({'debate': debate} if debate else {}))
     if kind == 'general':
         # ...AT WORK FROM THE MOMENT IT IS MADE (the bug hunt, 2026-11-12: New opened the task at once, and for the seconds its outputs were
         # read before the first turn it said "agent done" with Mark done lit, over an agent that had not begun): a start in flight, as
@@ -5876,7 +5877,8 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
     typed = text
     # ...and only where numbered chips ARE drawn - the phone, or a card under its line. An item drawn as its task's view shows the task's
     # own row, with no numbers and not those chips: "2" over TQ-1141 became Mark done, a button not on screen, and closed it (2026-10-26)
-    numbered = not routes() or not (item and item.get('tid') and item.get('kind') not in TASK_VIEW_NOT)
+    from . import metachat, railwalk
+    numbered = railwalk.seat() != metachat.SEAT and (not routes() or not (item and item.get('tid') and item.get('kind') not in TASK_VIEW_NOT))          # ...MetaChat draws no numbers
     if item and numbered and text.strip().lstrip('#').rstrip('.').strip().isdigit():
         words = [c['label'] for c in chips_for(store, item)]
         i = int(text.strip().lstrip('#').rstrip('.').strip())
@@ -5947,6 +5949,7 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
                       + (f"CONVERSATION SO FAR:\n{so_far}\n\n" if so_far else '')
                       # ...the row's buttons are the CANVAS's now, by id; the Advisor's evidence stays, for "why?"
                       + ((f"{adv}\n\n" if (adv := _advice_block(store, item, adv_d)) else '') if item else '')
+                      + (f"{was}\n\n" if meta and (was := metachat.before_him(store)) else '')
                       + f"{OWNER_SAYS}{text}\n"
                       # A PICTURE WITH THE LINE (the owner, 2026-09-30): an API brain sees it, a CLI brain reads the file it names
                       + (f"{shown_files(images)}\n" if images else '')

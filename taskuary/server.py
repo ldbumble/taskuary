@@ -2522,13 +2522,16 @@ def task_run_stop(task_id: int, run: str, request: Request):
     return {**current, 'stopped_now': stopped}
 
 @app.post('/api/tasks/{task_id}/trust')
-def task_trust(task_id: int, scope: str = '', seen: str = ''):
+def task_trust(task_id: int, scope: str = '', seen: str = '', also: str = None):
     """The owner vouches for everything on this task so far (origin.raise_to). Not on guard.AGENT_WRITES, so a session
     cannot vouch for itself; a stranger who writes afterwards lowers it again. `scope` 'org': for the sender's whole organisation
     (senders.trust_org) - everyone at that domain, by mail or Teams, from now on. `seen`: the messages the Trust he pressed was drawn for
-    (senders.unvouched) - others on the task by now, and nobody is trusted: he reads the new state first."""
+    (senders.unvouched) - others on the task by now, and nobody is trusted: he reads the new state first.
+    `also`: the other tasks the card said this press starts, where it said so (origin.starts_too) - others by now, and nothing starts either."""
     from . import origin, senders, ingest as _ing
     if not store.get_task(task_id): raise HTTPException(404, 'task not found')
+    if also is not None and {int(x) for x in also.split(',') if x.strip().isdigit()} != set(origin.starts_too(store, task_id)):
+        raise HTTPException(409, 'What this starts changed since you saw it, so nobody was trusted. It is up to date now: press again if you still want it.')
     # ...a press that lifts nothing starts nothing new (pressed twice, or on the phone and the desk) - it hands only what was never given (_trusted_starts)
     lifts = store.task_has_tag(task_id, _ing.HOLD_TAG) or origin.of_task(store, task_id)[0] == 'stranger'
     h = origin.hold(store, task_id) or {}

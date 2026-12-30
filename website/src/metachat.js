@@ -74,11 +74,11 @@ export const adviceOf = (r, mine = {}) => Object.fromEntries((r.sweep || []).map
 export const wordStands = (word) => Object.values(word).every((w) => w.is !== "later" || !!w.until);
 
 // HIS CONVERSATION, in the order it was: [{ rows }] as the chat draws them, [{ under }] a line of his with something to say or press under it, [{ shown }]
-// what was brought up (metawalk) - the same decision brought up again stands at its newest place alone
+// what was brought up (metawalk) - the same decision brought up again is drawn at its newest place, with a line where it stood before
 const rowOf = (r) => (r.role === "user" ? { kind: "line", id: r.id, text: r.text, at: r.at, files: r.files } : { kind: "turn", id: r.id, at: r.at, state: "done", cards: [], steps: [{ k: "said", id: `${r.id}:s`, text: r.text }] });
 export function laid(talk = []) {
   const out = [], put = (x) => (x.rows && out.at(-1)?.rows ? out.at(-1).rows.push(...x.rows) : out.push(x)), newest = new Map(talk.filter((r) => r.d).map((r) => [r.d.id, r.id]));
-  for (const r of talk) { if (r.role !== "shown") { put({ rows: [rowOf(r)] }); if (receiptOf(r)) put({ under: r }); } else if (!r.d || newest.get(r.d.id) === r.id) put({ shown: r }); }
+  for (const r of talk) { if (r.role !== "shown") { put({ rows: [rowOf(r)] }); if (receiptOf(r)) put({ under: r }); } else put(!r.d || newest.get(r.d.id) === r.id ? { shown: r } : { again: r }); }
   return out;
 }
 // WHAT HIS MOVING ON DID to a thing shown (metawalk._leave), said once under it

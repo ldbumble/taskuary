@@ -200,6 +200,14 @@ test("a line that did not finish is read again by its own row", { timeout: 60000
   fire(await until(() => $(page.el, "[data-tq-meta-again]")), "click"); await until(() => world.posts.length); assert.deepEqual(world.posts[0].slice(0, 2), ["/api/metachat/line/l9", { again: true }]);
 });
 
+test("a press under his line that did not arrive says so there, and goes once it is heard", { timeout: 60000 }, async (t) => {
+  world.decisions = []; world.posts = []; world.talk = [{ id: "l9", role: "user", line: "l9", text: "clear the FYIs", state: "unfinished" }]; world.rev += 1;
+  world.answer = (u) => { if (u.includes("/line/")) throw Object.assign(new Error("no"), { response: { status: 409, data: { detail: "That line was moved on already." } } }); return { ok: true }; };
+  fresh(); const page = (await mount())(() => {}); t.after(() => { page.close(); world.talk = null; world.answer = null; localStorage.clear(); });
+  fire(await until(() => $(page.el, "[data-tq-meta-again]")), "click"); assert.equal((await until(() => $(page.el, "[data-tq-meta-press-err]"))).textContent, "That line was moved on already.");
+  world.answer = null; fire($(page.el, "[data-tq-meta-again]"), "click"); await until(() => !$(page.el, "[data-tq-meta-press-err]"));
+});
+
 test("a choice pressed on its card goes the one way his typed answer does, bound to the question he saw", { timeout: 60000 }, async (t) => {
   const q = Q(6, 0); world.decisions = [q]; world.lists[6] = turn(6, asked(0), { resting: true }); world.posts = []; world.rev += 1;
   fresh(); const page = (await mount())(() => {}), { el } = page; t.after(() => page.close());
@@ -254,14 +262,14 @@ test("a settled card is read no more, and one hidden with the tab reads nothing"
 });
 
 test("a stranger's Trust covers what its line had read, and a landing press names the work he saw", { timeout: 60000 }, async (t) => {
-  const T = { ...d(11, "Printer quote"), id: "11:trust:11:1", key: "trust:11:1", sort: "trust", rids: [], what: "Trust Ray" }, L = { ...d(12, "Fix rounding"), id: "12:land:5", key: "land:5", sort: "land", rids: [], what: "the branch" };
+  const T = { ...d(11, "Printer quote"), id: "11:trust:11:1", key: "trust:11:1", sort: "trust", rids: [], what: "Trust Ray", starts: [{ tid: 14, title: "Parking plan" }] }, L = { ...d(12, "Fix rounding"), id: "12:land:5", key: "land:5", sort: "land", rids: [], what: "the branch" };
   world.decisions = [T, L]; world.posts = []; world.rev += 1;
   world.lists[11] = { items: [], hold: { line: "You have not trusted ray@other.example yet.", person: "Trust Ray", seen: "ab12" } };
   world.lists[12] = { items: [{ kind: "turn", id: "t:1", state: "done", steps: [], cards: [{ id: "land:5", kind: "card", what: "land", status: "pending" }] }] };
   world.landing = { ask: true, own: true, ahead: 1, changed: 1, plus: 2, minus: 1, files: [], branch: "fix-rounding", base: "master", shown: "a@1", answers: [{ how: "merge", label: "Merge commit" }], proposal: { how: "merge", why: "ready" } };
   fresh(); const page = (await mount())(() => {}), { el } = page; t.after(() => { page.close(); window.close(); });
-  await showIt(el, T.id); press(await until(() => $(el, "[data-tq-held-start]")), "Trust Ray"); await until(() => world.posts.length);
-  assert.deepEqual([world.posts[0][0], world.posts[0][2].params], ["/api/tasks/11/trust", { seen: "ab12" }]);
+  await showIt(el, T.id); const line = await until(() => $(el, "[data-tq-held-start]")); assert.match(line.textContent, /also starts their other task: Parking plan\./); press(line, "Trust Ray"); await until(() => world.posts.length);
+  assert.deepEqual([world.posts[0][0], world.posts[0][2].params], ["/api/tasks/11/trust", { seen: "ab12", also: "14" }]);
   await showIt(el, L.id); fire(await until(() => $(el, '[data-tq-press="merge"]')), "click"); await until(() => world.posts.length > 1);
   assert.deepEqual(world.posts[1].slice(0, 2), ["/api/tasks/12/landing", { how: "merge", shown: "a@1" }]);
 });

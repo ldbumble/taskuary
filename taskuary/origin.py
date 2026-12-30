@@ -545,7 +545,20 @@ def heard(store, tid, msgs=None) -> list:
 # ...TRUST IS A PRESS ON A PERSON, NOT A TASK (the owner, 2026-11-11: "Trust starts the held agent"; the roads audit, 2026-11-19 #6): Omar
 # Keller held on two tasks, trusted on one, stayed held on the other until a second Trust. The press remembers him (senders.vouch, read by
 # of_message on every task); these two say which of his other tasks it released, so the press starts them too
-def held_tasks(store, but=None, whole: bool = False) -> set:
+def starts_too(store, tid: int) -> list:
+    "The other tasks a Trust on `tid` lets go, before it is pressed: those held for nobody but who wrote on it, or rides in it forwarded (senders.vouch)."
+    def who(ms):
+        from .ingest import is_ours
+        ms = [m for m in ms if not is_ours(m)]
+        return {k for m in ms if (k := senders.chat_key(m))} | {a for m in ms if '@' in (a := str((senders.outsider(store, senders.row_msg(m), mid=m.get('MessageId')) or {}).get('addr') or '').strip().lower())}
+    h = hold(store, tid)
+    if not h or not h.get('seen'): return []
+    known, out = who(m for m in store.list_messages(tid) if str(m.get('Channel') or '').lower() != 'github'), []          # ...GitHub's is a trust of that one task
+    for t in sorted(held_tasks(store, but=tid, settle=False)):
+        mids = set((hold(store, t) or {}).get('mids') or ())
+        if who(m for m in store.list_messages(t) if m['MessageId'] in mids) <= known: out.append(t)
+    return out
+def held_tasks(store, but=None, whole: bool = False, settle: bool = True) -> set:
     """The open tasks an untrusted sender's words hold now, other than `but` - read before a Trust press on `but`. A TRUST IS A PERSON'S (the
     owner, 2026-12-14: "all buttons instant" - Trust judged every held task in the home again, ~5,000 statements and a third of a second on a
     home of 300 strangers' tasks, for the two its person wrote): the press remembers whoever wrote on `but`, and the outside author a mail of
@@ -556,7 +569,7 @@ def held_tasks(store, but=None, whole: bool = False) -> set:
     # ...ORIGIN IS WRITTEN BY THE CHAT LOG'S WORKER (judge, chatlog._job): a Trust pressed a beat after a sender's second mail landed read that
     # task as never judged and left it held - what the writes before this read queued is written first (chatlog.settled), and one the app
     # stopped before judging has no origin yet: it is judged here like the rest
-    chatlog.settled()
+    if settle: chatlog.settled()          # ...never by a page's read, which waits on no writer
     q, p = "SELECT TaskId FROM task WHERE Status NOT IN ('done', 'dropped') AND (Origin='stranger' OR Origin IS NULL OR Tags LIKE ?)", [f'%{HOLD_TAG}%']
     from .ingest import is_ours
     # ...whoever wrote on it but him (vouch remembers none of his own): his address is on half his mail, and every task with it was judged

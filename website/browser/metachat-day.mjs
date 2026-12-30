@@ -34,12 +34,13 @@ try {
   await api("/api/fixture/day/notices", { subjects: ["The lift is fixed", "New parking plan", "The canteen is shut on Friday"] }); await api("/api/fixture/day/model", { model: "on" });
   const quiet = await tab(); await scene(quiet, "only-news", async () => { say("only things to know: he can start", !!(await quiet.$("[data-tq-meta-begin]"))); await click(quiet, "[data-tq-meta-begin]"); say("told in ms", await until(() => quiet.$("[data-tq-meta-move]"))); await sleep(2500); say("read", await read()); say("on the table", name((await now()).row)); });
   await h.close(); h = await startHarness({ fresh: true });
-  await api("/api/fixture/day/world", {}); await api("/api/fixture/day/tasks", { n: 200 }); await api("/api/fixture/day/notices", { subjects: Array.from({ length: 150 }, (_, i) => `Building note ${i + 1}`) }); await api("/api/fixture/day/model", { model: "on" });
+  await api("/api/fixture/day/world", {}); await api("/api/fixture/day/tasks", { n: 200 }); await api("/api/fixture/day/notices", { subjects: Array.from({ length: 150 }, (_, i) => `Building note ${i + 1}`) }); await api("/api/fixture/day/model", { model: "on", swept: true });
   let a = await tab(), b = await tab();
   await scene(a, "start", async () => { say("opened: on the table", name((await now()).row)); await click(a, "[data-tq-meta-begin]"); say("the first thing came in ms", await until(() => a.$("[data-tq-meta-move]"))); await sleep(2500); say("on his screen", await screen(a)); say("read, before he opened a heading", await read()); });
   for (let i = 0; i < 12 && !(await now()).row?.news; i++) say("move on", await move(a));          // ...what comes first is the coordinator's to pick
   if ((await now()).row?.news) await scene(a, "reading", async () => { await click(a, '[data-tq-meta-under-of="FYI"]'); await sleep(1500); say("read, with FYI opened", await read());
     for (let i = 0; i < 4; i++) { await a.mouse.move(700, 400); await a.mouse.wheel({ deltaY: 500 }); await sleep(1000); } await sleep(1500); say("read, after he scrolled", await read()); });
+  await api("/api/fixture/day/model", { model: "on", swept: false });
   for (let i = 0; i < 12 && !(await now()).row?.sweep; i++) say("move on", await move(a));
   await scene(a, "list", async () => { say("the list", await words(a)); await a.select("[data-tq-meta-old] select", "wanted"); await sleep(1500); await b.bringToFront(); await sleep(1500); say("the second tab has his choice", [await words(b), (await words(a))]); await a.bringToFront();
     { const s = await now(); await api("/api/metachat/focus", { do: "show", id: s.waits[0].id }); } await until(async () => !!(await now()).row?.d); await sleep(1500); say("over it", [name((await now()).row), await screen(a)]);

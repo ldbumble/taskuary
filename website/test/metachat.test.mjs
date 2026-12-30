@@ -82,10 +82,10 @@ test("its words: what he is asked, and the top in one sentence", () => {
   assert.deepEqual([headline({}, true), headline({ on_you: 1 }, true)], [{ needs: "", rest: "Not up to date." }, { needs: "One thing needs you.", rest: "Not up to date." }]);
 });
 
-test("what is said and what was brought up stand in the order they came, one decision at its newest place alone", () => {
+test("what is said and what was brought up stand in the order they came, one decision at its newest place, a line where it was before", () => {
   const talk = [{ id: "s1", role: "shown", d: A }, { id: "l1", role: "user", text: "Hi", state: "done" }, { id: "c2", role: "assistant", text: "Hello" }, { id: "s2", role: "shown", item: { key: "k" } }, { id: "s3", role: "shown", d: A },
     { id: "l2", role: "user", text: "Book it", state: "has", ref: "TQ-0003", title: "Venue" }];
-  assert.deepEqual(laid(talk).map((x) => (x.shown ? x.shown.id : x.under ? `under ${x.under.id}` : x.rows.map((r) => r.id).join("+"))), ["l1+c2", "s2", "s3", "l2", "under l2"]);
+  assert.deepEqual(laid(talk).map((x) => (x.shown ? x.shown.id : x.again ? `again ${x.again.id}` : x.under ? `under ${x.under.id}` : x.rows.map((r) => r.id).join("+"))), ["again s1", "l1+c2", "s2", "s3", "l2", "under l2"]);
 });
 
 test("what his moving on did is said once, with why", () => {

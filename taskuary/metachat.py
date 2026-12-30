@@ -57,7 +57,18 @@ def decisions(store, tasks: dict, status: dict) -> list:
         now[tid] = (mark, got)
         out += got
     _KEPT[store] = {tid: kept for tid, kept in now.items() if tid not in (card.UNREAD.get() or ())}
-    return sorted(out, key=lambda d: (d['state'] != 'pending', d['kind'] == QUESTION, d['since'] or float('inf'), d['id']))
+    return _by_person(store, sorted(out, key=lambda d: (d['state'] != 'pending', d['kind'] == QUESTION, d['since'] or float('inf'), d['id'])))
+def _by_person(store, ds) -> list:
+    "A Trust is one press on a person: it is asked once, with the other tasks it `starts` on it, and none of those asks again beside it."
+    from . import origin
+    out, with_ = [], set()
+    for d in ds:
+        if d['sort'] == 'trust':
+            if d['tid'] in with_: continue
+            d = {**d, 'starts': [{'tid': t, 'title': (store.get_task(t) or {}).get('Title') or task_ref(t)} for t in origin.starts_too(store, d['tid'])]}
+            with_ |= {x['tid'] for x in d['starts']}
+        out.append(d)
+    return out
 
 
 def _counts(rows) -> dict:
@@ -155,10 +166,11 @@ def turn(store, lid: str, text: str, files=(), to: int = None, target: str = Non
 def _go(store, op, llm=None) -> dict:
     from . import metawalk
     p = _params(op); to = p['to'] or addressed(p['text'])
-    if to: _send(store, op, int(to))          # ...whom it is for is said: that is never a move on
+    if p.get('made'): _read(store, op, llm, '')          # ...it is that task already, whatever a model would read in it now
+    elif to: _send(store, op, int(to))          # ...whom it is for is said: that is never a move on
     else:
-        with metawalk.one_step(): asks = metawalk.asks(store, p['text'], p['at'], llm)
-        _read(store, op, llm, asks)
+        # ...one limit for all his line asks of models; a file is the Assistant's to look at, whose words are read without it here
+        with metawalk.one_step(): _read(store, op, llm, '' if p['files'] else metawalk.asks(store, p['text'], p['at'], llm))
     return _became(store, store.get_operation(op['OpId']))
 
 
@@ -167,12 +179,13 @@ def _read(store, op, llm, asks: str):
     from . import concierge, metawalk, railwalk, say
     p, at, whom = _params(op), _OP.set(op), _FOR.set(to := [])
     try:
+        if p.get('made'): _start(store, op, ''); _move(store, op, 'done'); return
         _whole(p)
         if asks == 'answers':
             d = metawalk.question(store, p['at']); op = _move(store, op, 'running', answers=[d['tid'], d['target']])
             if op: _send(store, op, d['tid'])
             return
-        if not _walked(store, p, '' if p['files'] else asks, llm):
+        if not _walked(store, p, asks, llm):
             with _TURN, railwalk.seated(SEAT): concierge.say(store, p['text'] or 'What is this?', key=metawalk.table(store, p['at']), llm=llm, images=p['files'] or None, line=op['OpId'])
         # ...once its turn is over, with none of that turn's locks held
         if to and to[0] == 'new': _start(store, op, to[1])

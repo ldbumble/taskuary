@@ -414,11 +414,25 @@ def test_words_about_no_task_he_has_start_one_with_his_words_and_say_where(w, ki
 def test_a_line_that_made_its_task_before_a_restart_is_that_task_and_makes_no_other(w):
     s, c = w; tid = task(s, 'Look into the hall')
     def cut(*a, made_, **kw): made_(tid); raise KeyboardInterrupt
-    ai = brain('CALL: ' + json.dumps({'kind': 'regular_agent', 'params': {'text': 'x'}}))
+    ai = brain('CALL: ' + json.dumps({'kind': 'regular_agent', 'params': {'text': 'x'}})); no = mock.Mock(side_effect=AssertionError('read again'))
     with mock.patch.object(concierge, 'handoff_task', cut), pytest.raises(KeyboardInterrupt): metachat.turn(s, 'l1', 'look into the hall', llm=ai)
-    with mock.patch.object(metachat, '_BOOT', 'another'), mock.patch.object(concierge, 'handoff_task', side_effect=AssertionError('a second one')), mock.patch.object(concierge, 'brain', lambda *a, **k: ai):
+    with mock.patch.object(metachat, '_BOOT', 'another'), mock.patch.object(concierge, 'handoff_task', side_effect=AssertionError('a second one')), mock.patch.object(concierge, 'brain', lambda *a, **k: no):
         assert his(c)[-1]['state'] == 'unfinished' and press(c, 'l1', again=True) == 200
-    assert f'](#task={tid}) was made' in read(c)['talk'][-1]['text']
+    assert f'](#task={tid}) was made' in read(c)['talk'][-1]['text'] and not no.called
+
+
+def test_a_task_and_the_line_it_came_from_are_kept_together_or_not_at_all(w):
+    s, _ = w; n = len(s.list_tasks())
+    def stops(tid): raise KeyboardInterrupt
+    with pytest.raises(KeyboardInterrupt): concierge.setup_task(s, 'look into the hall', kind='general', agent_job=True, made_=stops)
+    assert len(s.list_tasks()) == n
+
+
+def test_a_file_he_adds_under_a_question_is_no_answer_a_quick_model_gives_for_him(w):
+    s, c = w; tid = task(s, 'Renew the plan'); question(s, c, tid, '09:00'); c.post('/api/metachat/focus', json={'do': 'begin'}); from taskuary import metawalk
+    with mock.patch.object(concierge, 'brain', lambda *a, **k: None): f = metawalk.state(s)['focus'] or metawalk.advance(s) or metawalk.state(s)['focus']
+    metachat.turn(s, 'l1', 'is this the cheaper one?', [paper()], at=f, llm=lambda system, *a, **k: '{"answers": true}' if system == metawalk.LEAVES else 'It is.')
+    assert read(c)['decisions'][0]['kind'] == 'question' and read(c)['talk'][-1]['text'] == 'It is.'
 
 
 @pytest.mark.parametrize('kind', ['regular_agent', 'coding_agent'])

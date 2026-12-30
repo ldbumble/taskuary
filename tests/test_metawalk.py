@@ -637,9 +637,48 @@ def test_a_reply_is_explained_by_the_message_it_answers_and_not_by_a_later_one(w
 
 
 def test_a_trust_says_what_else_it_starts(w, monkeypatch):
-    s, c = w; a, b, other = (task(s, x) for x in ('Order badges', 'Reconcile the feed', 'Parking'))
-    monkeypatch.setattr(metawalk.origin, 'hold', lambda st, t: {'who': 'Omar Keller' if t == other else 'Gail Moreno'}); monkeypatch.setattr(metawalk.origin, 'held_tasks', lambda st, but: {b, other})
-    assert metawalk._trusts_too(s, {'sort': 'trust', 'tid': a}) == ['Reconcile the feed'] and metawalk._trusts_too(s, {'sort': 'email', 'tid': a}) == []
+    from taskuary import origin
+    s, c = w; started = []; monkeypatch.setattr(server, '_trust_start', lambda t, *a: started.append(t) or (t, ''))
+    def held(title, *who):
+        t = s.create_task({'Title': title, 'Kind': 'general', 'Status': 'open', 'Origin': 'stranger'}, 'triage')
+        for n, x in enumerate(who): s.add_message({'TaskId': t, 'Channel': 'email', 'SourceName': 'alex@northwind.example', 'FromName': x, 'FromEmail': f'{x}@vendor.example', 'Subject': title, 'BodyText': 'Please do it.', 'ExternalId': f'{title}{n}', 'ConversationId': title, 'SentAt': '2026-12-27 09:00:00', 'Direction': 'in', 'Status': 'routed'})
+        return t
+    a, b, both, other = held('Order badges', 'gail'), held('Reconcile the feed', 'gail'), held('Both of them', 'gail', 'omar'), held('Parking', 'omar')
+    trusts = lambda: [d for d in read(c)['decisions'] if d['sort'] == 'trust']
+    assert origin.starts_too(s, a) == [b], 'never one that is held for somebody else as well'
+    d = next(d for d in trusts() if d['tid'] == a); assert d['starts'] == [{'tid': b, 'title': 'Reconcile the feed'}] and b not in [x['tid'] for x in trusts()], 'one press on a person is asked once'
+    seen, press = origin.hold(s, a)['seen'], lambda also: c.post(f'/api/tasks/{a}/trust', params={'seen': origin.hold(s, a)['seen'], 'also': also})
+    late = held('Came in since', 'gail'); r = press(str(b)); assert r.status_code == 409 and 'nobody was trusted' in r.json()['detail'] and not started and origin.hold(s, a), 'more than he was shown: nothing starts'
+    r = press(f'{b},{late}'); assert r.status_code == 200 and sorted(r.json()['released']) == [b, late] and origin.hold(s, both) and origin.hold(s, other), 'what it starts is what it said'
+
+
+def test_the_first_model_that_reads_his_line_hears_what_he_was_told_before_it(busy, monkeypatch):
+    s, c, _ = busy; heard = []
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda system, user, *x, **y: json.dumps({'rows': [r['row'] for r in map(json.loads, (z for z in user.split('\n') if z.startswith('{'))) if r.get('section') == 'FYI'], 'why': 'The walnut desk goes on Friday.'}) if system == metawalk.PICKS else '{}')
+    go(c, 'begin'); f = on(c); assert f['why'] == 'The walnut desk goes on Friday.'
+    metachat.turn(s, 'l1', 'why does that matter?', at=f['id'], llm=lambda system, user, *a, **k: '{}' if system == metawalk.LEAVES else heard.append(user) or 'It is yours.'); assert 'walnut desk' in heard[0]
+
+
+def test_a_number_he_types_is_that_number(busy, monkeypatch):
+    s, c, _ = busy; heard = []
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda system, user, *x, **y: json.dumps({'rows': [next(r['row'] for r in map(json.loads, (z for z in user.split('\n') if z.startswith('{'))) if r.get('section') == 'FYI')], 'why': 'Only to know.'}) if system == metawalk.PICKS else '{}')
+    go(c, 'begin'); assert 'item' in on(c)
+    monkeypatch.setattr(concierge, 'chips_for', lambda *a, **k: [{'label': 'Mark done'}])
+    metachat.turn(s, 'l1', '1', at=on(c)['id'], llm=lambda system, user, *a, **k: '{}' if system == metawalk.LEAVES else heard.append(user) or 'One what?'); assert heard[0].rstrip().endswith('1') and 'Mark done' not in heard[0].split('\n')[-2:]
+
+
+def test_what_moved_while_the_model_thought_is_not_explained_by_what_it_read(w, monkeypatch):
+    s, c = w; tid = task(s, 'Training dates', Summary='The dates of the training.'); r = email(s, c, tid, 'erin@northwind.example', '09:00')
+    def ai(system, user, *a, **k): s._exec('UPDATE review SET DraftText=? WHERE ReviewId=?', ('Neither day works.', r)); return json.dumps({'rows': [1], 'why': 'It offers Tuesday.'})
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: ai); go(c, 'begin'); assert on(c)['d']['rids'] == [r] and 'Tuesday' not in on(c)['why'] and 'dates of the training' in on(c)['why']
+
+
+def test_a_typed_next_has_one_limit_with_what_it_brings(jobs, monkeypatch):
+    s, c, t = jobs; monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None); go(c, 'begin'); monkeypatch.setattr(metawalk, 'ANSWER_IN', 1.); gate = threading.Event()
+    def ai(system, *a, **k):
+        if system == metawalk.LEAVES: time.sleep(.7); return '{"leaves": true}'
+        gate.wait(20); return '{}'
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: ai); at = time.monotonic(); metachat.turn(s, 'l1', 'next', at=on(c)['id'], llm=ai); took = time.monotonic() - at; gate.set(); assert took < 1.6
 
 
 def test_what_he_writes_the_second_a_card_comes_up_stands_under_it(w):

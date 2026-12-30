@@ -8096,7 +8096,7 @@ def metachat_turn(body: MetaTurnBody):
     except general.Stale as e: raise HTTPException(409, str(e))
     except ValueError as e: raise HTTPException(422, str(e))
 
-class MetaFocusBody(BaseModel): do: str; id: str | None = None; tid: int | None = None; word: dict[str, dict] | None = None; done: bool = False; said: str | None = None; line_id: str | None = None
+class MetaFocusBody(BaseModel): do: str; id: str | None = None; tid: int | None = None; word: dict[str, dict] | None = None; done: bool = False; said: str | None = None; line_id: str | None = None; unseen: list[str] = []
 
 @app.post('/api/metachat/focus')
 def metachat_focus(body: MetaFocusBody):
@@ -8107,7 +8107,7 @@ def metachat_focus(body: MetaFocusBody):
     _talks_here(); metachat.PRESS.set(body.line_id)
     his = {'said': (body.said[:120], body.line_id)} if body.said else {}          # ...the words on what he pressed, his line there as one he typed is
     if body.do in ('reopen', 'show', 'settle', 'word', 'move', 'fresh'):
-        try: metawalk.fresh(store) if body.do == 'fresh' else metawalk.move(store, body.id, body.done, **his) if body.do == 'move' else metawalk.show(store, body.id, **his) if body.do == 'show' else metawalk.word(store, body.id, body.word or {}) if body.do == 'word' else metawalk.reopen(store, body.id, body.tid) if body.do == 'reopen' else metawalk.settle(store, body.id, body.word or {}, **his)
+        try: metawalk.fresh(store) if body.do == 'fresh' else metawalk.move(store, body.id, body.done, unseen=body.unseen, **his) if body.do == 'move' else metawalk.show(store, body.id, **his) if body.do == 'show' else metawalk.word(store, body.id, body.word or {}) if body.do == 'word' else metawalk.reopen(store, body.id, body.tid) if body.do == 'reopen' else metawalk.settle(store, body.id, body.word or {}, **his)
         except LookupError as e: raise HTTPException(409, e.args[0])
     elif body.do == 'did': metawalk.did(store, body.id)
     elif body.do in ('begin', 'on'): (metawalk.begin if body.do == 'begin' else metawalk.advance)(store, **his)

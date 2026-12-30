@@ -990,6 +990,12 @@ def test_what_was_advised_before_it_changed_is_not_said_of_it_now(w):
 
 
 # ── what the review of 2026-12-30 left open ───────────────────────────────────
+def test_next_reads_the_lines_he_was_shown_and_brings_the_folded_ones_up_again(w, monkeypatch):
+    s, c = w; over(monkeypatch)
+    for n in ('The lift is fixed', 'The office is closed', 'New badges'): notice(s, n, n)
+    go(c, 'begin'); f = on(c); hid = [x['key'] for x in f['news'] if x['title'] == 'New badges']; assert len(f['news']) == 3 and hid
+    go(c, 'move', f['id'], unseen=hid); assert len(next(r for r in read(c)['talk'] if r['id'] == f['id'])['came']['keys']) == 2
+    walkworld.reconcile(s); go(c, 'on'); g = on(c); assert [x['title'] for x in g.get('news') or [g['item']]] == ['New badges']
 def test_back_from_the_phone_the_tab_shows_what_stands_as_it_is_now(w, monkeypatch):
     from taskuary import remote_assistant as ra
     s, c = w; over(monkeypatch); t = task(s, 'Order a scanner'); walkworld.reconcile(s); go(c, 'begin'); f = on(c); assert f['item']['tid'] == t

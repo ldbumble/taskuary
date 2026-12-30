@@ -132,9 +132,11 @@ function Says({ r, focus, at, move }) { const { box, head } = useBrought(focus, 
 function News({ r, active, focus, at, move, onReopen, onOpenTask }) {
   const flip = (set) => (k) => set((o) => { const n = new Set(o); if (!n.delete(k)) n.add(k); return n; }), { box, head } = useBrought(focus, at), by = newsBy(r.news);
   const [open, setOpen] = useState(() => new Set()), [shut, setShut] = useState(() => new Set()), turn = flip(setOpen), fold = flip(setShut);
+  // ...and the lines folded before he saw them, until he opens their heading: his Next is no word on those (metawalk.move `unseen`)
+  const never = useRef(new Set()); at.unseen = { ...at.unseen, [r.id]: () => r.news.filter((c) => never.current.has(c.under)).map((c) => c.key) }; by.forEach(({ under }) => { if (never.current.has(under) && !shut.has(under)) never.current.delete(under); });
   useLayoutEffect(() => { let over = box.current.offsetHeight - (roomOf(box.current)?.clientHeight || Infinity);
     const long = [...box.current.querySelectorAll("[data-tq-meta-lines]")].sort((a, b) => b.offsetHeight - a.offsetHeight).filter((e) => { const fold = over > 0; over -= e.offsetHeight; return fold; });
-    if (long.length) setShut(new Set(long.map((e) => e.getAttribute("data-tq-meta-lines")))); }, []);
+    if (long.length) setShut(never.current = new Set(long.map((e) => e.getAttribute("data-tq-meta-lines")))); }, []);
   return <Box ref={box} component="section" data-tq-meta-news={r.came ? "" : "unread"} aria-label="For you to know" sx={{ minWidth: 0 }}>
     <Words at={head} title={r.news.length === 1 ? "One thing to know." : `${r.news.length} things to know.`} why={r.why} />
     {by.map(({ under, items }) => <Box key={under} sx={{ mb: 1 }}>
@@ -143,7 +145,9 @@ function News({ r, active, focus, at, move, onReopen, onOpenTask }) {
       {!shut.has(under) && <div data-tq-meta-lines={under}>{items.map((c) => <Box key={c.key} sx={{ fontSize: 13.5, color: INK, py: 0.5 }}>
         <Box data-tq-meta-line-of={c.key} sx={{ display: "flex", flexWrap: "wrap", columnGap: 1, alignItems: "baseline", minWidth: 0 }}>
           <Box component="button" type="button" data-tq-meta-tell={c.key} aria-expanded={open.has(c.key)} onClick={() => turn(c.key)} sx={{ ...link, whiteSpace: "normal", textAlign: "left", textDecoration: "underline", textDecorationColor: "color-mix(in srgb, currentColor 35%, transparent)", "&:hover": { textDecorationColor: "currentColor" } }}>{c.title}</Box>
-          {saidOf(c) && <Typography component="span" sx={{ flexBasis: "100%", fontSize: 12.5, color: DIM, minWidth: 0, overflowWrap: "anywhere" }}>{saidOf(c)}</Typography>}</Box>
+          {saidOf(c) && <Typography component="span" sx={{ flexBasis: "100%", fontSize: 12.5, color: DIM, minWidth: 0, overflowWrap: "anywhere" }}>{saidOf(c)}</Typography>}
+          {/* ...and the mails this one line stands for, each by its name: they are read with it */}
+          {c.thread_items?.map((m) => <Typography key={m.key || m.mid} component="span" data-tq-meta-with={m.key} sx={{ flexBasis: "100%", fontSize: 12.5, color: DIM, minWidth: 0, overflowWrap: "anywhere" }}>{[m.who, m.title || m.subject].filter(Boolean).join(": ")}</Typography>)}</Box>
         {open.has(c.key) && <Box sx={{ my: 1 }}><Whole c={c} turn={c.turn} active={active} onDone={() => {}} onOpenTask={onOpenTask} /></Box>}</Box>)}</div>}</Box>)}
     <Moves r={r} move={move} next="batch" />
     <Came r={r} onReopen={onReopen} />
@@ -279,7 +283,7 @@ export default function MetaChatView({ onOpenTask, active = true }) {
   // ...the one chat's list of it: what is being fetched for him is a turn at work at its foot, as an answer being written is
   const list = useMemo(() => data && { items: heard([...(data.earlier ? [{ kind: "own", id: "earlier", earlier: true }] : []), ...laid(talk), ...said, ...(steps && !data.busy ? [{ kind: "turn", id: "step", state: "starting", cards: [], steps: [] }] : [])], saying, step), pending: [], asked: {}, working: !!data.busy }, [data, steps, said.length, saying, step]);   // eslint-disable-line react-hooks/exhaustive-deps
   const under = table && talk.at(-1)?.id !== table.id && !step && !data?.busy && !said.length;
-  const moves = (r) => (r.id === table?.id ? { below: !!under, busy: !!going || step?.id === r.id, go: (done, said) => go1("move", r.id, { said, ...(done ? { done } : {}) }) } : null);
+  const moves = (r) => (r.id === table?.id ? { below: !!under, busy: !!going || step?.id === r.id, go: (done, said) => { const unseen = place.unseen?.[r.id]?.(); return go1("move", r.id, { said, ...(done ? { done } : {}), ...(unseen?.length ? { unseen } : {}) }); } } : null);
   const back = () => { const e = document.querySelector(`[data-tq-metachat] [data-tq-item="${CSS.escape(table.id)}"]`); e?.scrollIntoView({ block: "start" }); e?.querySelector("[data-tq-meta-why]")?.focus({ preventScroll: true }); };
   const draw = (x) => (x.earlier ? <Box component="button" type="button" data-tq-meta-earlier="" onClick={earlier} sx={{ ...link, fontSize: 12.5, justifySelf: "center" }}>Show earlier</Box>
         : x.under ? <Under r={x.under} busy={!!going} onPress={press} />

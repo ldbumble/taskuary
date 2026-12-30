@@ -587,12 +587,13 @@ def _leave(store, f, done, rows) -> dict:
     return {'did': 'closed', 'keys': [mine[0]['key']]}
 
 
-def move(store, fid: str | None, done=False, said=None) -> dict:
+def move(store, fid: str | None, done=False, said=None, unseen=()) -> dict:
     """His press on the card on his table (`fid`: what his page had there; anything else by now and nothing happens): Next, or `done`, Mark done. A task is closed by that
-    press alone, never by what a model reads in it; a decision is passed by, waiting as it was. What comes next is asked for by his page (advance)."""
-    with railwalk.seated(metachat.seat()): return _move(store, fid, done, said)
+    press alone, never by what a model reads in it; a decision is passed by, waiting as it was. What comes next is asked for by his page (advance). `unseen`: the
+    lines his page held folded and he never opened - his press is no word on those, and they come up again."""
+    with railwalk.seated(metachat.seat()): return _move(store, fid, done, said, unseen)
 @_moving
-def _move(store, st, waits, fid, done, said=None):
+def _move(store, st, waits, fid, done, said=None, unseen=()):
     f = _row(store, st['focus'])
     if (f and f['id']) != fid: return {}
     _pressed(store, said)
@@ -601,7 +602,8 @@ def _move(store, st, waits, fid, done, said=None):
     if f and 'd' in f and not _over(store, f, waits): st['passed'].setdefault(f['d']['id'], 1); _came(store, fid, did='waits')
     elif f and 'sweep' in f and not f.get('came'): _keep(st, f['sweep'], f.get('word', {})); _came(store, fid, did='kept')
     elif f and 'news' in f and not f.get('came'):          # ...read as he was shown them, never one that changed since
-        same = [k for k, m in f['marks'].items() if (r := railwalk.find(rows, k)) and _mark(store, r) == m]
+        same = [k for k, m in f['marks'].items() if k not in unseen and (r := railwalk.find(rows, k)) and _mark(store, r) == m]
+        for k in unseen or (): st['seen'].pop(k, None)
         with store.one_write():
             read = railwalk.read_rows(store, rows, same, False, 'owner')
             # ...all of it or none: one left out would be off his list unread, with nothing to press

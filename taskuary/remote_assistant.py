@@ -1565,9 +1565,10 @@ def elsewhere(store) -> dict | None:
     "The chat he talks to the coordinator in now, where that is not the MetaChat tab."
     h = handoff(store)
     return {'channel': h['channel'], 'label': LABELS[h['channel']]} if h else None
-def _on_from_here(store) -> list:
+def _on_from_here(store, back: bool = False) -> list:
+    "...`back`: something else stood before him, so what comes next is that - moving on from here is no word on it."
     from . import concierge
-    return [(concierge.CHIP_WORDS['next'], {'t': 'next'}), (MENU, {'t': 'menu'})]
+    return [(concierge.CHIP_WORDS['next'], {'t': 'next', **({'back': True} if back else {})}), (MENU, {'t': 'menu'})]
 def _line_went(store, r: dict) -> str:
     "What came of words he had passed on: whom they went to - followed up here when that agent is done with them."
     from .store import task_ref
@@ -1584,7 +1585,7 @@ def _brought(store, r: dict) -> str:
     many = r.get('sweep') or r.get('news') or []
     if r.get('sweep') or len(many) > 1:
         says = {'over': 'close it', 'later': 'put it away until', 'wanted': 'keep it'}
-        lines = [f"· {x.get('title') or ''}" + (f" - {says[x['is']]}{' ' + x['until'] if x.get('until') else ''}" if x.get('is') in says else f" - {unlinked(x.get('summary') or x.get('preview') or '')[:140]}" if x.get('summary') or x.get('preview') else '') for x in many]
+        lines = [f"· {x.get('title') or ''}" + (f" - {says[x['is']]}{' ' + x['until'] if x.get('until') else ''}" if x.get('is') in says else f" - {unlinked(x.get('summary') or x.get('preview') or '')}" if x.get('summary') or x.get('preview') else '') + _folded(x) for x in many]
         do = [('Do that', {'t': 'meta_settle', 'id': r['id'], 'word': {str(x['tid']): {'is': x.get('is') or 'wanted', 'until': x.get('until') or ''} for x in many}})] if r.get('sweep') else []
         return turn_text({'say': '\n'.join(x for x in (why, '', *lines) if x is not None).strip(), 'item': None}, store=store, extra=do + _on_from_here(store))
     if w := r.get('week'):
@@ -1592,26 +1593,33 @@ def _brought(store, r: dict) -> str:
     # ...the decision it spoke of, never another that waits on the same task
     key = (f"review:{r['d']['rids'][0]}" if r['d'].get('rids') else f"task:{r['d']['tid']}") if r.get('d') else (r.get('item') or (many[0] if many else {})).get('key')
     item = (funnel.next_item(store, key) or funnel.item_for_key(store, key)) if key else None
+    why = '\n'.join(x for x in (why, _folded(r.get('item') or (many[0] if many else {})).strip()) if x)
     if not item: return turn_text({'say': why or 'That one was settled meanwhile.', 'item': None}, store=store, extra=_on_from_here(store))
     st = railwalk.state(store); railwalk._put(st, item, railwalk._rows(store)); railwalk._write(store, st)          # ...the card his next tap is about
     # ...its words are a message of their own, over the card: a card's layout has no place for them, and a card alone does not say what he decides or why
     return chatformat.BREAK.join(x for x in (why, turn_text({'say': '', 'item': item, 'chips': concierge.chips_for(store, item)}, store=store)) if x)
+def _folded(x: dict) -> str:
+    "...and the mails one line stands for, each by its name: his Next reads them with it, and nothing is read that he was not shown."
+    return ''.join(f"\n   {t.get('who') or ''}: {t.get('title') or t.get('subject') or ''}" for t in x.get('thread_items') or ())
 def _next_said(store, lead: str = '') -> str:
-    "His Next here: off what stands before him, settled by nothing, and on to what it says next."
+    "What it says next, once nothing stands before him."
     from . import metawalk
-    return coordinated(store, lambda: (metawalk.move(store, metawalk.state(store)['focus']), metawalk.advance(store) if metawalk.going(store) else metawalk.begin(store)), lead)
+    return coordinated(store, lambda: metawalk.advance(store) if metawalk.going(store) else metawalk.begin(store), lead)
 
 
-def _goes_on(store, said: str, tid, rid: int = None) -> str:
+def _goes_on(store, said: str = '', tid=None, rid: int = None, key: str = None) -> str:
     """What he pressed is done (`said`), and the conversation goes on. WHAT IS DONE IS SAID WHATEVER COMES NEXT: a next thing that failed read "Not done" over
-    a letter that had gone. And only what he settled is moved off the table - another thing standing there is still his to read."""
+    a letter that had gone. And only what he settled - by its task, its card or its row's key - is moved off the table: another thing standing there is still his to read."""
     from . import metawalk
-    f = metawalk._row(store, metawalk.state(store)['focus']) or {}; d = f.get('d') or {}
-    its = (rid in d['rids'] if rid and d.get('rids') else bool(tid) and d.get('tid') == tid) if d else bool(tid) and (f.get('item') or {}).get('tid') == tid
-    if its or not f or f.get('came'):
-        try: return _next_said(store, said)
-        except Exception as e: logger.warning(f'phone: what comes next was not read - {e}')
-    return turn_text({'say': said, 'item': None}, store=store, extra=_on_from_here(store))
+    kind, _, n = str(key or '').partition(':'); tid, rid = int(n) if kind == 'task' and n.isdigit() else tid, int(n) if kind == 'review' and n.isdigit() else rid
+    f = metawalk._row(store, metawalk.state(store)['focus']) or {}; d, stands = f.get('d') or {}, metawalk.standing(store)
+    its = (rid in d['rids'] if rid and d.get('rids') else bool(tid) and d.get('tid') == tid) if d else bool(tid) and (f.get('item') or {}).get('tid') == tid or key in (f.get('marks') or ())
+    try:
+        if f and (its or not stands): metawalk.move(store, f['id']); stands = metawalk.standing(store)
+        if not stands: return _next_said(store, said)
+        if not said: return _here(store)
+    except Exception as e: logger.warning(f'phone: what comes next was not read - {e}')
+    return turn_text({'say': said or 'What comes next could not be read. Press Next to try again.', 'item': None}, store=store, extra=_on_from_here(store, bool(stands)))
 
 
 def _settled_the_table(prop: dict, item: dict | None) -> bool:
@@ -1942,9 +1950,9 @@ def urgent_news(store, out: dict | None) -> tuple[str, list]:
     return line, [(f"Open {i.get('ref') or _cut(i.get('title') or 'it', 40)}", {'t': 'open', 'key': i['key']}) for i in news]
 
 
-def _on(store, actor: str, said: list, extra=None, **kw) -> str:
+def _on(store, actor: str, said: list, extra=None, about: str = None, **kw) -> str:
     """The receipt lines, then what comes next (_move_on) - the row below, down the whole rail (Q6: no section end)."""
-    if coordinating(store): return _next_said(store, '\n\n'.join(_CHOICES_BLOCK.sub('', x).strip() for x in said if x))
+    if coordinating(store): return _goes_on(store, '\n\n'.join(_CHOICES_BLOCK.sub('', x).strip() for x in said if x), key=about or kw.get('done_with'))
     nxt, lead = _move_on(store, actor, **kw)
     # THE RECEIPT IS ITS OWN BUBBLE, and the choices are the next card's alone (F14): a receipt's own picks (Open TQ-…, Mark done on
     # the task it just sent for) rode the same poll as the card under it - two Nexts, and a Mark done for a different task
@@ -2128,7 +2136,10 @@ def _run_act(store, act: dict, item: dict | None, actor: str = 'owner') -> str:
         if t == 'next':
             # the desktop's Next: the row directly below the one on this chat's table, after leaving it (railwalk.next) - this chat's
             # own walk: the desk stays where it is (railwalk.seat)
-            if coordinating(store): return _next_said(store)
+            if coordinating(store):
+                from . import metawalk
+                if act.get('back') and (here := _here(store)): return here
+                metawalk.move(store, metawalk.state(store)['focus']); return _goes_on(store)
             here = (item or {}).get('key')
             out = concierge.surface(store, actor=actor, from_key=here)
             news, opens = urgent_news(store, out)
@@ -2137,7 +2148,7 @@ def _run_act(store, act: dict, item: dict | None, actor: str = 'owner') -> str:
             from . import metawalk
             try: metawalk.settle(store, act['id'], act['word'])
             except LookupError as e: return stuck(store, str(e.args[0]))
-            return _next_said(store, 'Done.')
+            return _goes_on(store, 'Done.')
         if t == 'open':                 # one item by name - one the walk already showed and would not repeat yet
             nxt = concierge.surface(store, act.get('key'), actor=actor)
             return carry_out(store, nxt, nxt.get('item'), actor)
@@ -2155,7 +2166,7 @@ def _run_act(store, act: dict, item: dict | None, actor: str = 'owner') -> str:
             from .store import task_ref
             said = f'{task_ref(tid_)} closed.' if concierge.close_task(store, tid_, actor) else f'{task_ref(tid_)} was already closed.'
             here = (item or {}).get('key')
-            return _on(store, actor, [said], done_with=here)
+            return _on(store, actor, [said], about=f'task:{tid_}', done_with=here)
         if t == 'hand':
             # THE ANSWER TO "What should it do?": the hand-off's own proposal, carrying those words (or none - the item alone is the
             # job), run at once; only a repository still to choose is asked after it
@@ -2267,7 +2278,8 @@ def _trust(store, tid: int, key: str, actor: str, seen: str = '') -> str:
     try: out = server.task_trust(tid, seen=seen)
     except HTTPException as e: return stuck(store, f'Not done - {e.detail}. Nothing moved.')
     from .store import task_ref
-    back = concierge.surface(store, key, actor=actor)
+    try: back = concierge.surface(store, key, actor=actor)
+    except Exception as e: logger.warning(f'phone: the card was not read after a trust - {e}'); back = {}          # ...the trust is given, whatever comes after it
     said = (f'Trusted - {task_ref(tid)} is no longer held, and its agent takes it from here.' if out.get('started')
             else f'Trusted - {task_ref(tid)} is no longer held, but nothing has started on it.')
     return turn_text(back, said, store=store) if back.get('item') else stuck(store, said)

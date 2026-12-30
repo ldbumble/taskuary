@@ -1975,9 +1975,11 @@ export function GatewayDiagnostics({ cfg, setCfg, tick }) {
       Share HIPAA AI diagnostics {tick}
     </Box>
     <Typography variant="body2" sx={{ color: DIM }}>
-      Taskuary adds tool error categories, routine activity and approval counts to existing AI requests.
+      Taskuary adds fixed labels to AI requests it already makes: which built-in tool or type of connection failed and its
+      error code, how long tools took, retries, why the browser was opened, how the last turn ended, routine activity,
+      approval counts and the app version. A random ID groups one agent's requests.
       The gateway can link these labels to your account through its request logs.
-      The labels contain no prompts, files, tool arguments or task IDs.
+      The labels contain no prompts, messages, files, people's names, web addresses, tool arguments, error text or task IDs.
       Turning this off stops new diagnostic labels. Normal AI requests and usage logs continue.
     </Typography>
   </Box>;

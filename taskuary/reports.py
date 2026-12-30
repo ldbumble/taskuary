@@ -750,7 +750,7 @@ def run_datadog(cfg):
     params = {'name': cfg['name']} if cfg.get('name') else {}
     r = requests.get(f'https://api.{site}/api/v1/monitor', params=params, timeout=30,
                      headers={'DD-API-KEY': cfg.get('api_key') or '', 'DD-APPLICATION-KEY': cfg.get('app_key') or ''})
-    if r.status_code in (401, 403): raise RuntimeError(f'Datadog said {r.status_code} - check the API key + application key')
+    if r.status_code in (401, 403): raise apireads.no(r, f'Datadog said {r.status_code} - check the API key + application key')
     r.raise_for_status()
     rows = [{'name': m.get('name'), 'state': m.get('overall_state'), 'type': m.get('type'),
              'muted': bool((m.get('options') or {}).get('silenced')), 'modified': m.get('modified')}

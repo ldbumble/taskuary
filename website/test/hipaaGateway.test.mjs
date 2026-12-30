@@ -22,5 +22,7 @@ test("HIPAA AI explains account linkage and provides the same opt-out on both se
   assert.equal((code.match(/<GatewayDiagnostics /g) || []).length, 2);
   assert.match(code, /gateway_health: e.target.checked/);
   assert.match(code, /link these labels to your account/);
+  for (const said of [/type of connection failed/, /how long tools took/, /why the browser was opened/, /how the last turn ended/, /random ID groups/, /no prompts, messages, files, people's names/])
+    assert.match(code, said);
   assert.match(code, /Normal AI requests and usage logs continue/);
 });

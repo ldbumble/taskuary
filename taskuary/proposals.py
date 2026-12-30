@@ -1590,6 +1590,9 @@ def execute(store, rv: dict, actor='owner', final_text: str = None, skip_checks:
         from . import sink                  # ...the one seam a press's act leaves through: in a replay, written down instead (sink.out)
         with store.outside(): out = sink.out(a, p, lambda: _run(store, rv, p, tid, a, actor, edited, skip_checks), rv)
     except Exception as e:                  # ...the act itself ran and failed (verdicts settles its card), never a refusal before it ran
+        if a == 'run_tool':
+            from . import gatewayhealth
+            gatewayhealth.safe(gatewayhealth.system, tid, p.get('type'), True, e)
         try: e.ran = True
         except AttributeError: pass
         raise

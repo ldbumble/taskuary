@@ -10342,9 +10342,9 @@ def tool_run(body: dict, request: Request):
 def _first_to_answer(t: str, cards: list, body: dict, request: Request):
     """A read run on each of `cards` until one answers, that one named with its answer - two databases may both have the table, and which
     was read is part of what it says. None answering, each one's own words."""
-    from .agenttools import one_line, refusal, steps_of
+    from .agenttools import Unran, one_line, refusal, steps_of
     from .docsync import choices
-    said, signin = [], None
+    said, signin, out = [], None, None
     for c in cards:
         try: out = tool_run({**body, 'connector_id': c['ConnectorId'], '_trying': True}, request)
         except HTTPException as e: out = {'ok': False, 'error': str(e.detail)}
@@ -10355,7 +10355,8 @@ def _first_to_answer(t: str, cards: list, body: dict, request: Request):
         if out.get('signed_out'): signin = signin or c
         said.append(f"{choices([c])}: {one_line(steps_of(str(out.get('error') or 'it did not answer').strip())[0])[:400]}")
     if signin: return tool_run({**body, 'connector_id': signin['ConnectorId']}, request)       # ...his Connect card, only once no other could answer
-    return {'ok': False, 'error': refusal(f"none of his {len(cards)} connections answered - {'; '.join(said)}", 'where their words name what is wrong with the call, make it again right')}
+    return Unran({'ok': False, 'error': refusal(f"none of his {len(cards)} connections answered - {'; '.join(said)}", 'where their words name what is wrong with the call, make it again right')},
+                 getattr(out, 'cause', None), getattr(out, 'on', None))
 
 
 def _tool_ran(t: str, conn, body: dict, actor: str, request: Request, wtid=None, author: bool = False, standing: bool = False) -> dict:
@@ -10387,7 +10388,7 @@ def _tool_ran(t: str, conn, body: dict, actor: str, request: Request, wtid=None,
                     'elapsed_ms': round(1000 * (clock.monotonic() - started), 2)}
     except Exception as e:
         # ...in the words every Taskuary tool's failure takes (agenttools.failed): a field it needs and was not given is named, never "'query'"
-        from .agenttools import failed
+        from .agenttools import Unran, failed
         store.audit('tool', (conn or {}).get('ConnectorId', 0), 'run_failed', actor, detail={'type': t, 'error': str(e)[:300]})
         # ...A SIGN-IN THAT RAN OUT IS HIS CONNECT CARD, as a connection switched off is (the owner, 2026-12-28: "it should bring up the card???" -
         # his LinkedIn token expired, and its agent wrote him directions). Its own Test says which: a 401 is a missing scope on some systems
@@ -10406,7 +10407,8 @@ def _tool_ran(t: str, conn, body: dict, actor: str, request: Request, wtid=None,
         mine = {k: v for k, v in body.items() if k != 'task_id' and not k.startswith('_')}       # ...the call as its agent made it, nothing of the door's
         from .docsync import other_roads
         why = failed('run_system', e, {**mine, 'type': t, 'connector_id': (conn or {}).get('ConnectorId')})                  # ...its step a call that works
-        return {'ok': False, 'error': '\n'.join(filter(None, [why, '' if body.get('_trying') else other_roads(store, conn, wtid if wtid is not None else body.get('task_id'))]))}
+        return Unran({'ok': False, 'error': '\n'.join(filter(None, [why, '' if body.get('_trying') else other_roads(store, conn, wtid if wtid is not None else body.get('task_id'))]))},
+                     e, (conn or {}).get('Type'))
     store.audit('tool', (conn or {}).get('ConnectorId', 0), 'run', actor, detail={'type': t, 'headline': str(head)[:200]})
     from . import presspolicy
     presspolicy.spend(store, wtid, t, actor)               # ...what it spent, on its task (presspolicy.over reads it)

@@ -3,7 +3,7 @@
 // of that task's chat (chatStore) - so a press here is the press there, once. Nothing is on the table until he asks for it. His box speaks to MetaChat,
 // which passes his words on.
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Box, Button, CircularProgress, Typography } from "@mui/material";
+import { Box, CircularProgress, Typography } from "@mui/material";
 import api from "./api";
 import SendIcon from "@mui/icons-material/ArrowUpward";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
@@ -18,7 +18,7 @@ import { whenSeen } from "./AgentStepRows.jsx";
 import HeldStart from "./HeldStart.jsx";
 import LandingCard from "./LandingCard.jsx";
 import { AskedCard } from "./ReviewDecision.jsx";
-import { label } from "./buttons.js";
+import { hint, label } from "./buttons.js";
 import { chatCard } from "./chatCard.jsx";
 import { closeoutOf } from "./reviewProposal.js";
 import { onLive } from "./live.js";
@@ -33,7 +33,6 @@ import { Agents } from "./MetaAgents.jsx";
 import "./metaThreads.css";
 
 const link = { border: 0, p: 0, bgcolor: "transparent", font: "inherit", color: "var(--tq-link, #41525f)", cursor: "pointer", fontWeight: 500, whiteSpace: "nowrap", textUnderlineOffset: "3px", "&:hover": { textDecoration: "underline" } };
-const small = { fontSize: 12.5, minHeight: 32, textTransform: "none", flexShrink: 0 };
 const BOX_REST = 56 + 13 * 1.45;   // his box with one line in it (OneBox, generalWorkspace.css)
 const clip = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
 
@@ -105,9 +104,9 @@ function Under({ r, busy, onPress, onOpenTask }) {
     <span role="status">{receiptOf(r)}</span>{" "}
     {r.tid && <Box component="button" type="button" onClick={() => onOpenTask(r.tid)} sx={{ ...link, fontSize: 12.5 }}>Open the task</Box>}
     {his && <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", justifyContent: "flex-end", mt: 0.75 }}>
-      {r.among?.map((a) => <Button key={a.tid} variant="outlined" disabled={off} data-tq-meta-pick={a.tid} onClick={does(() => onPress(r, { tid: a.tid }))} sx={small}>{r.state === "pick" ? `Send to ${taskOf(a)}` : `Send again to ${taskOf(a)}`}</Button>)}
-      {!r.among && <Button variant="outlined" disabled={off} data-tq-meta-again="" onClick={does(() => onPress(r, { again: true }))} sx={small}>{label("try_again")}</Button>}
-      <Button disabled={off} data-tq-meta-letgo="" onClick={does(() => onPress(r, {}))} sx={small}>{label("let_go")}</Button></Box>}
+      {r.among?.map((a) => <Press key={a.tid} disabled={off} data-tq-meta-pick={a.tid} onClick={does(() => onPress(r, { tid: a.tid }))}>{r.state === "pick" ? `Send to ${taskOf(a)}` : `Send again to ${taskOf(a)}`}</Press>)}
+      {!r.among && <Press word="try_again" disabled={off} data-tq-meta-again="" onClick={does(() => onPress(r, { again: true }))} />}
+      <Press word="let_go" disabled={off} data-tq-meta-letgo="" onClick={does(() => onPress(r, {}))} /></Box>}
     {err && <div role="alert" data-tq-meta-press-err="" style={{ color: ALERT_INK, marginTop: 4 }}>{err}</div>}
   </Box>;
 }
@@ -132,10 +131,13 @@ function useBrought(focus, at) {
 }
 // WHAT IT SAYS AS IT BRINGS ONE: whose it is, then what it is, why now and what he decides - its words in the chat, over the thing itself
 const Words = ({ at, title, why }) => <p ref={at} tabIndex={-1} className="tq-mt-words" data-tq-meta-why=""><b>{title}</b>{why ? `\n${why}` : ""}</p>;
+// A BUTTON HERE IS THE REGULAR ROW'S OWN (ActionRow): its classes, its word and its hint, so a press looks and reads the same on both pages (the owner, 2026-12-30)
+const Press = ({ tone = "s", way, word, state, children, ...on }) => <button type="button" className={`tq-ab ${tone}${way ? " next" : ""}`} title={word ? hint(word, state) || undefined : undefined} {...on}>{children || label(word, state)}</button>;
+const Group = ({ nav, children }) => <div className={nav ? "tq-cl tq-cl-next" : "tq-cl"} role="group"><div className="tq-cl-b">{children}</div></div>;
 // WHAT HE CAN DO WITH IT, under it: nothing about a task, and no read mark, changes but by his press here or on the card
 const Moves = ({ r, move, next, done, onOpen }) => { const mine = move && !r.came; return (mine || onOpen) && <div className="tq-mt-moves" data-tq-meta-moves="">
-  {mine && <Button variant="outlined" disabled={move.busy} aria-busy={move.busy} data-tq-meta-move="" onClick={() => move.go()} sx={small}>{label("next", next)}</Button>}
-  {mine && done && <Button variant="outlined" disabled={move.busy} data-tq-meta-done="" onClick={() => move.go(true)} sx={small}>{label("close")}</Button>}
+  {mine && <Group nav><Press way word="next" state={next} disabled={move.busy} aria-busy={move.busy} data-tq-meta-move="" onClick={() => move.go()} /></Group>}
+  {mine && done && <Group><Press word="close" disabled={move.busy} data-tq-meta-done="" onClick={() => move.go(true)} /></Group>}
   {onOpen && <Box component="button" type="button" onClick={onOpen} sx={{ ...link, fontSize: 12.5 }}>Open the task</Box>}</div>; };
 
 // WHAT AN AGENT CAME BACK WITH: the turn it was then (`turn`), as its task's chat has it, never a later one - its words, its files, its views
@@ -210,7 +212,7 @@ function Sweep({ r, focus, at, move, onWord, onSettle, onReopen, onOpenTask }) {
           options={[{ value: "wanted", label: "Keep it open" }, { value: "over", label: label("close") }, { value: "later", label: label("defer") }]} />
           {w.is === "later" && <input type="date" aria-label={`The day ${x.title} comes back`} value={w.until} disabled={off} onChange={(e) => set(x.tid, { until: e.target.value })} style={field} />}
         {r.came && <Came r={{ id: r.id, came }} onReopen={() => onReopen(r, x.tid)} />}</Box>; })}
-    <Button variant="outlined" disabled={off || !wordStands(word)} data-tq-meta-settle="" onClick={settle} sx={{ ...small, mt: 1 }}>{label("approve", "action")}</Button>
+    <Press tone="p" word="approve" state="action" disabled={off || !wordStands(word)} data-tq-meta-settle="" onClick={settle} style={{ marginTop: 8 }} />
     <Moves r={r} move={move} />
   </Box>;
 }
@@ -220,7 +222,7 @@ function Item({ r, active: shows, focus, at, move, onDid, onReopen, onOpenTask }
     <Words at={head} title={made ? c.who : c.title} why={r.why} />
     {r.note === "new" && <Typography data-tq-meta-note="" sx={{ fontSize: 12.5, color: DIM, mb: 0.75 }}>Something new came since you were shown this. Nothing was closed.</Typography>}
     {near ? <Whole c={c} turn={r.turn} active={shows} onDone={() => onDid(r)} onOpenTask={onOpenTask} /> : <Box sx={{ minHeight: 60 }} />}
-    <Moves r={r} move={move} next={c.tid && c.kind !== "agentdone" ? undefined : "read"} done={c.kind === "agent"} onOpen={c.tid ? () => onOpenTask(c.tid) : null} />
+    <Moves r={r} move={move} done={c.kind === "agent"} onOpen={c.tid ? () => onOpenTask(c.tid) : null} />
     <Came r={r} onReopen={onReopen} />
   </Box>;
 }
@@ -318,7 +320,7 @@ export default function MetaChatView({ onOpenTask, active = true }) {
         : x.shown.item ? <Item key={x.shown.id} r={x.shown} active={active} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onDid={(r) => did(r.id)} onReopen={(r) => go1("reopen", r.id)} onOpenTask={onOpenTask} />
         : isDown(x.shown, table?.id, waits, settled) ? <Passed key={x.shown.d.id} d={x.shown.d} onShow={() => show(x.shown.d)} />
         : <Decision key={x.shown.d.id} d={x.shown.d} why={x.shown.why} does={waits.find((w) => w.id === x.shown.d.id)} open={waits.some((w) => w.id === x.shown.d.id)} active={active} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onSettled={settle} onOpenTask={onOpenTask} onSend={send} />);
-  const head = headline(data || {}, late), start = begins && <Button variant="outlined" data-tq-meta-begin="" {...(talk.length ? {} : { variant: "contained", disableElevation: true })} onClick={() => go1(walk.on && walk.ready ? "on" : "begin")} sx={small}>{label("walk")}</Button>;
+  const head = headline(data || {}, late), start = begins && <button type="button" className="tq-chip primary" title={hint("walk")} data-tq-meta-begin="" onClick={() => go1(walk.on && walk.ready ? "on" : "begin")}>{label("walk")}</button>;
   return <Box data-tq-metachat="" className="tq-mt" sx={{ mx: { xs: -1.5, md: -1.75 }, my: { xs: -1.5, md: -2.25 } }}>
     <h1 className="tq-mt-sr" aria-live="polite" data-tq-meta-head="">{!data ? (late ? head.rest : "Reading what is waiting…") : [head.needs, head.rest].filter(Boolean).join(" ")}</h1>
     <div className="tq-mt-chat">

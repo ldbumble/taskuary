@@ -294,6 +294,7 @@ test("one start, then each thing comes by itself - never over words he is typing
   // ...he presses the card while he types: nothing takes its place until his words are gone
   type(box(el), "one more th"); world.status[1] = "rejected"; world.decisions = []; push("task-changed", { task_id: 1 }); await sleep(700); assert.deepEqual(world.steps.map(([x]) => x), ["begin"]);
   type(box(el), ""); await until(() => /The ledger is reconciled/.test($(el, '[data-tq-meta-item="task:7"]')?.textContent)); assert.deepEqual(world.steps.map(([x]) => x), ["begin", "on"]); assert.deepEqual(ids(el), ["rv1"], "the card he pressed stays");
+  const same = (b, word) => { assert.equal(b.textContent, word); assert.equal(b.className, "tq-ab s next", "the regular row's own Next"); }; same($(el, '[data-tq-meta-item="task:7"] [data-tq-meta-move]'), "Next");
   world.came = { did: "closed", why: "the ledger was reconciled" }; fire($(el, '[data-tq-meta-item="task:7"] [data-tq-meta-move]'), "click");
   await until(() => $(el, '[data-tq-meta-item="msg:11"]')); const was = $(el, '[data-tq-meta-item="task:7"]'); assert.match(was.textContent, /Closed: the ledger was reconciled/); assert.equal(el.querySelectorAll("[data-tq-meta-move]").length, 1);
   assert.equal($(el, '[data-tq-meta-item="msg:11"] [data-tq-meta-why]').textContent, "Order the badges\nErin waits on them."); assert.equal($(was, "[data-tq-meta-why]").textContent, "Reconcile the ledger", "no empty line where it has no more to say");
@@ -324,7 +325,7 @@ test("nothing is read by standing on his screen: his press on it reads it, and i
   world.shown = [{ id: "n1", role: "shown", why: "The lift is fixed, and parking changes.", news: ["a", "b", "c"].map((key) => ({ key, kind: "fyi", under: "FYI", mid: 11, who: "Paula Vance", title: key })) }];
   const page = (await mount())(() => {}), { el } = page; t.after(() => { page.close(); fresh(); }); const box = await until(() => $(el, "[data-tq-meta-news]")); assert.match($(box, "[data-tq-meta-why]").textContent, /3 things to know\.\nThe lift is fixed/);
   for (const k of ["a", "b", "c"]) on(`[data-tq-meta-line-of="${k}"]`); fire($(box, '[data-tq-meta-tell="a"]'), "click"); await sleep(1500); assert.deepEqual(world.steps, [], "looked at and opened, still unread");
-  world.came = { did: "read", keys: ["a", "b", "c"] }; fire($(box, "[data-tq-meta-move]"), "click"); await until(() => /Marked read\./.test(box.textContent)); assert.match(box.textContent, /Marked read\./); assert.deepEqual(world.steps[0], ["move", "n1"]);
+  assert.equal($(box, "[data-tq-meta-move]").textContent, "All read, next", "as an FYI's is on the regular page"); world.came = { did: "read", keys: ["a", "b", "c"] }; fire($(box, "[data-tq-meta-move]"), "click"); await until(() => /Marked read\./.test(box.textContent)); assert.match(box.textContent, /Marked read\./); assert.deepEqual(world.steps[0], ["move", "n1"]);
 });
 
 test("more than his screen holds is folded, the longest first and no more than that", { timeout: 60000 }, async (t) => {

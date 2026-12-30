@@ -83,3 +83,15 @@ def test_the_route_answers_for_the_card_and_404s_a_missing_one():
     cid = c.post('/api/connectors', json={'Type': 'prometheus', 'Name': 'Northwind metrics uses'}).json()['connectorId']
     assert c.get(f'/api/connectors/{cid}/uses').json() == {'data': []}
     assert c.get('/api/connectors/987654/uses').status_code == 404
+
+
+def test_a_voice_card_says_who_hears_him_and_the_one_he_picks_does():
+    """The owner, 2026-12-30: Deepgram connected and Groq heard him - "it should be choosable instead of groq". The card's own press, through the real routes."""
+    s = SQLiteStore(':memory:'); ids = {t: s.get_connector_by_type(t)['ConnectorId'] for t in ('groq_stt', 'deepgram')}
+    for i in ids.values(): s.save_connector({'ConnectorId': i, 'Active': 1, 'Secret': 'k'}, 'test')
+    with mock.patch.object(server, 'store', s):
+        c = TestClient(server.app); hears = lambda: {r['Type']: r['Hears']['mine'] for r in c.get('/api/connectors').json()['data'] if r['ConnectorId'] in ids.values()}
+        assert hears() == {'groq_stt': True, 'deepgram': False}
+        r = c.patch('/api/settings', json={'name': 'voice_ai', 'value': f"connector:{ids['deepgram']}"}); assert r.status_code == 200, r.text
+        assert hears() == {'groq_stt': False, 'deepgram': True}
+        assert any('voice' in n for v in kinds(s, ids['deepgram']).values() for n in v), 'and removing it says what leans on it'

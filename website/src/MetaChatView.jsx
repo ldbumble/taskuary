@@ -264,7 +264,8 @@ export default function MetaChatView({ onOpenTask, active = true }) {
   const start = useNewest(async ({ text, files: paths, line }) => { if (!about.current.has(line)) about.current.set(line, (stood.current || { at: table?.id }).at);
     const at = about.current.get(line), why = await send({ line_id: line, text, attachments: paths, ...(at ? { at } : {}) }); if (why) throw new Error(why); about.current.delete(line); });
   const press = async (r, body) => { setGoing(r.line); const why = await api.post(`/api/metachat/line/${r.line}`, body, { timeout: 0 }).then(() => "", (e) => e?.response?.data?.detail || "That did not arrive. Try again."); await go(); setGoing(""); return why; };      // ...what came of it is on its row, and why it did not arrive under it
-  const steps = ["begin", "move", "settle"].includes(step?.what) || step?.what === "on" && !table, begins = !!data && !step && (walk.on ? !table && (walk.ready ? holds && !going : waits.length > 0 || !!walk.left) : !!walk.ready);          // ...held by words he has not sent, the next is his to bring
+  const steps = ["begin", "move", "settle"].includes(step?.what) || step?.what === "on" && !table, begins = !!data && !step && !table && (walk.on ? (walk.ready ? holds && !going : waits.length > 0 || !!walk.left) : !!walk.ready);          // ...never beside a thing already in front of him: its own Next goes on
+           // ...held by words he has not sent, the next is his to bring
   // ...what he pressed is his line at once, under the name the server keeps it by
   const said = step?.said && !talk.some((r) => r.id === step.line_id) ? [{ kind: "line", id: step.line_id, text: step.said, at: null, files: [] }] : [];
   // ...the one chat's list of it: what is being fetched for him is a turn at work at its foot, as an answer being written is

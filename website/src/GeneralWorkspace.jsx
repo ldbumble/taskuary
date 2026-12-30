@@ -422,10 +422,12 @@ export function useConversation(tid, on, busy = false) {
   // (taskDetail.openRead - put in the one copy as it landed) is drawn and not asked again; one still on its way is waited for, never asked beside
   useEffect(() => {
     let live = true;
-    if (openRead(tid, "conv")) return undefined;
+    // ...only one it can draw: a task read again kept the older chat beside it, which was neither drawn nor asked for - a spinner with nothing on its way
+    const inHand = () => openRead(tid, "conv") && paints(tid);
+    if (inHand()) return undefined;
     const ahead = on && aheadChat(tid);
     // ...what it brought is drawn as it lands, the newest word or not; only one that is not is read again
-    if (ahead) ahead.then(() => { if (!live) return; setList(paints(tid)); if (!openRead(tid, "conv")) load(); });
+    if (ahead) ahead.then(() => { if (!live) return; setList(paints(tid)); if (!inHand()) load(); });
     else load();
     return () => { live = false; };
   }, [load]);   // eslint-disable-line react-hooks/exhaustive-deps

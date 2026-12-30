@@ -364,6 +364,15 @@ def today(store, day: str = None) -> dict:
     return out
 
 
+def week(store, now: datetime = None) -> dict:
+    "The last seven days in numbers, today with them: what came in, what was closed, the reports that ran and the tokens used, whole and by day."
+    from .since import _counts
+    start = (now or datetime.now()).replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=6)
+    mail, reports, closed = _counts(store, start); by = {r['day']: r['n'] or 0 for r in store._rows('SELECT substr(At,1,10) AS day, SUM(IFNULL(TokensIn,0)+IFNULL(TokensOut,0)) AS n FROM brainroute WHERE At>=? GROUP BY 1', (f'{start:%Y-%m-%d %H:%M:%S}',))}
+    days = [{'day': k, 'tokens': int(by.get(k, 0))} for k in (f'{start + timedelta(days=i):%Y-%m-%d}' for i in range(7))]
+    return {'messages_in': mail, 'tasks_closed': closed, 'reports_run': reports, 'ai_tokens': sum(d['tokens'] for d in days), 'days': days}
+
+
 def by_caller(store, day: str = None) -> dict:
     """{job: {caller: {'calls', 'in', 'cached', 'out'}}} for one day - `today`'s totals split by who asked. A row written before the
     column, or by a call nobody named, is under ''."""

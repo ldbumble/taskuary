@@ -26,7 +26,7 @@ import { RemindPicker } from "./RemindMe.jsx";
 import { steady } from "./steadyAnchor.js";
 import { layTable, onPressing, useVerbs } from "./actionRow.js";
 import { BUTTONS_AT, FOCUS_EDGE, MOVES_AT, PaneMoves, SEC_NAME, SpineMoves, TaskButtons } from "./TaskRow.jsx";
-import { closedBy, closedResult, pressOver, pressSaid, pressedOn } from "./pressResult.js";
+import { pressOver, pressSaid, pressedOn } from "./pressResult.js";
 import { calMoves, taskMoves } from "./taskMoves.js";
 import { keptAgain, keptKey } from "./keptPress.js";
 import { senderName } from "./personName.js";
@@ -887,7 +887,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   const reopen = async () => {
     const id = selected;
     if (!id || reopening === id) return;
-    setErr(""); setReopening(id); closedBy(id, "");
+    setErr(""); setReopening(id);
     // ...and "Reopening…" never outlives its press: whatever the answer, or none, the button is the button again (the owner, 2026-11-06)
     const done = () => setReopening((r) => (r === id ? null : r)), cap = setTimeout(done, REOPEN_MAX_MS);
     try { await runOperation(api, "task.reopen", id); }
@@ -1163,12 +1163,11 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
     // ...AND DONE ASKS AT THE PRESS, as Next does (the owner, 2026-12-10: "hitting done should be instant as well, basically like hitting
     // next.."): what it did is said on its own button (pressResult) while the walk moves - it stood there 900 ms before the close was even asked
     pressSaid(note ? "close-note" : "done");
-    closedBy(selected, note ? "close-note" : "done");
     onLeave?.();
     // the shared road (PW-215), the Wall's Close agent too (closeAgent.jsx) - on the walk's table, the walk's one close (railwalk.leave)
     const close = walkLeave ? () => walkLeave(note ? "note" : "done", note ? { note } : {}) : () => completeTask(api, selected, note);
     try { await (onFinish ? onFinish(status, close) : close()); }
-    catch (e) { const msg = e?.response?.data?.detail || e?.message || "Failed to finish task"; pressOver(); closedBy(selected, ""); setErr(msg); onStay?.(msg); loadTasks(); return msg; }
+    catch (e) { const msg = e?.response?.data?.detail || e?.message || "Failed to finish task"; pressOver(); setErr(msg); onStay?.(msg); loadTasks(); return msg; }
     finally { setFinishing(false); }
     loadTasks(); onChanged?.();
   };
@@ -2199,7 +2198,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // THE TASK'S OWN MOVES ARE ONE TOOLBAR (taskMoves.js, the owner 2026-11-23): the same buttons in every state - held, at work, closed - greyed
   // with why where they do not apply now; only the stage moves below come and go with what they act on
   const closedNow = !notDone || reopening === selected;
-  const ownMoves = !t ? [] : taskMoves({ made: made?.moves, closed: closedNow, closedWith: reopening !== selected ? closedResult(selected, closedNow) : "", live: liveSession, reopening: reopening === selected, finishing, waitingDraft: !!pendingReview,
+  const ownMoves = !t ? [] : taskMoves({ made: made?.moves, closed: closedNow, live: liveSession, reopening: reopening === selected, finishing, waitingDraft: !!pendingReview,
     watching, invite: !!calOn?.invite, own: madeByHim(t), away: remindWaiting(t) ? `Back ${remindDay(t.RemindAt)}` : "", manual, repo: { held: heldRepo, can: !isGeneral && canCode },
     // ...held for a sender he has not trusted: its Trust is the row's lit move, wherever the chat that says why is folded (detail.origin.held)
     trust: detail?.origin?.held ? { label: detail.origin.trust?.person || "Trust them", busy: trusting === "person", hint: HELD_TRUST_HINT } : null },

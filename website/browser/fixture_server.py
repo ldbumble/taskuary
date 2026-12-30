@@ -935,6 +935,8 @@ async def run() -> None:
         def picks(system, user, *a, **k):
             if how["model"] == "slow": time.sleep(15)
             rows = [json.loads(x) for x in user.split("\n") if x.startswith("{")]
+            if system == metawalk.PICKS and how.get("script"):          # ...a conversation written out: each turn names the row whose title has `on`, or none
+                on, why = how["script"].pop(0); return json.dumps({"rows": [r["row"] for r in rows if on and on in str(r.get("title"))][:1], "why": why})
             if system == metawalk.PICKS:
                 old, press = [r["row"] for r in rows if str(r.get("title")).startswith("Order") and "waits_for_their_press" not in r], [r for r in rows if "waits_for_their_press" in r]
                 news = [r["row"] for r in rows if r.get("section") in ("FYI", "Reports", "Advisor")]
@@ -945,7 +947,7 @@ async def run() -> None:
                 return json.dumps({"rows": old[7:8], "why": "Erin is waiting on this one."})
             if system == metawalk.ADVICE:
                 return json.dumps({"tasks": [{"row": r["row"], "is": ("over", "wanted", "later")[r["row"] % 3], "until": "2027-02-01", "why": "Nobody has written on it since."} for r in rows if "row" in r]})
-            if system == metawalk.LEAVES: return json.dumps({"starts": "from the beginning" in user, "answers": "THE QUESTION IN FRONT" in user and "?" not in user.split("\n\nTHE QUESTION")[0]})
+            if system == metawalk.LEAVES: return json.dumps({"leaves": "tired of" in user, "starts": "from the beginning" in user, "answers": "THE QUESTION IN FRONT" in user and "?" not in user.split("\n\nTHE QUESTION")[0]})
             return "{}" if "JSON" in system else "All right. Nothing was closed."
         concierge.brain = lambda *a, **k: None if how["model"] == "down" else picks
 

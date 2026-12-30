@@ -2002,6 +2002,8 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     setErr("");
     if (!beside) { turnFlight.current = walkOut.current = true; setBusy(true); setFlight({ from: key && key === currentRef.current?.key ? null : currentRef.current?.key || null }); }
     pickedRef.current = !!key;
+    // ...what named the row, said in the log: a closed task came back three seconds after his Done, and nothing told a row press from a link or the browser's Back (2026-12-30)
+    const cameBy = popped.current || byUrl.current ? "open-address" : "open";
     navHow.current = "push";                         // every move is a step of the one list both Backs walk (appLinks.navBack), Next too
     if (!byUrl.current) { urlWant.current = ""; popped.current = false; }    // ...a move of his own: no address request waits any more
     // the row the press moves FROM: the one on the table, or the one the press names
@@ -2082,7 +2084,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     let failed = null, data = null, timed = null;
     try {
       const press = `p${Date.now()}${Math.random().toString(36).slice(2, 7)}`, was = takeMove();
-      timed = watchMove({ press, how: key ? "open" : how, pressed, ahead: drew?.tid || null });
+      timed = watchMove({ press, how: key ? cameBy : how, pressed, ahead: drew?.tid || null });
       // ...and the task the move puts on the table is on screen: the touch that keeps its agent's CLI open rides the move (server _walk_answer),
       // so the view drawn at this press posts none beside it (taskDetail.touched)
       // ...AND ITS OPEN IS READ AT THE PRESS, BESIDE THE MOVE - never inside it (the owner, 2026-12-14: "next is still not instant why?" - "and

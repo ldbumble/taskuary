@@ -50,7 +50,8 @@ FIELDS = {
                     "up here, and a sign-in the owner started here moments ago - facts to weigh a scam on, never a verdict.",
     'sender_history': "sender_history is how this sender's last few asks were worked, newest first: each one's kind.",
     'recently_closed': "recently_closed is work on this thread, sender or subject that was closed in the last few days, each with its "
-                       "tid and how it ended - the finding the agent wrote, or the ask if no agent ran.",
+                       "tid and how it ended - the finding the agent wrote, or the ask if no agent ran - who closed it "
+                       "where that was the owner, and looks_again: when its agent looks at it again.",
     'filed_notices': ("filed_notices is this sender's earlier messages filed as notices with no task, newest first: each with its mid, "
                       "subject, how triage read it and when."),
     'open_work': ("open_work is the OPEN tasks this message touches, each with its tid and what it waits on now (waits_on); in_another_chat "

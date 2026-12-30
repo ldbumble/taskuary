@@ -61,13 +61,13 @@ try {
   // ...a no here, seen in the task
   await click(`[data-tq-meta-decision="${id(a)}"] button`, /^(Don.t send|Dismiss)/); await sleep(2500);
   say("pressed in MetaChat", await card(id(a))); await shot("4-pressed-1440"); say("its reviews", (await api(`/api/tasks/${a}`)).reviews?.map((r) => r.Status) || "");
-  await click(`[data-tq-meta-decision="${id(a)}"] button`, /Open the task/); await until((t) => location.hash.includes(`task=${t}`), a); await sleep(3000); await shot("5-seen-in-task");
+  await page.evaluate((t) => { location.hash = `task=${t}`; }, a); await until((t) => location.hash.includes(`task=${t}`), a); await sleep(3000); await shot("5-seen-in-task");
   say("in the task", await page.evaluate(() => [...document.querySelectorAll("[data-tq-task-page] [data-tq-review-card]")].map((e) => e.innerText.replace(/\s+/g, " ").slice(-160))));
 
   // ...the other pressed in its task while it stands in MetaChat
   await toMeta(); await sleep(900); say("history kept", await page.evaluate(() => document.querySelectorAll("[data-tq-meta-decision]").length));
   await bring(id(b)); await sleep(1500);
-  await click(`[data-tq-meta-decision="${id(b)}"] button`, /Open the task/); await until((t) => location.hash.includes(`task=${t}`), b); await sleep(3000);
+  await page.evaluate((t) => { location.hash = `task=${t}`; }, b); await until((t) => location.hash.includes(`task=${t}`), b); await sleep(3000);
   await click("[data-tq-task-page] button", /^(Don.t send|Dismiss)/); await sleep(2500); await toMeta(); await sleep(1500);
   say("pressed in the task, seen in MetaChat", await card(id(b))); await shot("6-pressed-in-task-1440");
 

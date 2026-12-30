@@ -1956,6 +1956,11 @@ const parse = (s) => { try { return JSON.parse(s || "{}"); } catch { return {}; 
 // ...and where nothing, the next step is a link to where it is picked (the owner, 2026-12-04: "we need thing on bottom to tell you what to do next")
 export const onFor = (jobs) => jobs?.length ? `On — the ${jobs.join(", the ")}.`
   : <>On — picked for nothing yet. <a data-tq-pick-it="" href={place("sorting").href}>Choose what it does under {placeName("sorting")}</a>.</>;
+// ...A VOICE CARD DOES ONE JOB, AND ITS OWN CARD GIVES IT (the owner, 2026-12-30, of a Deepgram card whose line sent him to "Which AI does what",
+// where no voice is picked: "it should be choosable instead of groq"): it says who hears him now, and one press makes it this one
+export const HearsLine = ({ conn, onUse, busy }) => (conn.Hears.mine ? <span data-tq-hears="mine">On — it hears your microphone and voice notes.</span>
+  : <span data-tq-hears="other">On — {conn.Hears.by ? `${conn.Hears.by} hears your voice now.` : "nothing hears your voice yet."}{" "}
+    <Button size="small" data-tq-use-voice="" disabled={busy} onClick={onUse}>Use {conn.Name || "this"} instead</Button></span>);
 // a card's value is there - in its config, or saved write-only and never sent back (guard.WRITE_ONLY_CONFIG: ConfigSaved)
 const savedOn = (c, key) => !!(parse(c?.ConfigJson)[key] || (c?.ConfigSaved || []).includes(key));
 // ONE FIELD OF A CARD'S CONFIG, drawn the same on every card: a write-only one (an app's client secret, a refresh token) is masked
@@ -3185,6 +3190,9 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
   // a source removed AT ONCE (the owner, 2026-10-21): "Removed <address> - Undo" under the list puts it back as it was
   const removeSrc = async (s) => { await run(() => removeNow(() => api.delete(`/api/sources/${s.SourceId}`), "source", s.Address), { ok: "", lead: "Not removed — " }); reload(); };
   const setActive = (on) => draft.ctx.stageConn({ ConnectorId: conn.ConnectorId, Active: on });   // saves on the press (splitNow)
+  const [hearing, setHearing] = useState(false);
+  const useVoice = () => { setHearing(true); api.patch("/api/settings", { name: "voice_ai", value: `connector:${conn.ConnectorId}` })
+    .then(() => { window.dispatchEvent(new Event("taskuary-voice-choice")); return reload(); }).finally(() => setHearing(false)); };
   // "12 turned away" opens the chat picker - the sources step, right after Credentials and Test - where each has its switch
   const openPicker = () => { if (m.srcLabel) setStep(2); };
   useEffect(() => { if (chatsAsk) openPicker(); }, [chatsAsk?.at]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -3327,7 +3335,7 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
           <Typography variant="body2" sx={{ color: DIM }}>
             {noModel ? (conn.Active ? "On — but it runs nothing until its model is picked above." : "Off — pick its model above first.")
               : conn.Active
-              ? (isAI || conn.PickedFor ? onFor(conn.PickedFor) : "On — polling on schedule and via Sync now.")
+              ? conn.Hears ? <HearsLine conn={conn} busy={hearing} onUse={useVoice} /> : (isAI || conn.PickedFor ? onFor(conn.PickedFor) : "On — polling on schedule and via Sync now.")
               : "Off — flip on once Test passes."}
           </Typography>)}
         {/* another model answers this card's calls (brainroute.fell_line): the bell's own line, said where the card is */}

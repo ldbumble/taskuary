@@ -1,6 +1,7 @@
-// ALL OF IT IN ONE LOOK, BESIDE THE ONE CONVERSATION (MetaChatView): a picture and its numbers, never a word (the owner, 2026-12-30: "no text in sidebar. just visuals of what's going on",
-// "all text in meta chat only"). Every agent of his going round one middle - at work nearest it, then those that wait for him, then what was done in the last day; under it each at work as
-// a line its steps run along, those that wait as lines that stand; then the day, an hour a column; and what his inbox holds. To look at only: nothing here is pressed.
+// ALL OF IT IN ONE LOOK, BESIDE THE ONE CONVERSATION (MetaChatView): a picture with its labels, a word or a task's name each and never a sentence - what is said is said in the chat (the
+// owner, 2026-12-30: "just visuals of what's going on", then "you need to label things ... it's okay to have words but not long text"). Every agent of his going round one middle - at work
+// nearest it, then those that wait for him, then what was done in the last day; under it each at work, its steps running along its line; those that need him; the day, an hour a column; and
+// what his inbox holds. To look at only: nothing here is pressed.
 import React from "react";
 import { dayOf, orbitOf } from "./metachat.js";
 
@@ -22,19 +23,20 @@ function Sky({ rows, asks, done }) {
   </svg>;
 }
 
-// ...one agent at work: the steps it made come along its line to the one it is on, at the end of it. One that waits for him stands there, its line still
-const W = 300, H = 34, END = W - 18;
-function Lane({ x, asks, i }) {
-  const gap = 27, trail = (x.trail || []).slice(-Math.floor((END - 24) / gap));
-  return <svg className="tq-mt-lane" data-tq-meta-agent={x.tid} data-kind={asks ? "asks" : "work"} viewBox={`0 0 ${W} ${H}`} style={{ ...inks(x), "--i": i }} aria-hidden>
-    <line className="tq-mt-rail" x1="4" x2={END - 14} y1={H / 2} y2={H / 2} />
-    {!asks && <line className="tq-mt-flow" x1="4" x2={END - 14} y1={H / 2} y2={H / 2} />}
-    {trail.map((s, n) => { const back = trail.length - n; return <g key={s.id} className="tq-mt-bead" style={{ ...inks(s), transform: `translate(${END - 6 - back * gap}px, ${H / 2}px)`, opacity: Math.max(.25, 1 - back * .1) }}><circle r="9" /><Pic d={s.icon} size={10} /></g>; })}
-    <g transform={`translate(${END} ${H / 2})`} className="tq-mt-head">{asks ? <><circle className="tq-mt-call" r="7" /><circle r="7" /></> : <><circle className="tq-mt-call" r="13" /><circle r="13" /><Pic key={x.icon} d={x.icon} size={14} /></>}</g>
-  </svg>;
-}
+// ...one agent at work: its task and what it does, over the steps it made, which come along its line to the one it is on
+const W = 300, H = 34, END = W - 18, GAP = 27, ROOM = Math.floor((END - 24) / GAP);
+const Lane = ({ x, i }) => { const trail = (x.trail || []).slice(-ROOM);
+  return <li data-tq-meta-agent={x.tid} data-kind="work" style={{ ...inks(x), "--i": i }}>
+    <p><b>{x.title}</b><span>{x.did}</span></p>
+    <svg className="tq-mt-lane" viewBox={`0 0 ${W} ${H}`} aria-hidden>
+      <line className="tq-mt-rail" x1="4" x2={END - 14} y1={H / 2} y2={H / 2} /><line className="tq-mt-flow" x1="4" x2={END - 14} y1={H / 2} y2={H / 2} />
+      {trail.map((s, n) => { const back = trail.length - n; return <g key={s.id} className="tq-mt-bead" style={{ ...inks(s), transform: `translate(${END - 6 - back * GAP}px, ${H / 2}px)`, opacity: Math.max(.25, 1 - back * .1) }}><circle r="9" /><Pic d={s.icon} size={10} /></g>; })}
+      <g transform={`translate(${END} ${H / 2})`} className="tq-mt-head"><circle className="tq-mt-call" r="13" /><circle r="13" /><Pic key={x.icon} d={x.icon} size={14} /></g>
+    </svg></li>; };
+// ...as many as there is room for, and how many more
+const Part = ({ kind, word, rows, most, draw }) => rows.length > 0 && <section data-tq-meta-kind={kind}><h2>{word}</h2><ul>{rows.slice(0, most).map(draw)}{rows.length > most && <li className="tq-mt-more">{rows.length - most} more</li>}</ul></section>;
 // ...the day, up to now at its right edge: a mark for each thing done, in its hour, as many as there is room for one on another
-const TALL = 9, ROW = 13;
+const TALL = 5, ROW = 13;
 function Day({ done }) {
   const hours = dayOf(done), step = W / 24;
   return <svg className="tq-mt-day" data-tq-meta-day={done.length} viewBox={`0 0 ${W} ${TALL * ROW + 12}`} aria-hidden>
@@ -44,12 +46,15 @@ function Day({ done }) {
 }
 
 export function Agents({ rows, asks = [], done, doneAll, inbox }) {
-  const kinds = [["work", rows.length, "working"], ["asks", asks.length, "waiting for you"], ["done", Math.max(doneAll || 0, done.length), "done in the last day"]], holds = Object.entries(inbox || {});
-  return <aside className="tq-mt-agents" data-tq-meta-now={rows.length} role="img" aria-label={[...kinds.map(([, n, w]) => `${n} ${w}`), ...holds.map(([, s]) => `${s.word} ${s.n}`)].join(", ")}>
+  const kinds = [["work", rows.length, "working"], ["asks", asks.length, "need you"], ["done", Math.max(doneAll || 0, done.length), "done"]], holds = Object.entries(inbox || {});
+  return <aside className="tq-mt-agents" data-tq-meta-now={rows.length} aria-label="All your agents">
     <Sky rows={rows} asks={asks} done={done} />
-    <ul className="tq-mt-key">{kinds.map(([k, n]) => <li key={k} data-kind={k} data-none={n ? undefined : ""}><i aria-hidden /><b>{n}</b></li>)}</ul>
-    <div className="tq-mt-lanes">{rows.map((x, i) => <Lane key={x.tid} x={x} i={i} />)}{asks.map((x, i) => <Lane key={x.tid} x={x} i={i} asks />)}</div>
-    <Day done={done} />
-    {holds.length > 0 && <ul className="tq-mt-tally" data-tq-meta-inbox="">{holds.map(([k, s]) => <li key={k} data-tq-meta-count={k} data-none={s.n ? undefined : ""}><svg viewBox="-12 -12 24 24" width="17" height="17"><Pic d={SHAPE[k] || SHAPE.fyi} size={24} /></svg><b>{s.n}</b></li>)}</ul>}
+    <ul className="tq-mt-key">{kinds.map(([k, n, w]) => <li key={k} data-kind={k} data-none={n ? undefined : ""}><i aria-hidden /><b>{n}</b> {w}</li>)}</ul>
+    <div className="tq-mt-lanes">
+      <Part kind="asks" word="Need you" rows={asks} most={4} draw={(x, i) => <li key={x.tid} className="tq-mt-ask" data-tq-meta-agent={x.tid} data-kind="asks" style={{ "--i": i }}><i aria-hidden /><b>{x.title}</b></li>} />
+      <Part kind="work" word="Working now" rows={rows} most={4} draw={(x, i) => <Lane key={x.tid} x={x} i={i} />} />
+    </div>
+    <section className="tq-mt-last"><h2>Done in the last 24 hours</h2><Day done={done} /><p aria-hidden><span>24h ago</span><span>now</span></p></section>
+    {holds.length > 0 && <ul aria-label="In your inbox" className="tq-mt-tally" data-tq-meta-inbox="">{holds.map(([k, s]) => <li key={k} data-tq-meta-count={k} data-none={s.n ? undefined : ""}><svg viewBox="-12 -12 24 24" width="17" height="17"><Pic d={SHAPE[k] || SHAPE.fyi} size={24} /></svg><b>{s.n}</b><span>{s.word}</span></li>)}</ul>}
   </aside>;
 }

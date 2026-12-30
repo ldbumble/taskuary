@@ -7,6 +7,7 @@ own context file and reported that the previous day had already handled it (TQ-0
 2026-09-22). The block existed; only the coding agent was ever shown it. Now the judge is shown it first.
 """
 import json, unittest
+from unittest import mock
 from datetime import datetime, timedelta
 
 from taskuary import context, ingest
@@ -42,6 +43,18 @@ class RecentClosureTests(unittest.TestCase):
         self.assertEqual((hit['why'], hit['how']), ('the same thread', 'done'))
         self.assertIn('divested', hit['ended'])
         self.assertNotIn('AGENT REPORT', hit['ended'], 'the label is not the finding')
+
+    def test_the_same_failure_again_is_weighed_against_who_closed_it_what_was_found_and_the_look_still_set(self):
+        "The owner, 2026-12-30: ten tasks of one job failing every run - each he closed, the next run opened another."
+        from taskuary import chatlog, checkback, concierge
+        s = MemoryStore(); tid = _closed_task(s, 'Ledger export sign-in failed', ago(0, 2), conv='report:4', report=''); s.update_task(tid, {'Status': 'open'}, 'owner')
+        with mock.patch.object(chatlog, '_newest_turn', return_value={'Body': '{"text": "Payworth refuses our sign-in. It waits for their case 41."}'}):
+            checkback.set_check(s, tid, datetime.now() + timedelta(hours=5), 'Whether Payworth answered case 41')
+            concierge.close_task(s, tid, 'owner', note='Waiting on Payworth.')
+            [hit] = context.recent_closures(s, {'conversation_id': 'report:4', 'subject': 'x'})
+        self.assertEqual(hit['closed_by'], 'the owner'); self.assertIn('Whether Payworth answered', hit['looks_again']); self.assertIn('waits for their case 41', hit['ended'])
+        other = _closed_task(s, 'Rota sheet', ago(0, 1), conv='report:9'); [hit] = context.recent_closures(s, {'conversation_id': 'report:9', 'subject': 'x'})
+        self.assertFalse({'closed_by', 'looks_again'} & set(hit), 'nothing is said where nothing is known')
 
     def test_the_window_closes(self):
         """Three days (context.RECENT_DAYS): a check that repeats does it in hours, and last week's

@@ -100,6 +100,10 @@ def _at_work(store, tid: int, t: dict) -> dict:
     rows = store._rows("SELECT Id, At, Body, State FROM chatlog WHERE TaskId=? AND Kind='step' AND json_extract(Body,'$.k')='tool' ORDER BY Id DESC LIMIT ?", (tid, TRAIL)) if since else []
     steps = [one(r) for r in reversed(rows) if r['At'] >= since]; step = steps[-1] if steps else None
     return {'tid': tid, 'ref': task_ref(tid), 'title': t.get('Title') or '', 'since': since, 'moved': step['at'] if step else since, 'step': step, 'steps': steps}
+def at_work(store) -> list:
+    "Every agent at work now, the longest first."
+    _, tasks, status = waiting(store)
+    return sorted((_at_work(store, i, tasks[i]) for i, st in status.items() if (st or {}).get('working') and tasks[i].get('SourceRef') != general.DOCK_TAG), key=lambda a: (a['since'], a['tid']))
 DONE, DAY = 40, 86400
 def _finished(store, tasks, status, on) -> tuple:
     "What his agents finished in the last day, the newest first, its task closed since or not: its task, since when, and what its agent said last. -> (the newest DONE of them, how many in all)"
@@ -194,7 +198,7 @@ def _read(store, op, llm):
             with _TURN, railwalk.seated(SEAT): concierge.say(store, p['text'] or 'What is this?', key=metawalk.table(store, p['at']), llm=llm, images=p['files'] or None, line=op['OpId'])
             if not to: metawalk.again(store, p['at'])
         # ...once its turn is over, with none of that turn's locks held
-        if to and to[0] == 'new': _start(store, op, to[1])
+        if to and to[0] == 'new': _start(store, op, to[1]); metawalk.go_on(store, p['at'], llm)
         elif to:
             if len(to) > 1: op = _move(store, op, 'running', answers=to)
             if op: _send(store, op, to[0])
@@ -428,7 +432,7 @@ def talk(store, since: float = 0) -> tuple:
         OR {NOT_IN})""", (LINE, *names))}
     # ...whose answer each is: kept with the line it was said for as that line is over, and until then the one being read
     whose, read = {cid: op['OpId'] for op in ops.values() for cid in _params(op).get('said') or []}, next((n for n in names if n in ops and ops[n]['Status'] == 'running'), None)
-    out = [_row(store, ops.pop(c['line'])) if c.get('line') in ops else {**({'for': f} if c['role'] == 'assistant' and (f := whose.get(c['id']) or read) else {}), 'id': f"c{c['id']}", 'role': c['role'], 'text': c['text'], 'at': c['at']} for c in said]
+    out = [_row(store, ops.pop(c['line'])) if c.get('line') in ops else {**({'for': f} if c['role'] == 'assistant' and (f := whose.get(c['id']) or read) else {}), 'id': c.get('line') or f"c{c['id']}", 'role': c['role'], 'text': c['text'], 'at': c['at']} for c in said]
     # ...of one second, as they came: what was brought up keeps the last thing said before it (`after`)
     all_ = [(r, c['id'], 0) for r, c in zip(out, said)] + [(r, after, 1) for r, after in shown] + [(_row(store, op), float('inf'), 0) for op in ops.values()]
     rows = [r for r, *_ in sorted(all_, key=lambda x: (_epoch(x[0]['at']), *x[1:]))]

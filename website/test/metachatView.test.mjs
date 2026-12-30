@@ -28,8 +28,8 @@ const world = { decisions: [], status: {}, lists: {}, reads: [], rev: 0, posts: 
 // ...the server's table, stood in: what was brought up (`shown`), and what comes next (`queue`)
 Object.assign(world, { shown: [], walk: { on: false, focus: null }, queue: null, steps: [] });
 const waitsNow = () => { const r = world.shown.find((x) => x.id === world.walk.focus); return !!r && !r.came && (!r.d || world.decisions.some((x) => x.id === r.d.id)); };
-const put = (x) => { const r = { id: `s${world.shown.length}`, role: "shown", ...x }; world.shown = [...world.shown, r]; world.walk = { ...world.walk, focus: r.id }; };
-const walks = ({ do: what, id, ...more }) => { world.steps.push([what, id, ...(Object.keys(more).length ? [more] : [])]); if (world.fails-- > 0) throw no(500, "down"); world.rev += 1; if (what === "settle" && world.refuse) throw no(409, world.refuse); if (what === "did") return { ok: true };
+const put = (x) => { const r = { id: `s${world.shown.filter((x) => x.role === "shown").length}`, role: "shown", ...x }; world.shown = [...world.shown, r]; world.walk = { ...world.walk, focus: r.id }; };
+const walks = ({ do: what, id, said, line_id, ...more }) => { if (said) world.shown = [...world.shown, { id: line_id, role: "user", text: said, at: "2026-12-30 09:00:00" }]; world.steps.push([what, id, ...(Object.keys(more).length ? [more] : [])]); if (world.fails-- > 0) throw no(500, "down"); world.rev += 1; if (what === "settle" && world.refuse) throw no(409, world.refuse); if (what === "did") return { ok: true };
   if (what === "word") { world.shown = world.shown.map((r) => (r.id === id ? { ...r, word: { ...r.word, ...Object.fromEntries(Object.entries(more.word).filter(([t, w]) => !w.was || [w, ...w.was].some((x) => x.is === (r.word?.[t] || r.sweep.find((s) => `${s.tid}` === t)).is)).map(([t, { is, until }]) => [t, { is, until }])) } } : r)); push("task-changed"); return { ok: true }; }
   if (what === "show") { put({ d: world.decisions.find((x) => x.id === id) }); return { ok: true }; }
   if (what === "reopen") { world.shown = world.shown.map((r) => (r.id === id ? { ...r, came: { ...r.came, undone: true } } : r)); return { ok: true }; }
@@ -77,7 +77,7 @@ test("MetaChat, from nothing on the table to a card settled elsewhere", { timeou
   fire(start, "click"); const first = await until(() => $(el, '[data-tq-meta-decision="rv1"] [data-tq-review-card]') && $(el, '[data-tq-meta-decision="rv1"]'));
   // ...it reads down: whose it is and why, the card, and what he can do under it
   const [why, card, moves] = ["[data-tq-meta-why]", "[data-tq-review-card]", "[data-tq-meta-moves]"].map((s) => $(first, s)), after = (a, b) => !!(a.compareDocumentPosition(b) & window.Node.DOCUMENT_POSITION_FOLLOWING);
-  assert.match(why.textContent, /Offsite agenda\nGail needs the agenda today\. I would send it\./); assert.ok(after(why, card) && after(card, moves), "words, card, buttons");
+  assert.match(why.textContent, /^Gail needs the agenda today\. I would send it\./); assert.ok(after(why, card) && after(card, moves), "words, card, buttons");
   assert.ok([...el.querySelectorAll("button")].some((b) => /^Don.t send$/.test(b.textContent.trim())), "the task's own card, every press of it");
 
   // ...a hundred updates: no line added, the table and the focus where they were
@@ -135,8 +135,8 @@ test("MetaChat hears what he says, a receipt says who has it, and one that fits 
   type(box(el), "what is left?"); sendIt(el); await until(() => world.posts.length > 1); assert.deepEqual([world.posts[1][1].text, "to" in world.posts[1][1]], ["what is left?", false]);
   assert.equal($(el, "[data-tq-meta-head]").textContent, "No waiting cards. 2 agents are working.");
   // ...and beside it the agents at work, to look at only
-  const side = $(el, "[data-tq-meta-now]"); assert.deepEqual([...side.querySelectorAll("[data-tq-meta-agent]")].map((e) => e.getAttribute("data-tq-meta-agent")), ["3", "4"]); assert.doesNotMatch(side.textContent, /[a-z]/i, "a picture and its numbers: every word is in the chat"); assert.match(side.getAttribute("aria-label"), /^2 working, 0 waiting for you/); assert.equal(side.querySelectorAll("button,a,[role=button],[tabindex]").length, 0, "nothing there is pressed"); assert.deepEqual(went, []);
-  world.inbox = { task: { word: "Tasks", n: 2 }, fyi: { word: "FYI", n: 5 } }; push("feed-changed"); await until(() => $(side, "[data-tq-meta-inbox]")); assert.equal($(side, '[data-tq-meta-count="fyi"]').textContent, "5"); assert.doesNotMatch(side.textContent, /[a-z]/i);
+  const side = $(el, "[data-tq-meta-now]"); assert.deepEqual([...side.querySelectorAll("[data-tq-meta-agent]")].map((e) => e.getAttribute("data-tq-meta-agent")), ["3", "4"]); assert.match(side.textContent, /2 working0 need you.*Working now.*VenueStarting/, "each thing says what it is"); assert.equal(side.querySelectorAll("button,a,[role=button],[tabindex]").length, 0, "nothing there is pressed"); assert.deepEqual(went, []);
+  world.inbox = { task: { word: "Tasks", n: 2 }, fyi: { word: "FYI", n: 5 } }; push("feed-changed"); await until(() => $(side, "[data-tq-meta-inbox]")); assert.equal($(side, '[data-tq-meta-count="fyi"]').textContent, "5FYI");
   // ...and New chat puts it away, on his press alone
   fire($(el, "[data-tq-meta-new]"), "click"); await until(() => world.steps.some(([x]) => x === "fresh")); assert.ok(world.steps.some(([x]) => x === "fresh"));
 });
@@ -241,8 +241,8 @@ test("a permission its terminal stands on says where he gives it, with the way t
   fresh(); const page = (await mount())((tid) => went.push(tid)), { el } = page; t.after(() => { page.close(); delete world.lists[8]; world.on_you = 0; });
   await until(() => /^One thing needs you/.test($(el, "[data-tq-meta-head]")?.textContent)); assert.match($(el, "[data-tq-meta-head]").textContent, /^One thing needs you/);
   await showIt(el, ask.id);
-  const said = await until(() => $(el, "[data-tq-meta-over]")); assert.match(said.textContent, /Run npm install.*in its task/);
-  fire([...el.querySelectorAll("[data-tq-meta-decision] button")].find((b) => /Open the task/.test(b.textContent)), "click"); assert.deepEqual(went, [8]);
+  const said = await until(() => $(el, "[data-tq-meta-over]")); assert.match(said.textContent, /Run npm install.*in its terminal/);
+  fire($(el, "[data-tq-meta-terminal]"), "click"); assert.deepEqual(went, [8]);
   world.decisions = []; push("feed-changed");
   assert.ok(await until(() => /no longer waits on you/.test($(el, "[data-tq-meta-over]")?.textContent || "")));
 });
@@ -282,7 +282,7 @@ test("one start, then each thing comes by itself - never over words he is typing
   const same = (b, word) => { assert.equal(b.textContent, word); assert.equal(b.className, "tq-ab s next", "the regular row's own Next"); }; same($(el, '[data-tq-meta-item="task:7"] [data-tq-meta-move]'), "Next");
   world.came = { did: "closed", why: "the ledger was reconciled" }; fire($(el, '[data-tq-meta-item="task:7"] [data-tq-meta-move]'), "click");
   await until(() => $(el, '[data-tq-meta-item="msg:11"]')); const was = $(el, '[data-tq-meta-item="task:7"]'); assert.match(was.textContent, /Closed: the ledger was reconciled/); assert.equal(el.querySelectorAll("[data-tq-meta-move]").length, 1);
-  assert.equal($(el, '[data-tq-meta-item="msg:11"] [data-tq-meta-why]').textContent, "Order the badges\nErin waits on them."); assert.equal($(was, "[data-tq-meta-why]").textContent, "Reconcile the ledger", "no empty line where it has no more to say");
+  assert.equal($(el, '[data-tq-meta-item="msg:11"] [data-tq-meta-why]').textContent, "Erin waits on them."); assert.equal($(was, "[data-tq-meta-why]").textContent, "Reconcile the ledger", "no empty line where it has no more to say");
   fire($(was, "[data-tq-meta-reopen]"), "click"); await until(() => /It is back\./.test(was.textContent)); assert.ok(!$(was, "[data-tq-meta-reopen]"));
   world.came = { did: "read" }; fire($(el, "[data-tq-meta-move]"), "click"); await until(() => $(el, "[data-tq-meta-end]")); await sleep(500); assert.equal(world.steps.filter(([x]) => x === "on").length, 2, "with nothing to bring it is not asked over and over");
 });
@@ -308,7 +308,7 @@ const screens = (t) => { const all = []; globalThis.IntersectionObserver = class
 test("nothing is read by standing on his screen: his press on it reads it, and it alone", { timeout: 60000 }, async (t) => {
   fresh(); world.decisions = []; world.status = {}; world.talk = null; world.rev += 1; world.walk = { on: true, focus: "n1" }; const on = screens(t);
   world.shown = [{ id: "n1", role: "shown", why: "The lift is fixed, and parking changes.", news: ["a", "b", "c"].map((key) => ({ key, kind: "fyi", under: "FYI", mid: 11, who: "Paula Vance", title: key })) }];
-  const page = (await mount())(() => {}), { el } = page; t.after(() => { page.close(); fresh(); }); const box = await until(() => $(el, "[data-tq-meta-news]")); assert.match($(box, "[data-tq-meta-why]").textContent, /3 things to know\.\nThe lift is fixed/);
+  const page = (await mount())(() => {}), { el } = page; t.after(() => { page.close(); fresh(); }); const box = await until(() => $(el, "[data-tq-meta-news]")); assert.match($(box, "[data-tq-meta-why]").textContent, /^The lift is fixed, and parking changes\./);
   for (const k of ["a", "b", "c"]) on(`[data-tq-meta-line-of="${k}"]`); fire($(box, '[data-tq-meta-tell="a"]'), "click"); await sleep(1500); assert.deepEqual(world.steps, [], "looked at and opened, still unread");
   assert.equal($(box, "[data-tq-meta-move]").textContent, "All read, next", "as an FYI's is on the regular page"); world.came = { did: "read", keys: ["a", "b", "c"] }; fire($(box, "[data-tq-meta-move]"), "click"); await until(() => /Marked read\./.test(box.textContent)); assert.match(box.textContent, /Marked read\./); assert.deepEqual(world.steps[0], ["move", "n1"]);
 });

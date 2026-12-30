@@ -2367,27 +2367,31 @@ def _card_said(body: str) -> str:
     return f" [{'its card' if card.get('kind') == 'proposal' else 'brought up'}: {named}]" if named else ''
 
 
-def _system(store, llm=None) -> str:
+def who(store) -> str:
+    "Who the owner is, as every model that speaks with them is told: their own documents, and their memory."
     # the document first, the machine contract last; never the tools block - the assistant runs nothing
     # SOUL.md is who the owner is - their work, people, systems and repositories. The chat read none of it and
     # asked which repository "taskuary" was (2026-09-24 audit). Read whole, as COUNSEL is: a cut drops a section.
     soul = str(store.doc('soul') or '').strip()
-    who = (f"WHO THE OWNER IS (their own document - context about their work; its reply rules are for text sent to OTHERS):\n{soul}\n\n"
+    told = (f"WHO THE OWNER IS (their own document - context about their work; its reply rules are for text sent to OTHERS):\n{soul}\n\n"
            if soul else '')
     # ...and the job itself - responsibilities, people, cadences, what to protect - so "what should I do first" has a measure
     from .triage import job_doc
     job = job_doc(store)
-    if job: who += f"THE OWNER'S JOB (their own document - weigh what matters by it):\n{job}\n\n"
+    if job: told += f"THE OWNER'S JOB (their own document - weigh what matters by it):\n{job}\n\n"
     # ...and their MEMORY, whole: what they said, the facts, what they confirmed of what was learned - "what should I do first" weighed a job
     # the owner had said they no longer care about like any other (the owner, 2026-10-27: every decision-maker reads the memory)
     from . import memory
     try: mem = memory.whole(store, 'assistant', target='chat', subject=True)
     except Exception: mem = ''
-    if mem: who += ("WHAT YOU KNOW ABOUT THE OWNER (their memory - what they said, each under its subject, the facts about their people, and "
+    if mem: told += ("WHAT YOU KNOW ABOUT THE OWNER (their memory - what they said, each under its subject, the facts about their people, and "
                     f"what was learned from what they did that they confirmed; weigh it, the documents above outrank it):\n{mem}\n\n")
+    return told
+def _system(store, llm=None) -> str:
+    told = who(store)
     # ...and the documents that are NOT here, by name: the tool index says docs.search is "how Taskuary itself works", so "how do I usually
     # sign off?" had no road to STYLE.md the model could see (2026-11-02)
-    who += ('THEIR OTHER DOCUMENTS are not above - STYLE.md (how they write: greeting, sign-off, tone), TRIAGE.md: docs.search reads one '
+    told += ('THEIR OTHER DOCUMENTS are not above - STYLE.md (how they write: greeting, sign-off, tone), TRIAGE.md: docs.search reads one '
             'whole with `section` "your doc style" (triage).\n\n')
     # ...and the repositories a coding job can open in: the model picks one by name (`as`) and code only checks it is one of these
     from . import terminal as term
@@ -2403,7 +2407,7 @@ def _system(store, llm=None) -> str:
     from . import __version__
     from . import devphone          # ...and on the phone in Developer mode, the coding agents' tools - nowhere else
     contract = shipped.prompt('concierge-phone' if DELIVERY.get() == PHONE else 'concierge-desk', in_part=IN_PART, owner=_owner(store))
-    return f"{_counsel(store)}\n\n{who}{where}{pages}{devphone.block()}THIS IS TASKUARY {__version__}.\n\n{contract}"
+    return f"{_counsel(store)}\n\n{told}{where}{pages}{devphone.block()}THIS IS TASKUARY {__version__}.\n\n{contract}"
 
 
 def pages_block(store) -> str:

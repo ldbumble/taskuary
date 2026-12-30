@@ -1,5 +1,5 @@
 """Check-backs: the general agent schedules its own follow-up on the same task (the owner, 2026-11-05, from the open-source assistants' cron:
-a payment that should clear, a reply expected by a date, a form that takes a day).
+a payment that should clear, no answer in a week, a form that takes a day).
 
 The agent names WHEN and WHAT to verify - `taskuary --check-back` or the check_back tool. It rides on the task (CheckBackAt / CheckBackWhat), one at a time, and comes due on the reminders' own clock (remind.tick: on
 start, every sync, the five-minute sweep) - no daemon of its own. When it is due the SAME task's agent is handed one short Taskuary line as

@@ -100,7 +100,7 @@ class ProviderTests(unittest.TestCase):
     def test_no_connector_is_said_the_way_the_owner_can_fix_it(self):
         s = MemoryStore()
         with mock.patch.object(voice, 'builtin', return_value=None):
-            self.assertEqual(voice.ready(s), {'ready': False, 'provider': None, 'label': None, 'vocabulary': [], 'builtin': None})
+            self.assertEqual(voice.ready(s), {'ready': False, 'cid': None, 'provider': None, 'label': None, 'vocabulary': [], 'builtin': None})
             with self.assertRaises(RuntimeError) as e: voice.transcribe(s, b'x', 'audio/ogg', mic=True)
         self.assertIn(VOICE, str(e.exception)); self.assertIn('Groq', str(e.exception))
 
@@ -485,6 +485,17 @@ class HipaaGatewayHears(unittest.TestCase):
         with mock.patch.object(voice, 'builtin', return_value=None): self.assertEqual((voice.ready(s)['ready'], voice.ready(s)['label']), (True, 'HIPAA AI'))
         s.save_connector({'ConnectorId': s.get_connector_by_type('groq_stt')['ConnectorId'], 'Active': 1, 'Secret': 'k'}, 'o')
         self.assertEqual(voice.pick(s)['Type'], 'groq_stt', 'a voice card set up on purpose still wins')
+
+    def test_the_voice_card_he_chose_hears_him_and_another_only_while_it_cannot(self):
+        "The owner, 2026-12-30: Deepgram connected, and Groq heard him - \"it should be choosable instead of groq\"."
+        s = _gateway_store(); cid = {t: s.get_connector_by_type(t)['ConnectorId'] for t in ('groq_stt', 'deepgram')}
+        for i in cid.values(): s.save_connector({'ConnectorId': i, 'Active': 1, 'Secret': 'k'}, 'o')
+        self.assertEqual(voice.pick(s)['Type'], 'groq_stt')
+        for t in voice.VOICE_TYPES:
+            i = s.get_connector_by_type(t)['ConnectorId']; s.save_connector({'ConnectorId': i, 'Active': 1, 'Secret': 'k'}, 'o'); s.set_setting('voice_ai', f'connector:{i}', 'owner')
+            self.assertEqual((voice.pick(s)['Type'], voice.ready(s)['cid']), (t, i))
+        s.set_setting('voice_ai', f"connector:{cid['deepgram']}", 'owner'); s.save_connector({'ConnectorId': cid['deepgram'], 'Active': 0}, 'o')
+        self.assertNotEqual(voice.pick(s)['Type'], 'deepgram', 'switched off, his voice is still heard')
 
     def test_a_card_without_its_code_is_not_offered(self):
         s = MemoryStore(); s.save_connector({'ConnectorId': s.get_connector_by_type('hipaa_ai')['ConnectorId'], 'Active': 1}, 'o')

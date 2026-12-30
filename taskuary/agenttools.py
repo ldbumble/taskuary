@@ -224,7 +224,8 @@ TOOLS = {
                  _S({'routine': _STR, 'run': {'type': 'boolean'}}), ('GET', '/api/tasks/1')),
     # ...and a wake of its own later on this task (checkback.py, the owner 2026-11-05) - for what only time settles
     'check_back': ('own', "Wake once on this task (for recurring checks use propose kind=routine with every_minutes): at `when` (\"tomorrow 9am\", \"in 2 days\", \"2026-11-12\") with `what` as your "
-                          "next turn - a payment that should clear, a reply due by a date. One per task; a new one replaces it. "
+                          "next turn. For what will not come in by itself, or a follow-up where nobody has answered in a week: a reply, a report's next run "
+                          "and GitHub's checks each start your next turn or come in on their own. One per task; a new one replaces it. "
                           "Nothing is sent. The owner's own reminder is the remind tool.",
                    _S({'when': _STR, 'what': _STR}, ('when', 'what')), ('POST', '/api/agent/check-back')),
     # ...and the owner's own reminder (the owner, 2026-11-09: "remind me Friday" set the agent's alarm, and the task's Remind me stayed empty)

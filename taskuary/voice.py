@@ -90,16 +90,18 @@ def save_vocabulary(store, terms, actor: str = 'owner') -> list:
     return clean
 
 
+CHOSEN = 'voice_ai'          # connector:<id> - the card he chose to hear him; blank: the first that can
 def pick(store):
-    """The first active voice connector that can actually run - a key where one is needed - else a HIPAA AI card with its access code."""
-    cs = [c for c in store.list_connectors() if c['Active']]
+    """The card he chose, while it can run - else the first active voice connector that can (a key where one is needed), else a HIPAA AI card with its access code."""
+    cs = [c for c in store.list_connectors() if c['Active']]; his = str(store.get_setting(CHOSEN) or '')
+    cs.sort(key=lambda c: f"connector:{c['ConnectorId']}" != his)
     c = next((c for c in cs if c['Type'] in VOICE_TYPES and (c['HasSecret'] or c['Type'] not in NEEDS_KEY)), None)         or next((c for c in cs if c['Type'] in GATEWAY_TYPES and c['HasSecret']), None)
     return store.get_connector(c['ConnectorId'], with_secret=True) if c else None
 
 
 def ready(store) -> dict:
     c = pick(store)
-    return {'ready': bool(c), 'provider': c['Type'] if c else None, 'label': LABELS.get(c['Type']) if c else None,
+    return {'ready': bool(c), 'cid': c['ConnectorId'] if c else None, 'provider': c['Type'] if c else None, 'label': LABELS.get(c['Type']) if c else None,
             'vocabulary': vocabulary(store), 'builtin': None if c else builtin()}
 
 

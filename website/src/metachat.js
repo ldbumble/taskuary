@@ -58,8 +58,8 @@ export const headline = (d, old = false) => { const n = d.on_you || 0, k = (d.de
 
 // HIS AGENTS AS THEY STAND, drawn beside his conversation: who is at `work` - the picture and colour of the step it is on (replayKinds) - who `asks` something of him, and what came back `done`
 export function agentsOf(data) {
-  const row = (x, more) => ({ tid: x.tid, since: x.since || 0, ...more });
-  const pic = (s) => { const k = stepOf(s?.kind); return { icon: ICONS[s ? k.icon : "file"], light: k.light, dark: k.dark }; };
+  const row = (x, more) => ({ tid: x.tid, title: x.title || x.ref || "", since: x.since || 0, ...more });
+  const pic = (s) => { const k = stepOf(s?.kind); return { icon: ICONS[s ? k.icon : "file"], light: k.light, dark: k.dark, did: s ? k.did : "Starting" }; };
   return {
     work: (data?.working || []).map((a) => { const steps = stepsIn({ steps: a.steps || (a.step ? [a.step] : []) }); return row(a, { ...pic(steps.at(-1)), trail: steps.slice(0, -1).map((s) => ({ id: s.id, ...pic(s) })) }); }),
     asks: [...new Map((data?.decisions || []).map((d) => [d.tid, d])).values()].map((d) => row(d)),

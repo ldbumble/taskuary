@@ -1079,7 +1079,7 @@ const DATA_META = {
   teams_bot: { title: "Teams assistant bot", types: [], tag: "preview",
     fields: [["Directory (tenant) ID", "tenant_id"], ["Application (client) ID", "client_id"]],
     secretLabel: "Application client secret value",
-    desc: "Talk to Taskuary in a personal Microsoft Teams chat. Only the private chat you choose under Settings → Phone & chats can use it. Requires Teams Socket Mode (preview). Its replies pass through Microsoft.",
+    desc: "Talk to Taskuary in a personal Microsoft Teams chat. Only the private chat you choose under Settings → Phone & chats can use it. Requires Teams Socket Mode (preview). Its replies pass through Microsoft: if they may hold patient information, confirm your Microsoft HIPAA agreement covers this preview.",
     howto: ["Create a new bot in Teams Developer Portal using a single-tenant Entra app. Select Socket Mode for activity delivery.",
       "Add that bot to a Teams app with Personal scope and install it for yourself. Your organization may require admin approval.",
       "Copy the app registration’s tenant and client IDs and create a client secret. Use the secret value.",

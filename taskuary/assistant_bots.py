@@ -30,15 +30,16 @@ def config(c):
     return json.loads(c.get('ConfigJson') or '{}')
 
 
-def allowed(store) -> bool:
-    "Whether this install offers the bots at all: never where HIPAA AI is his engine - a reply would carry task content through Slack or Microsoft."
+def allowed(store, kind) -> bool:
+    """Whether this install offers this bot: where HIPAA AI is his engine a reply may carry patient information, so only through a company his
+    organization has a HIPAA agreement with - Microsoft (the owner, 2026-12-30: "microsoft is coverred with baa so it should work.."), not Slack."""
     from . import suggest
-    return not suggest.hipaa(store)
+    return kind == 'teams_bot' or not suggest.hipaa(store)
 
 
 def cards(store, rows) -> list:
-    "The connection cards the Connections page draws: the bots' left out where they are not offered."
-    return list(rows) if allowed(store) else [c for c in rows if c.get('Type') not in KINDS]
+    "The connection cards the Connections page draws: a bot's left out where it is not offered."
+    return [c for c in rows if c.get('Type') not in KINDS or allowed(store, c['Type'])]
 
 
 def account(c) -> list:
@@ -244,7 +245,7 @@ def receive(store, c, event):
     kind, cid, command = c['Type'], c['ConnectorId'], event.get('type') == 'slash_commands'
     with _lock:
         live = store.get_connector(cid, with_secret=True)
-        if not live or not live.get('Active') or _signature(live) != _signature(c) or ra.listens(store, live) == 'off' or not allowed(store): return False
+        if not live or not live.get('Active') or _signature(live) != _signature(c) or ra.listens(store, live) == 'off' or not allowed(store, kind): return False
         # ...NOBODY'S CHAT IS HIS UNTIL HE PRESSES IT: a message to a bot with none paired is only offered (saw); a tap or a command pairs nothing,
         # and once one is paired nobody else in the workspace is heard or kept
         if not (chat := paired(live)): return bool(not button and not command and saw(store, live, who, dest))
@@ -395,8 +396,8 @@ def reconcile(store, rows):
     """Called on the existing assistant clock. No network I/O on the clock thread."""
     from . import remote_assistant as ra
     wanted = {}
-    for row in rows if allowed(store) else ():
-        if row.get('Type') not in KINDS or not row.get('Active'): continue
+    for row in rows:
+        if row.get('Type') not in KINDS or not row.get('Active') or not allowed(store, row['Type']): continue
         c = store.get_connector(row['ConnectorId'], with_secret=True)
         if not c or not c.get('Active') or not c.get('Secret') or ra.listens(store, c) == 'off': continue
         try: _signature(c)

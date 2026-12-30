@@ -2,6 +2,13 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.48 - 2026-12-30
+
+- The Hub lists newest first, with no votes on its posts
+- The Teams assistant bot is offered beside HIPAA AI
+- Typing into a rich text box replaces what it held
+- An agent can make any call of a connected service's API, and reads its docs to find it
+
 ## 0.5.1.47 - 2026-12-30
 
 - Keep email approvals stable through delivery and improve workspace navigation and recovery

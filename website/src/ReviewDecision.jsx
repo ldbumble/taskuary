@@ -8,6 +8,7 @@ import { cardEdit, seedEdit, holdEdit, onHeld, keepEdits, unsaved, onSaveChange,
 import { Alert, Box, Button, Typography, Menu, MenuItem } from "@mui/material";
 import api from "./api";
 import { savedSignature, signedDraft } from "./emailSignature.js";
+import { lastSignature, readSignature } from "./signatureRead.js";
 import { cardArtwork, SignatureTable } from "./AgentSignature.jsx";
 import ReplyFiles from "./ReplyFiles.jsx";
 import { holdInView } from "./inView.js";
@@ -171,16 +172,11 @@ export default /* @__PURE__ */ React.memo(function ReviewDecision({ past = false
   return act ? <ActReview row={act} tid={r?.TaskId} onChanged={props.onChanged} past={past} aside={aside} />
     : <MovedPast on={past}><Decision {...props} review={r} past={past} aside={aside} toRow={!past && props.toRow} /></MovedPast>;
 });
-let signatureRequest, lastRead;          // ...what was read last is what the next card opens with: nothing pops into a card he is reading
 function useEmailSignature(enabled, mailbox) {
-  const [settings, setSettings] = useState(lastRead);
+  const [settings, setSettings] = useState(lastSignature);
   useEffect(() => {
     if (!enabled) return undefined;
-    let live = true;
-    // Several cards can open together. Share the read.
-    signatureRequest ??= api.get("/api/signature", { timeout: 5000 }).then((r) => r.data)
-      .catch(() => null).finally(() => { signatureRequest = null; });
-    signatureRequest.then((data) => { if (data) lastRead = data; if (live && data) setSettings(data); });
+    let live = true; readSignature().then((data) => { if (live && data) setSettings(data); });
     return () => { live = false; };
   }, [enabled]);
   if (!enabled) return { signature: "" };

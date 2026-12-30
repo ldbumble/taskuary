@@ -43,6 +43,7 @@ import AboutYou from "./AboutYou.jsx";
 import UpdateCard from "./UpdateCard.jsx";
 import SystemUpdateAltIcon from "@mui/icons-material/SystemUpdateAlt";
 import api from "./api";
+import { readSignature } from "./signatureRead.js";
 import AgentSignature from "./AgentSignature.jsx";
 import { useSaveNote } from "./SaveNote.jsx";
 import { PANEL2, BORDER, DIM, FAINT, INK, ACCENT2, card, label, mono, ACTION_COLORS } from "./theme.jsx";
@@ -103,7 +104,7 @@ function SignatureSetting({ value, save }) {
       setAcct({ accounts: data.accounts || [] });
       if (data.offer) api.post("/api/signature/learn", {}, { timeout: 120_000 }).then(({ data: d }) => live && d.signature && setOffer(d.signature)).catch(() => {});
     }).catch(() => {});
-    return () => { live = false; };
+    return () => { live = false; readSignature(); };          // ...the next card opens with what was set here
   }, []);
   const read = async () => {
     setBusy(true); setNote(""); setOffer("");

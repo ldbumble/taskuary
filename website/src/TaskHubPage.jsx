@@ -17,6 +17,7 @@ import SportsEsportsIcon from "@mui/icons-material/SportsEsportsOutlined";
 import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
 import PowerSettingsNewIcon from "@mui/icons-material/PowerSettingsNew";
 import api from "./api";
+import { readSignature } from "./signatureRead.js";
 import { markDemo } from "./demoWorld.js";
 import { inDesktop, quitTitle, stoppedLines } from "./appQuit.js";
 import { track } from "./demoTrack";
@@ -417,6 +418,7 @@ export default function TaskHubPage() {
   // what the canvas is asked to open - a task, or a browse card - numbered so the same one asked twice opens twice
   const [canvasReq, setCanvasReq] = useState(() => { const r = canvasRequestFromHash(window.location.hash || "", 1); readAhead(r); return r && { ...r, fromUrl: true }; });
   const ask = useCallback((req) => setCanvasReq((cur) => ({ ...req, n: (cur?.n || 0) + 1 })), []);
+  useEffect(() => { readSignature(); }, []);
   const demo = useDemo();          // the badge, and what the header hides to make room for it
   // THE DEMO OPENS ON ITS TOUR (the owner, 2026-10-30: "when you open it it first opens on a task list todo to get sense of what it can
   // do"): a visitor who came with no address of their own gets the tour task on the canvas, once per tab - a #task= or #report= link is

@@ -4255,7 +4255,7 @@ const GITHUB_PERMS = [
   ["use_as_tracker", "GitHub is the issue tracker",
    "On: your team runs on GitHub issues, so agents open and update them for the work they do. Off (default): Taskuary is the tracker - the task is the record - and agents never create issues or tracker items unless a task's ask explicitly says to."],
   ["agents_push", "Agents may push / deploy",
-   "This switch changes nothing today. Authority, under More roles, decides: at Read and write or Full authority, agents push to any branch, comment and open pull requests on a connected repository without asking. Otherwise, only a push to a working branch goes without asking. A merge, a release or a force-push waits for your approval."],
+   "This switch has no effect. Check the connected repository's Authority under More roles. With Read and write or Full authority (the default), agents can push to the default branch, comment and open pull requests without asking. With lower Authority, a regular push to a working branch on its own origin can still go ahead. Merges, releases and force-pushes require approval."],
 ];
 
 // REPLIES ON THIS CARD (the owner, 2026-11-08: "do replying back new source as well"): a reply you Send on a task this card filed goes

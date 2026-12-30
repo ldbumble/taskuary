@@ -7,6 +7,8 @@ import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore }
 import { cardEdit, seedEdit, holdEdit, onHeld, keepEdits, unsaved, onSaveChange, saveFailed, savedEdit, flushEdit, SAVE_ERROR } from "./heldEdits.js";
 import { Alert, Box, Button, Typography, Menu, MenuItem } from "@mui/material";
 import api from "./api";
+import { savedSignature, signedDraft } from "./emailSignature.js";
+import { cardArtwork, SignatureTable } from "./AgentSignature.jsx";
 import ReplyFiles from "./ReplyFiles.jsx";
 import { holdInView } from "./inView.js";
 import { filesPromised, filesShort } from "./replyFiles.js";
@@ -169,11 +171,32 @@ export default /* @__PURE__ */ React.memo(function ReviewDecision({ past = false
   return act ? <ActReview row={act} tid={r?.TaskId} onChanged={props.onChanged} past={past} aside={aside} />
     : <MovedPast on={past}><Decision {...props} review={r} past={past} aside={aside} toRow={!past && props.toRow} /></MovedPast>;
 });
-function EmailThread({ review, original, subject }) {
+let signatureRequest, lastRead;          // ...what was read last is what the next card opens with: nothing pops into a card he is reading
+function useEmailSignature(enabled, mailbox) {
+  const [settings, setSettings] = useState(lastRead);
+  useEffect(() => {
+    if (!enabled) return undefined;
+    let live = true;
+    // Several cards can open together. Share the read.
+    signatureRequest ??= api.get("/api/signature", { timeout: 5000 }).then((r) => r.data)
+      .catch(() => null).finally(() => { signatureRequest = null; });
+    signatureRequest.then((data) => { if (data) lastRead = data; if (live && data) setSettings(data); });
+    return () => { live = false; };
+  }, [enabled]);
+  if (!enabled) return { signature: "" };
+  // Never what a press waits for: Send is lit from the start and sends the box as it stands (rule 11)
+  return { signature: savedSignature(settings, mailbox),
+    supportsArt: !!settings?.animated_email };
+}
+
+function EmailThread({ review, original, subject, toggleSignature, signed }) {
   const info = emailThread(review, original);
   const date = fmtDateTime(info.sentAt);
   return <Box sx={{ fontSize: 12, lineHeight: 1.5, overflowWrap: "anywhere" }}>
     <Box component="strong">{info.label}</Box>
+    {toggleSignature && <Button size="small" onClick={toggleSignature} sx={{ py: 0, ml: 1, fontSize: 12 }}>
+      {signed ? "Remove signature" : "Add signature"}
+    </Button>}
     {date && ` · ${date}`}
     {info.href && <> · <Box component="a" href={info.href} target="_blank" rel="noopener noreferrer"
       sx={{ color: "inherit", textUnderlineOffset: "2px", whiteSpace: "nowrap" }}>View original ↗</Box></>}
@@ -255,17 +278,27 @@ function Decision({ review: r, original, closeout, onChanged, onOpenTask, onSent
   const filedDelivery = useAttempt ? { ...r, Deliver: JSON.stringify(delivery.envelope) } : r;
   const proposal = proposalPresentation(r);
   const changedWords = Object.fromEntries((proposal?.texts || []).filter((t) => words2[t.key] != null && words2[t.key] !== t.now).map((t) => [t.key, words2[t.key]]));
-  // ...WHAT GOES IS THE BOX, WHOLE (rule 11; the owner, 2026-12-11: "email signs like posts"): his saved signature is a fact its agent is given, so
-  // nothing is put on or taken off here - a box holding only his signature holds words, and they go as shown
+  const meta = deliveryMeta(r);
+  const channel = deliveryChannel(r), isEmail = channel === "email";
+  const { signature, supportsArt } = useEmailSignature(isEmail && !proposal && !past && !went && !simulated && !inBulk &&
+    !delivery.frozen && r.Status === "pending" && !["calendar", "zoho_invoice"].includes(meta.kind),
+    r.From || meta.mailbox || (meta.kind === "reply" ? r.SourceName : ""));
+  // Only seed an untouched draft. The owner's edit (even removing the footer)
+  // always wins. Approval submits the exact same value the card shows.
   // A pressed action freezes editing, but its DraftText is a JSON proposal.
   // Keep the same displayed field until its receipt arrives.
-  const value = useAttempt && !proposal ? delivery.body : boxText({ text, draft: reviewText(r) });
+  const value = useAttempt && !proposal ? delivery.body : boxText({ text, draft: signedDraft(filed, signature) });
+  const hasFooter = !!signature && value.endsWith("\n\n" + signature);
+  const [plainFor, setPlainFor] = useState(null);
+  const artwork = hasFooter && meta.format !== "html" ? cardArtwork(signature) : null;
+  const formatted = artwork && plainFor !== rid;
+  const message = formatted ? value.slice(0, -signature.length - 2) : value;
+  const signatureArt = formatted && supportsArt && message.trim()
+    ? { pet: artwork.pet, look: artwork.look, tone: artwork.tone, footer: signature } : null;
   const ccNow = useAttempt ? deliveryCc(filedDelivery) : cc ?? deliveryCc(r);
   const bccNow = useAttempt ? deliveryBcc(filedDelivery) : bcc ?? deliveryBcc(r);
   // the subject the card shows: the owner's, else the envelope's (an agent's email), else "Re:" the mail it answers
   const subjFiled = deliverySubject(r), subjNow = useAttempt ? deliverySubject(filedDelivery) : subj ?? subjFiled;
-  const meta = deliveryMeta(r);
-  const channel = deliveryChannel(r), isEmail = channel === "email";     // the one email card: To, CC, BCC, Subject, files
   // ...whose To holds no address asks for one, and nothing sends until it has it (slots.address_for found nobody)
   const needsTo = isEmail && !proposal && !delivery.frozen && meta.kind !== "calendar" && needsAddress(r);
   const isCal = meta.kind === "calendar";             // an invite answered or a meeting booked: its note may be empty
@@ -321,9 +354,10 @@ function Decision({ review: r, original, closeout, onChanged, onOpenTask, onSent
   const { gh, reload: reloadGh, act } = useCloseoutState(past ? null : coRid);
   const blocked = !!gh && !gh.ok;
   const off = busy;
+  const needsFormat = !!formatted && !supportsArt;
 
   const decideBoth = async (verb) => {
-    if (delivery.frozen) return;
+    if (delivery.frozen || (verb !== "reject" && (needsFormat || (formatted && !message.trim())))) return;
     announce(no(verb)); if (verb !== "reject") setMark({ state: "going", pressed: verb });
     setBusy(verb); setErr(""); setSendErr(""); setCoFail(null);
     try {
@@ -351,11 +385,11 @@ function Decision({ review: r, original, closeout, onChanged, onOpenTask, onSent
   // ...the email card's BCC and a changed subject, on the send only
   // ...and a new meeting's title, the one field of its invite the card edits (calwrite.deliver reads the envelope's subject)
   const envelopeEdits = (verb) => verb !== "approve" || proposal || delivery.frozen ? {}
-    : isEmail ? { bcc: bccNow, subject: subj != null && subj !== subjFiled ? subj : null }
+    : isEmail ? { bcc: bccNow, subject: subj != null && subj !== subjFiled ? subj : null, ...(signatureArt ? { signature_art: signatureArt } : {}) }
     : newMeeting ? { subject: subj != null && subj !== subjFiled ? subj : null } : {};
   // `always`: "Always approve this step" on a routine's write card - it runs now, and that step as saved runs unpressed after (flow.grant)
   const decide = async (verb, anyway = false, always = false, asked = answers) => {
-    if (delivery.active || (delivery.frozen && verb !== "approve")) return;
+    if (delivery.active || (delivery.frozen && verb !== "approve") || (verb === "approve" && (needsFormat || (formatted && !message.trim())))) return;
     announce(no(verb));
     if (verb === "approve") setMark({ state: "going", pressed: "approve" });
     setBusy(verb); setErr(""); setSendErr("");
@@ -478,9 +512,9 @@ function Decision({ review: r, original, closeout, onChanged, onOpenTask, onSent
       ...(unconfirmed ? [{ id: no("anyway"), label: btn("approve", "unknown"), tone: "s", disabled: off, run: sendAnyway, title: btnHint("approve", "unknown") }] : []),
     ] : co && !r.Stale ? [
       { id: no("approve"), label: saying ? sentOr(co.busyLabel) : co.approveLabel, tone: "p",
-        title: blocked ? gh.reason : thenLine, disabled: off || blocked || (sendable && !value.trim()), run: () => decideBoth("approve"),
+        title: blocked ? gh.reason : thenLine, disabled: off || blocked || needsFormat || (sendable && !message.trim()), run: () => decideBoth("approve"),
         why: blocked ? gh.reason.split(" - ")[0] : sendable && !value.trim() ? "write the reply first" : "" },
-      ...(co.alt ? [{ id: no("alt"), label: altSends ? `${co.alt.label} & send your text` : co.alt.label, tone: "s", title: altTitle, disabled: off, run: () => decideBoth(co.alt.verb) }] : []),
+      ...(co.alt ? [{ id: no("alt"), label: altSends ? `${co.alt.label} & send your text` : co.alt.label, tone: "s", title: altTitle, disabled: off || needsFormat || (formatted && !message.trim()), run: () => decideBoth(co.alt.verb) }] : []),
     ] : proposal ? [
       // ...a questions card has no Send: his click on a choice is its press, the chat's box answers the rest
       ...(proposal.asks ? [] : [{ id: no("approve"), label: saying ? sentOr(proposal.busyLabel) : proposal.approveLabel, tone: "p", ...(proposal.asks ? { marks: false } : {}), disabled: off || (proposal.kind === "closeout" && blocked) || (!!proposal.asks && !answeredAny(answers)), run: () => decide("approve"),
@@ -500,7 +534,7 @@ function Decision({ review: r, original, closeout, onChanged, onOpenTask, onSent
       { id: no("approve"), label: saying ? sentOr(pw.busy) : `${sendWord} without the file`, tone: "s", disabled: off || !value.trim(), why: value.trim() ? "" : "write the reply first",
         run: () => decide("approve"), title: `Sends only the words to ${replyContext(r)} - no file goes with them` },
     ] : [
-      { id: no("approve"), label: saying ? sentOr(simulated ? "Simulating…" : pw.busy) : simulated ? "Simulate approval" : `${sendWord}${ccNow.length && !isCal ? `, copying ${ccNow.length}` : ""}`, tone: "p", disabled: off || (!value.trim() && !isCal), why: value.trim() || isCal ? "" : "write the reply first",
+      { id: no("approve"), label: saying ? sentOr(simulated ? "Simulating…" : pw.busy) : simulated ? "Simulate approval" : `${sendWord}${ccNow.length && !isCal ? `, copying ${ccNow.length}` : ""}`, tone: "p", disabled: off || needsFormat || (!message.trim() && !isCal), why: needsFormat ? "Restart Taskuary or choose plain text" : message.trim() || isCal ? "" : "write the reply first",
         run: () => decide("approve"), title: simulated ? "Complete this temporary demo; no email is sent" : isCal ? thenLine : `Sends this response to ${replyContext(r)}` },
     ]),
     ...(proposal?.alt ? [{ id: no("palt"), label: proposal.alt.label, tone: "s", disabled: off, run: () => decide(proposal.alt.verb), title: `${proposal.alt.label} - ${proposal.alt.then}` }] : []),
@@ -606,7 +640,9 @@ function Decision({ review: r, original, closeout, onChanged, onOpenTask, onSent
       // ...its CC and BCC rows the same rows once it went, greyed (CcRow `disabled`)
       ...(ccOpen || ccNow.length ? [{ key: "cc", type: "people", label: "Cc", value: ccNow, editable: editing, onChange: setCc, autoOpen: ccOpen && !ccNow.length, onClose: () => setCcOpen(false) }] : []),
       ...(bccOpen || bccNow.length ? [{ key: "bcc", type: "people", label: "BCC", value: bccNow, editable: editing, onChange: setBcc, autoOpen: bccOpen && !bccNow.length, onClose: () => setBccOpen(false) }] : []),
-      { key: "email-thread", type: "view", node: <EmailThread review={filedDelivery} original={original} subject={subjNow} /> },
+      { key: "email-thread", type: "view", node: <EmailThread review={filedDelivery} original={original} subject={subjNow}
+        signed={hasFooter} toggleSignature={!off && !shut && signature && value.trim() && (hasFooter || !value.trimEnd().endsWith(signature))
+          ? () => setText(hasFooter ? value.slice(0, -signature.length - 2) : value.trimEnd() + "\n\n" + signature) : undefined} /> },
       { key: "subject", type: "line", label: "Subject", value: subjNow, editable: editing && !off, onChange: setSubj, placeholder: "(no subject)" }]
     // ...and never a place its title already names (walk 19: "Click the "Sign in" button on 127.0.0.1" over "On 127.0.0.1")
     : proposal?.destination === "" || saysPlace(proposal?.lead || proposal?.title, proposal?.destination) ? []
@@ -630,13 +666,21 @@ function Decision({ review: r, original, closeout, onChanged, onOpenTask, onSent
     // ...the words, the card's own box
     // ...AND THE VERSIONS ITS AGENT GAVE OF IT ARE A PICK ON THIS ONE CARD (versionsOf; walk 22, 2026-11-25: "Yes - Thursday" and "No - keep Friday"
     // stood as one card holding only the last): the one picked fills the box, his to change, and Send sends the box
-    ...(!proposal ? versionPick(versions, shut ? kept : value, !(off || delivery.frozen || shut), setText, "sent") : []),
+    ...(!proposal ? versionPick(signature && (text == null || hasFooter) ? versions.map((v) => ({ ...v, text: signedDraft(v.text, signature) })) : versions,
+      shut ? kept : value, !(off || delivery.frozen || shut), setText, "sent") : []),
     // ...and once it went, or did not, THE SAME BOX WITH THE SAME WORDS, only read (the owner, 2026-12-03: "same layout, same height"; 2026-12-04:
     // "Keep the cards the same. Never change them." - a query he approved stood as its title and ✓ Done, the query gone): every kind's, what went
     ...(proposal?.asks ? [] : ((box) => (shut ? [{ ...box, value: kept, editable: false, onChange: undefined, hidden: (proposal?.folded && !cmdOpen) || proposal?.bare, placeholder: "" }]
-      : [{ ...box, editable: !(off || delivery.frozen || proposal?.readOnly), onChange: (v) => setText(v), hidden: (proposal?.folded && !cmdOpen) || proposal?.bare,
+      : [{ ...box, editable: !(off || delivery.frozen || proposal?.readOnly), onChange: (v) => setText(formatted ? v + "\n\n" + signature : v), hidden: (proposal?.folded && !cmdOpen) || proposal?.bare,
         placeholder: proposal?.kind === "closeout" ? proposal.placeholder : isCal ? "A note with your answer - or leave it empty" : r.DraftText ? "" : proposal ? "Proposal details unavailable" : "No draft yet — write the reply here" }]))(
-      { key: "draft", type: "text", box: true, label: "Reply draft", value, ...(proposal?.was != null ? { type: "change", label: "The skill will say", was: proposal.was } : {}), marks: blanks, code: codeBody(proposalFrom(r)), language: proposalFrom(r)?.language || proposalFrom(r)?.type })),
+      { key: "draft", type: "text", box: true, label: "Reply draft", value: message, ...(proposal?.was != null ? { type: "change", label: "The skill will say", was: proposal.was } : {}), marks: blanks, code: codeBody(proposalFrom(r)), language: proposalFrom(r)?.language || proposalFrom(r)?.type })),
+    ...(!shut && artwork ? [{ key: "signature", type: "view", node: <Box data-tq-mail-signature="">
+      {formatted && <Box sx={{ bgcolor: "#fff", py: 1, px: 1.25, borderRadius: 1.5 }}><SignatureTable {...artwork} /></Box>}
+      {needsFormat && <Typography role="alert" sx={{ fontSize: 13 }}>Restart Taskuary to send animated signatures, or choose plain text.</Typography>}
+      <Button size="small" disabled={off} onClick={() => setPlainFor(formatted ? rid : null)}>
+        {formatted ? "Use plain text" : "Use animated signature"}
+      </Button>
+    </Box> }] : []),
     // ...and A SYSTEM CALL'S OWN REQUEST, a click away, waiting and settled (reviewProposal.toolRequest): its fields stand above in words
     ...(proposal?.request ? [{ key: "request-fold", type: "fold", label: `${cmdOpen ? "Hide" : "Show"} the request`, open: cmdOpen, onToggle: () => setCmdOpen((o) => !o) },
       ...(cmdOpen ? [{ key: "request", type: "read", label: "Request", value: proposal.request }] : [])] : []),

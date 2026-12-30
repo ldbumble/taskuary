@@ -16,14 +16,30 @@ function Portrait({ pet, size = 32, look = crew[pet][3], tone = crew[pet][4] }) 
   return <img alt="" src={src || undefined} width={size} height={size} style={{ display: "block", imageRendering: "pixelated" }} />;
 }
 
+export function SignatureTable({ table, pet, agent, first, base, look, tone }) {
+  const accent = colors[tone];
+  const [title, ...details] = base.split("\n");
+  const lead = first || !base;
+  return (
+      <table ref={table} role="presentation" cellPadding="0" cellSpacing="0" style={{ borderCollapse: "collapse", maxWidth: "100%" }}>
+        <tbody><tr>
+          <td style={{ paddingRight: 12 }}><Portrait pet={pet} look={look} tone={tone} size={84} /></td>
+          <td style={{ paddingLeft: 14, borderLeft: "2px solid " + accent, font: "13px/19px Arial,sans-serif", color: "#474960", overflowWrap: "anywhere" }}>
+            <div style={{ fontSize: 19, lineHeight: "24px", fontWeight: 700, color: "#23233c" }}>{lead ? agent : title}</div>
+            {!lead && details.map((line, i) => <div key={i}>{line}</div>)}
+            <div style={{ fontWeight: 600, color: accent }}>{lead ? "Taskuary AI assistant" : `Drafted with ${agent}, my Taskuary AI assistant`}</div>
+            {lead && base && base.split("\n").map((line, i) => <div key={i}>{line}</div>)}
+          </td>
+        </tr></tbody>
+      </table>
+  );
+}
+
 function SignaturePreview({ pet, agent, first, base, plain, look, tone, saved = false, children }) {
   const [animated, setAnimated] = useState(true);
   const table = useRef(null);
   const [status, setStatus] = useState("");
   useEffect(() => { setStatus(""); }, [plain, pet, look, tone]);
-  const accent = colors[tone];
-  const [title, ...details] = base.split("\n");
-  const lead = first || !base;
   const copy = async () => {
     try {
       const html = table.current.cloneNode(true);
@@ -49,17 +65,7 @@ function SignaturePreview({ pet, agent, first, base, plain, look, tone, saved = 
       minWidth: 0, gridTemplateColumns: "minmax(0,1fr)", borderRadius: 2, border: `1px solid ${BORDER}` }}>
       {!saved && <Box data-tq-signature-preview="" hidden={animated} sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 13 }}>{plain}</Box>}
       <Box hidden={!animated}>
-      <table ref={table} role="presentation" cellPadding="0" cellSpacing="0" style={{ borderCollapse: "collapse", maxWidth: "100%" }}>
-        <tbody><tr>
-          <td style={{ paddingRight: 12 }}><Portrait pet={pet} look={look} tone={tone} size={84} /></td>
-          <td style={{ paddingLeft: 14, borderLeft: "2px solid " + accent, font: "13px/19px Arial,sans-serif", color: "#474960", overflowWrap: "anywhere" }}>
-            <div style={{ fontSize: 19, lineHeight: "24px", fontWeight: 700, color: "#23233c" }}>{lead ? agent : title}</div>
-            {!lead && details.map((line, i) => <div key={i}>{line}</div>)}
-            <div style={{ fontWeight: 600, color: accent }}>{lead ? "Taskuary AI assistant" : `Drafted with ${agent}, my Taskuary AI assistant`}</div>
-            {lead && base && base.split("\n").map((line, i) => <div key={i}>{line}</div>)}
-          </td>
-        </tr></tbody>
-      </table>
+      <SignatureTable table={table} pet={pet} agent={agent} first={first} base={base} look={look} tone={tone} />
       </Box>
     </Box>
     </Box>
@@ -67,7 +73,7 @@ function SignaturePreview({ pet, agent, first, base, plain, look, tone, saved = 
       "@container signature (max-width: 700px)": { display: "grid", gridTemplateColumns: "auto 1fr",
         "& > [role=status], & > [role=alert], & > button:last-child": { gridColumn: "1 / -1" } } }}>
       <Typography role="status" sx={{ fontSize: 12.5, color: DIM, flex: "1 1 265px" }}>
-        {status || "Taskuary uses plain text. Copy the animation for your email app."}
+        {status || "Check the animated signature on the email card before sending."}
       </Typography>
       {children}
       <Button size="small" variant="outlined" onClick={copy}>Copy animated signature</Button>
@@ -87,6 +93,18 @@ function readArtwork() {
 }
 // Recognize only our own credit lines so changing mascots doesn't stack signatures.
 const credit = /^(?:Drafted with (.+), my Taskuary AI assistant|Prepared by (.+) · Taskuary AI assistant)$/;
+export function cardArtwork(footer, art = readArtwork()) {
+  if (!footer) return null;
+  const lines = footer.split(/\r?\n/);
+  const first = lines[0].match(credit)?.[2];
+  const agent = first || lines.at(-1).match(credit)?.[1];
+  if (!agent) return null;
+  const named = Object.keys(crew).find((key) => crew[key][0] === agent);
+  const saved = art && (art.custom || art.pet === named) ? art : null;
+  const pet = saved?.pet || named || "pip";
+  return { agent, first: !!first, base: (first ? lines.slice(1) : lines.slice(0, -1)).join("\n").trim(),
+    pet, look: saved?.look || crew[pet][3], tone: saved?.tone || crew[pet][4] };
+}
 const fields = { person: "Your name", role: "Job title", org: "Company", email: "Email", phone: "Phone", site: "Website" };
 
 function personalDetails(block, profile) {

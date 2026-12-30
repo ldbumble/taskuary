@@ -11,7 +11,38 @@ Neither provider puts the account's own signature on what Taskuary sends (Gmail'
 by the Outlook client, not on Graph's sendMail), so the text on the card is the whole of what leaves.
 """
 import threading, time
+import html
+import re
 from . import outbound
+
+
+def animated_email(body, art):
+    """Render only the exact footer approved on the card. No caller-supplied HTML or URLs."""
+    if not isinstance(art, dict): return None
+    pet, look, tone, footer = (art.get(k) for k in ('pet', 'look', 'tone', 'footer'))
+    accents = {'lagoon': '#117577', 'grape': '#6844bf', 'cherry': '#c53847', 'honey': '#a96309', 'ocean': '#2168bd', 'rose': '#bc3879'}
+    if not all(isinstance(v, str) for v in (pet, look, tone, footer)): return None
+    if pet not in ('pip', 'miso', 'echo', 'fig', 'byte', 'dot') or tone not in accents: return None
+    if look not in ('courier', 'royal', 'beanie', 'pilot', 'bloom', 'formal'): return None
+    message, sep, rest = body.rpartition('\n\n' + footer)
+    if not sep or rest or not message.strip() or not footer: return None
+    lines = footer.split('\n')
+    first = re.fullmatch(r'Prepared by (.+) · Taskuary AI assistant', lines[0])
+    last = re.fullmatch(r'Drafted with (.+), my Taskuary AI assistant', lines[-1])
+    if not first and not last: return None
+    lead = first or len(lines) == 1
+    title = (first or last).group(1) if lead else lines[0]
+    details = ''.join(f'<div>{html.escape(line)}</div>' for line in (lines[1:] if first else lines[1:-1]))
+    credit = 'Taskuary AI assistant' if lead else html.escape(lines[-1])
+    accent = accents[tone]
+    label = f'<div style="font-weight:600;color:{accent}">{credit}</div>'
+    return ('<div style="white-space:pre-wrap">' + html.escape(message).replace('\n', '<br>') + '</div><br>'
+            '<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>'
+            f'<td style="padding-right:12px"><img alt="" width="84" height="84" style="display:block;image-rendering:pixelated" '
+            f'src="https://taskuary.com/email/{pet}/{look}-{tone}.gif"></td>'
+            f'<td style="padding-left:14px;border-left:2px solid {accent};font:13px/19px Arial,sans-serif;color:#474960">'
+            f'<div style="font-size:19px;line-height:24px;font-weight:700;color:#23233c">{html.escape(title)}</div>'
+            + (label + details if lead else details + label) + '</td></tr></table>')
 
 ON = 'sign_replies'
 OFFERED = 'email_signature_offered'      # '1' once Settings has offered the one read off the sent mail: offered once, not every visit

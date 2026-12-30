@@ -790,6 +790,7 @@ class AssistantMessageBody(AssistantSessionBody):
     target: str | None = None        # the one question these words answer (workerstate.ask_id): refused where it no longer waits - '' where he saw none
     forward: dict | None = None      # his Reply under one card, from MetaChat: {review, revision} (general.forwards)
 class DecideBody(BaseModel):
+    signature_art: dict[str, str] | None = None
     approve_system: bool = False
     shown_steps: dict = {}
     verb: str; final_text: str | None = None; note: str | None = None
@@ -6190,7 +6191,8 @@ def press_review(st, rid: int, body: DecideBody):
     from .chatlog import filing
     with (filing(st, rv['TaskId']) if rv.get('TaskId') else contextlib.nullcontext()):
         return land(st, rv, body.verb, body.final_text, body.note, ACTOR, cc=body.cc, reply_text=body.reply_text, anyway=body.anyway, fields=body.fields,
-                    bcc=body.bcc, subject=body.subject, closes=body.closes, always=body.always)
+                    bcc=body.bcc, subject=body.subject, closes=body.closes, always=body.always,
+                    **({'signature_art': body.signature_art} if body.signature_art else {}))
 
 # A BULK CARD (bulkcard.py): one press does every act on it, by each act's own road, in the background - its progress read here, drawn as a bar.
 # The owner's alone: no agent door (guard.AGENT_WRITES) lists it
@@ -11288,7 +11290,7 @@ def signature_learn(body: SignatureLearnBody | None = None):
 def signature_overview():
     """Settings' signature: the switch, the default, each mailbox's own when there are several, and whether to offer the one
     the sent mail ends with (once)."""
-    return signatures.overview(store)
+    return {**signatures.overview(store), 'animated_email': True}
 
 class MailboxSignatureBody(BaseModel):
     address: str

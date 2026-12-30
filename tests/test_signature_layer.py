@@ -208,3 +208,44 @@ def test_what_goes_is_exactly_the_box_his_own_sign_off_kept(s):
     assert body == mine
     _, _, other = thread(s, draft=f'Hi Erin,\n\nYes.\n\n{SIG}')
     assert send(s, other, 'Hi Erin,\n\nYes.\n\nThanks,\nAlex')[1] == 'Hi Erin,\n\nYes.\n\nThanks,\nAlex'
+
+FOOTER = 'Alex Doyle\nEngineer\nDrafted with Pip, my Taskuary AI assistant'
+ART = dict(pet='pip', look='courier', tone='lagoon', footer=FOOTER)
+
+
+def test_animated_signature_from_approval_to_graph(s):
+    from taskuary import server
+    f = Factory(s)
+    env = dict(to=['alex@example.com'], channel='email', subject='Hi')
+    rid = f.review(f.task(title='Greeting'), kind='slot', draft='Hi', Deliver=json.dumps(env))
+    body = server.DecideBody(verb='approve', final_text='Hi\n\n' + FOOTER, signature_art=ART,
+                             shown=dict(to=env['to'], cc=None, bcc=None, subject='Hi', mailbox=None, attachments=[]))
+    with mock.patch.object(outbound, 'send_out', return_value={'channel': 'email', 'to': env['to']}) as out, \
+         mock.patch.object(outbound, 'send_block', return_value=''), mock.patch.object(outbound, 'can_reply', return_value=True), \
+         mock.patch('taskuary.learning.learn_from'):
+        result = server.press_review(s, rid, body)
+    assert result['ok'], result
+    args, kwargs = out.call_args
+    assert args[4] == body.final_text
+    with mock.patch('requests.post', return_value=mock.Mock(status_code=202)) as post:
+        outbound._graph_send({}, NW, env['to'], [], [], 'Hi', args[4], None, [], kwargs['html'], False)
+    message = json.loads(post.call_args.kwargs['data'])['message']['body']
+    assert message['contentType'] == 'HTML'
+    html = message['content']
+    assert html.count('Alex Doyle') == 1 and '>Hi<' in html
+    assert html.count('https://taskuary.com/email/pip/courier-lagoon.gif') == 1
+    assert 'border-left:2px solid #117577' in html
+
+
+def test_animated_reply_and_plain_fallback(s):
+    _, _, rid = thread(s, draft='Hi')
+    with mock.patch.object(outbound, 'reply_to_message', return_value={'channel': 'email', 'to': [NW]}) as reply, \
+         mock.patch.object(outbound, 'send_block', return_value=''), mock.patch.object(outbound, 'can_reply', return_value=True), \
+         mock.patch('taskuary.learning.learn_from'):
+        result = verdicts.decide(s, s.get_review(rid), 'approve', '<Hi> & you\n\n' + FOOTER, signature_art=ART)
+    assert result['ok'], result
+    html = reply.call_args.kwargs['html']
+    assert '&lt;Hi&gt; &amp; you' in html and '<Hi>' not in html
+    assert signatures.animated_email('Hi', ART) is None
+    assert signatures.animated_email('Hi\n\n' + FOOTER, dict(ART, pet='bad" src="url')) is None
+    assert signatures.animated_email('Hi\n\n' + FOOTER, None) is None

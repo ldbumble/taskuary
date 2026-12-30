@@ -12,10 +12,10 @@ export const jsonRows = (text) => {
 export const numOf = (v) => (typeof v === "number" ? v : typeof v === "string" && /^\s*-?\$?[\d,]*\.?\d+\s*$/.test(v) ? Number(v.replace(/[$,\s]/g, "")) : null);
 const DATED = /^\s*(\d{4}[- ]?Q[1-4]|Q[1-4]\b|FY ?'?\d{2}|(January|February|March|April|May|June|July|August|September|October|November|December)\b|\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}(\/\d{2,4})?|\d{4}-\d{2}|[A-Z][a-z]{2} \d{1,2})/;
 // a column of WHEN, never a measure: a month's, quarter's or week's number by its name, or years (2026, 202601) in every row, whatever it is
-// called and however often one comes back - amounts that all happen to look like years lose a total, and nothing false is said
-const NTH = /(^|[ _])(year|month|quarter|week|period)([ _]|$)/i, WHEN = /^(19|20)\d\d(0[1-9]|1[0-2])?$/;
+// called (or days written 20261229), and however often one comes back - amounts that all happen to look like years lose a total, and nothing false is said
+const NTH = /(^|[ _]|fiscal)(year|month|quarter|week|period)([ _]|$)/i, WHEN = /^(19|20)\d\d((0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])?)?$/;
 const isPeriod = (rows, c) => { const v = rows.map((r) => r[c]).filter((x) => x != null && x !== "").map((x) => String(x).trim());
-  return v.every((x) => WHEN.test(x)) || (NTH.test(c) && v.every((x) => /^\d\d?$/.test(x) && +x <= 53)); };
+  return v.every((x) => WHEN.test(x)) || (NTH.test(c.replace(/([a-z])([A-Z])/g, "$1 $2")) && v.every((x) => /^\d\d?$/.test(x) && +x <= 53)); };
 export const colWords = (c) => String(c || "").replace(/_/g, " ").trim();
 export function reportShape(rows) {
   const cols = [...new Set((rows || []).flatMap((r) => Object.keys(r)))];

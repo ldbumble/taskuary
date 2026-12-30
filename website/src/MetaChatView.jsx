@@ -261,7 +261,7 @@ function Decision({ d, why, does, open, active: shows, onSettled, onOpenTask, fo
 }
 
 // ...before a word is said here: what needs him, by name, and the one way in
-const Hello = ({ head, first, more, old, works, begin }) => <div className="tq-mt-hello" data-tq-meta-hello=""><h2>{head.needs || (old ? "MetaChat" : works ? "Your agents are on it" : "All clear")}</h2>{first.length ? <ul>{first.map((x) => <li key={x}>{x}</li>)}{more > 0 && <li>and {more} more</li>}</ul> : <p>Ask about any of your work, or say what you want done.</p>}{begin}</div>;
+const Hello = ({ head, first, more, old, works, begin }) => <div className="tq-mt-hello" data-tq-meta-hello=""><h2>{head.needs || (old ? "MetaChat" : begin ? "You have updates" : works ? "Your agents are on it" : "All clear")}</h2>{first.length ? <ul>{first.map((x) => <li key={x}>{x}</li>)}{more > 0 && <li>and {more} more</li>}</ul> : <p>Ask about any of your work, or say what you want done.</p>}{begin}</div>;
 // A DECISION HE WENT PAST UNPRESSED is one line where it stood, still waiting, until it is brought up again (rule 10)
 const Passed = ({ d, onShow }) => <p className="tq-mt-words tq-mt-past" data-tq-meta-down={d.id}>{d.title} still waits for you. <Box component="button" type="button" data-tq-meta-show={d.id} onClick={onShow} sx={{ ...link, fontSize: "inherit" }}>{d.kind === "question" ? label("answer_agent") : "Look"}</Box></p>;
 

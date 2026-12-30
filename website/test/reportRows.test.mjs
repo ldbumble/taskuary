@@ -39,6 +39,8 @@ test("a report's rows say their chart, their columns' decimals and one line of w
   assert.equal(reportSummary([2024, 2025, 2026].map((period) => ({ period, headcount: 112 }))), "3 rows · peak 112 on 2024, latest 112");
   assert.equal(reportSummary([[2025, "East"], [2025, "West"], [2026, "East"], [2026, "West"]].map(([period, site]) => ({ site, period, headcount: 112 }))), "4 rows · largest East at 112", "a year said twice is a year still");
   assert.equal(reportSummary([202601, 202602, 202603].map((fiscal_period) => ({ fiscal_period, headcount: 112 }))).includes("in all"), false);
+  for (const [c, v] of [["fiscalMonth", [1, 2, 3]], ["fiscalmonth", [1, 2, 3]], ["reportWeek", [1, 2, 3]], ["date", [20261229, 20261230, 20261231]]])
+    assert.equal(reportSummary(v.map((x) => ({ [c]: x, headcount: 112 }))).includes("in all"), false, c);
   assert.equal(reportSummary([{ period: 2026, headcount: 112 }]), "2026 · 112 headcount");
   assert.equal(reportSummary([1, 2, 3].map((report_month) => ({ report_month, headcount: 112 }))).includes("in all"), false);
   assert.equal(reportSummary([{ site: "Lakeview", headcount: 112 }]), "Lakeview · 112 headcount", "one row is not ranked against itself");

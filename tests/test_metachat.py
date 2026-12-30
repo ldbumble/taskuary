@@ -456,6 +456,14 @@ def test_a_file_he_adds_under_a_question_is_no_answer_a_quick_model_gives_for_hi
 
 
 
+def test_words_for_the_agent_that_name_no_task_go_to_the_one_before_him(w):
+    s, c = w; tid = task(s, 'Offsite'); email(s, c, tid, 'erin@northwind.example', '09:00'); c.post('/api/metachat/focus', json={'do': 'begin'}); from taskuary import metawalk
+    with mock.patch.object(concierge, 'brain', lambda *a, **k: None): f = metawalk.state(s)['focus'] or metawalk.advance(s) or metawalk.state(s)['focus']
+    s.decide_review(newest(s, tid), 'rejected', None, 'owner')
+    got = metachat.turn(s, 'l1', 'Also check the March file', at=f, llm=brain('CALL: {"kind": "agent.tell", "params": {"text": "Check March"}}'))
+    assert got['tid'] == tid and got['state'] in SENT and 'Also check the March file' in lines(s, tid)
+
+
 @pytest.mark.parametrize('named', [True, False])
 def test_an_answer_with_a_file_is_the_questions_it_was_written_under(w, named):
     s, c = w; tid = task(s, 'Renew the plan'); question(s, c, tid, '09:00'); c.post('/api/metachat/focus', json={'do': 'begin'}); from taskuary import metawalk

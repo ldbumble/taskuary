@@ -643,7 +643,7 @@ class TelegramSendRetryTests(PhoneCase):
         seen = []
         real = ra.respond
         def respond(store, channel, chat, question, *a, **k):
-            seen.append(ra.ledger(store, ra.OWED_KEY).get(f'{channel}:{chat}', {}).get('words')); return real(store, channel, chat, question, *a, **k)
+            seen.append(next(iter(ra.ledger(store, ra.OWED_KEY).values()), {}).get('words')); return real(store, channel, chat, question, *a, **k)
         with mock.patch.object(ra, 'respond', side_effect=respond): self.ph.type('help')
         self.assertEqual(seen, ['help'])
         self.assertEqual(ra.ledger(self.s, ra.OWED_KEY), {})

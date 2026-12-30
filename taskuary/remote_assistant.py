@@ -16,7 +16,7 @@ Only messages the owner themself sent in that named, private chat are accepted. 
 chats and groups continue through the normal funnel. And the chat is SPOKEN TO only while the owner is talking
 in it (in_session): nothing reaches the owner's phone that the owner did not start there.
 """
-import collections, json, re, threading, time
+import collections, json, re, threading, time, uuid
 
 from loguru import logger
 from . import kinds as task_kinds
@@ -359,7 +359,7 @@ def clear_phone(store, channel, chat):
     if handed_back(store, channel, chat):
         store.set_setting(HANDED_KEY, '', 'owner')
     forget_offered(store, channel, chat)
-    for k in (NOTE_KEY, AGENT_KEY, EDIT_KEY, ANSWER_KEY, 'phone_create', 'phone_paused'):
+    for k in (OFFER_KEY, NOTE_KEY, AGENT_KEY, EDIT_KEY, ANSWER_KEY, 'phone_create', 'phone_paused'):
         store.set_setting(f'{k}:{channel}:{chat}', '', 'owner')
     hung_up(store, channel, chat)
     from . import railwalk
@@ -874,12 +874,18 @@ def intercept(store, channel: str, chat: str, text: str, *, from_me=False, tasku
     threading.Thread(target=_locked_respond,
                      args=(getattr(store, '_store', store), channel, str(chat), question, c.get('ConnectorId'),
                            message_id, bool(poll), arrived, bool(heard), closed, images),
+                     kwargs={'offer': answered_offer(store, channel, str(chat), arrived)} if poll or bare_number(question) else {},
                      name=f'taskuary-{channel}-assistant', daemon=True).start()
     return True
 
 
 def _locked_respond(store, channel: str, chat: str, question: str, connector_id: int, message_id=None, poll=False,
-                    arrived=None, spoken=False, closed=None, images=None, late: str = ''):
+                    arrived=None, spoken=False, closed=None, images=None, late: str = '', offer: dict = None, doing: bool = False, owed: str = None):
+    # OWED from here until this process has answered it: a restart in between leaves it written down, and the next process answers it (flush_owed) -
+    # "is the page finished?" asked three seconds before a restart was never answered (walk 6, H4). Each message under its own name: two in a row are two
+    owed = owed or f'{channel}:{chat}:{message_id or uuid.uuid4().hex}'
+    _book(store, OWED_KEY, owed, {'words': question, 'mid': message_id, 'cid': connector_id, 'images': list(images or []), 'at': time.time(), 'boot': STARTED,
+                                  'channel': channel, 'chat': chat, 'poll': poll, 'spoken': spoken, 'offer': offer, 'doing': doing})
     # the thumb goes up BEFORE the lock: it says "heard you", and it must not wait behind the turn
     # already answering (which is exactly when the owner most needs to know they were heard)
     if message_id and channel not in assistant_bots.KINDS:
@@ -899,19 +905,14 @@ def _locked_respond(store, channel: str, chat: str, question: str, connector_id:
     # conversation at once instead of on its 30 s tick)
     from . import live
     live.emit(live.CHAT, thinking=True, channel=channel)
-    # ...and OWED from here until this process has answered it: a restart in between leaves it written down, and the next process answers it
-    # (flush_owed) - "is the page finished?" asked three seconds before a restart was never answered (walk 6, H4)
-    owed = f'{channel}:{chat}'
-    _book(store, OWED_KEY, owed, {'words': question, 'mid': message_id, 'cid': connector_id, 'images': list(images or []), 'at': time.time(),
-                                  'boot': STARTED})
     try:
         heard = time.time()
         with lock:
             ev = threading.Event()
             with _locks_guard: _turns[key] = ev
-            said = getattr(_SAID, 'n', 0)
+            said, _SAID.owed = getattr(_SAID, 'n', 0), owed
             try:
-                respond(store, channel, chat, question, connector_id, poll=poll, cancel=ev, heard=spoken, closed=closed, images=images, late=late,
+                respond(store, channel, chat, question, connector_id, poll=poll, cancel=ev, heard=spoken, closed=closed, images=images, late=late, offer=offer, doing=doing,
                         said_at=min(heard, float(arrived) + 1) if arrived else heard)         # WhatsApp's stamp is a whole second
                 # ...A TURN THAT SAID NOTHING SAYS SO (walk 10, 2026-11-23: a photo and "what is this?" got a thumb, six model calls and then
                 # silence, with nothing in the log): one line with the way on, and why in the log - never a turn that just stops
@@ -922,8 +923,7 @@ def _locked_respond(store, channel: str, chat: str, question: str, connector_id:
             finally:
                 with _locks_guard:
                     if _turns.get(key) is ev: _turns.pop(key, None)
-                rec = ledger(store, OWED_KEY).get(owed) or {}
-                if rec.get('mid') == message_id and rec.get('words') == question: _book(store, OWED_KEY, owed, None)
+                _SAID.owed = None; _book(store, OWED_KEY, owed, None)
         # WHERE A SLOW TURN SPENT ITS TIME (2026-09-25: a poll tap took a minute and the log could not say why):
         # from reaching the bridge to being heard here, and from heard to answered
         lag = f'{heard - float(arrived):.1f}s to be heard, ' if arrived else ''
@@ -1151,12 +1151,13 @@ def walk(store, actor: str = 'owner', opener: bool = True) -> str:
 
 
 def respond(store, channel: str, chat: str, question: str, connector_id: int, poll: bool = False, cancel=None, heard: bool = False,
-            closed: list = None, images: list = None, late: str = '', said_at: float = None):
+            closed: list = None, images: list = None, late: str = '', said_at: float = None, offer: dict = None, doing: bool = False):
     """Answer synchronously; the poller runs this on a serialized background worker. `cancel` is set when a pick
     arrives behind this turn: the model's answer is dropped, never sent after the pick's.
     `images`: the pictures the owner sent with it, kept under attachments/ - shown to the Assistant as the desktop's are, and named
     to an agent the words go on to - as files beside the words (a hand-off's `files`, Continue's `images`), named in a prompt only (with_files).
-    `said_at`: when he wrote it - a line that waited behind the turn before it is no answer to what that turn asked."""
+    `said_at`: when he wrote it - a line that waited behind the turn before it is no answer to what that turn asked. `offer`: the choices he had as he
+    picked (answered_offer). `doing`: a process that ended had begun on what he said, so it is not done a second time."""
     from . import concierge, general
     images = list(images or [])
     if images and not str(question or '').strip(): question = PICTURE_ONLY
@@ -1188,9 +1189,16 @@ def respond(store, channel: str, chat: str, question: str, connector_id: int, po
             item, asked = concierge.restore_current(store, tid), shown_asking(store, channel, chat)
             # ...the question his words answer is the one he was SHOWN, never one its agent asked since
             if item: item = concierge.as_shown(item, asked)
+            if doing:
+                send(store, channel, chat, stuck(store, 'It had begun on that, so I cannot say whether it was done. Look at it before you ask again.'), connector_id)
+                return
             creating = f'phone_create:{channel}:{chat}'
             pending_task = store.get_setting(creating)
-            question, picked = (question, False) if pending_task and not poll else resolve_index(store, channel, chat, question, poll=poll)   # "2" is the words we numbered
+            question, picked = (question, False) if pending_task and not poll else resolve_index(store, channel, chat, question, poll=poll, words=(offer or {}).get('words'))   # "2" is the words we numbered
+            # ...OF THE LIST HE WAS ANSWERING: another came since, and the same number or word there is another act
+            if picked and offer and offer['id'] != standing_offer(store, channel, chat)['id']:
+                stale_tap(store, channel, chat, connector_id, spent=True)
+                return
             # A PICK IS THE BUTTON: what the desktop's click would run, run here in code - the model reads only
             # words (the owner, 2026-09-25: the phone matches the desktop exactly). A list answers ONE reply:
             # whatever comes next, the old numbers are gone, so a stale "2" can never fire.
@@ -1822,7 +1830,7 @@ def stale_tap(store, channel: str, chat: str, connector_id=None, spent: bool = F
     try: live = json.loads(store.get_setting(f'{OFFERED_KEY}:{channel}:{chat}') or '[]') or []
     except ValueError: live = []
     owner_spoke(store, channel, chat)                 # a tap is the owner talking here
-    try: send(store, channel, chat, said, connector_id, choices=live or None)
+    try: send(store, channel, chat, said if live else stuck(store, said.split(' The choices')[0].split(' - the choices')[0].rstrip('.') + '.'), connector_id, choices=live or None)
     except Exception as e: logger.warning(f'{channel}: could not answer a tap on an older list - {e}')
 
 
@@ -3443,6 +3451,7 @@ _OFFERED = re.compile(r'^\s*(\d+) · (.+?)\s*$', re.M)
 
 
 ACTS_KEY = 'remote_acts'
+OFFER_KEY = 'remote_offer'                   # {id, at}: the list standing in a chat by a name of its own, and when it reached him - two lists can read alike
 SHOWN_KEY = 'remote_shown'                   # the question the last card sent to a chat showed: what his next words there answer
 _ACTS = threading.local()                    # label -> act, the question drawn (`asked`) and the one whose words were asked for (`answer`), gathered while a turn is written, kept when it is sent
 
@@ -3468,6 +3477,8 @@ def keep_offered(store, channel: str, chat: str, choices=(), acts=None, asked=No
         if choices:
             store.set_setting(f'{OFFERED_KEY}:{channel}:{chat}', json.dumps(list(choices)), 'assistant')
             store.set_setting(f'{ACTS_KEY}:{channel}:{chat}', json.dumps(acts or {}), 'assistant')
+            store.set_setting(f'{OFFER_KEY}:{channel}:{chat}', json.dumps({'id': uuid.uuid4().hex, 'at': time.time()}), 'assistant')
+        elif not standing_offer(store, channel, chat)['id']: store.set_setting(f'{OFFER_KEY}:{channel}:{chat}', '', 'assistant')
         if asked is not None: store.set_setting(f'{SHOWN_KEY}:{channel}:{chat}', json.dumps(asked), 'assistant')
         # ...asked for (`at`) before his last word here, or in a chat he has since stopped, it is over: a message that lands late asks nothing again
         if answer and 0 < _sessions(store).get(f'{channel}:{str(chat).strip()}', 0) <= answer['at']:
@@ -3482,7 +3493,22 @@ def shown_asking(store, channel: str, chat: str) -> dict:
 
 
 def forget_offered(store, channel: str, chat: str):
+    "The list is spent: what he said is being done from here, and the record of his message says so - done once, whatever ends this process."
+    if (key := getattr(_SAID, 'owed', None)) and (rec := ledger(store, OWED_KEY).get(key)): _book(store, OWED_KEY, key, {**rec, 'doing': True})
+    was = standing_offer(store, channel, chat)
     for k in (OFFERED_KEY, ACTS_KEY): store.set_setting(f'{k}:{channel}:{chat}', '', 'assistant')
+    store.set_setting(f'{OFFER_KEY}:{channel}:{chat}', json.dumps({'was': was['words'] or was.get('was') or []}), 'assistant')          # ...until something is said here again (keep_offered)
+
+
+def standing_offer(store, channel: str, chat: str) -> dict:
+    "The list standing in a chat: {id, at, words} - no id where none does."
+    of = lambda k: json.loads(store.get_setting(f'{k}:{channel}:{chat}') or 'null')
+    return {'id': '', 'at': 0, **(of(OFFER_KEY) or {}), 'words': of(OFFERED_KEY) or []}
+def answered_offer(store, channel: str, chat: str, arrived=None) -> dict:
+    "...as his message reached us: the one it answers, whatever is sent before its turn comes. Written before that list went out, it answers one that is gone."
+    o = standing_offer(store, channel, chat)
+    if not o['id'] and o.get('was'): return {'id': 'gone', 'words': o['was']}
+    return {**o, 'id': 'gone'} if arrived and float(arrived) < o['at'] - CLOSED_GRACE else o
 
 
 def acts_for(store, channel: str, chat: str) -> dict:
@@ -3506,7 +3532,7 @@ def poll_labels(words: list) -> list:
     return [_poll_cut(f'{i} · {w}') if cut.count(c) > 1 else c for i, (w, c) in enumerate(zip(words, cut), 1)]
 
 
-def resolve_index(store, channel: str, chat: str, text: str, poll: bool = False) -> tuple[str, bool]:
+def resolve_index(store, channel: str, chat: str, text: str, poll: bool = False, words: list = None) -> tuple[str, bool]:
     """"2" as an answer - because WE numbered the options a moment ago. Returns (words, picked).
 
     The code indexes the list it offered; it reads no words and knows no verbs (the intent model still
@@ -3517,10 +3543,9 @@ def resolve_index(store, channel: str, chat: str, text: str, poll: bool = False)
     wrote, off a message that showed them what it was about, so nothing is left to confirm (PW: the
     owner, 2026-09-15, having answered "1" to "Send the reply" and been asked "1 · yes, go ahead" -
     "this is confusing? I wrote 1 but it asked me again?"). Their own words stay a suggestion, because
-    there we are reading intent and can be wrong.
+    there we are reading intent and can be wrong. `words`: the list he answered, else the one standing.
     """
-    try: words = json.loads(store.get_setting(f'{OFFERED_KEY}:{channel}:{chat}') or '[]') or []
-    except ValueError: words = []
+    words = standing_offer(store, channel, chat)['words'] if words is None else words
     # a WhatsApp poll's vote arrives as the option's own words (cut to the poll's 100 characters): the TAP is a pick.
     # Only a vote the bridge marked as one - the same words TYPED are words, and go to the model (the owner,
     # 2026-09-25: "Only if you type 1 or hit poll that's clicking a pill")
@@ -3555,7 +3580,7 @@ def bare_number(text: str) -> bool: return str(text or '').strip().lstrip('#').r
 # memory. Two durable records per chat, channel-blind: OWED - heard, its answer still being written (a process that died with it owes it, and
 # the next one answers it, saying it is late); LOST - an answer that did not arrive, sent again once the link takes it (flush_owed).
 LOST_KEY = 'phone_undelivered'              # {"<channel>:<chat>": {text, choices, cid, at}} - an answer that never arrived
-OWED_KEY = 'phone_owed'                     # {"<channel>:<chat>": {words, mid, cid, images, at, boot}} - heard, not yet answered
+OWED_KEY = 'phone_owed'                     # {"<channel>:<chat>:<message>": {words, mid, cid, images, at, boot, channel, chat, poll, spoken, offer, doing}} - heard, not yet answered
 RETRY_PAUSES = (1.0, 3.0, 9.0)             # a failed send is tried again after each - a blip passes, a dead link does not
 LATE = 'My last message did not reach you - here it is now.'
 _LEDGER = threading.Lock()
@@ -3592,16 +3617,18 @@ def flush_owed(store) -> int:
     """Pay what each chat is owed: a question a previous process heard and died answering is answered now, said late; an answer that
     did not arrive goes again (no retry pauses here - still down, the next look tries again). Run on the chat clock (push_alerts) and the
     moment WhatsApp's link is back (wabridge.check_link). -> how many went."""
-    n = 0
-    for k, rec in ledger(store, OWED_KEY).items():
+    n, by = 0, collections.defaultdict(list)
+    for k, rec in sorted(ledger(store, OWED_KEY).items(), key=lambda kv: kv[1].get('at') or 0):
         if rec.get('boot') == STARTED: continue                       # this process is still answering it
-        _book(store, OWED_KEY, k, None)
-        ch, chat = k.split(':', 1)
-        if rec.get('mid') and not _claim(ch, rec['mid']): continue      # ...or a redelivery of it was answered already
-        late = f'Taskuary restarted before I could answer "{_cut(rec.get("words") or "", 80)}" - here is the answer now.'
-        threading.Thread(target=_locked_respond, args=(getattr(store, '_store', store), ch, chat, str(rec.get('words') or ''), rec.get('cid')),
-                         kwargs={'arrived': rec.get('at'), 'images': rec.get('images') or None, 'late': late}, name=f'taskuary-{ch}-owed', daemon=True).start()
-        n += 1
+        ch, chat = rec.get('channel') or k.split(':', 1)[0], rec.get('chat') or k.split(':', 1)[1]
+        if rec.get('mid') and not _claim(ch, rec['mid']): _book(store, OWED_KEY, k, None); continue      # ...or a redelivery of it was answered already
+        _book(store, OWED_KEY, k, {**rec, 'boot': STARTED}); n += 1
+        by[ch, chat].append(((getattr(store, '_store', store), ch, chat, str(rec.get('words') or ''), rec.get('cid')),
+                             {'message_id': rec.get('mid'), 'arrived': rec.get('at'), 'images': rec.get('images') or None, 'owed': k, **{x: rec[x] for x in ('poll', 'spoken', 'offer', 'doing') if rec.get(x)},
+                              'late': f'Taskuary restarted before I could answer "{_cut(rec.get("words") or "", 80)}" - here is the answer now.'}))
+    # ...one after another in a chat, as he wrote them
+    for (ch, _chat), owed in by.items():
+        threading.Thread(target=lambda owed: [_locked_respond(*a, **kw) for a, kw in owed], args=(owed,), name=f'taskuary-{ch}-owed', daemon=True).start()
     for k, rec in ledger(store, LOST_KEY).items():
         ch, chat = k.split(':', 1)
         if _busy(store, ch, chat) or not rec.get('text'): continue     # a turn is answering there: its answer carries the note

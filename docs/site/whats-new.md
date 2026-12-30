@@ -2,6 +2,17 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.42 - 2026-12-30
+
+- MetaChat reads as one page: every card on one edge, a Trust a card too, and news says what it found
+- MetaChat: an answer is read against every question asked, two readings are none, and what is settled is not told as waiting
+- MetaChat: a read that failed is said and its card kept, and a report's dates are read whatever its length
+- A read that failed is never kept as an answer: a question that could not be read a moment ago stays before him
+- MetaChat's Assistant hears what it showed him, in the order he saw it, and a line it could not read says so
+- MetaChat's Assistant knows what no longer waits, tells the agent it starts what was shown, and a Trust shows what its sender wrote
+- An answer with a file reaches the question it was written under, and an agent started from MetaChat hears all its Assistant did
+- What could not be read is of that read alone, never of one before it
+
 ## 0.5.1.41 - 2026-12-29
 
 - A connection failure is one line on the bell, not one per system

@@ -8073,8 +8073,13 @@ def funnel_pile(force: bool = False, current: str = None, only: str = None,
 @app.get('/api/metachat')
 def metachat_read(rev: str = '', since: float = 0):
     """What waits on the owner across all tasks, and his conversation there (metachat.snapshot). `rev`: the read the page holds - unchanged, only its name comes back. A read and no more: no turn starts, nothing is marked read."""
-    from . import metachat
-    return _revisioned(metachat.snapshot(store, since), rev)
+    from . import metachat, remote_assistant
+    return _revisioned({**metachat.snapshot(store, since), 'elsewhere': remote_assistant.elsewhere(store)}, rev)
+
+def _talks_here():
+    "One channel at a time: while he talks to the coordinator on his phone, the tab answers nothing - Walk it here (concierge/handoff/end) brings it back."
+    from . import buttons, remote_assistant
+    if on := remote_assistant.elsewhere(store): raise HTTPException(409, f"You are talking on {on['label']}. Press {buttons.label('walk_here')} first.")
 
 class MetaTurnBody(BaseModel): line_id: str; text: str = ''; attachments: list[str] = []; to: int | None = None; target: str | None = None; at: str | None = None
 class MetaPressBody(BaseModel): tid: int | None = None; again: bool = False
@@ -8083,6 +8088,7 @@ class MetaPressBody(BaseModel): tid: int | None = None; again: bool = False
 def metachat_turn(body: MetaTurnBody):
     "His line in MetaChat, once by its name (metachat.turn): the Assistant's to read, or straight to the task he addressed it to (`to`)."
     from . import concierge, general, metachat
+    _talks_here()
     files = prompt_images(body.attachments)
     if gone := [f for f in body.attachments if not prompt_images([f])]: raise HTTPException(422, f'{concierge._named(gone)} is no longer here, so nothing was sent. Attach it again.')
     try: return metachat.turn(store, body.line_id, body.text, files, body.to, body.target, at=body.at)
@@ -8097,6 +8103,7 @@ def metachat_focus(body: MetaFocusBody):
     with, bring the next - reads and closes nothing; `word`: what he chose so far on the list `id`; `did`: a card on `id` did what he pressed, and it may be through with; `move`: his Next on the card `id`, or its Mark done (`done`); `settle`: his `word` on each task gone through together
     there; `reopen`: what that move put down is back - `tid`, of several; `fresh`: New chat."""
     from . import metawalk
+    _talks_here()
     his = {'said': (body.said[:120], body.line_id)} if body.said else {}          # ...the words on what he pressed, his line there as one he typed is
     if body.do in ('reopen', 'show', 'settle', 'word', 'move', 'fresh'):
         try: metawalk.fresh(store) if body.do == 'fresh' else metawalk.move(store, body.id, body.done, **his) if body.do == 'move' else metawalk.show(store, body.id, **his) if body.do == 'show' else metawalk.word(store, body.id, body.word or {}) if body.do == 'word' else metawalk.reopen(store, body.id, body.tid) if body.do == 'reopen' else metawalk.settle(store, body.id, body.word or {}, **his)

@@ -1598,7 +1598,7 @@ def _page(store, tid: int, table: dict | None, href: str, said: str) -> dict:
     """An act whose button lives on a page: that page, opened beside the answer (appLinks), and where to press on it - said by the page's
     name, never "beside this", so the line is still true after a reload, when nothing is beside it."""
     from . import metachat, railwalk
-    if railwalk.seat() == metachat.SEAT: return metachat.linked(store, href, said.removeprefix('Opened ').rstrip('.'), why=str((_TURN.get() or {}).get('lead') or ''))
+    if metachat.here(): return metachat.linked(store, href, said.removeprefix('Opened ').rstrip('.'), why=str((_TURN.get() or {}).get('lead') or ''))
     record(store, tid, 'assistant', said)
     return {'say': said, 'options': [], 'chips': chips_for(store, table), 'decision': None, 'open': href}
 
@@ -2409,7 +2409,7 @@ def _system(store, llm=None) -> str:
     from . import devphone          # ...and on the phone in Developer mode, the coding agents' tools - nowhere else
     from . import metachat, railwalk
     # ...HOW THE COORDINATOR WORKS IS HIS FILE (the owner, 2026-12-30): AGENTSMETA.md; the code beside it says only where its words and CALLs go
-    if railwalk.seat() == metachat.SEAT: contract = metachat.guidance(store) + '\n\n' + shipped.prompt('concierge-meta', in_part=IN_PART, owner=_owner(store))
+    if metachat.here(): contract = metachat.guidance(store) + '\n\n' + shipped.prompt('concierge-meta', in_part=IN_PART, owner=_owner(store), where='their private chat on their phone' if DELIVERY.get() == PHONE else 'MetaChat')
     else: contract = shipped.prompt('concierge-phone' if DELIVERY.get() == PHONE else 'concierge-desk', in_part=IN_PART, owner=_owner(store))
     return f"{_counsel(store)}\n\n{told}{where}{pages}{devphone.block()}THIS IS TASKUARY {__version__}.\n\n{contract}"
 
@@ -5901,7 +5901,7 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
     # ...and only where numbered chips ARE drawn - the phone, or a card under its line. An item drawn as its task's view shows the task's
     # own row, with no numbers and not those chips: "2" over TQ-1141 became Mark done, a button not on screen, and closed it (2026-10-26)
     from . import metachat, railwalk
-    numbered = railwalk.seat() != metachat.SEAT and (not routes() or not (item and item.get('tid') and item.get('kind') not in TASK_VIEW_NOT))          # ...MetaChat draws no numbers
+    numbered = not metachat.here() and (not routes() or not (item and item.get('tid') and item.get('kind') not in TASK_VIEW_NOT))          # ...MetaChat draws no numbers
     if item and numbered and text.strip().lstrip('#').rstrip('.').strip().isdigit():
         words = [c['label'] for c in chips_for(store, item)]
         i = int(text.strip().lstrip('#').rstrip('.').strip())
@@ -5912,7 +5912,7 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
     # conversation so far is read here too, so it holds what came before this line and never the line itself, said again below it.
     from . import metachat, metawalk, railwalk, toolcatalog
     # ...IN METACHAT ITS MODEL LOOKS UP, SHOWS AND OFFERS, and one door hears whatever else it asks for (metachat.gate)
-    meta = railwalk.seat() == metachat.SEAT; reads_ = metachat.reads if meta else toolcatalog.runs_now
+    meta = metachat.here(); reads_ = metachat.reads if meta else toolcatalog.runs_now
     own_cli = llm is None and is_cli(store)
     llm = _brain_for(store, tid, llm, trace, cancel)
     if llm and not own_cli: llm = _Timed(llm, cancel)     # the turn's one clock (TURN_WAIT)

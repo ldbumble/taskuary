@@ -9,7 +9,7 @@ from unittest import mock
 
 from fastapi.testclient import TestClient
 
-from taskuary import channels, concierge, funnel, general, lanes, llm as llm_mod, messengers, \
+from taskuary import channels, concierge, funnel, general, lanes, llm as llm_mod, messengers, railwalk, \
     remote_assistant, server, terminal
 from taskuary.store import MemoryStore
 
@@ -342,7 +342,7 @@ class OwnPlaceTests(unittest.TestCase):
 
 
 class SameWalkTests(unittest.TestCase):
-    def test_a_question_is_answered_by_the_walk_on_the_same_conversation(self):
+    def test_a_question_is_answered_by_the_walk_in_this_chats_own_conversation(self):
         store, connector = armed_store()
         waiting(store)
         seen = {}
@@ -351,8 +351,9 @@ class SameWalkTests(unittest.TestCase):
              mock.patch.object(concierge, 'brain', return_value=brain), \
              mock.patch.object(messengers, 'wa_send') as send:
             remote_assistant.respond(store, 'whatsapp', JID, 'what needs me?', connector['ConnectorId'])
-        # it is the SAME conversation the tab reads
-        rows = general.chat_rows(store, general.dock_task(store)[0]['TaskId'])
+        # it is this chat's own conversation: what is said on one channel stays there (the owner, 2026-12-30)
+        self.assertIsNone(general.dock_of(store))
+        with railwalk.seated(f'whatsapp:{JID}'): rows = general.chat_rows(store, general.dock_task(store)[0]['TaskId'])
         # ...the answer, then Dana's waiting draft it names brought up under it (named_drafts)
         self.assertEqual([r['ActorType'] for r in rows], [general.USER_TYPE, general.ASSISTANT_TYPE, general.ASSISTANT_TYPE])
         self.assertIn('Dana is waiting on the corrected file.', ''.join(c.args[2] for c in send.call_args_list))

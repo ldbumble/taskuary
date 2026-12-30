@@ -147,6 +147,16 @@ def guidance(store) -> str:
     plain = lambda t: re.sub(r'<!--.*?-->', '', t or '', flags=re.S).strip()
     return plain(store.doc(META_DOC))[:META_CHARS] or plain(shipped.text(META_DOC))
 SEAT, LINE = 'metachat', 'metachat.line'
+# ONE COORDINATOR, WHEREVER HE TALKS TO IT (the owner, 2026-12-30: "whatsapp and teams are the meta chat equivleant ... The resumstion across different channels should not
+# sync"): the tab's conversation, or one phone chat's own - its lines, what was brought up there and its place, under that chat's name. What was done to a task is the task's
+def seat() -> str:
+    from . import railwalk
+    return railwalk.seat() or SEAT
+def of_seat(name: str) -> str: return name if (s := seat()) == SEAT else f'{name}:{s}'
+def here() -> bool:
+    "Is this turn the coordinator's: in its tab, or a line of his to it from a phone."
+    from . import railwalk
+    return railwalk.seat() == SEAT or bool(_OP.get())
 _TURN, _BOOT = threading.Lock(), general.new_line_id()
 _OP = contextvars.ContextVar('metachat_line', default=None)       # the row being read
 _FOR = contextvars.ContextVar('metachat_for', default=None)       # ...and whom its model says his words are for: [a task's id] or ['new', kind]
@@ -154,7 +164,7 @@ _FOR = contextvars.ContextVar('metachat_for', default=None)       # ...and whom 
 
 def _dock(store) -> int:
     from . import railwalk
-    with railwalk.seated(SEAT): return general.dock_task(store)[0]['TaskId']
+    with railwalk.seated(seat()): return general.dock_task(store)[0]['TaskId']
 def _params(op) -> dict: return json.loads(op['ParamsJson'] or '{}')
 def _move(store, op, status: str, tid: int = None, **p) -> dict | None:
     "The row `op`, moved on - None where another press or the turn's own end moved it first."
@@ -173,7 +183,7 @@ def turn(store, lid: str, text: str, files=(), to: int = None, target: str = Non
         if op := store.get_operation(lid):
             if any(_params(op).get(k) != v for k, v in said.items()): raise general.Stale('Another line went by that name already. This one was not sent.')
             return _became(store, op)
-        store.add_operation({'OpId': lid, 'Kind': 'agent.line', 'TargetKind': LINE, 'ParamsJson': json.dumps({**said, 'boot': _BOOT}), 'Actor': 'owner', 'Version': 1, 'Status': 'running'})
+        store.add_operation({'OpId': lid, 'Kind': 'agent.line', 'TargetKind': of_seat(LINE), 'ParamsJson': json.dumps({**said, 'boot': _BOOT}), 'Actor': 'owner', 'Version': 1, 'Status': 'running'})
         concierge.record(store, _dock(store), 'user', said['text'], files=said['files'], line=lid)
     return _go(store, store.get_operation(lid), llm)
 
@@ -196,7 +206,7 @@ def _read(store, op, llm):
     try:
         if p.get('made'): _start(store, op, ''); _move(store, op, 'done'); return          # ...it is that task already, whatever a model would read in it now
         _whole(p)
-        with _TURN, railwalk.seated(SEAT): concierge.say(store, p['text'] or 'What is this?', key=metawalk.table(store, p['at']), llm=llm, images=p['files'] or None, line=op['OpId'])
+        with _TURN, railwalk.seated(seat()): concierge.say(store, p['text'] or 'What is this?', key=metawalk.table(store, p['at']), llm=llm, images=p['files'] or None, line=op['OpId'])
         # ...once its turn is over, with none of that turn's locks held
         if len(hand) > 2 and not metawalk.bring(store, hand, llm) and hand[3]: concierge.record(store, _dock(store), 'assistant', hand[3])
         if to and to[0] == 'new': _start(store, op, to[1]); metawalk.go_on(store, p['at'], llm)
@@ -257,7 +267,7 @@ def _send(store, op, tid: int) -> bool:
 def press(store, lid: str, tid: int = None, again: bool = False) -> bool:
     "His press on a line that is his to move: to task `tid` of those it offers, read `again`, or let go. False where it is no longer his."
     op = store.get_operation(lid)
-    if not op or op['TargetKind'] != LINE: return False
+    if not op or op['TargetKind'] != of_seat(LINE): return False
     was = _became(store, op); among = [a['tid'] for a in was.get('among') or ()]
     if was['state'] not in ('pick', 'failed', 'unfinished') or tid and int(tid) not in among or again and among: return False
     if tid: return _send(store, op, int(tid))
@@ -417,15 +427,15 @@ def talk(store, since: float = 0) -> tuple:
     where the page that asks began, so nothing it drew goes; else its newest SHOWN. A line still his to move stays, however long ago he said it.
     -> (its rows, where they begin, where to begin for as many again before those - 0 at its very start)"""
     from . import concierge, metawalk, railwalk
-    with railwalk.seated(SEAT): dock = general.dock_of(store)
+    with railwalk.seated(seat()): dock = general.dock_of(store)
     if not dock: return [], 0, 0
-    brought, on = store._rows('SELECT * FROM operation WHERE TargetKind=? ORDER BY rowid', (metawalk.SHOWN,)), metawalk.state(store)['focus']
+    brought, on = store._rows('SELECT * FROM operation WHERE TargetKind=? ORDER BY rowid', (of_seat(metawalk.SHOWN),)), metawalk.state(store)['focus']
     said = [c for c in concierge.history(store, dock['TaskId']) if c['text'].strip() or c.get('files')]
     ats = sorted([_epoch(c['at']) for c in said] + [_epoch(op['CreatedAt']) for op in brought]); start = since or (ats[-SHOWN] if len(ats) > SHOWN else ats[0] if ats else 0); before = [a for a in ats if a < start]
     said, shown = [c for c in said if _epoch(c['at']) >= start], [(metawalk.shown(store, op), _params(op).get('after') or 0) for op in brought if _epoch(op['CreatedAt']) >= start or op['OpId'] == on]
     names = [c['line'] for c in said if c.get('line')]
     ops = {op['OpId']: op for op in store._rows(f"""SELECT * FROM operation WHERE TargetKind=? AND (Status IN ('running','proposed','error') OR OpId IN ({','.join('?' * len(names))})
-        OR {NOT_IN})""", (LINE, *names))}
+        OR {NOT_IN})""", (of_seat(LINE), *names))}
     # ...whose answer each is: kept with the line it was said for as that line is over, and until then the one being read
     whose, read = {cid: op['OpId'] for op in ops.values() for cid in _params(op).get('said') or []}, next((n for n in names if n in ops and ops[n]['Status'] == 'running'), None)
     out = [_row(store, ops.pop(c['line'])) if c.get('line') in ops else {**({'for': f} if c['role'] == 'assistant' and (f := whose.get(c['id']) or read) else {}), 'id': c.get('line') or f"c{c['id']}", 'role': c['role'], 'text': c['text'], 'at': c['at']} for c in said]

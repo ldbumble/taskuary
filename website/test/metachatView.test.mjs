@@ -43,7 +43,7 @@ globalThis.__serve = (m, url, body, config) => {
   if (m !== "get") { world.posts.push([url, body, config]); if (world.answer) return world.answer(url, body); return { ok: true }; }
   if (world.down || world.cardless && /conversation/.test(url)) throw new Error("no answer"); world.reads.push(url);
   if (/^\/api\/metachat\/line\//.test(url)) { if (world.there?.includes(url.split("/").pop())) return {}; throw no(404, "That line never arrived."); }
-  if (url === "/api/metachat") { world.since = body?.params?.since; return { earlier: world.earlier || 0, since: 0, rev: `r${world.rev}`, working: world.working || [], decisions: world.decisions, on_you: world.on_you || 0, inbox: world.inbox || {}, talk: [...(world.talk || []), ...world.shown], walk: { ...world.walk, ready: !!world.queue?.length && (!world.walk.on || !waitsNow()) }, busy: false, old: !!world.old }; }
+  if (url === "/api/metachat") { world.since = body?.params?.since; return { elsewhere: world.elsewhere || null, earlier: world.earlier || 0, since: 0, rev: `r${world.rev}`, working: world.working || [], decisions: world.decisions, on_you: world.on_you || 0, inbox: world.inbox || {}, talk: [...(world.talk || []), ...world.shown], walk: { ...world.walk, ready: !!world.queue?.length && (!world.walk.on || !waitsNow()) }, busy: false, old: !!world.old }; }
   if (/\/landing$/.test(url)) return { data: world.landing };
   const tid = Number(url.match(/^\/api\/tasks\/(\d+)\/conversation/)?.[1]); if (!tid) return {};
   if (world.lists[tid]) return { rev: `c${tid}.${world.rev}`, n: [world.rev, 1], pending: [], asked: {}, ...world.lists[tid] };
@@ -444,3 +444,10 @@ test("a card that did what he pressed is no move on, a turn after it changes not
   world.walk.left = true; world.came = { did: "kept" }; fire($(el, "[data-tq-meta-move]"), "click"); assert.match((await until(() => $(el, "[data-tq-meta-end]"))).textContent, /still in your inbox/); assert.ok($(el, "[data-tq-meta-begin]"));
 });
 
+test("while he talks to it on his phone the tab asks for nothing and says where, and his press brings it back", { timeout: 60000 }, async (t) => {
+  world.decisions = [d(1, "Offsite agenda")]; world.posts = []; world.elsewhere = { channel: "whatsapp", label: "WhatsApp" };
+  fresh(); const page = (await mount())(() => {}), { el } = page; t.after(() => { page.close(); world.elsewhere = null; });
+  const away = await until(() => $(el, "[data-tq-meta-away]")); assert.match(away.textContent, /You are talking on WhatsApp/); assert.equal($(el, "[data-tq-meta-begin]"), null);
+  world.elsewhere = null; world.rev += 1; fire(away.querySelector("button"), "click");
+  await until(() => $(el, "[data-tq-meta-begin]")); assert.ok(world.posts.some(([u]) => /handoff\/end/.test(u))); assert.ok(!world.posts.some(([u]) => /metachat\/(turn|focus)/.test(u)));
+});

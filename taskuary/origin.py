@@ -549,10 +549,10 @@ def heard(store, tid, msgs=None) -> list:
 # Keller held on two tasks, trusted on one, stayed held on the other until a second Trust. The press remembers him (senders.vouch, read by
 # of_message on every task); these two say which of his other tasks it released, so the press starts them too
 def trust_covers(store, tid: int) -> dict:
-    """What a Trust on `tid` does, before it is pressed, as the press itself does it (senders.vouches): {starts: the other tasks it lets go, each held for nobody
+    """What a Trust on `tid` does, before it is pressed, as the press itself does it (senders.vouches): {wrote: the newest of what is held, to judge its sender by; starts: the other tasks it lets go, each held for nobody
     it does not cover; people: who else it trusts beside the one it names; hold: the held line itself, read before the rest - its button,
     its warning and the messages its press carries are of the same moment as the names, whatever else on the page was read since}."""
-    if not (h := hold(store, tid)) or not h.get('seen'): return {'starts': [], 'people': [], 'hold': None}
+    if not (h := hold(store, tid)) or not h.get('seen'): return {'starts': [], 'people': [], 'hold': None, 'wrote': []}
     of = lambda ms: [(str(w).lower(), str(k).lower(), n) for w, k, n in senders.vouches(store, ms)]
     t, ms = store.get_task(tid) or {}, store.list_messages(tid); past = senders.since(t)
     kept = of(filter(past, ms)); known = {(w, k) for w, k, _ in kept}
@@ -563,6 +563,7 @@ def trust_covers(store, tid: int) -> dict:
         each = [{(w, k) for w, k, _ in of([m])} for m in store.list_messages(t) if m['MessageId'] in mids]
         return bool(each) and all(x and x <= known for x in each)
     return {'starts': [t for t in sorted(held_tasks(store, but=tid, settle=False)) if goes(t)], 'hold': h,
+            'wrote': [{'who': m.get('FromName') or m.get('FromEmail') or '', 'text': str(m.get('BodyText') or '')[:4000]} for m in ms if m['MessageId'] in (h.get('mids') or ())][-3:],
             'people': list({k: f'{n} ({k})' if '@' in k and n.lower() != k else n for _, k, n in kept if n and k not in named}.values())}
 def starts_too(store, tid: int) -> list: return trust_covers(store, tid)['starts']
 def held_tasks(store, but=None, whole: bool = False, settle: bool = True) -> set:

@@ -330,7 +330,7 @@ export default function MetaChatView({ onOpenTask, active = true }) {
       {start && talk.length > 0 && <div style={{ marginBottom: 24 }}>{head.needs && !table && <p className="tq-mt-words">{head.needs}</p>}{start}</div>}
       {(missed || late) && <div className="tq-mt-end">
         {late && <span>{head.rest}</span>}{missed && <NotRead what={lost ? "What is waiting" : "Some of what is waiting"} onRetry={go} />}</div>}
-      {walk.on && !table && !walk.ready && !waits.length && !step && <Typography data-tq-meta-end="" sx={{ fontSize: 13.5, color: DIM, mb: 3 }}>{walk.left ? "That is everything new. What you left open is still in your inbox." : "That is everything for now."}</Typography>}
+      {walk.on && !table && !walk.ready && !waits.length && !step && !missed && !late && <Typography data-tq-meta-end="" sx={{ fontSize: 13.5, color: DIM, mb: 3 }}>{walk.left ? "That is everything new. What you left open is still in your inbox." : "That is everything for now."}</Typography>}
       {reply && <Transient slot={slot}><div className="tq-aui-thinking"><PendingReply /></div></Transient>}
     </Box>
     <Box ref={stand} className="tq-mt-foot" sx={{ px: MID }}>{host}

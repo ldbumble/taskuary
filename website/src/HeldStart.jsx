@@ -9,6 +9,7 @@ import React, { useState } from "react";
 import { Box, Button, CircularProgress, Typography } from "@mui/material";
 import { TRUST_PRESS, trustTask } from "./trustTask.js";
 import { heldPointer } from "./strangerLine.js";
+import { cleanText } from "./ui.jsx";
 export default function HeldStart({ taskId, hold, onChanged, onRow = false, quiet = false, does = null }) {
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const trust = async () => {
@@ -29,6 +30,9 @@ export default function HeldStart({ taskId, hold, onChanged, onRow = false, quie
         <Typography sx={{ flex: "1 1 260px", minWidth: 0, fontSize: 13.5, color: "var(--tq-text, #292824)" }}>{hold.line}{onRow ? ` ${heldPointer(hold)}` : ""}</Typography>
         {!does && press}
       </Box>
+      {/* ...what they wrote, there to judge them by where the mail itself is not on the page */}
+      {does?.wrote?.length > 0 && <Box component="details" data-tq-trust-wrote="" sx={{ fontSize: 13.5, mt: 0.75, "& summary": { cursor: "pointer", fontWeight: 500 } }}><summary>What they wrote</summary>
+        {does.wrote.map((m, i) => <Box key={i} sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 260, overflowY: "auto", mt: 0.75, pl: 1.5, borderLeft: "2px solid var(--tq-border, #e4e0d9)" }}>{does.wrote.length > 1 && <b>{m.who}: </b>}{cleanText(m.text)}</Box>)}</Box>}
       {/* ...`does`: all the same press does, where it is asked once for all of it (MetaChat): whom else it trusts, and the other tasks it starts - those and no others */}
       {does?.people?.length > 0 && <Typography sx={{ fontSize: 13.5, mt: 0.75 }} data-tq-trust-people="">This also trusts {does.people.join(", ")}, whose words are on it too.</Typography>}
       {does?.starts?.length > 0 && <Typography component="div" sx={{ fontSize: 13.5, mt: 0.75, "& ul": { m: 0, pl: 2.25 } }} data-tq-trust-also="">This also starts {does.starts.length === 1 ? "their other task" : `their ${does.starts.length} other tasks`}:

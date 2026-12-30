@@ -10,15 +10,17 @@ export const jsonRows = (text) => {
 // THE SHAPE OF A DATA REPORT, read off its rows the way the server picks its chart (artifacts.chart_columns): the first column that is a
 // number in every row is the measure, the first that is not is the name, and a run of dates is one line over time rather than bars
 export const numOf = (v) => (typeof v === "number" ? v : typeof v === "string" && /^\s*-?\$?[\d,]*\.?\d+\s*$/.test(v) ? Number(v.replace(/[$,\s]/g, "")) : null);
-const DATED = /^\s*(\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}(\/\d{2,4})?|\d{4}-\d{2}|[A-Z][a-z]{2} \d{1,2})/;
-const PERIOD = /^(fiscal[ _]?)?(year|quarter|month|week)$/i;
+const DATED = /^\s*(\d{4}[- ]?Q[1-4]|Q[1-4]\b|FY ?'?\d{2}|(January|February|March|April|May|June|July|August|September|October|November|December)\b|\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}(\/\d{2,4})?|\d{4}-\d{2}|[A-Z][a-z]{2} \d{1,2})/;
+const PERIOD = /^(fiscal[ _]?)?(year|quarter|month|week)$/i, YEAR = /year|(^|[^a-z])(yr|fy)([^a-z]|$)/i;
+// ...a column of when: the period it is of by its name, or years under a name that says so (report_year, FY)
+const isPeriod = (rows, c) => PERIOD.test(c) || (YEAR.test(c) && rows.every((r) => r[c] == null || r[c] === "" || /^(19|20)\d\d$/.test(String(r[c]).trim())));
 export const colWords = (c) => String(c || "").replace(/_/g, " ").trim();
 export function reportShape(rows) {
   const cols = [...new Set((rows || []).flatMap((r) => Object.keys(r)))];
-  const nums = cols.filter((c) => rows.every((r) => r[c] == null || numOf(r[c]) !== null) && rows.some((r) => numOf(r[c])) && !PERIOD.test(c));
+  const nums = cols.filter((c) => rows.every((r) => r[c] == null || numOf(r[c]) !== null) && rows.some((r) => numOf(r[c])) && !isPeriod(rows, c));
   // ...a row's id (task_id) is no measure: it numbered the rows, and a chart of it said nothing (the visual audit, 2026-11-13)
   // ...nor is the year or the month it was read in; and one date left out of a column of them makes the rest no parts of a whole
-  const said = (c, r) => r[c] != null && r[c] !== "", names = cols.filter((c) => !nums.includes(c)), dates = names.find((c) => rows.some((r) => said(c, r)) && rows.every((r) => !said(c, r) || PERIOD.test(c) || DATED.test(String(r[c])))) || null, lab = names[0] || null, val = nums.find((c) => !/(^|_)id$/i.test(c)) || null;
+  const said = (c, r) => r[c] != null && r[c] !== "", names = cols.filter((c) => !nums.includes(c)), dates = names.find((c) => rows.some((r) => said(c, r)) && rows.every((r) => !said(c, r) || isPeriod(rows, c) || DATED.test(String(r[c])))) || null, lab = names[0] || null, val = nums.find((c) => !/(^|_)id$/i.test(c)) || null;
   const times = !!dates && dates === lab && rows.every((r) => said(lab, r)), dated = times && rows.length >= 5;
   return { cols, nums, lab, val, dated, times, dates, chart: !val || rows.length < 2 || rows.some((r) => numOf(r[val]) === null) ? null : dated ? "line" : "bars" };
 }

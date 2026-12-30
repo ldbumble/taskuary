@@ -2333,9 +2333,11 @@ def _handoff_brief(store, tid: int, text: str, about: str = '') -> str:
     """The words to hand the agent: what the owner just said, with what the conversation was on when
     they said it - "send it to the coding agent until it works" is a brief only with the report named."""
     rows = general.chat_rows(store, tid)
-    prior = [_MARK.sub('', c.get('Body') or '').strip() for c in rows[-6:-1]]
-    ctx = ' '.join(_cut(b, 200) for b in prior if b)
-    ctx = '\n\n'.join(x for x in (about.strip(), _cut(ctx, 900)) if x)
+    from . import metachat, metawalk
+    # ...from MetaChat, all he was shown there too, in its order: "the report before Gail" is named by nothing else
+    if op := metachat._OP.get(): ctx = metawalk.spoken(store, tid, 6, op['OpId'])
+    else: ctx = _cut(' '.join(_cut(b, 200) for c in rows[-6:-1] if (b := _MARK.sub('', c.get('Body') or '').strip())), 900)
+    ctx = '\n\n'.join(x for x in (about.strip(), ctx) if x)
     return f"{text.strip()}\n\nWhat we were talking about:\n{ctx}" if ctx else text.strip()
 
 

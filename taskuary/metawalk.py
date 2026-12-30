@@ -537,11 +537,15 @@ def spoken(store, tid: int, n: int, but: str = None) -> str:
     """His conversation here as he reads it, for the Assistant's next answer: what was said, and between it what he was shown, what he was told of it and what he
     did with it. "The one before that" is there by its name, whether a line was typed since or not."""
     from . import concierge
+    waits = {d['id'] for d in _waits(store)}
+    def stands(p):          # ...a decision by what waits now, however it was settled; of one whose task could not be read, nothing is said
+        if 'd' in p: return 'still waits for them' if p['d']['id'] in waits else '' if p['d']['tid'] in (card.UNREAD.get() or ()) else 'no longer waits for them'
+        return 'still open' if not (came := p.get('came')) else f"since: {'back again' if came.get('undone') else came.get('did')}"
     rows = [((c['CommentId'], 0), concierge._turn_line(c)) for c in general.chat_rows(store, tid) if not (but and c.get('LineId') == but)][-n:]
     for i, o in enumerate(reversed(store._rows('SELECT ParamsJson FROM operation WHERE TargetKind=? ORDER BY rowid DESC LIMIT ?', (SHOWN, n)))):
         p = json.loads(o['ParamsJson']); of = [p['d']] if 'd' in p else [p['item']] if 'item' in p else p.get('sweep') or p.get('news') or ()
-        named = '; '.join(' - '.join(filter(None, (concierge.handle_of(x), str(x.get('title') or '')[:90]))) for x in of[:8]); came = p.get('came') or {}
-        rows.append(((p.get('after') or 0, i + 1), f"SHOWN TO THEM: {named}. {str(_why(store, p))[:400]}" + (f" [since: {'back again' if came.get('undone') else came.get('did')}]" if came else ' [still open]')))
+        named = '; '.join(' - '.join(filter(None, (concierge.handle_of(x), str(x.get('title') or '')[:90]))) for x in of[:8])
+        rows.append(((p.get('after') or 0, i + 1), f"SHOWN TO THEM: {named}. {str(_why(store, p))[:400]}" + (f' [{s}]' if (s := stands(p)) else '')))
     return '\n'.join(s for _, s in sorted(rows))
 def table(store, at: str = None) -> str | None:
     "The rail key of what stood before him as he wrote (`at`), else of what stands on his table: what his words are about."

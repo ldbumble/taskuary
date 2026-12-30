@@ -708,6 +708,7 @@ def test_a_trust_names_who_is_forwarded_too_and_starts_nothing_that_came_in_sinc
         s.add_message({'TaskId': t, 'Channel': 'email', 'SourceName': 'alex@northwind.example', 'FromName': who, 'FromEmail': f'{who}@vendor.example', 'Subject': title, 'BodyText': 'Please do it.', 'ExternalId': title, 'ConversationId': title, 'SentAt': '2026-12-27 09:00:00', 'Status': 'routed'}); return t
     a = held('Order badges'); real = senders.outsider
     with mock.patch.object(senders, 'outsider', lambda st, m, *x, **k: {'name': 'Omar Keller', 'addr': 'omar@vendor.example', 'said': ''} if m.get('from_email') == 'gail@vendor.example' else real(st, m, *x, **k)):
+        assert origin.trust_covers(s, a)['wrote'][-1]['text'], 'what she wrote is there to judge her by'
         assert origin.trust_covers(s, a)['people'] == ['omar@vendor.example'], 'whom her mail forwards is trusted by the same press'
     seen, tasks, late = origin.hold(s, a)['seen'], origin.held_tasks, []
     def between(*x, **k):
@@ -875,11 +876,17 @@ def test_a_line_that_could_not_be_read_says_so_and_can_be_sent_again(w, monkeypa
 
 def test_the_assistant_hears_what_it_showed_him_in_the_order_he_saw_it(w, monkeypatch):
     s, c = w; monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None)
-    for i, t in enumerate(('Offsite agenda', 'Venue', 'Badges')): email(s, c, task(s, t), 'erin@northwind.example', f'09:0{i}')
+    rids = [email(s, c, task(s, t), 'erin@northwind.example', f'09:0{i}') for i, t in enumerate(('Offsite agenda', 'Venue', 'Badges'))]
     go(c, 'begin'); go(c, 'move', on(c)['id']); go(c, 'move', on(c)['id']); heard = []
     metachat.turn(s, 'l1', 'What was the one before that?', at=on(c)['id'], llm=lambda sys, user, **k: heard.append(user) or 'The venue.')
     said = max(heard, key=len); at = [said.index(f'SHOWN TO THEM: {r}') for r in ('TQ-0001 - Offsite agenda', 'TQ-0002 - Venue', 'TQ-0003 - Badges')]
-    assert at == sorted(at) and '[since: ' in said[at[0]:at[1]] and '[still open]' in said[at[2]:]
+    assert at == sorted(at) and all('[still waits for them]' in said[a:b] for a, b in zip(at, [*at[1:], None]))
+    # ...one he settled on its own card is not told as waiting, and an agent started from here hears the same
+    s.decide_review(rids[0], 'rejected', None, 'owner'); heard.clear(); metachat.turn(s, 'l2', 'What am I holding up?', at=on(c)['id'], llm=lambda sys, user, **k: heard.append(user) or 'Two.')
+    said = max(heard, key=len); assert '[no longer waits for them]' in said[said.index('SHOWN TO THEM: TQ-0001'):said.index('SHOWN TO THEM: TQ-0002')]
+    tok = metachat._OP.set(s.get_operation('l2'))
+    try: assert 'SHOWN TO THEM: TQ-0002 - Venue' in (b := concierge._handoff_brief(s, metachat._dock(s), 'Look into the one before Badges')) and b.startswith('Look into the one before Badges')
+    finally: metachat._OP.reset(tok)
 
 
 def test_a_call_that_names_two_tasks_goes_to_neither():

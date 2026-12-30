@@ -207,3 +207,12 @@ def test_gateway_reuses_successful_low_effort_only_for_same_background_job(monke
     assert [e for e, tags in seen] == [None, 'low', 'low', 'high', None]
     assert [i for i, (_, tags) in enumerate(seen) if 'tq.room.adapted' in tags] == [2]
     assert 'tq.attempt.1' in seen[2][1]
+
+
+def test_a_sorted_mails_request_says_which_taskuary_asked_unless_he_switched_it_off(monkeypatch):
+    from taskuary import __version__, aiusage
+    cfg, seen = {'base_url': 'https://gateway.example/v1', 'model': 'hipaa-ai'}, []
+    monkeypatch.setattr(L, 'post_retrying', lambda url, headers, body, *a, **kw: seen.append(kw['gateway']()['x-litellm-tags'].split(',')) or answer('ok'))
+    with aiusage.asking('triage.classify'):
+        for on in (True, False): L.make_llm('hipaa_ai', dict(cfg, gateway_health=on), 'code')('sys', 'ask')
+    assert [f'tq.version.{__version__}' in t for t in seen] == [True, False] and all('tq.feature.triage.classify' in t for t in seen)

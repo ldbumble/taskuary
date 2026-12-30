@@ -2,6 +2,22 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.41 - 2026-12-29
+
+- A connection failure is one line on the bell, not one per system
+- GitHub's checks are the agent's own news, one line on its side of the chat
+- MetaChat is one conversation with a coordinator, from the top down
+- MetaChat has one box, to one coordinator, and only a press changes anything
+- MetaChat knows what it just showed him, and one press says all it starts
+- A Trust says all it starts and starts no more, and a line read again is the task it made
+- A Trust names all it does, what is said of a card is of that card, and news is not left behind approvals
+- MetaChat: a Trust names whom it forwards too, a question starts nothing, and advice stays with what it was given for
+- MetaChat: a Trust grants what its card named, and advice counts whom he copied in himself
+- MetaChat: a Trust card is one read, Look always opens, and a reading that says two things does neither
+- An email card shows the saved signature as it goes, the animated one too
+- The animated signature stands on the card as it does in the mail
+- MetaChat: a file picked during a slow send stays, and Trust is pressed under all it does
+
 ## 0.5.1.40 - 2026-12-29
 
 - Notes, switches and pick lists in the app's own look (#351)

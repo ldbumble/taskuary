@@ -1530,7 +1530,8 @@ STILL = ("(() => { " + DEEP + " const a = deepActive(), f = a && a.form; return 
          "loose: !!f && [...f.elements].some((e) => e.tagName === 'TEXTAREA') || !!f && !!f.querySelector('[contenteditable=\"\"], [contenteditable=true]') }; })()")
 
 
-EVENTS_KEPT = ('Runtime.bindingCalled', 'Page.fileChooserOpened')       # the events a connection keeps: a binding's call, a file picker opened
+# the events a connection keeps: a binding's call, a file picker opened, a frame's script world (browsergate.pressable)
+EVENTS_KEPT = ('Runtime.bindingCalled', 'Page.fileChooserOpened', 'Runtime.executionContextCreated')
 class Cdp:
     """One DevTools connection to a session's Chrome, attached to the tab the agent is on. A refusal is said by WHICH call, never
     with the call's parameters - one of them is the password."""

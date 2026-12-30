@@ -562,6 +562,51 @@ def abandoned(ev, go):
     finally: GONE.reset(t)
 
 
+# WHAT ANSWERS A CLICK CAN BE CLICKED (a workflow builder, 2026-12-30: "Unit" stood on the page as plain words, with no ref, because nothing in its markup
+# says it is a control - its agent handed the owner a pick a person makes with one press): before the page is read, each piece of words that listens
+# for a press and does not look it is given the pointer a control has, which is what agent-browser gives refs by. Any site, any frame of it - inside a
+# frame agent-browser reads roles alone, never the pointer, so there it is given a button's role
+PRESSABLE = """((framed) => { const own = /^(A|BUTTON|INPUT|SELECT|TEXTAREA|OPTION|SUMMARY|LABEL)$/; let n = 0;
+  const hears = (e) => { const l = getEventListeners(e), k = Object.keys(e).find((x) => x.startsWith('__reactProps$')), p = (k && e[k]) || {};
+    return l.click || l.mousedown || l.pointerdown || p.onClick || p.onMouseDown || p.onPointerDown; };
+  for (const e of document.querySelectorAll('body *')) {
+    if (n >= 300) break;
+    if (own.test(e.tagName) || e.hasAttribute('role') || e.hasAttribute('tabindex') || !hears(e)) continue;
+    const words = (e.innerText || '').trim(), r = e.getBoundingClientRect();
+    if (!words || words.length > 80 || !r.width || !r.height || e.querySelector('a, button, input, select, textarea, [role]')) continue;
+    if (framed) { e.setAttribute('role', 'button'); n++; }
+    else if (getComputedStyle(e).cursor !== 'pointer') { e.style.cursor = 'pointer'; n++; }
+  }
+  return n; })"""
+def pressable(sid: str) -> int:
+    "Mark what answers a click on the session's page and in every frame of it -> how many. Never in the way of the read it goes before."
+    from . import signin
+    n, c = 0, None
+    def look(top=''):
+        "Each frame of the attached page asked in its own script world: Chrome tells a frame's listeners to that frame alone."
+        c.events.clear(); c.call('Runtime.enable', timeout=4); got = 0
+        for e in c.drain():
+            x = (e.get('params') or {}).get('context') or {}; at = x.get('auxData') or {}
+            if e.get('method') != 'Runtime.executionContextCreated' or not at.get('isDefault'): continue
+            r = c.call('Runtime.evaluate', {'expression': f"{PRESSABLE}({json.dumps(at.get('frameId') != top)})", 'contextId': x['id'], 'returnByValue': True,
+                                            'includeCommandLineAPI': True}, timeout=4)
+            got += int((r.get('result') or {}).get('value') or 0)
+        return got
+    try:
+        c = signin.connect(sid); tree, page = c.call('Page.getFrameTree').get('frameTree') or {}, c.session
+        n, mine = look(tree['frame']['id']), {f['frame']['id'] for f in _frames(tree)}
+        for t in c.call('Target.getTargets', top=True).get('targetInfos') or []:
+            if t.get('type') != 'iframe' or t.get('parentFrameId') not in (None, *mine): continue
+            c.session = c.call('Target.attachToTarget', {'targetId': t['targetId'], 'flatten': True}, top=True)['sessionId']
+            try: n += look()
+            finally: c.call('Target.detachFromTarget', {'sessionId': c.session}, top=True); c.session = page
+    except Exception as e: logger.debug(f'browsergate: what answers a click on the page of {sid} was not marked - {e}')
+    finally:
+        if c: c.close()
+    return n
+def _frames(t: dict) -> list: return [t, *(x for k in t.get('childFrames') or [] for x in _frames(k))] if t else []
+
+
 def _run(sid: str, args: list, wait: float, tag: str, cwd: str = None) -> tuple:
     """(exit code, output) of one agent-browser command in this session's browser (`tag`: what it is, for the reader). Output to a file
     (spawn.output): the daemon inherits a pipe and it never ends. `cwd`: the agent's folder, for an act that names a file by a relative path. A load
@@ -572,6 +617,7 @@ def _run(sid: str, args: list, wait: float, tag: str, cwd: str = None) -> tuple:
     exe = browserview.program()
     if not exe: raise RuntimeError('agent-browser is not installed')
     if (g := GONE.get()) is not None and g.is_set(): raise RuntimeError(f'{LATE} - its answer was already given')
+    if args[:1] == ['snapshot']: pressable(sid)
     t0 = time.time()
     _ = browserview.began(sid) if args and _moves(args) else browserview.unstick(sid)
     try: rc, said = spawn.output([exe, '--session', browserview.session_name(sid), *args], wait,

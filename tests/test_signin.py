@@ -294,6 +294,25 @@ class Asking(unittest.TestCase):
         signin.save(self.s, 'https://app.portal.example/login', 'alexd', PW)        # ...one kept from an address stays on that address
         self.assertIsNone(signin.usable(self.s, 'portal.example', 'https://login.portal.example'))
 
+    def test_a_saved_sign_in_the_site_took_is_typed_again_when_asked_and_a_refused_one_is_not(self):
+        """His clock-out, 2026-12-30: the password went in, the phone check after it timed out, and three times he said to do it again he was handed
+        "your step" instead of the saved sign-in being typed."""
+        class Shape:
+            def fields(self, want=''): return {'top': True, 'password': True, 'user': True}
+            def close(self): pass
+        signin.save(self.s, 'https://login.bank.example', USER, PW); typed, asked, real = [], [], signin._ask
+        def took(*a, **k): typed.append('took')
+        def not_taken(*a, **k): typed.append('refused'); raise signin.NotAccepted('the form stayed up')
+        def ask(fill):
+            with on_page('https://login.bank.example/signin'), mock.patch.object(signin, 'connect', return_value=Shape()), \
+                    mock.patch.object(signin, '_ask', side_effect=lambda *a: (asked.append(a[5]), real(*a))):
+                out = signin.needs(self.s, self.tid, self.sid, 'bank.example', fill=fill, watch=None)
+                if out['auto']: self.assertTrue(out['typed'].wait(10))
+            return out['auto']
+        self.assertEqual([ask(took), ask(took), ask(not_taken), ask(took)], [True, True, True, False])
+        self.assertEqual(typed, ['took', 'took', 'refused'])
+        self.assertIn('did not go in minutes ago, so it was not typed again', ' '.join(asked))
+
     def test_a_password_a_sign_up_only_sent_is_never_typed_as_a_sign_in(self):
         """Walk 13: a sign-up the site never took left the password it was sent kept, unconfirmed; the agent then handed over "Create the account"
         on the same page, and the app typed that password as the saved sign-in - for an account that did not exist - the band reading "Taskuary
@@ -348,8 +367,8 @@ class Asking(unittest.TestCase):
         self.assertIsNotNone(signin.saved(self.s, 'bank.example')['LastUsed'])
         self.assertNotIn(PW, self.everything_written())
         self.assertNotIn(PW, json.dumps(signin.listing(self.s)))
-        # ...and a site that asks AGAIN minutes later is not tried twice
-        with on_page('https://login.bank.example/signin'): self.assertFalse(signin.needs(self.s, t2, 'sess2', fill=lambda *a, **k: typed.append(a))['auto'])
+        # ...and a site that took it and asks AGAIN minutes later has it typed again
+        with on_page('https://login.bank.example/signin'): self.assertTrue(signin.needs(self.s, t2, 'sess2', fill=lambda *a, **k: typed.append(a))['auto'])
 
     def test_a_saved_sign_in_goes_straight_in_and_never_asks_the_owner(self):
         """The owner's ruling (2026-11-05): with the sign-in saved, the run goes straight in. An open `signin:` ask is what draws the

@@ -8073,7 +8073,7 @@ def metachat_read(rev: str = '', since: float = 0):
     from . import metachat
     return _revisioned(metachat.snapshot(store, since), rev)
 
-class MetaTurnBody(BaseModel): line_id: str; text: str = ''; attachments: list[str] = []; to: int | None = None; target: str | None = None; ask: bool = False; at: str | None = None; word: dict[str, dict] | None = None
+class MetaTurnBody(BaseModel): line_id: str; text: str = ''; attachments: list[str] = []; to: int | None = None; target: str | None = None; at: str | None = None
 class MetaPressBody(BaseModel): tid: int | None = None; again: bool = False
 
 @app.post('/api/metachat/turn')
@@ -8082,7 +8082,7 @@ def metachat_turn(body: MetaTurnBody):
     from . import concierge, general, metachat
     files = prompt_images(body.attachments)
     if gone := [f for f in body.attachments if not prompt_images([f])]: raise HTTPException(422, f'{concierge._named(gone)} is no longer here, so nothing was sent. Attach it again.')
-    try: return metachat.turn(store, body.line_id, body.text, files, body.to, body.target, ask=body.ask, at=body.at, word=body.word)
+    try: return metachat.turn(store, body.line_id, body.text, files, body.to, body.target, at=body.at)
     except general.Stale as e: raise HTTPException(409, str(e))
     except ValueError as e: raise HTTPException(422, str(e))
 

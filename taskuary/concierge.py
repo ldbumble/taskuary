@@ -4620,7 +4620,7 @@ def handoff_task(store, text: str, kind: str = 'coding', actor: str = 'owner', t
         # every other start is (turnend.start), until the first turn ends
         turnend.start(store, made['taskId'])
         try: session = general.start_session(store, made['taskId'], actor=actor, pick=pick, model=model)
-        except Exception: turnend.unstart(store, made['taskId']); raise
+        except Exception as e: turnend.unstart(store, made['taskId']); e.task_id = made['taskId']; raise          # ...made all the same: who asked says so, and makes no second one
         def first_turn():
             try:
                 # ...never a second line in the owner's name: their words are the task's own message already, and the chat drew them twice (the

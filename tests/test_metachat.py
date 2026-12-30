@@ -406,8 +406,22 @@ def test_words_about_no_task_he_has_start_one_with_his_words_and_say_where(w, ki
     def handoff(store, text, k, *a, said=None, files=None, **kw): made.append((said, k, files)); return {'taskId': task(store, 'Look into the hall')}
     with mock.patch.object(concierge, 'handoff_task', handoff): metachat.turn(s, 'l1', 'look into the hall', [pdf], llm=brain('CALL: ' + json.dumps({'kind': kind, 'params': {**p, 'text': 'pay them'}})))
     assert made == [('look into the hall', as_, [pdf])] and read(c)['talk'][-1]['text'].startswith('Started [Look into the hall](#task=')
-    with mock.patch.object(concierge, 'handoff_task', handoff): metachat.turn(s, 'l2', 'look into the hall', ask=True, llm=brain('CALL: ' + json.dumps({'kind': kind, 'params': p})))
-    assert len(made) == 1, 'a line only for the Assistant starts nothing'
+    def stuck(*a, **kw): e = RuntimeError('no road'); e.task_id = task(s, 'Look into the hall'); made.append(e.task_id); raise e
+    with mock.patch.object(concierge, 'handoff_task', stuck): metachat.turn(s, 'l2', 'look into the hall', llm=brain('CALL: ' + json.dumps({'kind': kind, 'params': {**p, 'text': 'x'}})))
+    assert f'](#task={made[-1]}) was made, but its agent did not start.' in read(c)['talk'][-1]['text'] and press(c, 'l2', again=True) == 409, 'made once: nothing to send again'
+
+
+def test_a_task_started_from_what_was_said_here_hears_what_that_was(w):
+    s, c = w; heard = []; concierge.record(s, metachat._dock(s), 'assistant', 'The June ledger is off by 40 at Lakeview.')
+    class Session:
+        def send_prompt(self, text, **kw): heard.append((text, kw))
+    with mock.patch.object(general, 'start_session', lambda *a, **k: Session()), mock.patch.object(concierge, 'start_refusal', return_value=''):
+        metachat.turn(s, 'l1', 'make a task to look into that', llm=brain('CALL: ' + json.dumps({'kind': 'regular_agent', 'params': {'text': 'x'}})))
+        for _ in range(100):
+            if heard: break
+            time.sleep(.02)
+    (text, kw), = heard; assert 'look into that' in text and 'off by 40 at Lakeview' in text and kw == {'brief': True}
+    tid = max(x['TaskId'] for x in s.list_tasks()); assert not any('Lakeview' in str(m.get('BodyText')) for m in s.list_messages(tid)), 'his own words are his alone'
 
 
 def test_putting_a_line_that_did_not_go_down_sends_nothing(w):
@@ -448,13 +462,6 @@ def test_a_press_that_fails_late_never_undoes_one_that_went(w):
     s, c = w; a = task(s, 'Venue'); fails(s, 'l1', 'add the date', a); was = s.get_operation('l1')
     assert metachat.press(s, 'l1', a) and not metachat._send(s, was, a) and metachat._move(s, was, 'error', why='late') is None
     assert receipts(c)[0]['tid'] == a and receipts(c)[0]['state'] in SENT and lines(s, a) == ['add the date']
-
-
-def test_a_line_he_says_is_for_the_assistant_reaches_no_agent_whatever_the_model_answers(w):
-    s, c = w; tid = task(s, 'Renew the plan'); question(s, c, tid, '09:00')
-    for i, tool in enumerate(('agent.tell', 'agent.answer', 'agent.continue')):
-        metachat.turn(s, f'l{i}', f'tell {metachat.task_ref(tid)} Pro', llm=brain(call(tid, tool=tool), 'The plan is still your question.'), ask=True)
-    assert not receipts(c) and lines(s, tid) == [] and len(read(c)['decisions']) == 1
 
 
 def test_an_approval_named_as_the_question_he_answers_is_refused_and_nothing_goes(w):
@@ -566,7 +573,7 @@ def test_a_line_whose_file_is_gone_goes_nowhere_and_says_which(w):
 def test_other_words_under_a_name_already_given_are_refused_and_stay_in_his_box(w):
     s, c = w; pdf = paper(); tid = task(s, 'Venue'); say = lambda text, **kw: c.post('/api/metachat/turn', json={'line_id': 'l1', 'text': text, **kw})
     assert say('Book the hall', to=tid).status_code == 200 and say('Book the hall', to=tid).status_code == 200 and say('Book the barn', to=tid).status_code == 409
-    assert say('Book the hall').status_code == say('Book the hall', to=tid, ask=True).status_code == 409, 'whom it is for and its mode are the line too'
+    assert say('Book the hall').status_code == 409, 'whom it is for is the line too'
     with pytest.raises(general.Stale): metachat.turn(s, 'l1', 'Book the hall', [pdf], to=tid)
     assert lines(s, tid) == ['Book the hall'] and len(receipts(c)) == 1
 

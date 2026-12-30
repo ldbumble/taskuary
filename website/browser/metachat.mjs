@@ -77,7 +77,7 @@ try {
   say("a new one arrives while he is on the question", await line()); say("still on the question", await page.evaluate(() => [...document.querySelectorAll("[data-tq-meta-decision]")].at(-1)?.getAttribute("data-tq-meta-decision")));
   const id2 = (await api("/api/metachat")).decisions.find((d) => d.tid === q2)?.id;
   await bring(id2); await sleep(1500); await shot("8-put-down-1440"); say("the first put down, waiting", await page.evaluate(() => document.querySelector("[data-tq-meta-down]")?.innerText));
-  await page.type("[data-tq-meta-words]", "Send it to Paula and Ray."); say("the box speaks to", await page.evaluate(() => document.querySelector("[data-tq-meta-to]")?.innerText)); await shot("8-typing-1440"); await click("[data-tq-meta-send]"); await sleep(800);
+  await page.type("[data-tq-meta-words]", "Send it to Paula and Ray."); say("its one box says", await page.$$eval("[data-tq-meta-words]", (es) => es.map((e) => e.placeholder))); await shot("8-typing-1440"); await click("[data-tq-meta-send]"); await sleep(800);
   // ...its task takes his line by the product's own road (`real`)
   await sleep(2500); say("answered in his words", await card(id2)); const conv = await api(`/api/tasks/${q2}/conversation`); say("its waiting line", conv.pending); say("its chat", conv.items.map((x) => [x.kind, x.text, (x.cards || []).map((c) => c.status)])); await shot("9-own-words-1440");
   await click(`[data-tq-meta-down="${id(q)}"] [data-tq-meta-show]`); await sleep(1200); await click(`[data-tq-meta-decision="${id(q)}"] button, [data-tq-meta-decision="${id(q)}"] [role=button], [data-tq-meta-decision="${id(q)}"] [role=radio]`, /Basic/); await sleep(3000);
@@ -86,12 +86,12 @@ try {
   const q3 = await task("Signage order", "Order the signs", "ask_owner", { question: "Which size should the signs be?" }, true); await sleep(1500);
   const id3 = (await api("/api/metachat")).decisions.find((d) => d.tid === q3)?.id; await look(430, "light"); await bring(id3); await sleep(2000);
   say("brought up on a phone, its card in view", await page.evaluate((i) => { const r = document.querySelector(`[data-tq-meta-decision="${i}"]`).getBoundingClientRect(), h = document.querySelector("[data-tq-meta-history]").getBoundingClientRect();
-    return { top: Math.round(r.top - h.top), below: Math.round(r.bottom - h.bottom) }; }, id3)); await shot("11-shown-on-phone"); await click("[data-tq-meta-aside]");
+    return { top: Math.round(r.top - h.top), below: Math.round(r.bottom - h.bottom) }; }, id3)); await shot("11-shown-on-phone"); await click(`[data-tq-meta-decision="${id3}"] ~ * [data-tq-meta-move], [data-tq-meta-move]`); await sleep(1200);
   // ...and a line to MetaChat itself, no AI connected: kept, and answered with why
   await look(1440, "light"); await page.type("[data-tq-meta-words]", "What is left for today?"); await click("[data-tq-meta-send]"); await sleep(3500);
   say("his conversation", (await api("/api/metachat")).talk.map((r) => [r.role, r.text || r.words, r.state || ""].join(" | "))); await shot("12-talk-1440"); await look(430, "light"); await shot("12-talk-430"); await look(1440, "dark"); await shot("12-talk-1440-dark");
   say("line at the end", await line()); say("startup preference untouched", kept === await page.evaluate(() => localStorage.getItem("taskuary.assistantMode")));
-  say("a line on its way, over", await page.evaluate(() => sessionStorage.getItem("tq-meta-box:")));
+  say("a line on its way, over", await page.evaluate(() => sessionStorage.getItem("tq-meta-box")));
   await page.reload({ waitUntil: "domcontentloaded" }); await sleep(3500); say("a reload of #metachat opens it with nothing on the table", await page.evaluate(() => `${location.hash} ${!!document.querySelector("[data-tq-metachat]")} ${document.querySelectorAll("[data-tq-meta-decision]").length}`));
 } catch (e) { say("STOPPED", String(e.stack || e).slice(0, 900)); await shot("stopped").catch(() => {}); }
 say("page errors", errors); if (process.env.LOG) await writeFile(path.join(OUT, "server.log"), h.log()); await writeFile(path.join(OUT, "README.txt"), said.join("\n") + "\n"); await h.close(); process.exit(0);

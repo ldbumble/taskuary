@@ -928,6 +928,10 @@ async def run() -> None:
                 f.route(f.message(task_id=None, status="filed", subject=s, from_name="Paula Vance", from_email="paula@northwind.example", sent_at="2026-12-27 09:00:00", body=f"{s}. Nothing to do.", conversation_id=s), None, "file", "information")
             walkworld.reconcile(store); return {"ok": True}
 
+        def how_so(r):          # ...what a model that read the row would say of it
+            if "trust" in r["waits_for_their_press"].lower(): return "Gail Moreno wrote and you have not dealt with her before, so nothing runs on it yet. Trusting her lets its agent start on what she asked. She is on your own domain and wrote before: I would trust her."
+            if "PhishGuard" in r["title"]: return "Erin asked this afternoon which days the floor team can take the PhishGuard training. The reply offers Tuesday and Thursday, the two days she named. I would send it: she is waiting to book the room."
+            return f"{r['its_agent_said'] if r.get('its_agent_said') else 'It is ready.'}"
         def picks(system, user, *a, **k):
             if how["model"] == "slow": time.sleep(15)
             rows = [json.loads(x) for x in user.split("\n") if x.startswith("{")]
@@ -936,12 +940,12 @@ async def run() -> None:
                 news = [r["row"] for r in rows if r.get("section") in ("FYI", "Reports", "Advisor")]
                 if many := bool(old) and not how["swept"]: how["swept"] = True; return json.dumps({"rows": old[:5], "why": "Nobody has written on these since last week."})
                 turn = how["turn"] = how.get("turn", 0) + 1
-                if press and turn % 2: return json.dumps({"rows": [press[-1]["row"]], "why": f"{press[-1]['title']}: this waits for you. Erin asked for it this morning and the agent has written it. You decide whether it goes as it stands. I would send it."})
-                if news: return json.dumps({"rows": news[:1] if turn % 4 else news[:4], "why": "Worth a minute: this came in overnight and nothing needs doing."})
+                if press and turn % 2: return json.dumps({"rows": [press[-1]["row"]], "why": how_so(press[-1])})
+                if news: return json.dumps({"rows": news[:1] if turn % 4 else news[:4], "why": "The headcount report ran overnight: 112 at Lakeview, the same as last week." if turn % 4 else "Payworth renews in three weeks and nobody has asked for the new terms. The rest is only to know."})
                 return json.dumps({"rows": old[7:8], "why": "Erin is waiting on this one."})
             if system == metawalk.ADVICE:
                 return json.dumps({"tasks": [{"row": r["row"], "is": ("over", "wanted", "later")[r["row"] % 3], "until": "2027-02-01", "why": "Nobody has written on it since."} for r in rows if "row" in r]})
-            if system == metawalk.LEAVES: return json.dumps({"agrees": "- Order" in user and user.split("THEIR LINE:\n")[-1].startswith("yes")})
+            if system == metawalk.LEAVES: return json.dumps({"answers": "THE QUESTION IN FRONT" in user and "?" not in user.split("\n\nTHE QUESTION")[0]})
             return "{}" if "JSON" in system else "All right. Nothing was closed."
         concierge.brain = lambda *a, **k: None if how["model"] == "down" else picks
 

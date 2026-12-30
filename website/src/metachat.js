@@ -46,6 +46,8 @@ export const wants = (d) => { const w = String(d.what || "").trim();
   if (d.sort === "permit") return `Its terminal asks your permission${w ? `: ${w}` : ""}`;
   return d.kind === "question" ? w || "It has a question" : d.state === "check" ? `Check whether ${w} went up` : d.state === "failed" ? `Look at ${w || "its next step"}: it did not go` : `Approve ${w || "its next step"}`; };
 
+// ...and what waits, by name, where nothing was said yet
+export const firstOf = (waits = []) => { const names = [...new Set(waits.map((d) => d.title).filter(Boolean))]; return names.length ? `${names.length > 2 ? "Among them: " : ""}${names.slice(0, 2).join(" and ")}.` : ""; };
 // THE TOP IN ONE SENTENCE: what needs him, then who works
 const COUNT = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
 // ...`on_you` is the number every surface says (lanes.census), a reply he owes in it; where the last read failed (`old`) nothing is said to be clear
@@ -81,10 +83,11 @@ export function laid(talk = []) {
 }
 // WHAT HIS MOVING ON DID to a thing shown (metawalk._leave), said once under it
 export const cameOf = (r) => { const { did, why = "", undone } = r.came || {}; if (undone) return "It is back.";
-  return { later: `Back ${r.came?.until}.`, closed: why ? `Closed: ${why}` : "Marked done.", read: r.news && did === "read" && r.came.keys.length < r.news.length ? `${r.came.keys.length} of ${r.news.length} marked read.` : "Marked read.", kept: why ? `Stays open: ${why}.` : "Stays open.", handed: "With its agent now.", new: "Something new came, so it is below as it is now." }[did] || ""; };
+  return { later: `Back ${r.came?.until}.`, closed: why ? `Closed: ${why}` : "Marked done.", unread: "Still unread.", below: "It comes again below.", read: r.news && did === "read" && r.came.keys.length < r.news.length ? `${r.came.keys.length} of ${r.news.length} marked read.` : "Marked read.", kept: why ? `Stays open: ${why}.` : "Stays open.", handed: "With its agent now.", new: "Something new came, so it is below as it is now." }[did] || ""; };
 // WHAT ONLY INFORMS HIM, as the server told it: [{under, items}] in its order, and what each says beside its title - what its agent did, else its own words, and whose
 export const newsBy = (news) => [...news.reduce((by, c) => by.set(c.under, [...(by.get(c.under) || []), c]), new Map())].map(([under, items]) => ({ under, items }));
-export const saidOf = (c) => [c.who, c.summary || (/^\s*[{[]/.test(c.preview || "") ? "" : c.preview) || c.why].filter(Boolean).join(" · ");
+const same = (a, b) => { const [x, y] = [a, b].map((s) => String(s || "").replace(/[\s.]+$/, "").toLowerCase()); return !!x && (y.startsWith(x) || x.startsWith(y) && !!y); };
+export const saidOf = (c) => [c.who, c.summary || (/^\s*[{[]/.test(c.preview || "") ? "" : c.preview) || c.why].filter((s) => s && !same(s, c.title)).join(" \u00b7 ");          // ...its title says it once
 // WHAT CAME OF A LINE OF HIS, as its row has it (metachat._became) - '' where the conversation says it
 export const taskOf = (r) => `${r.ref} ${r.title}`.trim();
 export const receiptOf = (r) => { const who = r.title ? `the agent on ${taskOf(r)}` : "", why = r.why || "";
@@ -93,17 +96,13 @@ export const receiptOf = (r) => { const who = r.title ? `the agent on ${taskOf(r
     left: "Let go. Nothing was sent.",
     unfinished: "This did not finish: Taskuary closed as it was read. What it did by then is not known." }[r.state] || ""; };
 
-// WHOM HIS BOX SPEAKS TO: the question on his table while it waits - or while words he typed for it are still unsent - - his press alone turns it to MetaChat
-export const boxFor = (now, waits, draft) => (now?.kind === "question" && (waits.some((d) => d.id === now.id) || draft(now.id)) ? now : null);
-
-// WHAT ONE BOX OF HIS HOLDS, in this tab until the server has it: its words, its files, and - pressed - the line they went as (`sent`), whose name they keep:
+// WHAT HIS BOX HOLDS, in this tab until the server has it: its words, its files, and - pressed - the line they went as (`sent`), whose name they keep:
 // the same words and files sent again are that line and no other, said of what stood on his table when he first pressed (`at`)
-const BOX = "tq-meta-box:", here = () => globalThis.sessionStorage;
-export const boxOf = (id) => { try { return JSON.parse(here().getItem(BOX + id)) || {}; } catch { return {}; } };
-export const keepBox = (id, b) => { try { if (b?.text?.trim() || b?.files?.length) here().setItem(BOX + id, JSON.stringify(b)); else here().removeItem(BOX + id); } catch { /* the box still has them */ } };
+const BOX = "tq-meta-box", here = () => globalThis.sessionStorage;
+export const boxOf = () => { try { return JSON.parse(here().getItem(BOX)) || {}; } catch { return {}; } };
+export const keepBox = (b) => { try { if (b?.text?.trim() || b?.files?.length) here().setItem(BOX, JSON.stringify(b)); else here().removeItem(BOX); } catch { /* the box still has them */ } };
 // ...and what he chose on a list of his, until the server has it
 const CHOSE = "tq-meta-chose:";
 export const chose = (id) => { try { return JSON.parse(here().getItem(CHOSE + id)) || {}; } catch { return {}; } };
 export const keepChose = (id, w) => { try { if (Object.keys(w).length) here().setItem(CHOSE + id, JSON.stringify(w)); else here().removeItem(CHOSE + id); } catch { /* the list still has them */ } };
-export const boxesFor = () => { try { return Object.keys(here()).filter((k) => k.startsWith(BOX)).map((k) => boxOf(k.slice(BOX.length)).to).filter(Boolean); } catch { return []; } };
-export const lineFor = (sent, said, name, stood = {}) => { const { line_id, at, word, ...rest } = sent || {}; return line_id && JSON.stringify(rest) === JSON.stringify(said) ? sent : { ...said, ...stood, line_id: name() }; };
+export const lineFor = (sent, said, name, stood = {}) => { const { line_id, at, ...rest } = sent || {}; return line_id && JSON.stringify(rest) === JSON.stringify(said) ? sent : { ...said, ...stood, line_id: name() }; };

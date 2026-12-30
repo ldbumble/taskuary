@@ -136,11 +136,11 @@ def _move(store, op, status: str, tid: int = None, **p) -> dict | None:
     store._poke('task-changed', task_id=_dock(store)); return store.get_operation(op['OpId'])
 
 
-def turn(store, lid: str, text: str, files=(), to: int = None, target: str = None, llm=None, ask: bool = False, at: str = None, word: dict = None) -> dict:
-    """His line, under the page's name for it (`lid`): the same line under it again is answered with what came of it, and does nothing. `to`: the task he addressed
-    it to in the box, `target` the one question it answers. `ask`: for the Assistant, and no agent is told. `at`: what stood on his table as he said it, `word` what a list there said it would do. -> its state (_became)."""
+def turn(store, lid: str, text: str, files=(), to: int = None, target: str = None, llm=None, at: str = None) -> dict:
+    """His line, under the page's name for it (`lid`): the same line under it again is answered with what came of it, and does nothing. `to`: the task whose
+    card he pressed an answer on, `target` the one question it answers. `at`: what stood on his table as he said it. -> its state (_became)."""
     from . import concierge
-    lid, said = str(lid or ''), {'text': str(text or '').strip(), 'files': list(files or ()), 'to': to, 'target': target, 'ask': bool(ask), 'at': at, 'word': word}
+    lid, said = str(lid or ''), {'text': str(text or '').strip(), 'files': list(files or ()), 'to': to, 'target': target, 'at': at}
     if not re.fullmatch(r'[\w-]{1,60}', lid): raise ValueError('that line has no name')
     if not said['text'] and not said['files']: raise ValueError('empty message')
     with store.one_write():
@@ -155,8 +155,8 @@ def turn(store, lid: str, text: str, files=(), to: int = None, target: str = Non
 def _go(store, op, llm=None) -> dict:
     from . import metawalk
     p = _params(op); to = p['to'] or addressed(p['text'])
-    if to and not p['ask']: _send(store, op, int(to))          # ...whom it is for is said: that is never a move on
-    else: _read(store, op, llm, '' if p['files'] or to else metawalk.asks(store, p['text'], p['at'], p.get('word'), llm))
+    if to: _send(store, op, int(to))          # ...whom it is for is said: that is never a move on
+    else: _read(store, op, llm, metawalk.asks(store, p['text'], p['at'], llm))
     return _became(store, store.get_operation(op['OpId']))
 
 
@@ -166,8 +166,12 @@ def _read(store, op, llm, asks: str):
     p, at, whom = _params(op), _OP.set(op), _FOR.set(to := [])
     try:
         _whole(p)
-        if not _walked(store, p, asks, llm):
-            with _TURN, railwalk.seated(SEAT): concierge.say(store, p['text'] or 'What is this?', key=metawalk.table(store), llm=llm, images=p['files'] or None, line=op['OpId'])
+        if asks == 'answers':
+            d = metawalk.question(store, p['at']); op = _move(store, op, 'running', answers=[d['tid'], d['target']])
+            if op: _send(store, op, d['tid'])
+            return
+        if not _walked(store, p, '' if p['files'] else asks, llm):
+            with _TURN, railwalk.seated(SEAT): concierge.say(store, p['text'] or 'What is this?', key=metawalk.table(store, p['at']), llm=llm, images=p['files'] or None, line=op['OpId'])
         # ...once its turn is over, with none of that turn's locks held
         if to and to[0] == 'new': _start(store, p, to[1])
         elif to: _send(store, op, to[0]); return
@@ -179,20 +183,23 @@ def _read(store, op, llm, asks: str):
 
 
 def _start(store, p, kind: str):
-    "His words as a task of their own, its agent started - New's one road, and said here with the way to it."
-    from . import concierge
-    made = concierge.handoff_task(store, p['text'], kind, 'owner', said=p['text'], files=p['files'] or None, door='MetaChat'); t = store.get_task(made['taskId']) or {}
-    concierge.record(store, _dock(store), 'assistant', f"Started [{re.sub(r'[][]', '', t.get('Title') or task_ref(made['taskId']))}](#task={made['taskId']}).")
+    """His words as a task of their own, its agent started - New's one road, with what was said here before them as its brief: "look into that" names nothing by itself.
+    Said here with the way to it. One made whose agent did not start is that task still, and is not made again."""
+    from . import concierge, say
+    why = ''
+    try: tid = concierge.handoff_task(store, p['text'], kind, 'owner', said=p['text'], files=p['files'] or None, dock_tid=_dock(store))['taskId']
+    except Exception as e:
+        if not (tid := getattr(e, 'task_id', None)): raise
+        why = f"{say.plain(e) or 'It did not start.'} Send it to its agent there."
+    name = re.sub(r'[][]', '', (store.get_task(tid) or {}).get('Title') or task_ref(tid))
+    concierge.record(store, _dock(store), 'assistant', f'[{name}](#task={tid}) was made, but its agent did not start. {why}' if why else f'Started [{name}](#task={tid}).')
 
 
 def _walked(store, p, asks, llm) -> bool:
-    "What his line asks of his walk, done - or, a yes to a list that is not as he saw it, said not to be. False where it asks nothing of it: an ordinary line."
-    from . import concierge, metawalk
+    "What his line asks of his walk, done: words move on, and read or close nothing - that is a press. False where it asks nothing of it: an ordinary line."
+    from . import metawalk
     if asks == 'old': return metawalk.old(store, p['text'], llm)
-    if asks == 'leaves': metawalk.move(store, p['at']); metawalk.advance(store)          # ...his Next, in words
-    if asks == 'agrees':
-        try: metawalk.settle(store, p['at'], p['word'])
-        except LookupError: concierge.record(store, _dock(store), 'assistant', 'Nothing was closed: the list changed after you began to write.')
+    if asks == 'leaves': metawalk.move(store, p['at'], typed=True); metawalk.advance(store)
     return bool(asks)
 
 
@@ -206,7 +213,7 @@ def _send(store, op, tid: int) -> bool:
     "His words to task `tid`'s agent, and the row that says so, in one write. False where another press had it first."
     from . import metawalk, say, workerstate as ws
     # ...his answer is that question's while it waits; refused, his press on it again passes the words on
-    p, line = _params(op), general.new_line_id(); target = p['target'] if tid == p['to'] and (op['Status'] == 'running' or p['target'] and ws.stands(store, tid, p['target'])) else None
+    p, line = _params(op), general.new_line_id(); (to, q) = p.get('answers') or (p['to'], p['target']); target = q if tid == to and (op['Status'] == 'running' or q and ws.stands(store, tid, q)) else None
     try:
         _whole(p)
         with store.one_write():
@@ -267,9 +274,9 @@ def gate(store, kind: str, p: dict) -> dict | None:
     "The one door of what its model asks for, a tool or a decision: None where the desk's own road shows it, else what he is answered with."
     if MAY.get(kind) == SHOW: return None
     on, op = _named(store, kind, p), _OP.get()
-    if MAY.get(kind) == OFFER and on and on.get('tid') and not _params(op)['ask'] and (store.get_task(on['tid']) or {}).get('Status') not in ('done', 'dropped'):
+    if MAY.get(kind) == OFFER and on and on.get('tid') and (store.get_task(on['tid']) or {}).get('Status') not in ('done', 'dropped'):
         return _is_for(int(on['tid']))
-    if (kind in STARTS or kind == 'task.create_from_text' and str(p.get('kind') or 'general') in ('general', 'coding')) and not on and _params(op)['text'] and not _params(op)['ask']:
+    if (kind in STARTS or kind == 'task.create_from_text' and str(p.get('kind') or 'general') in ('general', 'coding')) and not on and _params(op)['text']:
         return _is_for('new', 'coding' if kind == 'coding_agent' or p.get('kind') == 'coding' else 'general')
     return _shown(store, kind, p, on, _params(op)['text'])
 

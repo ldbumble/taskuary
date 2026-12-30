@@ -116,19 +116,18 @@ def test_words_to_the_agent_of_what_is_on_his_table_let_the_walk_go_on(w, monkey
     go(c, 'on'); assert on(c) is None and s.get_task(tid)['Status'] != 'done'
 
 
-@pytest.mark.parametrize('ask', [False, True])
 @pytest.mark.parametrize('said', ['CALL: {"kind": "next", "params": {}}', 'CALL: {"kind": "close", "params": {}}', 'CALL: {"kind": "task.complete", "params": {}}', 'DECIDE: close'])
-def test_what_the_model_makes_of_a_question_moves_and_closes_nothing(w, monkeypatch, said, ask):
+def test_what_the_model_makes_of_a_question_moves_and_closes_nothing(w, monkeypatch, said):
     s, c = w
     tid = task(s, 'Scanner is down'); mail(s, 'Scanner is down', 'c1', tid); go(c, 'begin'); f = on(c); over(monkeypatch)
-    metachat.turn(s, 'l1', 'is this one finished?', llm=lambda *x, **y: said, ask=ask)
+    metachat.turn(s, 'l1', 'is this one finished?', llm=lambda *x, **y: said)
     assert s.get_task(tid)['Status'] == 'open' and on(c)['id'] == f['id'] and 'came' not in on(c)
 
 
 def test_a_line_that_asks_to_move_on_is_that_press_in_any_words(w):
     s, c = w
     a = task(s, 'Renew the plan'); q = question(s, c, a, '08:00'); go(c, 'begin')
-    heard = says(s, c, 'ok, next one', True); assert [u for _, u in heard] == ['ok, next one'], 'his line alone, read once'
+    heard = says(s, c, 'ok, next one', True); (_, u), = heard; assert u.startswith('ok, next one\n') and u.endswith('Which plan should I renew?'), 'his line and the question there, read once'
     assert s.get_review(q)['Status'] == 'pending' and next(x for x in read(c)['talk'] if x.get('d'))['came']['did'] == 'waits'
 
 
@@ -141,11 +140,14 @@ def test_a_line_not_plainly_read_as_a_move_is_an_ordinary_line_and_his_button_ne
     go(c, 'move', f['id']); assert next(r for r in read(c)['talk'] if r['id'] == f['id'])['came']['did'] == 'kept'
 
 
-def test_a_line_to_a_question_is_its_answer_whatever_it_says_and_no_model_reads_it(w):
+def test_his_words_answer_the_question_before_him_only_where_they_are_its_answer(w):
     s, c = w
-    a = task(s, 'Renew the plan'); q = question(s, c, a, '08:00'); go(c, 'begin'); d = on(c)['d']
-    assert not says(s, c, 'ok, move on', True, to=a, target=d['target']) and s.get_review(q)['Status'] != 'pending'
-    assert (next(x for x in read(c)['talk'] if x.get('d')).get('came') or {}).get('did') != 'waits'
+    a = task(s, 'Renew the plan'); q = question(s, c, a, '08:00'); go(c, 'begin'); f = on(c); heard = []
+    def ai(is_): return lambda system, user, *a, **k: heard.append(system) or json.dumps({'answers': is_}) if system == metawalk.LEAVES else 'It is $200 a month.'
+    metachat.turn(s, 'l1', 'what does Basic cost?', at=f['id'], llm=ai(False)); assert s.get_review(q)['Status'] == 'pending' and on(c)['id'] == f['id']
+    metachat.turn(s, 'l2', 'the cheaper one', at=f['id'], llm=ai(True)); r = next(x for x in read(c)['talk'] if x.get('line') == 'l2')
+    assert s.get_review(q)['Status'] != 'pending' and (r['tid'], r['text']) == (a, 'the cheaper one') and len(heard) == 2
+    assert read(c)['walk']['focus'] is None, 'answered, it is history: nothing on the page waits on it'
 
 
 def test_words_for_an_agent_move_nothing(w):
@@ -485,7 +487,8 @@ def test_what_he_chose_on_the_list_is_there_after_a_visit_a_reload_and_a_restart
     s, c, t = jobs; sweeps(monkeypatch, [1, 2, 3], OLD); go(c, 'begin'); f = on(c); say = lambda **w: c.post('/api/metachat/focus', json={'do': 'word', 'id': f['id'], 'word': {str(t[int(k[1:])]): v for k, v in w.items()}})
     say(n1={'is': 'wanted'}); say(n3={'is': 'later', 'until': '2027-04-01'}, n9={'is': 'over'}); a = email(s, c, t[6], 'gail@northwind.example', '10:00'); go(c, 'show', read(c)['decisions'][0]['id'])
     c.post(f'/api/reviews/{a}/decide', json={'verb': 'reject'}); metawalk._GO = threading.RLock(); funnel.invalidate(); funnel.forget_states(); go(c, 'on'); g = on(c)
-    assert g['id'] == f['id'] and g['word'] == {str(t[1]): {'is': 'wanted', 'until': ''}, str(t[3]): {'is': 'later', 'until': '2027-04-01'}} and sum('sweep' in r for r in read(c)['talk']) == 1
+    assert g['id'] != f['id'] and next(r for r in read(c)['talk'] if r['id'] == f['id'])['came'] == {'did': 'below'} and read(c)['talk'][-1]['id'] == g['id'], 'it comes again at the foot, never above his newest'
+    assert g['word'] == {str(t[1]): {'is': 'wanted', 'until': ''}, str(t[3]): {'is': 'later', 'until': '2027-04-01'}} and sum('sweep' in r and 'came' not in r for r in read(c)['talk']) == 1; f = g
     assert all(s.get_task(i)['Status'] == 'open' for i in t) and not s.get_task(t[3])['RemindAt']; go(c, 'move', f['id']); assert say(n1={'is': 'over'}).status_code == 409
 
 
@@ -570,27 +573,38 @@ def test_asked_in_his_words_his_old_tasks_come_up_together_and_what_he_was_on_co
     go(c, 'move', f['id']); assert on(c)['item']['tid'] == was['item']['tid']
 
 
-@pytest.mark.parametrize('said, does', [({'agrees': True}, True), ({'agrees': True, 'leaves': True}, False), ({'agrees': 'yes'}, False), ({}, False)])
-def test_yes_to_the_list_in_his_words_is_that_press_on_what_stood_before_him(jobs, monkeypatch, said, does):
-    s, c, t = jobs; sweeps(monkeypatch, [1, 2, 3], OLD); go(c, 'begin'); f = on(c); stood = {str(x['tid']): {'is': x['is'], 'until': x['until']} for x in f['sweep']}; heard = []
-    def ai(system, user, *a, **k): heard.append(user); return json.dumps(said) if system == metawalk.LEAVES else 'All right.'
-    metachat.turn(s, 'l1', 'yes, close them', at=f['id'], word=stood, llm=ai); assert '- Floor job 1: close it' in heard[0] and '- Floor job 3: put it away until 2027-03-01' in heard[0]
-    assert (s.get_task(t[1])['Status'] == 'done', bool(s.get_task(t[3])['RemindAt']), 'came' in next(r for r in read(c)['talk'] if r['id'] == f['id'])) == (does,) * 3
+def test_with_no_model_to_read_them_his_words_under_a_question_are_its_answer(w, monkeypatch):
+    s, c = w; monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None); a = task(s, 'Renew the plan'); q = question(s, c, a, '08:00'); go(c, 'begin')
+    metachat.turn(s, 'l1', 'the cheaper one', at=on(c)['id']); assert s.get_review(q)['Status'] != 'pending' and next(x for x in read(c)['talk'] if x.get('line') == 'l1')['tid'] == a
 
 
-def test_yes_to_a_list_that_changed_since_or_to_none_closes_nothing(jobs, monkeypatch):
-    s, c, t = jobs; sweeps(monkeypatch, [1, 2, 3], OLD); go(c, 'begin'); f = on(c); stood = {str(x['tid']): {'is': x['is'], 'until': x['until']} for x in f['sweep']}; ai = lambda system, user, *a, **k: '{"agrees": true}' if system == metawalk.LEAVES else 'All right.'
-    c.post('/api/metachat/focus', json={'do': 'word', 'id': f['id'], 'word': {str(t[1]): {'is': 'wanted'}}}); metachat.turn(s, 'l1', 'yes, close them', at=f['id'], word=stood, llm=ai)
-    assert [r['text'] for r in read(c)['talk'] if r.get('role') == 'assistant'] == ['Nothing was closed: the list changed after you began to write.'] and on(c)['id'] == f['id'] and s.get_task(t[1])['Status'] == 'open'
-    go(c, 'move', f['id']); metachat.turn(s, 'l2', 'yes, close it', at=on(c)['id'], llm=ai); assert all(s.get_task(i)['Status'] == 'open' for i in t)
+def test_no_words_of_his_close_or_put_away_what_a_list_says_only_his_press_on_it(jobs, monkeypatch):
+    s, c, t = jobs; sweeps(monkeypatch, [1, 2, 3], OLD); go(c, 'begin'); f = on(c)
+    for n, said in enumerate(({'agrees': True}, {'answers': True}, {'agrees': True, 'answers': True}, {'leaves': True})):
+        metachat.turn(s, f'l{n}', 'yes, close them', at=f['id'], llm=lambda system, user, *a, **k: json.dumps(said) if system == metawalk.LEAVES else 'All right.')
+    assert all(s.get_task(i)['Status'] == 'open' and not s.get_task(i)['RemindAt'] for i in t) and next(r for r in read(c)['talk'] if r['id'] == f['id'])['came'] == {'did': 'kept'}
 
 
-def test_a_yes_is_read_after_the_last_thing_said_to_him_since_the_list_came_up(jobs, monkeypatch):
-    s, c, t = jobs; sweeps(monkeypatch, [1, 2, 3], OLD); concierge.record(s, metachat._dock(s), 'assistant', 'Shall I look for the parking plan?'); go(c, 'begin'); f = on(c); stood = {str(x['tid']): {'is': x['is'], 'until': x['until']} for x in f['sweep']}; heard = []
-    def ai(system, user, *a, **k): heard.append((system, user)); return '{"agrees": false}' if system == metawalk.LEAVES else 'All right.'
-    metachat.turn(s, 'l1', 'yes', at=f['id'], word=stood, llm=ai); assert heard[0][1].startswith('yes'), 'what was said before the list came up is not what he answers'
-    concierge.record(s, metachat._dock(s), 'assistant', 'Shall I look up when Gail is back?'); heard.clear(); metachat.turn(s, 'l2', 'yes', at=f['id'], word=stood, llm=ai)
-    assert 'Shall I look up when Gail is back?' in heard[0][1] and heard[0][1].index('Gail') < heard[0][1].index('yes') < heard[0][1].index('- Floor job 1') and all(s.get_task(i)['Status'] == 'open' for i in t)
+def test_words_that_move_him_on_read_nothing_and_what_was_said_before_them_is_what_they_answer(busy, monkeypatch):
+    s, c, _ = busy; monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None); concierge.record(s, metachat._dock(s), 'assistant', 'Shall I look for the parking plan?'); go(c, 'begin'); f = on(c)
+    assert says(s, c, 'hm', False, lid='l0')[0][1] == 'hm', 'what was said before this came up is not what he answers'
+    heard = says(s, c, 'next one', True); assert 'All right.' in heard[0][1] and heard[0][1].index('All right.') < heard[0][1].index('next one')
+    assert unread(s) == 3 and told(c)[0]['came'] == {'did': 'unread'} and on(c)['id'] != f['id']
+
+
+def test_a_line_is_about_what_stood_there_as_he_began_it(jobs, monkeypatch):
+    s, c, t = jobs; monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None); go(c, 'begin'); f = on(c); go(c, 'move', f['id']); asked = []; assert on(c)['item']['tid'] != f['item']['tid']
+    monkeypatch.setattr(concierge, 'say', lambda st, text, key=None, **k: asked.append(key)); metachat.turn(s, 'l1', 'why did they ask for that?', at=f['id'], llm=lambda *a, **k: '{}'); assert asked == [f['item']['key']]
+
+
+def test_a_model_that_does_not_answer_in_time_holds_nothing_up(jobs, monkeypatch):
+    s, c, t = jobs; monkeypatch.setattr(metawalk, 'ANSWER_IN', .05); gate = threading.Event(); monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda *x, **y: gate.wait(20) and '{}')
+    at = time.time(); go(c, 'begin'); assert on(c)['item']['tid'] == t[0] and time.time() - at < 10; gate.set()
+
+
+def test_the_model_reads_what_was_written_to_him_before_it_says_what_he_should_do(w, monkeypatch):
+    s, c = w; heard = []; tid = task(s, 'Training dates'); mail(s, 'Training dates', 'c1', tid, body='Tuesday is out: the room is taken.'); email(s, c, tid, 'erin@northwind.example', '09:00')
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda system, user, **kw: heard.append(user) or '{}'); go(c, 'begin'); assert 'Tuesday is out: the room is taken.' in heard[0] and 'Erin Blake' in heard[0]
 
 
 def test_a_choice_said_late_writes_over_none_made_since_in_another_tab(jobs, monkeypatch):

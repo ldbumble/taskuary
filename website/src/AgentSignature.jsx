@@ -21,7 +21,7 @@ export function SignatureTable({ table, pet, agent, first, base, look, tone }) {
   const [title, ...details] = base.split("\n");
   const lead = first || !base;
   return (
-      <table ref={table} role="presentation" cellPadding="0" cellSpacing="0" style={{ borderCollapse: "collapse", maxWidth: "100%" }}>
+      <table ref={table} role="presentation" cellPadding="0" cellSpacing="0" style={{ borderCollapse: "collapse", width: "auto", maxWidth: "100%" }}>
         <tbody><tr>
           <td style={{ paddingRight: 12 }}><Portrait pet={pet} look={look} tone={tone} size={84} /></td>
           <td style={{ paddingLeft: 14, borderLeft: "2px solid " + accent, font: "13px/19px Arial,sans-serif", color: "#474960", overflowWrap: "anywhere" }}>

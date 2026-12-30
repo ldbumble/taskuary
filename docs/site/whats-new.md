@@ -2,6 +2,14 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.49 - 2026-12-30
+
+- The Microsoft approval link opens, and an agent can read an earlier Teams meeting's transcript
+- Sorting mail on HIPAA AI thinks little, whatever quick model its card names
+- A saved sign-in the site took is typed again whenever it is asked for
+- Somebody's late silence is an agent's work, never a note telling the owner to chase
+- The tool list is back inside its size, and the docs reader is a read like any other
+
 ## 0.5.1.48 - 2026-12-30
 
 - The Hub lists newest first, with no votes on its posts

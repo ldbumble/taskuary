@@ -205,3 +205,12 @@ def test_a_summary_comes_whole(phone):
     row = lambda n: {'key': f'msg:{n}', 'title': f'Notice {n}', 'summary': long}
     with railwalk.seated(SEAT), concierge.delivering(concierge.PHONE): out = ra._brought(s, {'id': 'x', 'news': [row(1), row(2)]})
     assert len(long) > 140 and out.count(long) == 2; parts = chatformat.split('\n'.join(f'{n} {long}' for n in range(60)), chatformat.HARD); assert len(parts) > 1 and all(p.endswith('Ends here.') for p in parts)
+
+
+def test_a_turn_in_one_conversation_waits_for_none_in_another(phone, monkeypatch):
+    import threading
+    s, c, sent, says = phone; task(s, 'Offsite agenda'); go, on, out = threading.Event(), threading.Event(), []
+    def slow(*x, **k): on.set(); go.wait(20); return 'On the tab.'
+    tab = threading.Thread(target=lambda: metachat.turn(s, 'l1', 'What is left?', llm=slow), daemon=True); tab.start(); assert on.wait(10)
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda *x, **kw: 'On the phone.')
+    chat = threading.Thread(target=lambda: out.append(says('what is left?')), daemon=True); chat.start(); chat.join(8); go.set(); tab.join(10); assert out and 'On the phone.' in out[0]

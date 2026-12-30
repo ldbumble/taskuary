@@ -510,7 +510,7 @@ def test_a_task_that_moved_since_he_was_shown_it_stays(jobs, monkeypatch):
 
 def test_the_list_stands_through_a_restart_and_a_visit_and_words_on_a_later_day_need_the_day(jobs, monkeypatch):
     s, c, t = jobs; sweeps(monkeypatch, [1, 2, 3], {**OLD, 3: ('later', 'Spring.', 'some day')}); go(c, 'begin'); f = on(c); assert f['sweep'][2]['until'] == ''
-    metawalk._SAID[:] = None, None, {}; metawalk._GO = threading.RLock(); funnel.invalidate(); funnel.forget_states(); go(c, 'on'); assert on(c)['id'] == f['id']
+    metawalk._SAID.clear(); metawalk._GO = threading.RLock(); funnel.invalidate(); funnel.forget_states(); go(c, 'on'); assert on(c)['id'] == f['id']
     a = email(s, c, t[6], 'gail@northwind.example', '10:00'); go(c, 'show', read(c)['decisions'][0]['id']); c.post(f'/api/reviews/{a}/decide', json={'verb': 'reject'}); go(c, 'on'); g = on(c); assert [x['tid'] for x in g['sweep']] == t[1:4]
     settles(c, g, **{f't{t[3]}': {'is': 'later'}}); assert next(r for r in read(c)['talk'] if r['id'] == g['id'])['came']['each'][str(t[3])] == {'did': 'kept', 'why': 'no day was given'}
 

@@ -179,7 +179,10 @@ def here() -> bool:
     "Is this turn the coordinator's: in its tab, or a line of his to it from a phone."
     from . import railwalk
     return railwalk.seat() == SEAT or bool(_OP.get()) or _SPEAKS.get()
-_TURN, _BOOT = threading.Lock(), general.new_line_id()
+_BOOT, _LOCKS, _GUARD = general.new_line_id(), {}, threading.Lock()
+def one_at_a_time(what: str = 'turn'):
+    "The lock of `what` in THIS conversation: the tab's and each chat's are apart, and none waits for another's model."
+    with _GUARD: return _LOCKS.setdefault(of_seat(what), threading.Lock())
 _SPEAKS = contextvars.ContextVar('metachat_speaks', default=False)       # ...or its own turn at a press of his (metawalk._speaks), on a phone as on the tab
 _OP = contextvars.ContextVar('metachat_line', default=None)       # the row being read
 PRESS = contextvars.ContextVar('metachat_press', default=None)       # ...or the name his page gave the press this turn is at
@@ -237,7 +240,7 @@ def _read(store, op, llm, cancel=None):
     try:
         if p.get('made'): _start(store, op, ''); _move(store, op, 'done'); return          # ...it is that task already, whatever a model would read in it now
         _whole(p)
-        with _TURN, railwalk.seated(seat()): concierge.say(store, p['text'] or 'What is this?', key=metawalk.table(store, p['at']), llm=llm, images=p['files'] or None, line=op['OpId'], trace=saying(), cancel=cancel)
+        with one_at_a_time(), railwalk.seated(seat()): concierge.say(store, p['text'] or 'What is this?', key=metawalk.table(store, p['at']), llm=llm, images=p['files'] or None, line=op['OpId'], trace=saying(), cancel=cancel)
         if cancel is not None and cancel.is_set(): _move(store, op, 'cancelled'); return          # ...he tapped a choice meanwhile: that is his answer, and nothing comes up over it
         # ...once its turn is over, with none of that turn's locks held
         if len(hand) > 2 and not metawalk.bring(store, hand, llm) and hand[3]: concierge.record(store, _dock(store), 'assistant', hand[3])

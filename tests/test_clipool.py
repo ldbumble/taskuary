@@ -286,3 +286,30 @@ def test_a_full_pool_never_closes_a_conversation_at_work_and_never_holds_up_the_
         assert fresh.closed and third.closed and not held.closed
     finally:
         held.lock.release(); clipool.close('general:')
+
+
+class _Talk:
+    "An ACP conversation stood in: whose it is, one turn at a time."
+    def __init__(self, sid): self.sid, self.sig, self.lock, self.turns, self.used, self.closed = sid, ('s',), threading.Lock(), 1, time.time(), False
+    def alive(self): return not self.closed
+    def close(self): self.closed = True
+
+
+def test_a_conversation_at_work_is_never_handed_to_another_that_waits_for_it_and_then_opens_its_own():
+    one, two, got = _Talk('one'), _Talk('two'), []; clipool._put('general:91', one); one.lock.acquire()
+    try:
+        assert clipool.take('general:91', ('s',), None, 'one') is one, 'its own turn has it'
+        assert not clipool.warm_with('general:91', ('s',), lambda: two, 'two')
+        ts = [threading.Thread(target=lambda: got.append(clipool.take('general:91', ('s',), lambda: two, 'two')), daemon=True) for _ in range(2)]
+        for t in ts: t.start()
+        time.sleep(.2); assert not got and not one.closed
+        one.lock.release(); [t.join(5) for t in ts]; assert got == [two, two] and one.closed
+    finally: clipool.close('general:91')
+
+
+def test_one_that_is_slow_to_open_or_to_close_keeps_nobody_else_waiting(cli, monkeypatch):
+    go, on, real = threading.Event(), threading.Event(), clipool.Live.close
+    a = ask(cli, 'chat:1', 'hello')
+    monkeypatch.setattr(clipool.Live, 'close', lambda self: ((on.set(), go.wait(20)) if self.key == 'chat:1' else None, real(self)))
+    t = threading.Thread(target=ask, args=(cli, 'chat:1', 'again'), daemon=True); t.start(); assert on.wait(10)          # ...a new conversation, the old one ending
+    done = []; o = threading.Thread(target=lambda: done.append(ask(cli, 'chat:2', 'hi')['said']), daemon=True); o.start(); o.join(8); go.set(); t.join(10); assert done == ['hi']

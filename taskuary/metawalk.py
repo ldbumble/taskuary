@@ -169,7 +169,7 @@ def _through(store, f, rows) -> str:
     "Did he settle the item on his table by its own card: its agent has it, or it left his inbox - '' while it is still there to move on from."
     is_open = f['tid'] and _open(store, f['tid'])
     return 'handed' if is_open and general.working(store, f['tid']) else 'gone' if not is_open and not _mine(rows, f) else ''
-_ASKING, _SAID = threading.Lock(), [None, None, {}]           # the rows last asked about and what was said: a second tab, or nothing changed, is that answer
+_SAID = {}           # a conversation -> its store, the rows last asked about and what was said: a second tab, or nothing changed, is that answer
 def _facts(r) -> dict:
     state = lanes.word((r.get('State') or {}).get('key') or r['lane'])
     return {k: v for k, v in {'ref': r.get('tid') and task_ref(r['tid']), 'section': lanes.SECTION_WORDS[lanes.level_of(r)], 'state': state, 'urgent': lanes.stamped_band(r) == lanes.URGENT['band'],
@@ -276,10 +276,11 @@ def _choose(store, llm=None) -> dict:
     mine, drawn = _has(store, st, waits, rows)
     if not mine: return {}
     what, was = _table(store, waits, mine), _so_far(store); sig = metachat.seat(), what, [k for k, *_ in mine], st['kept'], was, drawn
-    with _ASKING:
-        if _SAID[0] is not store or _SAID[1] != sig:
-            _SAID[:] = store, sig, _named(store, st, _keyed(mine, drawn), _speaks(store, f'{_now()}\n{what}\n\nYOUR CONVERSATION SO FAR:\n{was}\n\nIt is your turn to speak.', llm), llm)
-        return _SAID[2]
+    with metachat.one_at_a_time('asking'):
+        had = _SAID.get(metachat.seat())
+        if not had or had[0] is not store or had[1] != sig:
+            had = _SAID[metachat.seat()] = store, sig, _named(store, st, _keyed(mine, drawn), _speaks(store, f'{_now()}\n{what}\n\nYOUR CONVERSATION SO FAR:\n{was}\n\nIt is your turn to speak.', llm), llm)
+        return had[2]
 def _now() -> str: return f'NOW: {datetime.now():%A %Y-%m-%d %H:%M:%S}'
 def _named(store, st, mine, got, llm) -> dict:
     "The rows a model named of `mine` ((key, what it was shown, the rail's row) each), and what it says of them. Of several of more than one kind, the first."
@@ -495,7 +496,7 @@ def _reads(store, what: str, llm=None, room: int = 900) -> dict:
     from . import concierge
     def ask(stop):
         dock = metachat._dock(store); metachat._SPEAKS.set(True)
-        with metachat._TURN:
+        with metachat.one_at_a_time():
             if stop.is_set() or not (ai := concierge._brain_for(store, dock, llm, cancel=stop)): return {}
             raw = str(ai(concierge.turn_system(store, ai, dock), what, max_tokens=room) or ''); a, b = raw.find('{'), raw.rfind('}')
             if llm is None: concierge._remember_sid(store, dock, ai)
@@ -508,7 +509,7 @@ def _speaks(store, what: str, llm=None) -> dict:
     from . import concierge
     def ask(stop):
         dock = metachat._dock(store); metachat._SPEAKS.set(True)          # ...on this thread's own context (_in_time)
-        with metachat._TURN:
+        with metachat.one_at_a_time():
             if stop.is_set() or not (ai := concierge._brain_for(store, dock, llm, trace=metachat.saying(), cancel=stop)): return {}
             system = concierge.turn_system(store, ai, dock); news = concierge.turn_news(store, dock)
             hear = lambda more='': str(ai(system, f'{news}{what}{more}', max_tokens=concierge.MAX_TOKENS) or '').strip()

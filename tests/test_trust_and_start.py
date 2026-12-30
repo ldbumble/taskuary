@@ -38,7 +38,7 @@ def test_a_start_told_to_trust_vouches_for_the_task_before_it_runs():
     with mock.patch.object(server, 'store', s), mock.patch('taskuary.origin.raise_to') as vouch:
         with pytest.raises(ValueError, match='nobody was trusted'): run()            # ...a press that names nobody's words trusts nobody
         vouch.assert_not_called(); run(trust_seen='abc')
-    vouch.assert_called_once_with(s, tid, 'trusted', server.ACTOR, 'abc')
+    vouch.assert_called_once_with(s, tid, 'trusted', server.ACTOR, 'abc', None)
 
 
 def _pressed(state, at_work=False):

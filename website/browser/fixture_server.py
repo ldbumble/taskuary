@@ -929,16 +929,16 @@ async def run() -> None:
             walkworld.reconcile(store); return {"ok": True}
 
         def how_so(r):          # ...what a model that read the row would say of it
-            if "trust" in r["waits_for_their_press"].lower(): return "Gail Moreno wrote and you have not dealt with her before, so nothing runs on it yet. Trusting her lets its agent start on what she asked. She is on your own domain and wrote before: I would trust her."
+            if "trust" in r["waits_for_their_press"].lower(): return {"Order": "Gail Moreno asks for badges for two people who start on Monday. You have not said yet whether you trust her, so no agent has begun. She writes from your own company's address and has written four times: I would trust her."}.get(r["title"].split()[0], f"Gail Moreno again, this time about: {r['title']}. It waits for the same answer: whether you trust her. I would.")
             if "PhishGuard" in r["title"]: return "Erin asked this afternoon which days the floor team can take the PhishGuard training. The reply offers Tuesday and Thursday, the two days she named. I would send it: she is waiting to book the room."
             return f"{r['its_agent_said'] if r.get('its_agent_said') else 'It is ready.'}"
         def picks(system, user, *a, **k):
             if how["model"] == "slow": time.sleep(15)
             rows = [json.loads(x) for x in user.split("\n") if x.startswith("{")]
             if system == metawalk.PICKS:
-                old, press = [r["row"] for r in rows if str(r.get("title")).startswith("Order")], [r for r in rows if "waits_for_their_press" in r]
+                old, press = [r["row"] for r in rows if str(r.get("title")).startswith("Order") and "waits_for_their_press" not in r], [r for r in rows if "waits_for_their_press" in r]
                 news = [r["row"] for r in rows if r.get("section") in ("FYI", "Reports", "Advisor")]
-                if many := bool(old) and not how["swept"]: how["swept"] = True; return json.dumps({"rows": old[:5], "why": "Nobody has written on these since last week."})
+                if len(old) > 1 and not how["swept"]: how["swept"] = True; return json.dumps({"rows": old[:5], "why": "Nobody has written on these since last week."})
                 turn = how["turn"] = how.get("turn", 0) + 1
                 if press and turn % 2: return json.dumps({"rows": [press[-1]["row"]], "why": how_so(press[-1])})
                 if news: return json.dumps({"rows": news[:1] if turn % 4 else news[:4], "why": "The headcount report ran overnight: 112 at Lakeview, the same as last week." if turn % 4 else "Payworth renews in three weeks and nobody has asked for the new terms. The rest is only to know."})

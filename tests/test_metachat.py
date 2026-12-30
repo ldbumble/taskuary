@@ -406,9 +406,32 @@ def test_words_about_no_task_he_has_start_one_with_his_words_and_say_where(w, ki
     def handoff(store, text, k, *a, said=None, files=None, **kw): made.append((said, k, files)); return {'taskId': task(store, 'Look into the hall')}
     with mock.patch.object(concierge, 'handoff_task', handoff): metachat.turn(s, 'l1', 'look into the hall', [pdf], llm=brain('CALL: ' + json.dumps({'kind': kind, 'params': {**p, 'text': 'pay them'}})))
     assert made == [('look into the hall', as_, [pdf])] and read(c)['talk'][-1]['text'].startswith('Started [Look into the hall](#task=')
-    def stuck(*a, **kw): e = RuntimeError('no road'); e.task_id = task(s, 'Look into the hall'); made.append(e.task_id); raise e
+    def stuck(*a, made_, **kw): made.append(task(s, 'Look into the hall')); made_(made[-1]); raise RuntimeError('no road')
     with mock.patch.object(concierge, 'handoff_task', stuck): metachat.turn(s, 'l2', 'look into the hall', llm=brain('CALL: ' + json.dumps({'kind': kind, 'params': {**p, 'text': 'x'}})))
     assert f'](#task={made[-1]}) was made, but its agent did not start.' in read(c)['talk'][-1]['text'] and press(c, 'l2', again=True) == 409, 'made once: nothing to send again'
+
+
+def test_a_line_that_made_its_task_before_a_restart_is_that_task_and_makes_no_other(w):
+    s, c = w; tid = task(s, 'Look into the hall')
+    def cut(*a, made_, **kw): made_(tid); raise KeyboardInterrupt
+    ai = brain('CALL: ' + json.dumps({'kind': 'regular_agent', 'params': {'text': 'x'}}))
+    with mock.patch.object(concierge, 'handoff_task', cut), pytest.raises(KeyboardInterrupt): metachat.turn(s, 'l1', 'look into the hall', llm=ai)
+    with mock.patch.object(metachat, '_BOOT', 'another'), mock.patch.object(concierge, 'handoff_task', side_effect=AssertionError('a second one')), mock.patch.object(concierge, 'brain', lambda *a, **k: ai):
+        assert his(c)[-1]['state'] == 'unfinished' and press(c, 'l1', again=True) == 200
+    assert f'](#task={tid}) was made' in read(c)['talk'][-1]['text']
+
+
+@pytest.mark.parametrize('kind', ['regular_agent', 'coding_agent'])
+def test_a_task_it_names_that_is_not_there_starts_no_new_one(w, kind):
+    s, c = w; n = len(s.list_tasks())
+    with mock.patch.object(concierge, 'handoff_task', side_effect=AssertionError('new work')): metachat.turn(s, 'l1', 'have them add dinner', llm=brain('CALL: ' + json.dumps({'kind': kind, 'params': {'ref': 'TQ-9999', 'text': 'x'}}), 'DECIDE: ' + json.dumps({'verb': kind, 'on': 'TQ-9999'}), 'Which task do you mean?'))
+    assert len(s.list_tasks()) == n
+
+
+def test_what_it_looked_up_is_its_answer_and_no_new_work(w):
+    s, c = w; ai = brain('CALL: ' + json.dumps({'kind': 'repos.list', 'params': {}}), 'Two are connected.')
+    with mock.patch.object(concierge, 'handoff_task', side_effect=AssertionError('new work')): metachat.turn(s, 'l1', 'which repositories are connected?', llm=ai)
+    assert read(c)['talk'][-1]['text'] == 'Two are connected.'
 
 
 def test_a_task_started_from_what_was_said_here_hears_what_that_was(w):

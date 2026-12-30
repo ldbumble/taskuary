@@ -118,6 +118,9 @@ function useBrought(focus, at) {
   useEffect(() => whenSeen(box.current, () => setNear(true)), []);
   useEffect(() => { const b = box.current, his = () => { stood.current = null; }, grown = new ResizeObserver(held);
     grown.observe(b); b.addEventListener("pointerdown", his); b.addEventListener("keydown", his); return () => { grown.disconnect(); b.removeEventListener("pointerdown", his); b.removeEventListener("keydown", his); }; }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  // ...and whether he had it before him, so a window that changes its width gives it back to him, and moves nothing where he read further up
+  useEffect(() => { if (!focus || !window.IntersectionObserver) return undefined; const o = new IntersectionObserver(([e]) => { at.bring.current = e.isIntersecting ? bring : null; }, { root: box.current.parentElement });
+    o.observe(box.current); return () => { o.disconnect(); at.bring.current = null; }; }, [focus, at]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { stood.current = null; if (!focus || !at.press.current && !at.foot.current) return; if (at.press.current) head.current?.focus({ preventScroll: true }); at.press.current = false; setNear(true);
     bring(); at.held.current = held; return () => { at.held.current = null; }; }, [focus, at]);   // eslint-disable-line react-hooks/exhaustive-deps
   return { box, head, near };
@@ -260,15 +263,15 @@ const Passed = ({ d, onShow }) => <p className="tq-mt-words" data-tq-meta-down={
 const MID = "max(14px, calc(50% - 380px))";          // the conversation's one narrow column, its room still scrolled from edge to edge
 export default function MetaChatView({ onOpenTask, active = true }) {
   const { data, down: lost, missed, late, go, held: read, earlier } = useSnapshot(active);
-  const [step, setStep] = useState(null), [stuck, setStuck] = useState(""), [typed, setTyped] = useState(false), [settled, setSettled] = useState(() => new Set()), [going, setGoing] = useState(""), [slot, host] = useDotsHost(), room = useRef(null);
+  const [step, setStep] = useState(null), [stuck, setStuck] = useState(""), [lag, setLag] = useState(false), [typed, setTyped] = useState(false), [settled, setSettled] = useState(() => new Set()), [going, setGoing] = useState(""), [slot, host] = useDotsHost(), room = useRef(null);
   const talk = data?.talk || [], last = talk.at(-1)?.id ?? null, came = talk.at(-1)?.came?.did || talk.at(-1)?.state, waits = data?.decisions || [], walk = data?.walk || {}, table = talk.find((r) => r.id === walk.focus && !r.came) || null, now = table?.d || null;
   const [clock, setClock] = useState(() => Date.now()); useEffect(() => { setClock(Date.now()); const t = setInterval(() => setClock(Date.now()), 30000); return () => clearInterval(t); }, [data]);
   const agents = agentsOf(data, clock);
-  const foot = useRef(true), place = useRef({ press: { current: false }, held: { current: null }, foot }).current, tried = useRef("");
+  const foot = useRef(true), place = useRef({ press: { current: false }, held: { current: null }, bring: { current: null }, foot }).current, tried = useRef("");
   // HIS WALK IS THE SERVER'S (metawalk): each step is asked of it, and what stands on his table is the read's - in every tab, and after a restart
   const go1 = useCallback(async (what, id = null, more = {}) => { const mine = { what, id }; setStep(mine); setStuck(""); if (["show", "begin", "move", "settle"].includes(what)) place.press.current = true;
     const why = await api.post("/api/metachat/focus", { do: what, id, ...more }, { timeout: 0 }).then(() => "", (e) => e?.response?.data?.detail || "That did not arrive. Try again.");
-    await go(); setStep((s) => (s === mine ? null : s)); if (why && !["on", "did"].includes(what)) { setStuck(why); place.press.current = false; } return !why; }, [go, place]);
+    await go(); setStep((s) => (s === mine ? null : s)); if (what === "on") setLag(!!why); if (why && !["on", "did"].includes(what)) { setStuck(why); place.press.current = false; } return !why; }, [go, place]);
   const did = async (id, n = 1) => { if (!await go1("did", id)) setTimeout(() => did(id, n + 1), retryIn(n)); };          // ...said until it is heard
   const show = useCallback((d) => { go1("show", d.id); }, [go1]);
   // ...said to the server beside his steps, and heard by the read its write brings
@@ -297,7 +300,9 @@ export default function MetaChatView({ onOpenTask, active = true }) {
     const e = stand.current, o = new ResizeObserver(() => { const b = [...e.querySelectorAll(".tq-aui-composer")].find((x) => x.offsetHeight); e.style.marginTop = `${Math.min(0, BOX_REST - (b?.getBoundingClientRect().height || 0))}px`; });
     o.observe(e); return () => o.disconnect(); }, []);
   // ...and stays at its foot, or with the card just brought there, as the row over his box opens and folds
-  useEffect(() => { const o = new ResizeObserver(() => { if (!place.held.current?.() && foot.current) down(); }); o.observe(room.current); return () => o.disconnect(); }, []);
+  // ...a narrower window (a phone turned) lays all of it out afresh: what he was on is brought back into view
+  const wide = useRef(0); useEffect(() => { const o = new ResizeObserver(() => { const w = room.current.clientWidth, turned = wide.current && w !== wide.current; wide.current = w;
+    if (turned && place.bring.current) place.bring.current(); else if (!place.held.current?.() && foot.current) down(); }); o.observe(room.current); return () => o.disconnect(); }, []);
   const moves = (r) => (walk.on && r.id === table?.id ? { busy: !!going || step?.id === r.id, go: (done) => go1("move", r.id, done === true ? { done } : {}) } : null);
   const stands = () => (table ? { at: table.id } : {});          // ...what is before him as he presses Enter
   const draw = (x) => (x.rows ? <Conversation key={x.rows[0].id} items={x.rows} name="MetaChat" tid={null} onChanged={go} />
@@ -323,6 +328,7 @@ export default function MetaChatView({ onOpenTask, active = true }) {
       {reply && <Transient slot={slot}><div className="tq-aui-thinking"><PendingReply /></div></Transient>}
     </Box>
     <Box ref={stand} className="tq-mt-foot" sx={{ px: MID }}>{host}
+      {lag && rest && <NotRead what="What comes next" onRetry={comes} />}
       {stuck && <Typography role="alert" data-tq-meta-stuck="" sx={{ fontSize: 12.5, color: ALERT_INK, mb: 0.5 }}>{stuck}</Typography>}
       <Composer stands={stands} asked={now?.kind === "question"} busy={!!going} going={going} got={got} onSend={send} onTyped={setTyped} />
     </Box>

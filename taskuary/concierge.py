@@ -2326,13 +2326,14 @@ def _handoff_title(store, tid: int, text: str) -> str:
     return _title_cut(bare or text.strip())
 
 
-def _handoff_brief(store, tid: int, text: str) -> str:
+def _handoff_brief(store, tid: int, text: str, about: str = '') -> str:
     """The words to hand the agent: what the owner just said, with what the conversation was on when
     they said it - "send it to the coding agent until it works" is a brief only with the report named."""
     rows = general.chat_rows(store, tid)
     prior = [_MARK.sub('', c.get('Body') or '').strip() for c in rows[-6:-1]]
     ctx = ' '.join(_cut(b, 200) for b in prior if b)
-    return f"{text.strip()}\n\nWhat we were talking about:\n{_cut(ctx, 900)}" if ctx else text.strip()
+    ctx = '\n\n'.join(x for x in (about.strip(), _cut(ctx, 900)) if x)
+    return f"{text.strip()}\n\nWhat we were talking about:\n{ctx}" if ctx else text.strip()
 
 
 def _turns(store, tid: int, n: int = TURNS, but: str = None) -> str:
@@ -4588,7 +4589,7 @@ def no_brain() -> str:
 
 
 def handoff_task(store, text: str, kind: str = 'coding', actor: str = 'owner', title: str = None, dock_tid: int = None, repo: str = None,
-                 said: str = None, door: str = '', files=None, pick: str = None, model: str = None, debate=None, swarm=None) -> dict:
+                 said: str = None, door: str = '', files=None, pick: str = None, model: str = None, debate=None, swarm=None, about: str = '', made_=None) -> dict:
     """THE ONE START FROM THE OWNER'S WORDS (F1, the walks 2026-11-18): New's box (server /api/start), the Assistant's hand-off (the confirmed
     `task.create_from_text`), a phone's - each hands his words and files here, and the task is made and its agent started only then (PW-124).
     What the work is - a code fix, a routine, a report, research - is the agent's to do with its tools; nothing here picks a form. A start
@@ -4596,7 +4597,8 @@ def handoff_task(store, text: str, kind: str = 'coding', actor: str = 'owner', t
     nothing reads it for a join, a summary, to-dos or a difficulty first - it is a task of its own, and its agent reads his words.
     `door`: '' for the Assistant's chat, whose talk rides to the agent as Taskuary's brief - else where he typed it ("New"), with no chat.
     `said`: his words as typed, where `text` is a rewording; `files`: what he attached to them, a field beside them (store.files_json).
-    `pick`/`model`: the AI he chose for it on New's chooser, None for the one routing picks."""
+    `pick`/`model`: the AI he chose for it on New's chooser, None for the one routing picks. `about`: what stood before him as he said it.
+    `made_`: told the task as soon as it is made."""
     job = str(text or '').strip()
     if not job: raise ValueError('say what the agent should do')
     # ...DEVELOPER MODE OFF, A CODING JOB IS A GENERAL AGENT'S, as at the dispatch door (server._dispatch_one): refused here instead, New said
@@ -4605,7 +4607,7 @@ def handoff_task(store, text: str, kind: str = 'coding', actor: str = 'owner', t
     if kind == 'coding' and not hub_agents.developer_mode(store): kind = 'general'
     if kind != 'task' and (why := start_refusal(store, kind)): raise ValueError(why)
     tid = dock_tid or general.dock_task(store, actor)[0]['TaskId']
-    brief = job if door else _handoff_brief(store, tid, job)
+    brief = job if door else _handoff_brief(store, tid, job, about)
     # ...HIS WORDS ARE THE TASK'S OWN MESSAGE, AND ONLY HIS WORDS (recorded on the real CLI, 2026-11-15: the new task's bubble read his ask
     # and then "What we were talking about: remember that payroll questions go to Gail Got it - ..." - the Assistant's chat, in his name).
     # A general agent hears the brief as Taskuary's first prompt (below); a coding one is seeded from the task itself, so it keeps the brief
@@ -4614,13 +4616,14 @@ def handoff_task(store, text: str, kind: str = 'coding', actor: str = 'owner', t
     # new task "find a dentist ..."' was the title of the dentist task (walk 9, 44)
     made = setup_task(store, job if kind == 'general' else brief, actor, title=title or _handoff_title(store, tid, general.his_line(job)['text']), kind=kind, agent_job=kind == 'general',
                       repo=repo, said=said, door=door or 'the Assistant chat', files=files, **({'swarm': swarm} if swarm else {}), **({'debate': debate} if debate else {}))
+    if made_: made_(made['taskId'])
     if kind == 'general':
         # ...AT WORK FROM THE MOMENT IT IS MADE (the bug hunt, 2026-11-12: New opened the task at once, and for the seconds its outputs were
         # read before the first turn it said "agent done" with Mark done lit, over an agent that had not begun): a start in flight, as
         # every other start is (turnend.start), until the first turn ends
         turnend.start(store, made['taskId'])
         try: session = general.start_session(store, made['taskId'], actor=actor, pick=pick, model=model)
-        except Exception as e: turnend.unstart(store, made['taskId']); e.task_id = made['taskId']; raise          # ...made all the same: who asked says so, and makes no second one
+        except Exception as e: turnend.unstart(store, made['taskId']); raise
         def first_turn():
             try:
                 # ...never a second line in the owner's name: their words are the task's own message already, and the chat drew them twice (the
@@ -5900,7 +5903,7 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
     if item: turn.update(item=item, said=typed, aside=meta)                                 # ...MetaChat's is his conversation there, and no task's
     turn['trace'] = trace                           # the app's own trouble draws its steps as they happen (_trouble)
     rec = lambda role, body, card=None: record_related(store, tid, item, role, body, card)
-    table = table_line(store, item)
+    table = '\n'.join(x for x in (table_line(store, item), meta and metachat.before_him(store)) if x)
     # ...AN AI CARD WHOSE HARNESS DOES NOT RUN HERE NOW answers in the card's own line, its press on the card - never on the card's gateway
     # directly, nor as "connect an AI" over a card that is connected (the owner, 2026-12-01)
     if not llm and (nr := waits(store)):
@@ -6010,7 +6013,7 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
     if isinstance(failed, TurnOut): call = None          # ...the time is up: no look-up is run again for a question nobody will be asked
     # A TURN THAT ASKED FOR CODING WORK WITH NO CODING HERE ENDS ON SEND TO AGENT, never on "I can't" (handoff_verb): it read a coding-only
     # look-up and stopped there with words alone - the owner's words are the general agent's brief
-    if coded and not (failed or call or decision or options): decision, reply = {'verb': 'coding_agent', 'text': text, **({} if item else {'new': True})}, ''
+    if coded and not meta and not (failed or call or decision or options): decision, reply = {'verb': 'coding_agent', 'text': text, **({} if item else {'new': True})}, ''
     if call:
         # A MISS IS THE MODEL'S TO FIX, not the owner's to read. "No setting by that name - settings.list <group> names
         # them" is written for the model, and it reached the owner word for word (the 2026-09-24 audit). The model gets

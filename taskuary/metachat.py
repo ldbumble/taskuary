@@ -156,7 +156,9 @@ def _go(store, op, llm=None) -> dict:
     from . import metawalk
     p = _params(op); to = p['to'] or addressed(p['text'])
     if to: _send(store, op, int(to))          # ...whom it is for is said: that is never a move on
-    else: _read(store, op, llm, metawalk.asks(store, p['text'], p['at'], llm))
+    else:
+        with metawalk.one_step(): asks = metawalk.asks(store, p['text'], p['at'], llm)
+        _read(store, op, llm, asks)
     return _became(store, store.get_operation(op['OpId']))
 
 
@@ -173,7 +175,7 @@ def _read(store, op, llm, asks: str):
         if not _walked(store, p, '' if p['files'] else asks, llm):
             with _TURN, railwalk.seated(SEAT): concierge.say(store, p['text'] or 'What is this?', key=metawalk.table(store, p['at']), llm=llm, images=p['files'] or None, line=op['OpId'])
         # ...once its turn is over, with none of that turn's locks held
-        if to and to[0] == 'new': _start(store, p, to[1])
+        if to and to[0] == 'new': _start(store, op, to[1])
         elif to: _send(store, op, to[0]); return
         _move(store, op, 'done')
     except Exception as e:
@@ -182,14 +184,17 @@ def _read(store, op, llm, asks: str):
     finally: _OP.reset(at); _FOR.reset(whom)
 
 
-def _start(store, p, kind: str):
+def _start(store, op, kind: str):
     """His words as a task of their own, its agent started - New's one road, with what was said here before them as its brief: "look into that" names nothing by itself.
     Said here with the way to it. One made whose agent did not start is that task still, and is not made again."""
-    from . import concierge, say
-    why = ''
-    try: tid = concierge.handoff_task(store, p['text'], kind, 'owner', said=p['text'], files=p['files'] or None, dock_tid=_dock(store))['taskId']
+    from . import concierge, metawalk, say
+    p, why = _params(op), ''
+    made = lambda tid: store.update_operation(op['OpId'], {'ParamsJson': json.dumps({**_params(store.get_operation(op['OpId'])), 'made': tid})})          # ...on his line as it is made: read again after a restart, it is that task
+    try:
+        if tid := p.get('made'): why = 'Taskuary stopped as it started.'
+        else: tid = concierge.handoff_task(store, p['text'], kind, 'owner', said=p['text'], files=p['files'] or None, dock_tid=_dock(store), about=metawalk.told(store, p['at']) if p['at'] else '', made_=made)['taskId']
     except Exception as e:
-        if not (tid := getattr(e, 'task_id', None)): raise
+        if not (tid := _params(store.get_operation(op['OpId'])).get('made')): raise
         why = f"{say.plain(e) or 'It did not start.'} Send it to its agent there."
     name = re.sub(r'[][]', '', (store.get_task(tid) or {}).get('Title') or task_ref(tid))
     concierge.record(store, _dock(store), 'assistant', f'[{name}](#task={tid}) was made, but its agent did not start. {why}' if why else f'Started [{name}](#task={tid}).')
@@ -276,7 +281,7 @@ def gate(store, kind: str, p: dict) -> dict | None:
     on, op = _named(store, kind, p), _OP.get()
     if MAY.get(kind) == OFFER and on and on.get('tid') and (store.get_task(on['tid']) or {}).get('Status') not in ('done', 'dropped'):
         return _is_for(int(on['tid']))
-    if (kind in STARTS or kind == 'task.create_from_text' and str(p.get('kind') or 'general') in ('general', 'coding')) and not on and _params(op)['text']:
+    if (kind in STARTS or kind == 'task.create_from_text' and str(p.get('kind') or 'general') in ('general', 'coding')) and not on and not _handle(p) and _params(op)['text']:          # ...a task it named and that is not there is no new work
         return _is_for('new', 'coding' if kind == 'coding_agent' or p.get('kind') == 'coding' else 'general')
     return _shown(store, kind, p, on, _params(op)['text'])
 
@@ -284,6 +289,11 @@ def gate(store, kind: str, p: dict) -> dict | None:
 def _handle(p: dict) -> str:
     on = next((str(p[k]) for k in ('on', 'ref', 'target', 'id', 'mid') if p.get(k)), '')
     return task_ref(int(on)) if on.isdigit() else on
+def before_him(store) -> str:
+    "...what stood before him as he wrote the line this turn answers."
+    from . import metawalk
+    op = _OP.get(); s = metawalk.told(store, _params(op)['at']) if op and _params(op).get('at') else ''
+    return f'WHAT YOU SHOWED THEM JUST BEFORE THIS LINE (their "it" and "that"):\n{s}' if s else ''
 def _named(store, kind: str, p: dict) -> dict | None:
     "The item it names by its handle - or, for the next one, what his walk would bring up, which stays where it is and is read by nobody."
     from . import concierge, funnel, lanes, metawalk
@@ -373,10 +383,12 @@ def talk(store, since: float = 0) -> tuple:
     brought, on = store._rows('SELECT * FROM operation WHERE TargetKind=? ORDER BY rowid', (metawalk.SHOWN,)), metawalk.state(store)['focus']
     said = [c for c in concierge.history(store, dock['TaskId']) if c['text'].strip() or c.get('files')]
     ats = sorted([_epoch(c['at']) for c in said] + [_epoch(op['CreatedAt']) for op in brought]); start = since or (ats[-SHOWN] if len(ats) > SHOWN else ats[0] if ats else 0); before = [a for a in ats if a < start]
-    said, shown = [c for c in said if _epoch(c['at']) >= start], [metawalk.shown(store, op) for op in brought if _epoch(op['CreatedAt']) >= start or op['OpId'] == on]
+    said, shown = [c for c in said if _epoch(c['at']) >= start], [(metawalk.shown(store, op), _params(op).get('after') or 0) for op in brought if _epoch(op['CreatedAt']) >= start or op['OpId'] == on]
     names = [c['line'] for c in said if c.get('line')]
     ops = {op['OpId']: op for op in store._rows(f"""SELECT * FROM operation WHERE TargetKind=? AND (Status IN ('running','proposed','error') OR OpId IN ({','.join('?' * len(names))})
         OR EXISTS (SELECT 1 FROM chatlog c WHERE c.TaskId=TargetId AND c.Key=json_extract(ParamsJson,'$.line') AND json_extract(c.Body,'$.err')<>''))""", (LINE, *names))}
     out = [_row(store, ops.pop(c['line'])) if c.get('line') in ops else {'id': f"c{c['id']}", 'role': c['role'], 'text': c['text'], 'at': c['at']} for c in said]
-    rows = sorted([_row(store, op) for op in ops.values()] + out + shown, key=lambda r: _epoch(r['at'])) if ops or shown else out
+    # ...of one second, as they came: what was brought up keeps the last thing said before it (`after`)
+    all_ = [(r, c['id'], 0) for r, c in zip(out, said)] + [(r, after, 1) for r, after in shown] + [(_row(store, op), float('inf'), 0) for op in ops.values()]
+    rows = [r for r, *_ in sorted(all_, key=lambda x: (_epoch(x[0]['at']), *x[1:]))]
     return rows, start, before[-SHOWN:][0] if before else 0

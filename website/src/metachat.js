@@ -86,8 +86,10 @@ export const cameOf = (r) => { const { did, why = "", undone } = r.came || {}; i
   return { later: `Back ${r.came?.until}.`, closed: why ? `Closed: ${why}` : "Marked done.", unread: "Still unread.", below: "It comes again below.", read: r.news && did === "read" && r.came.keys.length < r.news.length ? `${r.came.keys.length} of ${r.news.length} marked read.` : "Marked read.", kept: why ? `Stays open: ${why}.` : "Stays open.", handed: "With its agent now.", new: "Something new came, so it is below as it is now." }[did] || ""; };
 // WHAT ONLY INFORMS HIM, as the server told it: [{under, items}] in its order, and what each says beside its title - what its agent did, else its own words, and whose
 export const newsBy = (news) => [...news.reduce((by, c) => by.set(c.under, [...(by.get(c.under) || []), c]), new Map())].map(([under, items]) => ({ under, items }));
-const same = (a, b) => { const [x, y] = [a, b].map((s) => String(s || "").replace(/[\s.]+$/, "").toLowerCase()); return !!x && (y.startsWith(x) || x.startsWith(y) && !!y); };
-export const saidOf = (c) => [c.who, c.summary || (/^\s*[{[]/.test(c.preview || "") ? "" : c.preview) || c.why].filter((s) => s && !same(s, c.title)).join(" \u00b7 ");          // ...its title says it once
+const bare = (s) => String(s || "").trim().replace(/[\s.]+$/, "");
+const past = (s, title) => { const [x, y] = [s, title].map(bare); if (!y || !x.toLowerCase().startsWith(y.toLowerCase())) return y.toLowerCase().startsWith(x.toLowerCase()) ? "" : x === y ? "" : String(s).trim();
+  return x.slice(y.length).replace(/^[\s.:,\u00b7-]+/, ""); };          // ...what it says beyond its title
+export const saidOf = (c) => [c.who, c.summary || (/^\s*[{[]/.test(c.preview || "") ? "" : c.preview) || c.why].map((s) => (s ? past(s, c.title) : "")).filter(Boolean).join(" \u00b7 ");
 // WHAT CAME OF A LINE OF HIS, as its row has it (metachat._became) - '' where the conversation says it
 export const taskOf = (r) => `${r.ref} ${r.title}`.trim();
 export const receiptOf = (r) => { const who = r.title ? `the agent on ${taskOf(r)}` : "", why = r.why || "";

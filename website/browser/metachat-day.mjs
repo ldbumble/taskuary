@@ -15,7 +15,7 @@ await mkdir(OUT, { recursive: true });
 let h = await startHarness({ fresh: true });
 const api = (p, body) => fetch(`${h.fixtureApi}${p}`, { method: body ? "POST" : "GET", headers: { "Content-Type": "application/json", "X-Taskuary-Token": h.token }, body: body && JSON.stringify(body) }).then((r) => r.json());
 const now = async () => { const r = await api("/api/metachat"); return { ...r.walk, row: r.talk.find((x) => x.id === r.walk.focus), talk: r.talk, waits: r.decisions }; };
-const name = (r) => (!r ? "nothing" : r.sweep ? `a list of ${r.sweep.length}` : r.d ? `${r.d.kind} ${r.d.title}` : `${r.item.kind} ${r.item.title}`);
+const name = (r) => (!r ? "nothing" : r.news ? `${r.news.length} things to know` : r.sweep ? `a list of ${r.sweep.length}` : r.d ? `${r.d.kind} ${r.d.title}` : `${r.item.kind} ${r.item.title}`);
 const tab = async () => { const p = await h.newPage(); p.on("pageerror", (e) => errors.push(String(e.message).slice(0, 300))); await p.setViewport({ width: 1440, height: 900 });
   await p.goto(`${h.ui}#metachat`, { waitUntil: "domcontentloaded" }); await p.waitForSelector("[data-tq-meta-words]", { timeout: 60000 }); await sleep(1500); return p; };
 const screen = (p) => p.evaluate(() => { const room = document.querySelector("[data-tq-meta-history]"), l = room.getBoundingClientRect(), s = document.querySelector("[data-tq-meta-move]")?.closest("section"), at = (e) => { const r = e?.getBoundingClientRect(); return r ? [Math.round(r.top - l.top), Math.round(r.bottom - l.top)] : null; };

@@ -104,6 +104,7 @@ test("what informs him is told under what it is, in the order it came, and never
 test("before a word is said, what waits is named; and a line of news says its title once", () => {
   assert.equal(firstOf([{ title: "Order badges" }, { title: "Training dates" }, { title: "Venue" }, { title: "Venue" }, { title: "Parking" }]), "Among them: Order badges and Training dates."); assert.equal(firstOf([{ title: "Venue" }]), "Venue."); assert.equal(firstOf([]), "");
   assert.equal(saidOf({ title: "Northwind desk - 4 rows", who: "Northwind desk", why: "a report you set up landed" }), "a report you set up landed"); assert.equal(saidOf({ title: "The lift is fixed", who: "Paula Vance", preview: "The lift is fixed." }), "Paula Vance");
+  assert.equal(saidOf({ title: "Payworth renewal", summary: "Payworth renewal is due Friday and costs 18% more" }), "is due Friday and costs 18% more", "never the part that matters with it");
 });
 
 test("a receipt says what is on file and no more", () => {

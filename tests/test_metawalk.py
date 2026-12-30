@@ -573,9 +573,9 @@ def test_asked_in_his_words_his_old_tasks_come_up_together_and_what_he_was_on_co
     go(c, 'move', f['id']); assert on(c)['item']['tid'] == was['item']['tid']
 
 
-def test_with_no_model_to_read_them_his_words_under_a_question_are_its_answer(w, monkeypatch):
+def test_with_no_model_to_read_them_his_words_answer_no_question(w, monkeypatch):
     s, c = w; monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None); a = task(s, 'Renew the plan'); q = question(s, c, a, '08:00'); go(c, 'begin')
-    metachat.turn(s, 'l1', 'the cheaper one', at=on(c)['id']); assert s.get_review(q)['Status'] != 'pending' and next(x for x in read(c)['talk'] if x.get('line') == 'l1')['tid'] == a
+    metachat.turn(s, 'l1', 'what does Basic cost?', at=on(c)['id']); assert s.get_review(q)['Status'] == 'pending' and on(c)['d']['tid'] == a
 
 
 def test_no_words_of_his_close_or_put_away_what_a_list_says_only_his_press_on_it(jobs, monkeypatch):
@@ -600,6 +600,52 @@ def test_a_line_is_about_what_stood_there_as_he_began_it(jobs, monkeypatch):
 def test_a_model_that_does_not_answer_in_time_holds_nothing_up(jobs, monkeypatch):
     s, c, t = jobs; monkeypatch.setattr(metawalk, 'ANSWER_IN', .05); gate = threading.Event(); monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda *x, **y: gate.wait(20) and '{}')
     at = time.time(); go(c, 'begin'); assert on(c)['item']['tid'] == t[0] and time.time() - at < 10; gate.set()
+
+
+def test_one_step_waits_on_its_models_no_longer_than_one_limit(jobs, monkeypatch):
+    s, c, t = jobs; monkeypatch.setattr(metawalk, 'ANSWER_IN', 1.); gate, asked = threading.Event(), []
+    def ai(system, user, **kw):
+        asked.append(system)
+        if system == metawalk.PICKS: time.sleep(.8); return json.dumps({'rows': [1, 2], 'why': 'Both are old.'})
+        gate.wait(20); return '{}'
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: ai); metawalk._start(s)
+    with metawalk.railwalk.seated(metachat.SEAT), metawalk.one_step(): at = time.monotonic(); metawalk._choose(s)
+    took = time.monotonic() - at; gate.set(); assert asked == [metawalk.PICKS, metawalk.ADVICE] and took < 1.6
+
+
+def test_what_was_interrupted_twice_comes_back_each_in_its_turn(busy, monkeypatch):
+    s, c, t = busy; monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None); a = email(s, c, t[6], 'gail@northwind.example', '10:00'); go(c, 'begin'); go(c, 'move', on(c)['id']); assert 'news' in on(c)
+    def ai(system, user, *x, **k):
+        if system == metawalk.ADVICE: return json.dumps({'tasks': [{'row': n, 'is': 'over', 'why': 'Done.'} for n in (1, 2)]})
+        return json.dumps({'rows': [r['row'] for r in map(json.loads, (x for x in user.split('\n') if x.startswith('{'))) if r['title'] in ('Floor job 4', 'Floor job 5')], 'why': 'Untouched.'})
+    metawalk.old(s, 'the stale ones', ai); f = on(c); assert 'sweep' in f; c.post('/api/metachat/focus', json={'do': 'word', 'id': f['id'], 'word': {str(t[4]): {'is': 'wanted'}}})
+    go(c, 'show', read(c)['decisions'][0]['id']); go(c, 'move', on(c)['id']); assert on(c)['word'][str(t[4])]['is'] == 'wanted'
+    go(c, 'move', on(c)['id']); assert 'news' in on(c)
+
+
+def test_what_he_was_shown_is_what_that_means_to_the_coordinator_and_to_a_new_agent(busy, monkeypatch):
+    s, c, _ = busy; monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None); go(c, 'begin'); f = on(c); heard, briefs = [], []
+    def ai(system, user, *a, **k): heard.append(user); return '{}' if system == metawalk.LEAVES else 'CALL: ' + json.dumps({'kind': 'regular_agent', 'params': {'text': 'x'}})
+    monkeypatch.setattr(concierge, 'handoff_task', lambda *a, about, made_, **k: briefs.append(about) or {'taskId': task(s, 'New')})
+    metachat.turn(s, 'l1', 'make a task to look into that', at=f['id'], llm=ai); assert 'New parking plan' in briefs[0] and 'New parking plan' in heard[-1]
+
+
+def test_a_reply_is_explained_by_the_message_it_answers_and_not_by_a_later_one(w):
+    s, c = w; tid = task(s, 'Training dates'); m = mail(s, 'Training dates', 'c1', tid, body='Which days work for the training?'); r = email(s, c, tid, 'erin@northwind.example', '09:00')
+    s._exec('UPDATE review SET MessageId=?, AnswersMid=? WHERE ReviewId=?', (m, m, r)); mail(s, 'Training dates', 'c1', tid, '2026-12-27 09:30:00', body='Unrelated: the lift is out.')
+    got = metawalk._asks_him(s, read(c)['decisions'][0]); assert 'Which days work' in got['what_was_written_to_them'] and 'lift' not in got['what_was_written_to_them'] and 'lift is out' in got['written_since']
+
+
+def test_a_trust_says_what_else_it_starts(w, monkeypatch):
+    s, c = w; a, b, other = (task(s, x) for x in ('Order badges', 'Reconcile the feed', 'Parking'))
+    monkeypatch.setattr(metawalk.origin, 'hold', lambda st, t: {'who': 'Omar Keller' if t == other else 'Gail Moreno'}); monkeypatch.setattr(metawalk.origin, 'held_tasks', lambda st, but: {b, other})
+    assert metawalk._trusts_too(s, {'sort': 'trust', 'tid': a}) == ['Reconcile the feed'] and metawalk._trusts_too(s, {'sort': 'email', 'tid': a}) == []
+
+
+def test_what_he_writes_the_second_a_card_comes_up_stands_under_it(w):
+    s, c = w; tid = task(s, 'Offsite agenda'); email(s, c, tid, 'gail@northwind.example', '09:00'); metachat.turn(s, 'l0', 'morning', llm=lambda *a, **k: 'Morning.'); go(c, 'begin'); f = on(c); metachat.turn(s, 'l1', 'who is that?', at=f['id'], llm=lambda *a, **k: 'Gail.')
+    s._exec("UPDATE operation SET CreatedAt='2026-12-27 10:00:00'"); s._exec("UPDATE comment SET CreatedAt='2026-12-27 10:00:00' WHERE TaskId=?", (metachat._dock(s),))
+    assert [r.get('text') or 'card' for r in read(c)['talk']] == ['morning', 'Morning.', 'card', 'who is that?', 'Gail.']
 
 
 def test_the_model_reads_what_was_written_to_him_before_it_says_what_he_should_do(w, monkeypatch):

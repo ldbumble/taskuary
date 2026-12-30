@@ -1,4 +1,4 @@
-"""METACHAT'S WALK (docs/design/metachat-assistant.md): one start, then one thing at a time, chosen across everything he has - what waits for his press, what
+"""METACHAT'S WALK (docs/design/metachat.md): one start, then one thing at a time, chosen across everything he has - what waits for his press, what
 his agents finished, FYIs, reports, dashboards, his open tasks - by a model that is shown it all and what it brought him last, and says why (_choose). With no AI
 answering, what waits for his press and what is new take turns.
 
@@ -8,12 +8,12 @@ finish since is brought to him instead. What still waits stays open (_held).
 OLD OPEN TASKS ARE GONE THROUGH TOGETHER where that model names several (_advise): its advice on each stands before him, and his one word on them all (settle)
 closes or puts away - only what is on that list, and only what has not changed since.
 A model moves nothing: it names rows, and reads whether a line of his asks to move on (asks)."""
-import contextvars, json, threading
+import contextlib, contextvars, json, threading, time
 from datetime import datetime
 
 from loguru import logger
 
-from . import chatlog, funnel, general, lanes, metachat, railwalk, taskstate
+from . import chatlog, funnel, general, lanes, metachat, origin, railwalk, taskstate
 from .store import task_ref
 
 KEY, SHOWN = 'metachat_walk', 'metachat.shown'
@@ -23,8 +23,9 @@ _GO = threading.RLock()
 
 def state(store) -> dict:
     "{on, focus, back: rows shown, by name; passed: {decision: times he left it}; seen: {rail key: its mark}; kept: rail keys he said to keep open}"
-    st = {'on': False, 'focus': None, 'back': None, 'passed': {}, 'seen': {}, 'kept': [], **json.loads(store.get_setting(KEY) or '{}')}
-    return st | {k: st[k] if st[k] and (_row(store, st[k]) or {}).get('shape') == SHAPE else None for k in ('focus', 'back')}
+    st = {'on': False, 'focus': None, 'back': [], 'passed': {}, 'seen': {}, 'kept': [], **json.loads(store.get_setting(KEY) or '{}')}
+    ours = lambda oid: bool(oid) and (_row(store, oid) or {}).get('shape') == SHAPE
+    return st | {'focus': st['focus'] if ours(st['focus']) else None, 'back': [b for b in (st['back'] if isinstance(st['back'], list) else [st['back']]) if ours(b)]}
 def _save(store, st): store.set_setting(KEY, json.dumps(st), 'metachat')
 def _row(store, oid) -> dict | None:
     op = store.get_operation(oid) if oid else None
@@ -83,10 +84,15 @@ def _pick(store, st, waits, rows, pick={}):
     return ('d', d) if (d := next((d for d in waits if st['passed'].get(d['id']) == 1), None)) else None
 
 
+def _back(store, st, waits) -> dict | None:
+    "What he was taken from last and is not through with: one thing over another comes back in its turn."
+    return next((r for b in reversed(st['back']) if not _over(store, r := _row(store, b), waits)), None)
+def _aside(store, st, waits):
+    f = _row(store, st['focus'])
+    if not _over(store, f, waits): st['back'] = [*(b for b in st['back'] if b != f['id']), f['id']]
 def _next(store, st, waits, rows, pick={}) -> tuple:
     "...and before anything new, what Show took him from, as it is by now. -> (what comes up, the note it comes with)"
-    back = _row(store, st['back'])
-    if back and not _over(store, back, waits):
+    if back := _back(store, st, waits):
         if 'd' in back: return ('d', next(d for d in waits if d['id'] == back['d']['id'])), ''
         if 'sweep' in back or 'news' in back: return ('s' if 'sweep' in back else 'n', back), ''
         if mine := _mine(rows, back): return ('i', railwalk.as_item(store, mine)), 'new' if _moved(store, mine, back) else ''
@@ -117,7 +123,8 @@ def _put(store, st, got, rows, note='', why=''):
         if x.get('id'):          # ...what he was on comes again at the foot, with what he chose on it: nothing takes him back up his conversation
             p = {k: v for k, v in metachat._params(store.get_operation(x['id'])).items() if k not in ('came', 'after', 'shape')}
             _came(store, x['id'], did='below'); st['focus'] = _add(store, p); return
-    if what == 'd': p, why = {'d': x}, why or _background(store, x)
+    if what == 'd':
+        p, too = {'d': x}, _trusts_too(store, x); why = '\n\n'.join(s for s in (why or _background(store, x), too and f"Trusting them also starts: {'; '.join(too)}.") if s)
     elif what == 's': p = x
     elif what == 'n':
         news = [concierge.card_for(funnel._present_one(store, r)) | {'under': 'Finished' if r['kind'] == 'agentdone' else lanes.SECTION_WORDS[lanes.level_of(r)],
@@ -151,12 +158,19 @@ def _facts(r) -> dict:
     return {k: v for k, v in {'section': lanes.SECTION_WORDS[lanes.level_of(r)], 'state': state, 'urgent': lanes.stamped_band(r) == lanes.URGENT['band'],
                               **{k: r.get(k) for k in ('title', 'who', 'why', 'preview', 'since')}}.items() if v}
 def _agent_said(store, tid) -> str: return str(json.loads((chatlog._newest_turn(store, tid) or {}).get('Body') or '{}').get('text') or '').strip()
+def _trusts_too(store, d) -> list:
+    "The other tasks a Trust on this one starts: what the same person sent, held for them too."
+    if d['sort'] != 'trust' or not (h := origin.hold(store, d['tid'])): return []
+    return [(store.get_task(t) or {}).get('Title') or task_ref(t) for t in sorted(origin.held_tasks(store, but=d['tid'])) if (origin.hold(store, t) or {}).get('who') == h.get('who')]
 def _asks_him(store, d) -> dict:
     "What waits for his press, with what its task is about, what its agent said last and what is on its card: enough to say what he decides, coming from other work."
     t, cards = store.get_task(d['tid']) or {}, [r for i in d['rids'][:5] if (r := store.get_review(i))]
-    m = max((m for m in store.list_messages(d['tid']) if m.get('Direction') != 'out'), key=lambda m: m['MessageId'], default=None) or {}
-    return {k: v for k, v in {'waits_for_their_press': d['what'], 'state': d['state'], 'title': d['title'], 'about': str(t.get('Summary') or '')[:600],
-                              'what_was_written_to_them': m and f"{m.get('FromName') or m.get('FromEmail') or ''}, {m.get('SentAt') or ''}: {str(m.get('BodyText') or '')[:900]}", 'its_agent_said': _agent_said(store, d['tid'])[-900:],
+    ms = [m for m in store.list_messages(d['tid']) if m.get('Direction') != 'out']; of = {r.get('AnswersMid') or r.get('MessageId') for r in cards} - {None}
+    # ...the message its card answers, as the send itself reads it (verdicts); what came after that is said as later
+    asked = [m for m in ms if m['MessageId'] in of] or ms[-1:]; since = [m for m in ms if of and m['MessageId'] > max(of)][-2:]
+    wrote = lambda xs: '\n\n'.join(f"{m.get('FromName') or m.get('FromEmail') or ''}, {m.get('SentAt') or ''}: {str(m.get('BodyText') or '')[:900]}" for m in xs)
+    return {k: v for k, v in {'waits_for_their_press': d['what'], 'the_same_press_starts': _trusts_too(store, d), 'state': d['state'], 'title': d['title'], 'about': str(t.get('Summary') or '')[:600],
+                              'what_was_written_to_them': wrote(asked), 'written_since': wrote(m for m in since if m not in asked), 'its_agent_said': _agent_said(store, d['tid'])[-900:],
                               'on_its_card': '\n'.join(str(r.get('DraftText') or '') for r in cards)[:900], 'its_reason': '\n'.join(str(r.get('Reason') or '') for r in cards)[:400]}.items() if v}
 def _background(store, d) -> str:
     "...and what he is told of it where no model did: what its task is about, and its agent's own last words."
@@ -167,8 +181,8 @@ def _brought(store) -> list:
     return [p['d']['what'] if 'd' in p else p['item'].get('title') if 'item' in p else 'old open tasks' if 'sweep' in p else 'things to know' for p in (json.loads(o['ParamsJson']) for o in ops)]
 def _choose(store, llm=None) -> dict:
     "What comes up next, and what he is told of it, by a model that is shown everything as it stands: {keys, why}, or {sweep, why} for several tasks to settle together. {} where nothing can."
-    st, waits, rows = state(store), _waits(store), railwalk._rows(store); back = _row(store, st['back'])
-    if not _free(store, st, waits) or back and not _over(store, back, waits): return {}
+    st, waits, rows = state(store), _waits(store), railwalk._rows(store)
+    if not _free(store, st, waits) or _back(store, st, waits): return {}
     ds = [d for d in waits if d['id'] not in st['passed']]
     mine = [(d['id'], _asks_him(store, d), None) for d in ds] + [(r['key'], _facts(r), r) for r in (*_news(store, st, rows), *(r for r in railwalk.full_line(_open_rows(store, st, waits, rows)) if not _busy(store, r)))]
     if not mine: return {}
@@ -216,7 +230,7 @@ def _advise(store, rows, llm=None) -> list:
 
 def _go(store, st, waits, pick):
     rows = railwalk._rows(store)
-    (got, note), st['back'] = _next(store, st, waits, rows, pick), None
+    (got, note), b = _next(store, st, waits, rows, pick), _back(store, st, waits); st['back'] = st['back'][:st['back'].index(b['id'])] if b else []
     if not got: st['focus'] = None; return
     if got[0] == 'd' and got[1]['id'] in st['passed']: st['passed'][got[1]['id']] += 1
     what, x = got; on = {r['key'] for r in x} if isinstance(x, list) else {x.get('id') if what == 'd' else x.get('key')}
@@ -244,7 +258,7 @@ def advance(store, llm=None):
     The model is asked with no lock held: what it named is looked at again in the write that brings it up."""
     with railwalk.seated(metachat.SEAT):
         if not _free(store, state(store), _waits(store)): return
-        pick = _choose(store, llm)
+        with one_step(): pick = _choose(store, llm)
     _step(store, pick)
 @_moving
 def _step(store, st, waits, pick):
@@ -268,8 +282,7 @@ def show(store, st, waits, did: str):
     d, f = next((d for d in waits if d['id'] == did), None), _row(store, st['focus'])
     if not d: raise LookupError('That one was settled already.')
     if f and 'd' in f and f['d']['id'] == did: return
-    if not _over(store, f, waits): st['back'] = st['back'] or f['id']
-    _put(store, st, ('d', d), ())
+    _aside(store, st, waits); _put(store, st, ('d', d), ())
 def handed(store, tid: int):
     "His words went to the agent of the item on his table: it is that agent's now, and the walk may go on."
     f = _row(store, state(store)['focus'])
@@ -300,16 +313,23 @@ def _held(store, tid, f) -> str:
     return ''
 
 
-ANSWER_IN = 25.       # seconds he waits on a model for what comes next: past it, the walk goes on in its own order
+ANSWER_IN = 25.       # seconds he waits on models for one step, however many are asked: past it, the walk goes on in its own order
+_BY = contextvars.ContextVar('metawalk_by', default=None)
+@contextlib.contextmanager
+def one_step():
+    at = _BY.set(_BY.get() or time.monotonic() + ANSWER_IN)
+    try: yield
+    finally: _BY.reset(at)
 def _asked(store, how: str, what: str, llm=None, room: int = 200) -> dict:
     "One line of JSON off the quick model, no tools - {} where none answers, or not in time."
     from . import concierge
     from .llm import json_of
-    got = []
+    got, left = [], ANSWER_IN if (by := _BY.get()) is None else by - time.monotonic()
+    if left <= 0: return {}
     def ask():
         try: ai = llm or concierge.brain(store, fast=True); got.append(json_of(str(ai(how, what, max_tokens=room) or '')) if ai else {})
         except Exception as e: logger.warning(f'metawalk: nothing was read - {e}')
-    t = threading.Thread(target=contextvars.copy_context().run, args=(ask,), daemon=True); t.start(); t.join(ANSWER_IN)
+    t = threading.Thread(target=contextvars.copy_context().run, args=(ask,), daemon=True); t.start(); t.join(left)
     return got[0] if got and isinstance(got[0], dict) else {}
 
 
@@ -324,13 +344,12 @@ def question(store, at: str) -> dict | None:
     return d if d and d.get('target') and ws.stands(store, d['tid'], d['target']) and ws.asks_words(store, d['tid'], d['target']) else None
 def asks(store, words: str, at: str = None, llm=None) -> str:
     """What his line asks of the walk: 'leaves' what stood on his table (`at`), go through his 'old' tasks, or 'answers' the question there - '' where it is
-    unsure. It says so and no more: `move`, `old` and the question's own task are what decide."""
+    unsure, or no AI read it. It says so and no more: `move`, `old` and the question's own task are what decide."""
     q = question(store, at)
     if not words or not (q or going(store)): return ''
     f = _row(store, at) if at else None
     last = f and store._one('SELECT Body FROM comment WHERE TaskId=? AND ActorType=? AND CommentId>? ORDER BY CommentId DESC LIMIT 1', (metachat._dock(store), general.ASSISTANT_TYPE, f.get('after') or 0))
     got = _asked(store, LEAVES, (f"THE LAST THING SAID TO THEM:\n{last['Body']}\n\nTHEIR LINE:\n" if last else '') + words + (f"\n\nTHE QUESTION IN FRONT OF THEM, from the agent on {q['title']}:\n{q['what']}" if q else ''), llm)
-    if not got: return 'answers' if q else ''          # ...no AI read it: his line under a question is its answer, as in that task's own chat
     said = [k for k, can in (('leaves', at and going(store)), ('old', going(store)), ('answers', q)) if got.get(k) is True and can]
     return said[0] if len(said) == 1 else ''
 def old(store, words: str, llm=None) -> bool:
@@ -345,9 +364,7 @@ def old(store, words: str, llm=None) -> bool:
     return 'sweep' in pick and _bring(store, pick)
 @_moving
 def _bring(store, st, waits, pick) -> bool:
-    f = _row(store, st['focus'])
-    if not _over(store, f, waits): st['back'] = st['back'] or f['id']
-    _put(store, st, ('s', {'sweep': pick['sweep']}), (), why=pick['why']); return True
+    _aside(store, st, waits); _put(store, st, ('s', {'sweep': pick['sweep']}), (), why=pick['why']); return True
 
 
 def _words(store, tid) -> str | None:
@@ -443,6 +460,13 @@ def reopen(store, oid: str, tid: int = None):
     if lost: raise LookupError('It is not back in your inbox yet. Press Reopen again.' if len(lost) == len(came['keys']) else 'Some of these are not back in your inbox yet. Press Reopen again.')
 
 
+def told(store, at: str = None) -> str:
+    "What stood before him as he wrote (`at`), and what he was told of it: what \"that\" is, in his line."
+    f = _row(store, at or state(store)['focus'])
+    if not f: return ''
+    of = [f['d']] if 'd' in f else [f['item']] if 'item' in f else f.get('sweep') or f.get('news') or ()
+    each = [' - '.join(dict.fromkeys(str(s).strip() for s in (x.get('title'), x.get('ref') or x.get('tid') and task_ref(x['tid']), x.get('who'), x.get('what'), x.get('summary') or x.get('preview'), x.get('why')) if s))[:400] for x in of]
+    return '\n'.join(s for s in (f.get('why'), *each) if s)[:3000]
 def table(store, at: str = None) -> str | None:
     "The rail key of what stood before him as he wrote (`at`), else of what stands on his table: what his words are about."
     f = _row(store, at or state(store)['focus'])

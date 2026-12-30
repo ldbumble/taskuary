@@ -27,7 +27,11 @@ export function SignatureTable({ table, pet, agent, first, base, look, tone }) {
           <td style={{ paddingLeft: 14, borderLeft: "2px solid " + accent, font: "13px/19px Arial,sans-serif", color: "#474960", overflowWrap: "anywhere" }}>
             <div style={{ fontSize: 19, lineHeight: "24px", fontWeight: 700, color: "#23233c" }}>{lead ? agent : title}</div>
             {!lead && details.map((line, i) => <div key={i}>{line}</div>)}
-            <div style={{ fontWeight: 600, color: accent }}>{lead ? "Taskuary AI assistant" : `Drafted with ${agent}, my Taskuary AI assistant`}</div>
+            <div style={{ fontWeight: 600, color: accent }}>
+              {!lead && `Drafted with ${agent}, my `}
+              <a href="https://taskuary.com" target="_blank" rel="noopener noreferrer"
+                style={{ color: accent, textDecoration: "underline" }}>Taskuary</a> AI assistant
+            </div>
             {lead && base && base.split("\n").map((line, i) => <div key={i}>{line}</div>)}
           </td>
         </tr></tbody>

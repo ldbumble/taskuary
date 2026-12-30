@@ -234,7 +234,17 @@ def test_animated_signature_from_approval_to_graph(s):
     html = message['content']
     assert html.count('Alex Doyle') == 1 and '>Hi<' in html
     assert html.count('https://taskuary.com/email/pip/courier-lagoon.gif') == 1
+    assert 'Drafted with Pip, my <a href="https://taskuary.com"' in html
+    assert '>Taskuary</a> AI assistant' in html
     assert 'border-left:2px solid #117577' in html
+
+
+def test_signature_links_only_brand_in_leading_credit():
+    footer = 'Prepared by Pip · Taskuary AI assistant\nTaskuary team'
+    html = signatures.animated_email('Hi Taskuary\n\n' + footer, dict(ART, footer=footer))
+    assert html.count('href="https://taskuary.com"') == 1
+    assert '>Taskuary</a> AI assistant' in html
+    assert 'Hi Taskuary' in html and 'Taskuary team' in html
 
 
 def test_animated_reply_and_plain_fallback(s):

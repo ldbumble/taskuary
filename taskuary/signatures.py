@@ -33,8 +33,10 @@ def animated_email(body, art):
     lead = first or len(lines) == 1
     title = (first or last).group(1) if lead else lines[0]
     details = ''.join(f'<div>{html.escape(line)}</div>' for line in (lines[1:] if first else lines[1:-1]))
-    credit = 'Taskuary AI assistant' if lead else html.escape(lines[-1])
     accent = accents[tone]
+    brand = f'<a href="https://taskuary.com" style="color:{accent};text-decoration:underline">Taskuary</a>'
+    prefix = '' if lead else f'Drafted with {html.escape(last.group(1))}, my '
+    credit = f'{prefix}{brand} AI assistant'
     label = f'<div style="font-weight:600;color:{accent}">{credit}</div>'
     return ('<div style="white-space:pre-wrap">' + html.escape(message).replace('\n', '<br>') + '</div><br>'
             '<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>'

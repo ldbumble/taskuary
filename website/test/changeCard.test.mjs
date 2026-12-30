@@ -149,6 +149,7 @@ test("an email's signature stands in its box as it is sent: his typing leaves it
     for (let i = 0; i < 60 && !art(); i++) await tick();
     assert.ok(art() && box().closest("[data-tq-draft-box]").contains(art())); assert.equal(box().value, "Tuesday works."); assert.doesNotMatch(c.el.textContent, /Use plain text|Remove signature|Add signature/);
     box().focus(); type("Wednesday works."); await tick(); assert.equal(box().value, "Wednesday works."); assert.ok(art(), "typing leaves it where it is");
+    const link = art().querySelector('a[href="https://taskuary.com"]'); link.addEventListener("click", (e) => e.preventDefault()); c.press(link); await tick(); assert.ok(art(), "its link is a link, and opens nothing here");
     c.press(art()); for (let i = 0; i < 20 && art(); i++) await tick(); assert.equal(box().value, `Wednesday works.\n\n${sign}`);
     type("Wednesday works."); await tick(); box().dispatchEvent(new window.FocusEvent("focusout", { bubbles: true })); await tick(); assert.ok(!art(), "taken out, it stays out"); assert.equal(box().value, "Wednesday works.");
     globalThis.__PRESSED.length = 0; c.press(send()); for (let i = 0; i < 40 && !globalThis.__PRESSED.length; i++) await tick();

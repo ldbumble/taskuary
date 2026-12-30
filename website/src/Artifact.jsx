@@ -700,8 +700,8 @@ function Field({ f, onView, stub = false, title = false, plain = false }) {
       sx={{ "& .MuiInputBase-input.Mui-disabled": { color: DIM, WebkitTextFillColor: "currentColor" } }}
       inputProps={{ readOnly: !f.editable, "aria-label": f.label || "Reply draft", style: { fontSize: 13, lineHeight: 1.5, ...(f.code ? CODE_WRAP : {}) }, ...(f.code ? { "data-tq-code": "" } : {}) }} />
     {/* ...what stands under his words as it is sent (an email's signature): his typing leaves it be, so nothing moves under his hand, and a press on it opens it as text, his to change or take out */}
-    {f.preview && rawDraft === null && <Box {...(f.editable ? { role: "button", tabIndex: 0, "aria-label": f.preview.label, onKeyDown: (e) => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.click(); } },
-      onClick: (e) => { const box = e.currentTarget.parentElement; setRawDraft(box.offsetHeight); setTimeout(() => { const input = box.querySelector("textarea[data-tq-draft]"); input?.focus(); input?.setSelectionRange(input.value.length, input.value.length); }); } } : {})}
+    {f.preview && rawDraft === null && <Box {...(f.editable ? { role: "button", tabIndex: 0, "aria-label": f.preview.label, onKeyDown: (e) => { if (e.key === "Enter" && e.target === e.currentTarget) { e.preventDefault(); e.currentTarget.click(); } },
+      onClick: (e) => { if (e.target.closest("a")) return; const box = e.currentTarget.parentElement; setRawDraft(box.offsetHeight); setTimeout(() => { const input = box.querySelector("textarea[data-tq-draft]"); input?.focus(); input?.setSelectionRange(input.value.length, input.value.length); }); } } : {})}
       sx={{ cursor: f.editable ? "text" : "default" }}>{f.preview.footer}</Box>}
     {press}
     {/* ...`over` is two things: true, the card settled (the box greyed); words, a post past its network's count (said here, the box still his

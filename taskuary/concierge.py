@@ -2335,7 +2335,7 @@ def _handoff_brief(store, tid: int, text: str, about: str = '') -> str:
     rows = general.chat_rows(store, tid)
     from . import metachat, metawalk
     # ...from MetaChat, all he was shown there too, in its order: "the report before Gail" is named by nothing else
-    if op := metachat._OP.get(): ctx = metawalk.spoken(store, tid, 6, op['OpId'])
+    if op := metachat._OP.get(): ctx = metawalk.spoken(store, tid, TURNS - 1, op['OpId'])
     else: ctx = _cut(' '.join(_cut(b, 200) for c in rows[-6:-1] if (b := _MARK.sub('', c.get('Body') or '').strip())), 900)
     ctx = '\n\n'.join(x for x in (about.strip(), ctx) if x)
     return f"{text.strip()}\n\nWhat we were talking about:\n{ctx}" if ctx else text.strip()

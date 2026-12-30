@@ -558,12 +558,13 @@ def trust_covers(store, tid: int) -> dict:
     kept = of(filter(past, ms)); known = {(w, k) for w, k, _ in kept}
     # ...the one its button names, by who they are: a display name is spelled as each mail spells it
     m = senders.whom(store, ms, past, _memo(store), senders.start_held(t)); named = {k for _, k, _ in of([m] if m else [])[-1:]}          # ...its last: a mail's own sender, after whom it forwards
+    held = [m for m in ms if m['MessageId'] in (h.get('mids') or ())]
     def goes(t):
         mids = set((hold(store, t) or {}).get('mids') or ())
         each = [{(w, k) for w, k, _ in of([m])} for m in store.list_messages(t) if m['MessageId'] in mids]
         return bool(each) and all(x and x <= known for x in each)
     return {'starts': [t for t in sorted(held_tasks(store, but=tid, settle=False)) if goes(t)], 'hold': h,
-            'wrote': [{'who': m.get('FromName') or m.get('FromEmail') or '', 'text': str(m.get('BodyText') or '')[:4000]} for m in ms if m['MessageId'] in (h.get('mids') or ())][-3:],
+            'wrote': [{'who': m.get('FromName') or m.get('FromEmail') or '', 'text': (b := str(m.get('BodyText') or ''))[:4000], 'cut': len(b) > 4000} for m in held[-3:]], 'before': len(held[:-3]),
             'people': list({k: f'{n} ({k})' if '@' in k and n.lower() != k else n for _, k, n in kept if n and k not in named}.values())}
 def starts_too(store, tid: int) -> list: return trust_covers(store, tid)['starts']
 def held_tasks(store, but=None, whole: bool = False, settle: bool = True) -> set:

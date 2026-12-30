@@ -188,7 +188,10 @@ def _read(store, op, llm):
             with _TURN, railwalk.seated(SEAT): concierge.say(store, p['text'] or 'What is this?', key=metawalk.table(store, p['at']), llm=llm, images=p['files'] or None, line=op['OpId'])
         # ...once its turn is over, with none of that turn's locks held
         if to and to[0] == 'new': _start(store, op, to[1])
-        elif to: _send(store, op, to[0]); return
+        elif to:
+            if len(to) > 1: op = _move(store, op, 'running', answers=to)
+            if op: _send(store, op, to[0])
+            return
         _move(store, op, 'done')
     except Exception as e:
         logger.warning(f'metachat: a line was not answered - {e}')
@@ -294,7 +297,9 @@ def gate(store, kind: str, p: dict) -> dict | None:
     if MAY.get(kind) == SHOW: return None
     on, op = _named(store, kind, p), _OP.get()
     if MAY.get(kind) == OFFER and on and on.get('tid') and (store.get_task(on['tid']) or {}).get('Status') not in ('done', 'dropped'):
-        return _is_for(int(on['tid']))
+        # ...the answer to the question he wrote under is that question's, a file with it too: given to the task as words beside it, it was refused for the very question it answers
+        q = kind in ('agent.answer', 'answer_agent') and metawalk.question(store, _params(op)['at'])
+        return _is_for(int(on['tid']), *([q['target']] if q and q['tid'] == int(on['tid']) else []))
     if kind in STARTS and p.get('verb') and not p.get('new') and not on and not _handle(p):          # ...a decision that says no new job is the hand-off of what stands before him, as at his desk
         before = metawalk.before(store, _params(op)['at'])
         if before and (store.get_task(before) or {}).get('Status') not in ('done', 'dropped', None): return _is_for(before)

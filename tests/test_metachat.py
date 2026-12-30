@@ -455,6 +455,14 @@ def test_a_file_he_adds_under_a_question_is_no_answer_a_quick_model_gives_for_hi
     assert read(c)['decisions'][0]['kind'] == 'question' and read(c)['talk'][-1]['text'] == 'It is.'
 
 
+
+def test_an_answer_with_a_file_is_the_questions_it_was_written_under(w):
+    s, c = w; tid = task(s, 'Renew the plan'); question(s, c, tid, '09:00'); c.post('/api/metachat/focus', json={'do': 'begin'}); from taskuary import metawalk
+    with mock.patch.object(concierge, 'brain', lambda *a, **k: None): f = metawalk.state(s)['focus'] or metawalk.advance(s) or metawalk.state(s)['focus']
+    got = metachat.turn(s, 'l1', 'Basic, see attached', [paper()], at=f, llm=lambda system, *a, **k: 'CALL: {"kind": "agent.answer", "params": {"ref": "TQ-%04d", "text": "Basic"}}' % tid)
+    assert got['state'] != 'failed' and not read(c)['decisions'], got
+
+
 @pytest.mark.parametrize('kind', ['regular_agent', 'coding_agent'])
 def test_a_task_it_names_that_is_not_there_starts_no_new_one(w, kind):
     s, c = w; n = len(s.list_tasks())

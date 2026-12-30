@@ -13,7 +13,10 @@ export const numOf = (v) => (typeof v === "number" ? v : typeof v === "string" &
 const DATED = /^\s*(\d{4}[- ]?Q[1-4]|Q[1-4]\b|FY ?'?\d{2}|(January|February|March|April|May|June|July|August|September|October|November|December)\b|\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}(\/\d{2,4})?|\d{4}-\d{2}|[A-Z][a-z]{2} \d{1,2})/;
 const PERIOD = /^(fiscal[ _]?)?(year|quarter|month|week)$/i, YEAR = /year|(^|[^a-z])(yr|fy)([^a-z]|$)/i;
 // ...a column of when: the period it is of by its name, or years under a name that says so (report_year, FY)
-const isPeriod = (rows, c) => PERIOD.test(c) || (YEAR.test(c) && rows.every((r) => r[c] == null || r[c] === "" || /^(19|20)\d\d$/.test(String(r[c]).trim())));
+// ..., a month's or a week's number, or years that run one after another under any name at all
+const NTH = /(^|[ _])(month|quarter|week|period)([ _]|$)/i;
+const isPeriod = (rows, c) => { const v = rows.map((r) => r[c]).filter((x) => x != null && x !== "").map((x) => String(x).trim()), years = v.every((x) => /^(19|20)\d\d$/.test(x));
+  return PERIOD.test(c) || (NTH.test(c) && v.every((x) => /^\d\d?$/.test(x) && +x <= 53)) || (years && (YEAR.test(c) || (v.length > 1 && (v.every((x, i) => !i || +x > +v[i - 1]) || v.every((x, i) => !i || +x < +v[i - 1]))))); };
 export const colWords = (c) => String(c || "").replace(/_/g, " ").trim();
 export function reportShape(rows) {
   const cols = [...new Set((rows || []).flatMap((r) => Object.keys(r)))];
@@ -48,6 +51,8 @@ export function reportSummary(rows, shape = reportShape(rows)) {
   // ...called days where each is one, and never summed: a headcount on five dates is no five headcounts
   const count = dated && new Set(rows.map((r) => (/^\s*\d{4}-\d{2}-\d{2}/.exec(String(r[lab])) || [""])[0])).size === n ? `${n} days` : `${n} ${n === 1 ? "row" : "rows"}`;
   if (!val || !n) return count;
+  // ...one row adds up and ranks nothing: it says itself
+  if (n === 1) return [lab && rows[0][lab], `${fmtNum(numOf(rows[0][val]), places(rows, val))} ${colWords(val)}`].filter(Boolean).join(" · ");
   const p = places(rows, val), vs = rows.map((r) => numOf(r[val])), had = vs.filter((v) => v !== null), top = Math.max(...had), at = rows[vs.indexOf(top)], end = vs[n - 1];
   const sum = vs.reduce((a, b) => a + b, 0), what = colWords(val);
   const total = dates || had.length < n || NO_TOTAL.test(val) ? "" : `${fmtNum(sum, p)} ${what} in all`;

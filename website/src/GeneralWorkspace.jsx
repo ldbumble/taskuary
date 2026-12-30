@@ -23,10 +23,10 @@ import { askedAt, chatOf, hear, land, stream } from "./chatStore.js";
 import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from "./promptImages.jsx";
 import { holdUnsent, putBack } from "./unsent.js";
 import { baseName } from "./agentSteps.js";
-import { AgentSteps, turnMore, whenSeen } from "./AgentStepRows.jsx";
+import { AgentSteps, NowLine, turnMore, useWaitClock, whenSeen } from "./AgentStepRows.jsx";
 import SwarmStrip from "./SwarmStrip.jsx";
 import HeldSteps from "./HeldSteps.jsx";
-import { agentPills, calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, atChatBottom, VIEW_PLACED, wheelLetsGo, foldHolds, followAt, anchorOf, anchorShift, endAt, footOf, openAt, openRow, leaveAt, lastRow, followsNew, comeForward, revealAt, signAt, PRESSED_FOR, turnParts, withCards, cardWaits, stillOwed, turnHeads, activityHeading, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, askedFirst, runsOf, saidOf, foldShown, folding, viewHomes, viewAt, runFold, paneRuns } from "./chatStream.js";
+import { agentPills, calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, atChatBottom, VIEW_PLACED, wheelLetsGo, foldHolds, followAt, anchorOf, anchorShift, endAt, footOf, openAt, openRow, leaveAt, lastRow, followsNew, comeForward, revealAt, signAt, PRESSED_FOR, turnParts, withCards, cardWaits, stillOwed, turnHeads, activityHeading, nowDoing, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, askedFirst, runsOf, saidOf, foldShown, folding, viewHomes, viewAt, runFold, paneRuns } from "./chatStream.js";
 import { activityLabel } from "./agentSteps.js";
 import { detailFor, ownDetail, useOwnDetail } from "./chatDetail.js";
 import { useChatDefaults } from "./DetailSlider.jsx";
@@ -299,8 +299,8 @@ const Fold = ({ k, label, quiet = false, children }) => {
 };
 // ONE RULE FOR EVERY FOLD OF A TURN'S WORK: it is drawn round steps of work. One with none in it - only Taskuary's own notes, as a turn the app
 // started holds before its first step - read "Along the way ▸" over nothing he could see (the overnight walk, 2026-11-11): its notes stand open
-const WorkFold = ({ k, quiet = false, parts, draw }) => { const n = folding(parts);
-  return n ? <Fold k={k} quiet={quiet} label={activityHeading(parts)}>{parts.map((p, i) => draw(p, i, "everything"))}</Fold>
+const WorkFold = ({ k, quiet = false, parts, draw, below = false }) => { const n = folding(parts);
+  return n ? <Fold k={k} quiet={quiet} label={activityHeading(parts, below)}>{parts.map((p, i) => draw(p, i, "everything"))}</Fold>
     : <>{parts.filter((p) => p.type !== "said").map((p, i) => draw(p, i, "everything"))}</>; };
 // ...a card the agent raised, where it raised it: the nodes Conversation drew for it (CardsCtx, by its turn's id and the card's)
 // ...READ HERE, NEVER HANDED DOWN THROUGH ITS TURN (his live app, 2026-12-17: Next onto a long chat held the page 2-3 s - a card is drawn anew
@@ -308,7 +308,7 @@ const WorkFold = ({ k, quiet = false, parts, draw }) => { const n = folding(part
 export const CardsCtx = React.createContext(null);
 const CardPart = ({ p, turn }) => { const got = React.useContext(CardsCtx)?.get(turn)?.get(p.card.id); return got?.length ? <div data-tq-turn-cards="">{got}</div> : null; };
 // `stood`: the words this page has drawn, those it first drew the turn with among them - they stand whole, and only what comes after flows in (Words.jsx)
-const TurnWorkView = ({ data, now, k, stood = null }) => {
+const TurnWorkView = ({ data, now, k, stood = null, below = false }) => {
   const at = React.useContext(InTask);
   const outs = React.useContext(OutputsCtx), key = foldKey(k), level = levelOf(data?.level, React.useContext(LevelCtx)), chat = React.useContext(ChatCtx);
   const parts = calmParts(data?.parts || (data?.steps ? [{ type: "work", id: "p0", steps: data.steps }] : []), now, chat);
@@ -324,12 +324,12 @@ const TurnWorkView = ({ data, now, k, stood = null }) => {
     : p.type === "exchange" ? <ReviewExchange key={p.id} exchange={p.exchange} />
     : p.type === "files" ? <StepFiles key={p.id} p={p} />
     : lvl === "everything" ? <AgentSteps key={p.id} data={{ steps: p.steps }} />
-    : <WorkFold key={p.id} k={`${key}:${p.id}`} parts={[p]} draw={draw} />;
+    : <WorkFold key={p.id} k={`${key}:${p.id}`} parts={[p]} draw={draw} below={below} />;
   // ONE LAYOUT, AT WORK AND FILED (the owner, 2026-11-23: "the live layout IS the finished layout" - words stay where they were said): the level
   // decides from the turn's first row and never again. SUMMARY: what it said and showed where it said it, each run of work between them behind
   // its own quiet "n steps" line that climbs as it works (the owner, 2026-11-17) and opens on every step at a press - keyed by its first part,
   // so the turn's end moves nothing. STEPS and EVERYTHING: every row as it comes
-  if (level === "summary") return <>{runsOf(parts).map((r) => (r.fold ? <WorkFold key={r.id} k={`${key}:${r.id}`} quiet parts={r.parts} draw={draw} />
+  if (level === "summary") return <>{runsOf(parts).map((r) => (r.fold ? <WorkFold key={r.id} k={`${key}:${r.id}`} quiet parts={r.parts} draw={draw} below={below} />
     : r.parts.map((p, i) => draw(p, i, "everything"))))}</>;
   return <>{parts.map((p, i) => draw(p, i, level))}</>;
 };
@@ -474,11 +474,6 @@ const TurnTime = ({ t, secs }) => {
   return <span data-tq-ran="">{when(at)}{ran ? ` · ${ran}` : ""}</span>;
 };
 const NONE = new Set();
-const useWaitClock = (on) => {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { if (!on) return undefined; setNow(Date.now()); const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [on]);
-  return on ? now : 0;
-};
 // ...THE WORKING DOTS HANG UNDER THE TRANSCRIPT, never in a turn (Transient.jsx): the newest turn at work draws them there
 export { DotsSlot, WorkCtx, LevelCtx, ChatCtx };
 // `later`: a turn after the chat's first - its agent starting again is the work going on, never "waiting for the agent" (workingLine)
@@ -488,7 +483,7 @@ const Turn = /* @__PURE__ */ React.memo(({ t, more, ran = 0, going, name, pill =
   const live = t.state === "working" || t.state === "starting";
   // ...its cards among its steps, where it raised them (chatStream.withCards): every one the server served, no second opinion
   const marks = t.cards || [], mk = marks.map((c) => `${c.id}>${c.after}:${c.status}`).join("|");
-  const base = useMemo(() => turnParts(eventsOf(withCards(turnSteps(t), marks), live), { live }), [t.steps, t.fail, live, mk]);
+  const base = useMemo(() => turnParts(eventsOf(withCards(turnSteps(t), marks), live), { live, broke: ["stopped", "failed"].includes(t.state) }), [t.steps, t.fail, t.state, live, mk]);
   const key = t.answer || t.id, at = React.useContext(OutputsCtx), step = useMemo(() => ({ skip, turn: key }), [skip, key]);
   const copy = saidOf(t);
   // ...HIS SKILLS AS IT USED THEM (skillLinks.skillTurn): each one read links to it, and one its words name that it never opened says so
@@ -505,7 +500,7 @@ const Turn = /* @__PURE__ */ React.memo(({ t, more, ran = 0, going, name, pill =
   // ...naming what no row in sight says: its rows stand open at a level that lists them, inside the newest fold he opened, and on the dock's
   // trail (no WorkCtx) always. What it is writing is its own row, streamed into it - never said again on this line
   const lastFold = runsOf(drawn).findLast((r) => r.fold), level = levelOf(t.level, React.useContext(LevelCtx));
-  const folded = useFoldOpen(lastFold ? `${foldKey(t.id)}:${lastFold.id}` : ""), work = React.useContext(InTask), open = folded || !work || level !== "summary";
+  const folded = useFoldOpen(lastFold ? `${foldKey(t.id)}:${lastFold.id}` : ""), work = React.useContext(InTask), open = folded || !work || level === "everything";
   // ...the clock its working line says a call's wait by (chatStream.waited): ticking only while a call of this turn is at work
   const now = useWaitClock(live && parts.some((p) => p.type === "work" && p.steps?.some((st) => st.status === "running" && st.at)));
   // ...read on every render, live or not: read only while live, a turn that ended dropped two hooks and React warned of their order
@@ -516,11 +511,16 @@ const Turn = /* @__PURE__ */ React.memo(({ t, more, ran = 0, going, name, pill =
   if (quiet) return null;
   // ...NEVER UNDER A CARD THAT WAITS FOR HIM, and from his press on till the agent writes (the owner, 2026-12-22, on a slow AI: "it looks like
   // nothing happens after approval" - "Once you hit button show the same thinking"): hidden under any card, it stayed away until the next words
+  // ...what it is waiting on, where that stands in rows of its own: under three commands at work "Preparing a reply" was not so
+  const atWork = live ? parts.reduce((n, p) => n + (p.type === "work" ? p.steps.filter((st) => st.status === "running").length : 0), 0) : 0;
+  // ...and in a fold, what those are, on the one line under it
+  const atOnce = live && !open && !waitOn && pressed == null ? nowDoing(parts) : [];
   const waitsUnder = last?.type === "card" && stillOwed(last.card);
   const dots = live && newest && !!slot && !waitsUnder && <Transient slot={slot}><div className="tq-aui-thinking" role="status" aria-label="The agent is at work" data-tq-after-words={said ? beat : undefined}
     data-tq-working="" {...(t.state === "starting" ? { "data-tq-starting-line": "" } : {})}>{compacting
     ? <span className="tq-shimmer" data-tq-compacting="">Compacting…</span>
-    : doing ? <span className="tq-aui-working-line tq-shimmer" data-tq-working-line="" title={doing}>{doing}</span> : <PendingReply />}</div></Transient>;
+    : atOnce.length ? <NowLine items={atOnce} slow={slow} />
+    : doing ? <span className="tq-aui-working-line tq-shimmer" data-tq-working-line="" title={doing}>{doing}</span> : <PendingReply going={atWork} stepped={open && level === "everything" && ["work", "edit"].includes(last?.type)} />}</div></Transient>;
   // ...A TURN AT WORK WITH NOTHING TO SHOW YET IS ITS DOTS ALONE (the owner's chat, 2026-12-08: "Agent · working 7s", an empty band, then the
   // dots): its head is drawn with its first words, step or card - the chat grows at its foot then, nothing above it moves
   if (dots && unborn({ drawn, marks, ask, asked, t })) return <Unborn data-tq-item={t.id} data-tq-chat-line={key} data-tq-turn={t.state}>{dots}</Unborn>;
@@ -528,7 +528,7 @@ const Turn = /* @__PURE__ */ React.memo(({ t, more, ran = 0, going, name, pill =
     {!!copy && !live && <CopyCorner text={copy} label="Copy this answer" />}
     {!more && <div className="tq-aui-role">{pill ? <span className="tq-aui-pill" data-tq-agent-pill={pill.seat} title={pill.seat ? `Agent ${pill.seat}` : undefined}>{pill.text}</span> : name}{going ?? live ? <RunClock start={turnStart(going || t)} at={turnAt(t)} /> : <TurnTime t={t} secs={ran} />}</div>}
     <div className="tq-aui-agent-body">
-      <StepCtx.Provider value={step}><TurnWorkView data={{ parts: drawn, level: t.level }} now={live} k={t.id} stood={stood} /></StepCtx.Provider>
+      <StepCtx.Provider value={step}><TurnWorkView data={{ parts: drawn, level: t.level }} now={live} k={t.id} stood={stood} below={!!dots && !open} /></StepCtx.Provider>
       {/* THE NEWEST TURN THAT FAILED carries one button (the API walk, 2026-11-18: a provider's outage left "⚠ ... 429" and nothing
           to press) - each try that failed keeps its own dated line (general.say_failure); only the newest carries the button */}
       {t.state === "failed" && !!t.fail && <div className="tq-aui-note tq-aui-note-error" role="alert" data-tq-turn-failed="">⚠ {t.fail}

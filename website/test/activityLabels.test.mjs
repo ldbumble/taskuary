@@ -182,12 +182,12 @@ test("each agent's command reads as what it did, whatever its road gives for a t
   const rows = [
     ["Codex", { title: "git status --short", args: { command: "git status --short" } }, "Checked which files changed", "git status --short"],
     ["Codex, as words", { title: "bash -lc 'rg -n total ledger'", args: { command: ["bash", "-lc", "rg -n total ledger"] } }, "Searched ledger for 'total'", "rg -n total ledger"],
-    ["Claude, its own words", { title: "`git log --oneline -5`", args: { command: "git log --oneline -5", description: "Show recent commits" } }, "Show recent commits", "git log --oneline -5"],
+    ["Claude, its own words", { title: "`git log --oneline -5`", args: { command: "git log --oneline -5", description: "Show recent commits" } }, "Showed recent commits", "git log --oneline -5"],
     ["Claude, none", { title: "`git log --oneline -5`", args: { command: "git log --oneline -5" } }, "Read the last 5 commits", "git log --oneline -5"],
-    ["Gemini, all in its title", { title: "git status [current working directory /home/dana/ledger] (Check the state of the repo)" }, "Check the state of the repo", "git status"],
+    ["Gemini, all in its title", { title: "git status [current working directory /home/dana/ledger] (Check the state of the repo)" }, "Checked the state of the repo", "git status"],
     ["Gemini, no words", { title: "npm test [current working directory /home/dana/ledger]" }, "Ran the project's tests", "npm test"],
     ["Cursor", { title: "`git diff --stat`" }, "Checked the code changes", "git diff --stat"],
-    ["Copilot", { title: "Check repo state", args: { command: "git status" } }, "Check repo state", "git status"],
+    ["Copilot", { title: "Check repo state", args: { command: "git status" } }, "Checked repo state", "git status"],
     ["Kimi", { title: "Shell", args: { command: "git status" } }, "Checked which files changed", "git status"],
     ["a word for the tool", { title: "Run command", args: { command: "git push origin main" } }, "Pushed main to origin", "git push origin main"],
     ["one program's name", { title: "Ran git", args: { command: "git diff --cached" } }, "Checked the staged changes", "git diff --cached"],
@@ -195,26 +195,26 @@ test("each agent's command reads as what it did, whatever its road gives for a t
   for (const [who, step, words, line] of rows) {
     const [s] = turnParts(eventsOf([{ id: "s:1", k: "tool", name: "Bash", tool_kind: "execute", args: {}, status: "completed", output: "ok", ...step }], false))[0].steps;
     assert.equal(activityLabel(s), words, who);
-    assert.equal(lineOf(s), line, `${who}: its command stands beside the words`);
+    assert.equal(lineOf(s), "", `${who}: its words say it`); assert.equal(s.sh, line, `${who}: its command is behind the row`);
   }
 });
 
-test("the command beside the words leaves out the shell, the folder it stepped into and a script's text", () => {
-  const line = (command) => lineOf(describeCall("Bash", { command }));
-  assert.equal(line("cd /home/dana/ledger && npm test 2>&1 | tail -5"), "npm test 2>&1 | tail -5");
-  assert.equal(line(["powershell.exe", "-Command", "Get-Content notes.md"]), "Get-Content notes.md");
-  assert.equal(line("python - <<'EOF'\nimport csv\nprint(1)\nEOF"), "2 lines");
-  assert.equal(line("git commit -m \"$(cat <<'EOF'\nRound the totals\nEOF\n)\""), "git commit …");
-  assert.equal(line("git add -A\ngit status"), "git add -A …");
-  assert.equal(line("ledgerctl reconcile --month 2026-11"), "--month 2026-11", "never the words said twice");
-  assert.equal(line("curl -H 'Authorization: Bearer [redacted:secret]' https://x.example"), "curl -H 'Authorization: Bearer •••' https://x.example");
+test("a command stands beside its words only where they name the program and no more, without its shell, its folder and its keys", () => {
+  const line = (command, status = "done") => lineOf({ ...describeCall("Bash", { command }), status });
+  // the owner, 2026-12-29, of a long gh command beside "Read the check run": "very wide ... still not clean"
+  for (const c of ["gh run view 52212516858 --json status,conclusion,jobs --jq '.jobs[]'", "cd /home/dana/ledger && npm test 2>&1 | tail -5", ["powershell.exe", "-Command", "Get-Content notes.md"],
+    "python - <<'EOF'\nimport csv\nprint(1)\nEOF", "git add -A\ngit status", "curl -H 'Authorization: Bearer [redacted:secret]' https://x.example"]) assert.equal(line(c), "", String(c));
+  assert.equal(line("ledgerctl reconcile --month 2026-11"), "--month 2026-11");
+  // ...ten runs of one script told apart, at work as done
+  assert.equal(line("python tools/summarise.py exports/nov.csv --by site"), "exports/nov.csv --by site"); assert.equal(line("python tools/summarise.py exports/dec.csv", "running"), "exports/dec.csv");
+  assert.equal(line("cd /srv && ledgerctl --key [redacted:secret] sync"), "--key ••• sync"); assert.equal(line("a=1"), "a=1", "words that say nothing show the line");
   assert.equal(activityLabel({ ...describeCall("Bash", { command: 'git commit -m "token: [redacted:secret]"' }), status: "done" }), "Committed 'token: •••'");
   const hidden = { ...describeCall("Bash", { command: "[redacted:command]" }), status: "done" };
   assert.equal(activityLabel(hidden), "Ran a command that holds a key"); assert.equal(lineOf(hidden), "");
-  // ...three searches in a row are one row: what each looked for, and each command
+  // ...three searches in a row are one row: what each looked for
   const call = (id, command) => ({ type: "tool_call", name: "shell", detail: { tool_call_id: id, args: { command } } });
   const [row] = stepsOf([call("a", "rg -n 'a.*b' src"), call("b", "rg -n total ledger")]);
-  assert.deepEqual([row.n, activityLabel({ ...row, status: "done" }), lineOf(row)], [2, "Searched src · Searched ledger for 'total'", "rg -n 'a.*b' src   rg -n total ledger"]);
+  assert.deepEqual([row.n, activityLabel({ ...row, status: "done" }), row.shs], [2, "Searched src for 'a…b' · Searched ledger for 'total'", ["rg -n 'a.*b' src", "rg -n total ledger"]]);
 });
 
 test("a command that only says what it would do changed nothing, whatever the program", () => {
@@ -224,4 +224,11 @@ test("a command that only says what it would do changed nothing, whatever the pr
     assert.equal(say(c), `Checked what ${words} would do`, c);
   assert.equal(say("rsync -av a b"), "Copied files"); assert.equal(say("helm upgrade x y --dry-run=none"), say("helm upgrade x y"));
   assert.equal(say("git add ."), "Staged every change"); assert.equal(say("git push --dry-run"), "Tried out a push without sending it");
+});
+
+test("a folded turn says the helpers it sent off, and what it did itself after them", () => {
+  const helper = (summary) => ({ kind: "helper", status: "done", summary, kids: [{ kind: "read", status: "done", summary: "Read a.py" }] }), build = { kind: "tool", status: "done", summary: "Built the website" };
+  assert.deepEqual(heading(helper("Check refunds"), helper("Check invoices")), { count: "4 steps", action: "2 helpers" });
+  assert.equal(heading(helper("Check refunds"), helper("Check invoices"), build).action, "2 helpers · Built the website");
+  assert.equal(heading(helper("Check refunds"), build).action, "Built the website");
 });

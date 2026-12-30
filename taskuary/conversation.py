@@ -22,6 +22,7 @@ import collections, contextlib, functools, json, re, threading, time
 from datetime import datetime
 from pathlib import Path
 from loguru import logger
+from .acphelpers import parent_of
 from .store import CHAT_MOVED     # ...what moves a chat's name where its agent heard something (store.CHAT_INPUTS has no trigger for it)
 
 INF = float('inf')
@@ -402,7 +403,7 @@ def counts(store, tid: int) -> dict:
 
 # ── an ACP session's updates -> the log's step shape (one shape for every road) ─────────────────────
 _ACP_TOOL = {'read': 'Read', 'edit': 'Edit', 'delete': 'Delete', 'move': 'Move', 'search': 'Grep', 'execute': 'Bash', 'fetch': 'WebFetch', 'think': 'Think'}
-_ARGS = ('command', 'cmd', 'pattern', 'query', 'url', 'file_path', 'path', 'filePath', 'absolute_path', 'description', 'prompt', 'glob', 'title', 'subagent_type', 'agentPath')
+_ARGS = ('command', 'cmd', 'pattern', 'query', 'url', 'file_path', 'path', 'filePath', 'absolute_path', 'description', 'prompt', 'glob', 'title', 'subject', 'notebook_path', 'subagent_type', 'agentPath')
 _PATHS = ('path', 'file_path', 'filePath', 'absolute_path')
 def _text(c) -> str:
     if isinstance(c, str): return c
@@ -460,7 +461,8 @@ def acp_steps(updates: list) -> list:
     for u in updates or []:
         n0 = len(out)
         kind, at = u.get('sessionUpdate'), u.get('_at') or ''
-        said = {'mid': u['messageId']} if u.get('messageId') else {}
+        said, par = {'mid': u['messageId']} if u.get('messageId') else {}, parent_of(u)
+        if par and kind in ('agent_message_chunk', 'agent_thought_chunk'): continue          # ...a helper's words are its report's, never the lead's (acphelpers)
         if kind == 'user_message_chunk':
             who = _meta(u, 'taskuary')
             chunk('said' if who == 'agent' else 'brief' if who == 'brief' else 'you', _text(u.get('content')), at, **({'line': l} if (l := _meta(u, 'line')) else {}))
@@ -503,7 +505,7 @@ def acp_steps(updates: list) -> list:
             if isinstance(u.get('title'), str) and u['title'].strip(): s['title'] = u['title'].strip()[:300]
             if u.get('kind'): s['tool_kind'] = str(u['kind'])
             if (ls := [str(l['path']) for l in u.get('locations') or [] if isinstance(l, dict) and l.get('path')]): s['paths'] = ls[:8]
-            if (par := _meta(u, 'claudeCode', 'parentToolUseId') or _meta(u, 'parentToolUseId') or _meta(u, 'parentToolCallId')): s['parent'] = str(par)
+            if par: s['parent'] = par
             # ...a command as the words it was run with too (codex-acp's ["powershell.exe", "-Command", "..."]): dropped, the row read "Ran a command"
             if (c := _served(u)): s['name'] = c[0]; s['args'].update(c[1])
             elif isinstance(u.get('rawInput'), dict): s['args'].update({k: v for k, v in u['rawInput'].items() if k in _ARGS and (isinstance(v, str) and v.strip()

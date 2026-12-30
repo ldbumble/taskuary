@@ -14,10 +14,12 @@ _SAYS_WHY = re.compile(r'^(error|fatal|ERROR|FATAL)\b')
 _FRAME = re.compile(r'^(At (line|char):\d|At [^:]+:\d+ char:\d+|\+ |hint:|remote:\s*$|To \S+$)', re.I)
 
 
+# ...a command's exit number, and the fence its CLI put round what it printed, say nothing of why ("Exit code 1" stood for gh's own sentence, 2026-12-29)
+_BARE = re.compile(r'^(?:```\w*|exit code:? -?\d+)$', re.I)
 def reason(said) -> str:
     "The one line where WSL, git, gh or PowerShell says why - '' when it printed nothing."
     lines = [l.strip() for l in str(said or '').splitlines() if l.strip()]
-    told = [l for l in lines if not _LISTED.match(l) and not _FRAME.match(l)] or lines
+    told = [l for l in lines if not _LISTED.match(l) and not _FRAME.match(l) and not _BARE.match(l)] or lines
     why = next((l for l in told if _SAYS_WHY.match(l)), told[0] if told else '')
     # Keep the failure prefix for pipelines, but use the rejected ref instead of the remote URL.
     if rejected := next((l for l in lines if re.match(r'^!\s+\[(?:remote )?rejected\]', l)), ''):
@@ -123,12 +125,16 @@ def owner(e: dict) -> str:
     raise ValueError(f'say.owner: no words for {k!r}')
 
 
+_ANSWERED = {'401': 'the sign-in was turned down', '403': 'it was not let in', '404': 'there is nothing at that address', '410': 'that page is gone', '429': 'it was asked to slow down'}
 def step_why(output, ran: bool = False) -> str:
     """A failed step's line under its row: the one line where the tool says why, in his words when it is raw. `ran`: a command the agent ran - its
     raw error is the command's own (a script's traceback, a test that failed), never something wrong with Taskuary or this computer."""
     try: j = json.loads(str(output or ''))              # ...a Taskuary tool's JSON answer says it by name: its first line is a brace ("Why: {", 2026-12-27)
     except ValueError: j = None
     r = reason(j['not_done'] if isinstance(j, dict) and j.get('not_done') else output)
+    # ...a page or a service by what its status says of the asking, never "refused" over a page that is not there (2026-12-29)
+    if r and not ran and raw(r) and (code := next(iter(_STATUS.findall(r)), '')) and (w := _ANSWERED.get(code) or (code[0] == '5' and 'the service had trouble on its side')):
+        return f'Why: {w} ({code}).'
     if r and ran and raw(r): return 'Why: the command ended with an error - what it printed is in this step.'
     return f"Why: {plain(r, 'any') if raw(r) else r}" if r else 'It stopped without saying why.'
 

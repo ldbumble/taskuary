@@ -27,7 +27,7 @@ test("a heredoc written into a file reads as that file written, never 'Read <<EO
 
 test("a folder the shell fills in ($d) is never shown as its name: the agent's own words for the step are (stress test 2026-11-03)", () => {
   const command = "$d=Join-Path $env:USERPROFILE 'Downloads'; $d; Get-ChildItem $d -Filter 'notes*' | Select Name; Get-ChildItem . -Recurse -Filter 'notes*'";
-  assert.equal(describeCall("PowerShell", { command, description: "Locate the zip in Downloads" }).summary, "Locate the zip in Downloads");
+  assert.equal(describeCall("PowerShell", { command, description: "Locate the zip in Downloads" }).summary, "Located the zip in Downloads");
   assert.equal(describeCall("PowerShell", { command }).summary, "Looked for files named like 'notes'");
   assert.equal(describeCall("PowerShell", { command: "Get-ChildItem $d | Select Name" }).summary, "Listed the files");
   assert.equal(describeCall("Bash", { command: 'cat "$f"' }).summary, "Read a file");
@@ -35,12 +35,12 @@ test("a folder the shell fills in ($d) is never shown as its name: the agent's o
   assert.equal(describeCall("Bash", { command: "ls ~/Downloads" }).summary, "Listed the files in Downloads");
   // ...and a pattern it looked for is not a folder it listed
   const find = 'Get-ChildItem -Recurse -Filter "notes-missing*" -Path "$env:USERPROFILE\\Downloads" -ErrorAction SilentlyContinue | Select FullName';
-  assert.equal(describeCall("PowerShell", { command: find, description: "Search for the named zip elsewhere" }).summary, "Search for the named zip elsewhere");
+  assert.equal(describeCall("PowerShell", { command: find, description: "Search for the named zip elsewhere" }).summary, "Searched for the named zip elsewhere");
   assert.equal(describeCall("PowerShell", { command: find }).summary, "Looked for files named like 'notes-missing'");
   assert.equal(describeCall("Bash", { command: "ls ~/Downloads/*.zip" }).summary, "Looked for .zip files");
   // ...nor a file it looked at a folder it listed
   assert.equal(describeCall("Bash", { command: "ls -la ~/Downloads/notes.zip 2>&1" }).summary, "Looked at notes.zip");
-  assert.equal(describeCall("Bash", { command: "ls -la ~/Downloads/notes.zip", description: "Locate the zip in Downloads" }).summary, "Locate the zip in Downloads");
+  assert.equal(describeCall("Bash", { command: "ls -la ~/Downloads/notes.zip", description: "Locate the zip in Downloads" }).summary, "Located the zip in Downloads");
 });
 
 test("browser looks the agent described in its own words never read as 'Read 2 pages ()' (the browser-agent walk, 2026-11-03)", () => {
@@ -60,7 +60,7 @@ const WORK = [
   "Searched your mail for 'budget review' (3 results)",
   "Opened TQ-1142",
   "Read StatusBoard.js and BudgetTable.js",
-  "Searched files for 'approvedTotal'",
+  "Searched src for 'approvedTotal'",
   "Searched the web for 'northwind budget review policy'",
   "Read docs.northwind.example/budget/review",
 ];
@@ -123,12 +123,12 @@ test("a CLI that streams only lines is read off its lines, as one block of prose
 test("summaries come from the call's own arguments", () => {
   assert.equal(describeCall("Bash", { command: "git status" }).summary, "Ran git status");
   assert.equal(describeCall("Bash", { command: "ls -la", description: "List the scratch folder" }).summary, "Listed the files here");
-  assert.equal(describeCall("Bash", { command: "./build.sh --fast", description: "Build the report" }).summary, "Build the report");
+  assert.equal(describeCall("Bash", { command: "./build.sh --fast", description: "Build the report" }).summary, "Built the report");
   assert.equal(describeCall("Glob", { pattern: "**/*.js" }).summary, "Looked for .js files");
   assert.equal(describeCall("Edit", { file_path: "/srv/northwind/ledger/app.py" }).summary, "Edited app.py");
-  assert.equal(describeCall("file change", { changes: [{ path: "a.py" }, { path: "b.py" }] }).summary, "Changed 2 files");
+  assert.equal(describeCall("file change", { changes: [{ path: "a.py" }, { path: "b.py" }] }).summary, "Edited a.py and b.py");
   assert.equal(describeCall("TodoWrite", { todos: [{}, {}, {}] }).summary, "Updated its plan (3 steps)");
-  assert.equal(describeCall("mcp__github__search_issues", { query: "budget" }).summary, "Used search issues (GitHub) on 'budget'");
+  assert.equal(describeCall("mcp__github__search_issues", { query: "budget" }).summary, "Searched issues in GitHub for 'budget'");
   assert.equal(describeCall("shell", { command: 'curl -s -X POST "$TASKUARY_URL/api/tools/run" -d \'{"type": "mssql"}\'' }).summary,
     "Looked up data in Microsoft SQL Server");
   assert.equal(describeCall("sync_messages", { new: 2 }).summary, "Found 2 new messages on the thread");
@@ -258,12 +258,12 @@ test("each ACP tool kind reads as one plain step, the way the same act reads fro
     ["edit", "Edited budget.py", "done"],
     ["delete", "Deleted notes.txt", "done"],
     ["move", "Moved README.md to docs/", "done"],
-    ["search", "Searched files for 'approvedTotal'", "done"],
+    ["search", "Searched src for 'approvedTotal'", "done"],
     ["run", "Ran git status", "done"],
     ["plan", "Planning the budget summary", "done"],
     ["page", "Read docs.northwind.example/budget/review", "done"],
     ["web", "Searched the web for 'northwind budget review policy'", "done"],
-    ["tool", "Look up Payworth invoice", "done"],
+    ["tool", "Looked up Payworth invoice", "done"],
     ["run", "Ran pytest tests/test_budget.py", "error"],
     ["run", "Held for your press", "held"],               // ...never "Ran" over what has not run
     ["said", "The total is fixed; the push waits for your Approve.", "done"],
@@ -277,7 +277,7 @@ test("each ACP tool kind reads as one plain step, the way the same act reads fro
     ["Bash", { command: "rm /home/alex/northwind/ledger/notes.txt" }], ["Bash", { command: "mv README.md docs/README.md" }],
     ["Grep", { pattern: "approvedTotal", path: "src" }], ["Bash", { command: "git status" }],
     ["WebFetch", { url: "https://docs.northwind.example/budget/review?token=abc" }], ["WebSearch", { query: "northwind budget review policy" }]];
-  const acp = ["Read store.py", "Edited budget.py", "Deleted notes.txt", "Moved README.md to docs/", "Searched files for 'approvedTotal'",
+  const acp = ["Read store.py", "Edited budget.py", "Deleted notes.txt", "Moved README.md to docs/", "Searched src for 'approvedTotal'",
     "Ran git status", "Read docs.northwind.example/budget/review", "Searched the web for 'northwind budget review policy'"];
   assert.deepEqual(claude.map(([n, a]) => describeCall(n, a).summary), acp);
 });
@@ -387,8 +387,8 @@ test("a wordless shell call says what it did, never a bare program, a number for
   for (const c of ["git -c a=b -C x status", "python -u x.py", "git --no-pager log -5"]) assert.doesNotMatch(said(c), /^Ran (git|python)$/);
   // ...an ACP call named only by its title is the agent's own words; a helper it started, by its name
   assert.equal(describeCall("Start subagent history_probe", { agentPath: "/root/history_probe" }).summary, "Handed part of the work to a helper: history probe");
-  assert.equal(describeCall("Checking the build output", {}).summary, "Checking the build output");
-  assert.equal(describeCall("other", { title: "Checking the build output" }).summary, "Checking the build output");
+  assert.equal(describeCall("Checking the build output", {}).summary, "Checked the build output");
+  assert.equal(describeCall("other", { title: "Checking the build output" }).summary, "Checked the build output");
   assert.equal(describeCall("other", { title: "Start subagent history_probe", agentPath: "/root/history_probe" }).summary, "Handed part of the work to a helper: history probe");
 });
 
@@ -445,9 +445,9 @@ test("every one of Taskuary's own tools reads as what it did; reading the tool l
 });
 
 test("a search by a pattern in its own syntax reads as a search, never the pattern", () => {
-  assert.equal(describeCall("Grep", { pattern: "import.*spawn|def run\(|capture_output" }).summary, "Searched files");
+  assert.equal(describeCall("Grep", { pattern: "import.*spawn|def run\(|capture_output" }).summary, "Searched files for 'import…spawn', 'def run' and 1 more");      // ...the words in it, its signs off
   assert.equal(describeCall("Grep", { pattern: "rounding" }).summary, "Searched files for 'rounding'");
-  assert.equal(describeCall("Bash", { command: "rg -n 'def run\(' taskuary" }).summary, "Searched files");
+  assert.equal(describeCall("Bash", { command: "rg -n 'def run\(' taskuary" }).summary, "Searched taskuary for 'def run'");
 });
 
 test("...and so it stays when the chat hands its result in after it", async () => {
@@ -530,7 +530,7 @@ test("a command with no words of its own reads as the command itself, a script b
   assert.equal(step(snip).code, snip);
   // ...never a bare program, never "a command"; the agent's own words still lead; Taskuary's own command keeps its done-wording
   for (const c of ["git log --oneline -10", block, each, snip, "cd ledger", ps(each)]) assert.doesNotMatch(step(c).summary, /^Ran (a command|git|python|foreach)\b(,|$)/);
-  assert.equal(describeCall("Bash", { command: "git log --oneline -10", description: "Show recent commits" }).summary, "Show recent commits");
+  assert.equal(describeCall("Bash", { command: "git log --oneline -10", description: "Show recent commits" }).summary, "Showed recent commits");
   assert.equal(step("taskuary --board").summary, "Read what earlier agents left on the wall");
   assert.equal(step("Get-Content ledger/totals.py -TotalCount 290").summary, "Read totals.py");
   // ...the same command twice is one row "(2 times)"; two scripts of one length are two rows
@@ -570,7 +570,7 @@ test("a fold's line counts a command row and never quotes its code", async () =>
 test("the agent's own words for a shell line are its step - never a reading of a script cut short for the chat (walk 8, 2026-11-20)", () => {
   // ...the chat keeps a command cut at 300 characters (sessionrecord.ARG_N): the edit below, cut, read as 'Read f"Headcount {hc} (…'
   const command = `W=/work/scratch; sed -i -e 's/rev, cost, hc = 4820000, 3910000, 212/rev, cost, hc = 4820000, 3910000, 214/' \\n -e 's/f"Headcount {hc} (provisional - may be revised)"/f"Headcount {hc}"/' \\n -e 's/Headcount was {hc} (provisional - this figure may be revised)\./Headcount was {hc}./' $W/build.py`.slice(0, 299) + "…";
-  assert.equal(describeCall("Bash", { command, description: "Change headcount to 214 and rebuild all files" }).summary, "Change headcount to 214 and rebuild all files");
+  assert.equal(describeCall("Bash", { command, description: "Change headcount to 214 and rebuild all files" }).summary, "Changed headcount to 214 and rebuilt all files");
   assert.equal(describeCall("Bash", { command: "taskuary --guide browser 2>&1 | head -80" }).summary, "Read the browser guide");
   const read = (id, file_path) => ({ type: "tool_call", name: "Read", detail: { tool_call_id: id, args: { file_path } } });
   const [s] = stepsOf([read("a", "/s/outputs/TQ-0001/chart-2.png"), read("b", "/s/outputs/TQ-0001/Q3-board-report.pdf")], { keepStart: false });
@@ -740,7 +740,7 @@ test("a connection a step used is named by its card and opens from the row", () 
   assert.equal(describeCall("run_system", { type: "mssql" }).link.href, "#connector=mssql", "no id: the system's card");
   assert.equal(describeCall("list_systems", {}).link.href, "#connections");
   const mcp = describeCall("mcp__linear__list_issues", {});
-  assert.ok(mcp.link && mcp.summary.includes(`(${mcp.link.words})`) && mcp.link.href === "#connector=linear", JSON.stringify(mcp));
+  assert.ok(mcp.link && mcp.summary === `Listed issues in ${mcp.link.words}` && mcp.link.href === "#connector=linear", JSON.stringify(mcp));
   assert.equal(describeCall("mcp__somethingelse__do_it", {}).link, undefined, "a server with no card is plain words");
 });
 

@@ -16,7 +16,8 @@ import proposeKinds from "../../taskuary/proposekinds.json" with { type: "json" 
 import { forOwner, notDoneOf } from "./stepWhy.js";
 import { CATALOGUE } from "./connectorCatalog.js";
 import { FED, FETCH, GREPS, HEREDOC, HERESTRING, LEAD, LISTS, QUIET, READERS, SHELLS, SNIPPET, prog, segments, unwrap, words } from "./shellLine.js";
-import { learn, sayCommand, tense } from "./commandWords.js";
+import { madeOf } from "./callTitles.js";
+import { attempt, learn, looked, sayCommand, spoken, tense } from "./commandWords.js";
 
 const flat = (s) => String(s || "").split(/\s+/).join(" ").trim();
 const clip = (s, n = 90) => { const t = flat(s); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
@@ -25,11 +26,14 @@ const clip = (s, n = 90) => { const t = flat(s); return t.length > n ? `${t.slic
 const sysName = (t) => (CATALOGUE.find((c) => c.type === String(t || "").toLowerCase())?.title || String(t || "").replace(/[_-]+/g, " ")).replace(/\s*\(.*\)\s*$/, "");
 const usedSystem = (t, id) => { const n = clip(sysName(t), 40);
   return { kind: "data", summary: `Looked up data in ${n}`, link: { words: n, href: `#connector=${id || String(t).toLowerCase()}` } }; };
-const quoted = (s) => `'${clip(s, 60)}'`;
+const quoted = (s) => { const t = clip(s, 60); return /'/.test(t) ? `“${t}”` : `'${t}'`; };
 // ...A PATTERN WRITTEN IN A SEARCH'S OWN SYNTAX is no words to him (design round 4, 2026-11-19: "Searched files for 'import.*spawn|def run\(|...'"):
 // only plain words are quoted
 const plainPat = (p) => !!p && !/[|\()[\]{}^$*+?]/.test(String(p));
-const searched = (p) => (plainPat(p) ? `Searched files for ${quoted(p)}` : "Searched files");
+// ...and where it looked, where it was told ("Searched src for 'round'"), as a search typed in a shell is said (commandWords.looked)
+const searched = (p, where = "", glob = "") => { const w = plainPat(p) ? quoted(p) : looked(p), at = where && !/^\.{0,2}[\\/]*$/.test(where) && named(where) ? baseName(where) : "", of = globEnd(glob);
+  return `Searched ${at || (of ? `the ${of} files` : "files")}${w ? ` for ${w}` : ""}${at && of ? ` in ${of} files` : ""}`; };
+const globEnd = (g) => (/^(?:.*[\\/])?\*(\.\w{1,8})$/.exec(String(g || "")) || [])[1] || "";
 // ...and a file pattern by the words in it (design round 5, 2026-11-19: "Looked for files matching '**/*sync*'"): an ending is the kind of file,
 // any other word what its name holds
 const globSaid = (g) => { const w = String(g || "").split(/[\/]/).pop().replace(/[*?[\]{}]+/g, " ").trim();
@@ -197,8 +201,8 @@ const commandStep = (cmd, depth = 0) => {
     const files = plain.filter((a) => !/^\d+$/.test(a));
     if (READERS.has(p) && files.length) { const f = files[files.length - 1]; found.push({ kind: "read", summary: readSaid(f), file: f, vague: !named(f) }); continue; }
     if (GREPS.has(p) || (p === "git" && args[0] === "grep")) {
-      const e = args.indexOf("-e"), pat = e >= 0 ? args[e + 1] : plain[p === "git" ? 1 : 0];
-      found.push({ kind: "search", summary: searched(pat), pattern: pat, asked: plain }); continue;
+      const e = args.indexOf("-e"), from = p === "git" ? 1 : 0, pat = e >= 0 ? args[e + 1] : plain[from], where = plain.slice(e >= 0 ? from : from + 1).filter((a) => a !== pat && !/^\d+$/.test(a));
+      found.push({ kind: "search", summary: searched(pat, where.length === 1 ? where[0] : ""), pattern: pat, asked: plain }); continue;
     }
     if (LISTS.has(p)) {
       // ...and a pattern (`-Filter 'notes*'`, `ls *.zip`) is what it looked for, never a folder: "Listed the files in notes*" (2026-11-03)
@@ -246,12 +250,12 @@ const fileOf = (a) => a.file_path || a.filePath || a.absolute_path || a.path || 
 const firstUrl = (s) => (/https?:\/\/[^\s"')]+/.exec(String(s || "")) || [])[0] || "";
 const TOOLS = {
   read: ["read", "readfile", "view", "readmanyfiles", "openfile", "catfile", "fileread"],
-  search: ["grep", "searchfilecontent", "searchtext", "rg", "codebasesearch", "grepsearch"],
+  search: ["grep", "searchfilecontent", "searchtext", "rg", "codebasesearch", "grepsearch", "semanticsearch"],
   list: ["glob", "ls", "listdirectory", "listdir", "list", "find", "findfiles", "fileslist"],
   web: ["websearch", "googlewebsearch", "searchweb", "googlesearch", "webquery"],
   page: ["webfetch", "fetch", "fetchurl", "readurl", "browse", "openurl"],
   run: ["bash", "shell", "runshellcommand", "execute", "shellcommand", "powershell", "terminal", "execcommand", "runcommand", "localshell"],
-  edit: ["edit", "multiedit", "replace", "strreplace", "strreplacebasededittool", "applypatch", "notebookedit", "filechange", "patch", "fileedit"],
+  edit: ["edit", "multiedit", "replace", "strreplace", "strreplacebasededittool", "applypatch", "notebookedit", "filechange", "patch", "fileedit", "editfile"],
   write: ["write", "writefile", "createfile", "filewrite"],
   helper: ["task", "agent", "subagent", "dispatchagent"],
   // ACP's own kinds for a tool call (agents.ACPSteps names a call by its kind when the agent gives no tool name)
@@ -263,21 +267,18 @@ const TOOLS = {
 };
 const PROPOSED = proposeKinds.kinds;
 const SHOWN = { table: "a table", chart: "a chart", checklist: "a checklist", list: "a list", steps: "the steps", stats: "the figures" };
-const asked = (w) => (w ? ` for ${quoted(w)}` : ""), asking = (w) => (w ? ` for "${clip(w, 60)}"` : "");
+const asked = (w) => (w ? ` for ${quoted(w)}` : "");
 const OWN = {
   // ...BY WHAT THE CALL READ (the real-AI walk, 2026-12-08: "looked at the task's emails" over a read of its brief alone)
   mytask: () => ({ kind: "task", summary: "Read the task's brief" }),
-  searchmessages: (a) => ({ kind: "mail", stem: "Searched your mail", summary: `Searched your mail${asked(a.words || a.subject || a.sender)}`,
-    doing: `Searching your mail${asking(a.words || a.subject || a.sender)}`, q: a.words || a.subject || a.sender || "" }),
-  readmailbox: (a) => ({ kind: "mail", stem: "Read your mailbox", summary: `Read your mailbox${asked(a.words || a.who || a.folder)}`,
-    doing: `Reading your mailbox${asking(a.words || a.who || a.folder)}`, q: a.words || a.who || "" }),
-  readchathistory: (a) => ({ kind: "mail", stem: "Searched chat history", summary: `Searched chat history${asked(a.query || a.subject || a.sender)}`,
-    doing: `Searching chat history${asking(a.query || a.subject || a.sender)}`, q: a.query || a.subject || a.sender || "" }),
+  searchmessages: (a) => ({ kind: "mail", stem: "Searched your mail", summary: `Searched your mail${asked(a.words || a.subject || a.sender)}`, q: a.words || a.subject || a.sender || "" }),
+  readmailbox: (a) => ({ kind: "mail", stem: "Read your mailbox", summary: `Read your mailbox${asked(a.words || a.who || a.folder)}`, q: a.words || a.who || "" }),
+  readchathistory: (a) => ({ kind: "mail", stem: "Searched chat history", summary: `Searched chat history${asked(a.query || a.subject || a.sender)}`, q: a.query || a.subject || a.sender || "" }),
   readmessage: () => ({ kind: "mail", summary: "Read a message" }),
   readattachment: () => ({ kind: "read", summary: "Read an attachment" }),
-  searchtasks: (a) => ({ kind: "task", summary: `Searched your tasks${asked(a.words)}`, doing: `Searching your tasks${asking(a.words)}` }),
+  searchtasks: (a) => ({ kind: "task", summary: `Searched your tasks${asked(a.words)}` }),
   person: (a) => ({ kind: "mail", summary: a.name ? `Looked up ${clip(a.name, 40)} in your mail` : "Looked up a person in your mail" }),
-  searchknowledge: (a) => ({ kind: "read", summary: `Searched your documents${asked(a.text)}`, doing: `Searching your documents${asking(a.text)}` }),
+  searchknowledge: (a) => ({ kind: "read", summary: `Searched your documents${asked(a.text)}` }),
   ownermemory: () => ({ kind: "data", summary: "Read what Taskuary has learned about you" }),
   calendar: () => ({ kind: "data", summary: "Looked at your calendar" }),
   listsystems: () => ({ kind: "data", summary: "Looked at your connected systems", link: { words: "connected systems", href: "#connections" } }),
@@ -314,7 +315,7 @@ const OWN = {
   remember: () => ({ kind: "data", summary: "Kept a fact you told it" }),
   persontasks: (a) => ({ kind: "read", summary: a.who ? `Looked up ${clip(a.who, 40)}'s other tasks` : "Looked up their other tasks" }),
   pastfigures: (a) => ({ kind: "read", summary: a.who || a.vendor_or_person ? `Looked up past figures for ${clip(a.who || a.vendor_or_person, 40)}` : "Looked up past figures" }),
-  pastwork: (a) => ({ kind: "read", summary: `Looked through your past work${asked(a.query)}`, doing: `Looking through your past work${asking(a.query)}` }),
+  pastwork: (a) => ({ kind: "read", summary: `Looked through your past work${asked(a.query)}` }),
   todos: () => ({ kind: "plan", summary: "Updated the to-do list" }),
   checkback: (a) => ({ kind: "task", summary: a.when ? `Set itself to look again ${clip(a.when, 30)}` : "Set itself to look again later" }),
   remind: (a) => ({ kind: "task", summary: a.when ? `Set a reminder for ${clip(a.when, 30)}` : "Set a reminder" }),
@@ -350,6 +351,20 @@ const API_HANDS = {
   browsersignup: () => ({ kind: "page", summary: "Sent the sign-up form", browser: true }),
   findtools: () => ({ kind: "plan", summary: "Looked for the right tool" }),
 };
+// THE HANDS A CODING TOOL HAS BESIDE FILES AND COMMANDS, by what each is for (2026-12-29: "BashOutput", "Ready to code?", "Create task: ..." stood as steps)
+const ran = (summary) => () => ({ kind: "run", summary }), plans = (summary) => () => ({ kind: "plan", summary });
+const CLI_HANDS = {
+  viewimage: (a) => ({ kind: "read", summary: named(fileOf(a)) ? `Looked at ${baseName(fileOf(a))}` : "Looked at a picture", file: fileOf(a) }),
+  findinpage: (a) => ({ kind: "page", summary: `Looked for ${quoted(a.pattern)} on ${a.url ? pageOf(a.url) : "the page"}`, host: hostOf(a.url) }),
+  bashoutput: ran("Checked on a command still running"), taskoutput: ran("Checked on work still running"), writestdin: ran("Checked on a command still running"),
+  killshell: ran("Stopped a command"), killbash: ran("Stopped a command"), taskstop: ran("Stopped work still running"),
+  monitor: (a) => ({ kind: "run", summary: a.description ? `Watched ${clip(a.description, 80)}` : "Watched for a change" }),
+  askuserquestion: plans("Asked you a question"), requestuserinput: plans("Asked you a question"), enterplanmode: plans("Started on a plan"), exitplanmode: plans("Finished its plan"),
+  taskcreate: (a) => ({ kind: "plan", summary: a.subject ? `Added to its to-do list: ${clip(a.subject, 70)}` : "Added to its to-do list" }),
+  taskupdate: plans("Updated its to-do list"), tasklist: plans("Checked its to-do list"), taskget: plans("Checked its to-do list"),
+  sendmessage: plans("Sent a message to another agent"), schedulewakeup: plans("Set itself to look again later"),
+  enterworktree: ran("Made a second checkout"), exitworktree: ran("Left its second checkout"), readlints: ran("Checked the code for problems"), guardianreview: plans("Had the step checked for risk"),
+};
 // A ROW ONCE DRAWN IS NEVER TAKEN AWAY (locked rule 10; the design judge, 2026-12-07: a second `propose` stood as a row over a waiting card, was
 // refused after his press and vanished, and the card moved up 26 px). One of Taskuary's own tools that answered with a refusal - {ok: false}, an
 // error - did nothing, and its row says so where it stands, quietly (`refused`: "not run"): never "failed", never the act it would have been
@@ -381,7 +396,7 @@ export const describeCall = (name, args = {}) => {
   // TASKUARY'S OWN TOOLS (agenttools.TOOLS), by what each one is for, BEFORE any guess from its arguments: a draft kept without them was
   // read as a command ("Running a command" for an email, 2026-11-17)
   const own = OWN[key(mcp ? mcp[2] : name)];
-  if (!mcp && API_HANDS[key(name)]) return API_HANDS[key(name)](a);
+  if (!mcp && (API_HANDS[key(name)] || CLI_HANDS[key(name)])) return (API_HANDS[key(name)] || CLI_HANDS[key(name)])(a);
   if (own && (!mcp || key(mcp[1]) === "taskuary")) return own(a);
   let kind = KIND[key(mcp ? mcp[2] : name)] || "";
   // ...a helper an ACP agent started names itself by where it runs (codex-acp's "Start subagent history_probe", agentPath /root/history_probe)
@@ -401,19 +416,19 @@ export const describeCall = (name, args = {}) => {
     const sh = { sh: unwrap(cmd).text };
     if (s && s.kind !== "run" && !((s.browser || s.vague) && a.description)) return s.browser || s.own || s.link || !SHELL_KINDS.has(s.kind) ? s
       : { ...s, ...sh, ...(a.description && (s.kind === "search" || / \d+ more$/.test(s.summary)) ? { words: clip(a.description) } : {}) };
-    if (a.description) return { kind: s?.browser ? "page" : s?.vague ? s.kind : "run", summary: clip(a.description), ...(s?.vague && s.asked ? { asked: s.asked } : {}), ...(s?.browser ? {} : { ...sh, words: clip(a.description) }) };
+    if (a.description) return { kind: s?.browser ? "page" : s?.vague ? s.kind : "run", summary: spoken(clip(a.description), "done"), doing: spoken(clip(a.description), "running"), ...(s?.vague && s.asked ? { asked: s.asked } : {}), ...(s?.browser ? {} : { ...sh, words: clip(a.description) }) };
     return { ...ranCmd(cmd, name), ...sh };
   }
-  if (kind === "read") { const f = fileOf(a); return { kind, summary: f ? readSaid(f) : "Read a file", file: f }; }
-  if (kind === "search") { const pat = a.pattern || a.query || a.regex; return { kind, summary: searched(pat), pattern: pat }; }
-  if (kind === "list") { const g = a.pattern || a.glob, d = a.path || a.dir_path || a.directory; return { kind, summary: g ? globSaid(g) : d ? `Listed the files in ${baseName(d)}` : "Listed the files" }; }
+  if (kind === "read") { const f = fileOf(a), said = f ? readSaid(f) : "Read a file"; return { kind, summary: f && a.from ? said.replace(/^Read /, `Read ${a.to ? `lines ${a.from} to ${a.to}` : `from line ${a.from}`} of `) : said, file: f }; }
+  if (kind === "search") { const pat = a.pattern || a.query || a.regex; return { kind, summary: searched(pat, a.path || a.dir_path, a.glob || a.include), pattern: pat }; }
+  if (kind === "list") { const g = a.pattern || a.glob, d = a.path || a.dir_path || a.directory; const inside = d && !/^\.{0,2}[\\/]*$/.test(d) && named(d) ? ` in ${baseName(d)}` : ""; return { kind, summary: g ? `${globSaid(g)}${inside}` : d ? `Listed the files in ${baseName(d)}` : "Listed the files" }; }
   if (kind === "web") { const q = a.query || a.q || a.search_term;
-    return { kind, summary: q ? `Searched the web for ${quoted(q)}` : "Searched the web", doing: q ? `Searching the web for "${clip(q, 60)}"` : "Searching the web", q }; }
+    return { kind, summary: q ? `Searched the web for ${quoted(q)}` : "Searched the web", q }; }
   if (kind === "page") { const u = a.url || firstUrl(a.prompt), at = pageOf(u);
     return { kind, summary: at ? `Read ${at}` : "Read a web page", doing: at ? `Reading ${at}` : "Reading a web page", host: hostOf(u) }; }
   if (kind === "edit" || kind === "write") {
     const changes = Array.isArray(a.changes) ? a.changes : [];
-    if (changes.length > 1) return { kind: "edit", summary: `Changed ${changes.length} files` };
+    if (changes.length > 1) return { kind: "edit", summary: changes.every((c) => named(c?.path)) ? `Edited ${andList([...new Set(changes.map((c) => baseName(c.path)))])}` : `Changed ${changes.length} files` };
     const f = fileOf(a) || changes[0]?.path || "";
     return { kind: "edit", summary: f ? `${kind === "write" ? "Wrote" : "Edited"} ${baseName(f)}` : "Changed a file", file: f };
   }
@@ -431,25 +446,31 @@ export const describeCall = (name, args = {}) => {
   // ...an ACP call named only by its title is in words already - the agent's own ("Checking the build output"), never "Used <them>"
   // - kept as its name (conversation.acp_steps) or beside the kind "other" (agents.ACPSteps)
   const titled = a.title || (/\s/.test(String(name || "").trim()) && !Object.values(a).some(Boolean) ? name : "");
-  if (!mcp && titled && ["other", key(titled)].includes(key(name))) return { kind: "tool", summary: clip(titled) };
+  if (!mcp && titled && ["other", key(titled)].includes(key(name))) return { kind: "tool", summary: spoken(clip(titled), "done"), doing: spoken(clip(titled), "running") };
   // anything else: its own name in words, and the one argument a person would want - a query, a host, a file
   const label = String(mcp ? mcp[2] : a.title || name || "a tool").replace(/[_-]+/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").trim();
   const target = a.query ? quoted(a.query) : hostOf(a.url) || (fileOf(a) ? baseName(fileOf(a)) : "");
   const card = mcp && key(mcp[1]) !== "taskuary" && CATALOGUE.find((c) => key(c.type) === key(mcp[1])), via = mcp ? (card ? sysName(card.type) : mcp[1].replace(/[_-]+/g, " ")) : "";
-  return { kind: "tool", summary: `Used ${label}${mcp ? ` (${via})` : ""}${target ? ` on ${target}` : ""}`,
-    ...(card ? { link: { words: via, href: `#connector=${card.type}` } } : {}) };
+  return { kind: "tool", summary: mcp ? through(label, via, target) : `Used ${label}${target ? ` on ${target}` : ""}`,
+    ...(card ? { link: { words: via.replace(/^./, (c) => c.toUpperCase()), href: `#connector=${card.type}` } } : {}) };
 };
+
+// A SERVER'S TOOL BY WHAT ITS NAME SAYS IT DOES (2026-12-29: "mcp__github__get_pull_request"): its verb first, where its name has one - "Looked up the
+// pull request in GitHub", "Created an issue in GitHub" - else its name as it is
+function through(label, server, target) {
+  const via = server.replace(/^./, (c) => c.toUpperCase()), all = label.toLowerCase().split(" ").filter((x) => x !== via.toLowerCase()), past = (x) => spoken(x.replace(/^./, (c) => c.toUpperCase()), "done");
+  // ...past a word that only says whose hand it is ("browser click")
+  const w = all.length > 1 && past(all[0]).toLowerCase() === all[0] && !/^new$/.test(all[0]) && past(all[1]).toLowerCase() !== all[1] ? all.slice(1) : all, [v = "", ...rest] = w, what = rest.join(" ");
+  const on = target ? (/^['“]/.test(target) ? ` for ${target}` : `: ${target}`) : "", many = /s$/.test(what) || !what;
+  if (/^(get|fetch|retrieve|read|describe|view|find|lookup|query)$/.test(v)) return `Looked up ${what ? `${many ? "" : "the "}${what}` : "data"} in ${via}${on}`;
+  if (/^(create|new)$/.test(v) && what) return `Created ${many ? "" : /^[aeiou]/.test(what) ? "an " : "a "}${what} in ${via}${on}`;
+  const said = v && past(v), known = said && said.toLowerCase() !== v;
+  return known ? `${said}${what ? ` ${many || /^(search|list)$/.test(v) ? "" : "the "}${what}` : ""} in ${via}${on}` : `Used ${via}: ${w.join(" ")}${on}`;
+}
 
 // WHAT IT IS DOING NOW, said as it happens (the owner, 2026-11-05: "look how other chat libraries show intermediately the tool calls"): a step's
 // own `doing` where its words differ ("Searching the web for "…""), else its summary's verb in the present - "Read notes.md" is "Reading notes.md"
-const ING = { Read: "Reading", Searched: "Searching", Wrote: "Writing", Edited: "Editing", Ran: "Running", Opened: "Opening", Looked: "Looking",
-  Listed: "Listing", Changed: "Changing", Typed: "Typing", Clicked: "Clicking", Used: "Using", Handed: "Handing", Updated: "Updating",
-  Checked: "Checking", Went: "Going", Reloaded: "Reloading", Scrolled: "Scrolling", Closed: "Closing", Pressed: "Pressing", Ticked: "Ticking",
-  Unticked: "Unticking", Chose: "Choosing", Uploaded: "Uploading", Saved: "Saving", Started: "Starting", Drafted: "Drafting", Marked: "Marking",
-  Filled: "Filling", Asked: "Asking", Showed: "Showing", Deleted: "Deleting", Moved: "Moving", Renamed: "Renaming", Copied: "Copying",
-  Thought: "Thinking", Laid: "Laying", Kept: "Keeping", Took: "Taking", Brought: "Bringing", Set: "Setting", Left: "Leaving", Told: "Telling",
-  Signed: "Signing", Sent: "Sending", Drew: "Drawing", Added: "Adding", Fetched: "Fetching", Pushed: "Pushing", Created: "Creating" };
-export const present = (s) => { const t = String(s || ""), m = /^([A-Z][a-z]+)\b/.exec(t); return m && ING[m[1]] ? ING[m[1]] + t.slice(m[1].length) : t; };
+export const present = (s) => tense(String(s || ""), "running");
 // the row's words: what it is doing while it runs, what it did once done
 export const stepLabel = (s) => (s?.status === "running" ? s.doing || present(s.summary) : s?.summary || "");
 
@@ -472,21 +493,32 @@ const oneLine = (sh) => {
   if (fed && !/^\S*(cat|tee)\b/.test(first)) return plural(fed[0].split("\n").length - 2, "line");
   return clip(first, 400) + (t.includes("\n") ? " …" : "");
 };
-// ...a hidden key is three dots there, and what the words already say of it is not said again ("Ran ledgerctl reconcile" `--month 2026-11`)
-export const lineOf = (step) => { const said = /^Ran (.+)$/.exec(activityLabel(step))?.[1] || "";
-  const line = (step.shs || [step.sh]).filter(Boolean).map(oneLine).filter(Boolean).join("   ").replace(HID, "•••");
-  return line === said || line === "•••" ? "" : said && line.startsWith(`${said} `) ? line.slice(said.length + 1) : line; };
+// ...AND ONLY WHERE THE WORDS ARE NO MORE THAN THE PROGRAM'S NAME (the owner, 2026-12-29, of every command standing beside its words: "very wide", "still
+// not clean"): "Ran ledgerctl reconcile" `--month 2026-11` - what tells one run of it from the next. Every other row's words say what it did, and the
+// command, whole, is behind the row. A hidden key is three dots
+export const lineOf = (step) => {
+  const line = (step.shs || [step.sh]).filter(Boolean).map(oneLine).filter(Boolean).join("   ").replace(HID, "•••"), t = activityLabel(step);
+  if (!line || line === "•••" || step.words || step.titled) return "";
+  if (/^(Ran|Running) a short command/.test(t)) return line;
+  const said = /^(?:Ran|Running) (.+)$/.exec(t)?.[1];
+  const i = said ? ` ${line}`.search(new RegExp(`(?<=[\\s\\\\/])${said.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} `)) : -1;
+  return i < 0 ? "" : line.slice(i + said.length).trim(); };
 
 // Keep the provider's full title in the disclosure.
 const HIDDEN = /^\[redacted:command\]$/;
 const HID = /\[redacted:[\w-]+\]/g;
-export function activityLabel(step) {
+// ...ONE THAT FAILED IS SAID AS THE TRY IT WAS (commandWords.attempt); where its words are the agent's own the row says it after them (`stumbled`)
+const fell = (step) => step.outcome === "failed" && !["running", "held", "refused", "recovered"].includes(step.status);
+export const activityLabel = (step) => { if (step.unfinished) return labelOf({ ...step, status: "running" }); const t = labelOf(step); return (fell(step) && attempt(t)) || t; };
+export const stumbled = (step) => fell(step) && !attempt(labelOf(step));
+function labelOf(step) {
   const text = stepLabel(step);
   const running = step.status === "running";
   if (step.status === "refused") return text;
+  if (step.spoke) return spoken(step.summary, step.status);
   if ((step.sh || step.code) && !step.titled) {
     const all = step.shs || [step.sh || step.code], times = step.n > 1 && all.length === 1 ? ` (${step.n} times)` : "";
-    if (step.words) return step.words + times;
+    if (step.words) return spoken(step.words, step.status) + times;
     // ...an old row's command, hidden whole: its key could not be told from the rest (chatlog._shown)
     if (HIDDEN.test(all.join("\n"))) return tense("Ran a command that holds a key", step.status) + times;
     const { said, more } = sayCommand(all.join("\n"), step.status || "done");
@@ -521,21 +553,32 @@ const inTitle = (raw) => { const t = String(raw || "").replace(/\s+/g, " ").trim
   return g ? { command: g[1], ...(g[2] ? { description: g[2] } : {}) } : null; };
 const agentWords = (e) => {
   const d = e.detail || {}, title = String(d.title || "").replace(/`/g, "").replace(/\s+/g, " ").trim();
-  if (!title || ownTool(e.name)) return null;
+  if (!title || ownTool(e.name) || CLI_HANDS[key(e.name)]) return null;
   const ours = describeCall(e.name, d.args || {});
   if (ours.kind === "helper") return null;                 // ...a helper's row reads by the work it was given, its steps under it (tidy)
   // ...and a browser call by what it acted on (browserStep, then the gate's own `did`): its title is the command (walk 11: "agent-browser click '@e79'")
   if (ours.browser) return null;
   // ...and a call whose title is its own command text said nothing of what it does (walk 16, Codex: rows read "$reply = @' Hi Erin ..."): ours
-  const cmd = flat([d.args?.command ?? d.args?.cmd ?? ""].flat().join(" ").replace(/`/g, "")), cut = title.replace(/(…|\.\.\.)$/, "").trim();
-  if (cmd && cut && (cmd.startsWith(cut) || title.includes(cmd) || title.includes(flat(unwrap(d.args.command ?? d.args.cmd).text)))) return null;
+  const byCommand = () => (KIND[key(e.name)] === "run" ? null : describeCall("Bash", d.args));          // ...a command is said by its own words, whatever kind it was filed as
+  const cmd = flat([d.args?.command ?? d.args?.cmd ?? ""].flat().join(" ").replace(/`/g, "")), cut = title.replace(/(…|\.\.\.)$/, "").trim(), bare = cmd && flat(unwrap(d.args.command ?? d.args.cmd).text.replace(/`/g, ""));
+  if (cmd && cut && (cmd.startsWith(cut) || bare.startsWith(cut) || title.includes(cmd) || title.includes(bare))) return byCommand();
   if (d.tool_kind === "execute" || cmd) {
     if (ONLY_RAN.test(title) || (cmd && RAN_ONE.test(title))) return null;
     const got = !cmd && inTitle(d.title); if (got) return describeCall("Bash", got);
+    // ...a command standing as its own title, with nothing beside it (Gemini's `npm test`): words of the agent's open with a capital
+    if (!cmd && !/^[A-Z][a-z]/.test(title) && sayCommand(title).said.length) return describeCall("Bash", { command: title });
   }
+  // ...A TITLE MADE OF THE TOOL AND WHAT IT WAS HANDED is said in our words, the call's own arguments first (callTitles.madeOf) - its row still its own
+  const made = madeOf(title, d.tool_kind), tool = made ? made.name : KIND[key(title)] || CLI_HANDS[key(title)] ? title : (key(title) === key(e.name) && !/\s/.test(title)) || serverOf(title) ? e.name : "";
+  if (tool) { if (cmd) return byCommand();
+    const given = Object.fromEntries(Object.entries(d.args || {}).filter(([k, v]) => v && k !== "title")), told = fileOf(given) || given.pattern || given.query || given.url;
+    // ...what the call was handed over what its title made of it, but for the lines it read, which only the title says
+    const got = describeCall(tool === "ls" && given.pattern ? "grep" : tool, { ...(told ? { from: made?.args.from, to: made?.args.to, changes: made?.args.changes } : made?.args), ...given, ...(!fileOf(given) && !made?.args.file_path && d.paths?.[0] ? { file_path: d.paths[0] } : {}) });
+    return { ...got, doing: got.doing || present(got.summary), titled: true, file: got.file || (d.paths || [])[0] || "" }; }
+  // ...else they are the agent's own words, kept as it wrote them; the row says them in its own tense (activityLabel), but for two that may name a thing
   const kind = ACP_KIND[d.tool_kind] || ours.kind || "tool", summary = title;
   const chips = [...new Set((d.paths || []).map(baseName).filter(Boolean))].filter((b) => !summary.includes(b)).slice(0, 3);
-  return { kind, summary, doing: summary, titled: true, ...(cmd ? { sh: unwrap(d.args.command ?? d.args.cmd).text } : {}), file: (d.paths || [])[0] || "", ...(kind === "run" ? { code: summary } : {}), ...(chips.length ? { chips } : {}) };
+  return { kind, summary, doing: summary, titled: true, spoke: !!cmd || /^\w+ing\b/.test(title) || title.split(" ").length > 2, ...(cmd ? { sh: unwrap(d.args.command ?? d.args.cmd).text } : {}), file: (d.paths || [])[0] || "", ...(kind === "run" ? { code: summary } : {}), ...(chips.length ? { chips } : {}) };
 };
 
 // a mail search's own answer says how many it found - read off the JSON it returned, when it is JSON
@@ -572,7 +615,8 @@ const RETRY = /^Can't reach Claude's servers right now/;      // agents._live_li
 const MACHINERY = new Set(stepKinds.machinery);
 // ...and a shell line of Taskuary's own that is no step either - a tick (stepkinds.json `commands`): a to-do ticked is never narrated
 const TICK = new RegExp(stepKinds.commands, "i");
-export function stepsOf(trace, { keepStart = true } = {}) {
+// `broke`: its turn was stopped or failed, so a call with no end was cut off in the middle - never "Pushed main to origin" over a push nobody saw land
+export function stepsOf(trace, { keepStart = true, broke = false } = {}) {
   const events = trace || [];
   // A structured backend says everything twice: its tool call and text as events, and the same again as readable `live` lines for
   // the terminal pane. Only a CLI that streams nothing structured is read off its lines - decided over the whole trace, not by
@@ -608,13 +652,15 @@ export function stepsOf(trace, { keepStart = true } = {}) {
       const step = { id, ...d, tool: e.name, raw: rawOf(e.name || "tool", args), output: String(e.detail?.output || ""), status: "running", own: ownTool(e.name),
         ...(e.detail?.outcome ? { outcome: e.detail.outcome } : {}), ...(e.detail?.why ? { why: e.detail.why } : {}), ...(e.detail?.times > 1 ? { times: e.detail.times } : {}),
         // ...the agent's own id for the call
-        ...(e.detail?.call ? { call: e.detail.call } : {}), ...(e.detail?.at ? { at: e.detail.at } : {}), ...(e.detail?.cut ? { cut: e.detail.cut, more: e.detail.more } : {}),
-        ...(d.kind === "helper" && args.description ? { task: clip(args.description, 70) } : {}) };
+        ...(e.detail?.call ? { call: e.detail.call } : {}), ...(e.detail?.at ? { at: e.detail.at } : {}), ...(e.detail?.end ? { end: e.detail.end } : {}), ...(e.detail?.cut ? { cut: e.detail.cut, more: e.detail.more } : {}),
+        ...(d.kind === "helper" ? { task: args.description ? clip(args.description, 90) : "", said: e.detail?.said || "" } : {}) };
       // A HELPER'S OWN CALLS GO UNDER ITS ROW (the owner, 2026-11-06: "it's spinning but not the last thing ... shouldn't it be in order? unless
       // it's in parallel"): a call naming the helper call it runs under (`parent`: stream-json's parent_tool_use_id, ACP's parentToolUseId)
       // is that helper's step, never one of the main agent's interleaved with it
+      // ...by the agent's own id for it: a row of the chat goes by its key in the log, and a helper's steps named a call no row answered to -
+      // each stood loose among the main agent's (2026-12-29)
       const host = e.detail?.parent && byId.get(e.detail.parent);
-      byId.set(id, step);
+      byId.set(id, step); if (step.call) byId.set(step.call, step);
       if (host) (host.kids ||= []).push(step); else steps.push(step);
     } else if (e.type === "tool_result") {
       const step = byId.get(e.detail?.tool_call_id || e.name);
@@ -628,7 +674,7 @@ export function stepsOf(trace, { keepStart = true } = {}) {
         if (typeof label === "string") step.summary = `Read ${label}`;
       }
       if (step.erred) continue;
-      if (e.detail?.never) step.never = true;
+      if (e.detail?.never) { step.never = true; step.end = Infinity; if (broke) step.unfinished = true; }           // ...it ended with its turn: what ran beside it still did (`beside`)
       // ...one held at its card waits for his press - never failed, never done before he pressed (chatStream.eventsOf)
       // ...but the call that raised that card itself did what it says (walk 38: "held for your press" over a question): only a step Taskuary held is held
       if (e.detail?.held) { if (e.detail.held === "raised") step.status = "done"; else [step.status, step.summary] = ["held", HELD_SAY]; continue; }
@@ -684,22 +730,43 @@ export function stepsOf(trace, { keepStart = true } = {}) {
       else if (succeeded.has(key)) { s.status = "recovered"; s.summary = s.did || s.summary; }
     }
   }
-  // ...and a call STILL AT WORK while a later one already finished runs ALONGSIDE them - in parallel, said so; steps stay in the order they began
-  const lastFinished = steps.findLastIndex((s) => "raw" in s && s.status !== "running");
-  for (let i = 0; i < lastFinished; i++) {
-    const s = steps[i];
-    if (s.status === "running" && "raw" in s) s.alongside = true;
-  }
+  // ...and a call STILL AT WORK has no end yet, whatever its turn does next (`beside`)
+  for (const s of byId.values()) if (s.status === "running") s.end = Infinity;
   // ...and WHAT IT SAID STAYS WHERE IT SAID IT, at work and filed alike: the answer's own repeat of it is the server's to leave out (chatlog `tail`)
   return group(steps).map(tidy);
 }
-const tidy = ({ src, raw, output, live, q, host, file, pattern, count, asked, retry, kids, task, never, stem, ...s }) => {
-  if (s.kind !== "helper" || !(kids?.length || task)) return s;
-  // ...a helper reads by its own work: at it, "Handing part of the work to a helper: …"; done, the work itself in plain words - "Fetch Boston
-  // catering prices · 4 steps" (walk 5, 2026-11-19: "helper: … (done)" said the machinery, not the work) - its steps under it
-  const ks = kids?.length ? group(kids).map(tidy) : [], n = ks.filter(isWork).length;
-  const summary = s.status === "running" ? s.summary : `${task || "Part of the work"}${s.status === "error" ? " - it did not finish" : ""}${n ? ` · ${plural(n, "step")}` : ""}`;
-  return { ...s, summary, ...(ks.length ? { kids: ks } : {}) };
+const tidy = ({ src, raw, output, live, q, host, file, pattern, count, asked, retry, kids, task, never, stem, said, ...s }) => {
+  if (s.kind !== "helper") return s;
+  // ...a helper reads by its own work, at it and done alike (walk 5, 2026-11-19: "helper: … (done)" said the machinery, not the work), its steps
+  // under it, what it is at or what it found on the line below (helperLine)
+  const summary = task || s.summary, report = s.status === "running" ? "" : said || firstSaid(output);
+  return { ...s, summary, doing: task || s.doing, spoke: !!task, ...(report ? { report } : {}), ...(kids?.length ? { kids: group(kids).map(tidy) } : {}) };
+};
+// what a report opens on: its first line of words, its marks off - never a heading over them
+const firstSaid = (text) => { const ls = String(text || "").split(/\r?\n| ⏎ /).map((l) => l.trim()).filter((l) => /[\p{L}\p{N}]/u.test(l) && !/^(```|#|\|)/.test(l));
+  return clip((ls[0] || "").replace(/^([-*•]|\d+[.)])\s+/, "").replace(/\*\*|__|`/g, ""), 160); };
+// WHAT A HELPER IS AT, or what it came back with, and how much it did: the line under its name. `on`: its turn is still at work
+export const helperLine = (s) => {
+  const ks = (s.kids || []).filter(isWork), n = ks.reduce((t, k) => t + (k.n || 1), 0), now = s.status === "running" ? ks.findLast((k) => k.status === "running") || ks.at(-1) : null;
+  const what = now ? activityLabel(now).replace(/^[A-Z](?![A-Z])/, (c) => c.toLowerCase()) : s.status === "running" ? "starting" : s.status === "error" || s.outcome === "failed" ? "it did not finish" : s.report || "";
+  return [what, n ? plural(n, "step") : ""].filter(Boolean).join(" · ") || "done";
+};
+
+// WHAT RAN SIDE BY SIDE (the owner, 2026-12-29: "a better way of showing what's running, especially things running in parallel"): rows next to each
+// other where each began before one above it had ended, read off the server's own clock (`at`, `end`: chatlog) - so it reads the same while they
+// work, once they are done and after a reload, and no row moves for it. -> each row's place in its run, null for one that ran alone
+const APART = 0.1;            // ...seconds: a call told of in the beat its last one ended followed it
+export const beside = (steps) => {
+  const out = steps.map(() => null), on = (s) => s.status === "running";
+  for (let i = 0; i < steps.length;) {
+    let j = i + 1, till = steps[i].at ? steps[i].end || 0 : 0;
+    for (; j < steps.length && steps[j].at && steps[j].at < till - APART; j += 1) till = Math.max(till, steps[j].end || 0);
+    const run = steps.slice(i, j), many = (rs) => rs.reduce((n, s) => n + (s.n || 1), 0);
+    if (run.length > 1) run.forEach((s, k) => { out[i + k] = { first: !k, last: k === run.length - 1, n: many(run), done: many(run.filter((x) => !on(x))), live: run.some(on),
+      helpers: run.every((x) => x.kind === "helper"), at: run[0].at, end: till }; });
+    i = j;
+  }
+  return out;
 };
 
 // ── consecutive calls of one kind read as one line ───────────────────────────────────────────────
@@ -744,8 +811,8 @@ function group(steps) {
   for (let i = 0; i < steps.length;) {
     const s = steps[i];
     if (!("raw" in s) || s.kids?.length) { out.push(s); i += 1; continue; }
-    let j = i + 1;
-    while (j < steps.length && "raw" in steps[j] && !steps[j].kids?.length && steps[j].kind === s.kind
+    let j = i + 1, end = s.end || 0;
+    while (j < steps.length && s.kind !== "helper" && !(steps[j].at && steps[j].at < end - APART) && "raw" in steps[j] && !steps[j].kids?.length && steps[j].kind === s.kind
            // ..."(2 times)" only for the same command: two scripts of one length are two - and a call the agent titled stands as its own row,
            // in its own words, never merged into ours ("Read a.ts, b.ts and 2 more"): only the same title again is "(2 times)"
            // ...and only calls of ONE tool: a kind is a guess, a tool is what it is (walk 2: a read of his documents joined "Read 2 files")
@@ -754,14 +821,14 @@ function group(steps) {
                || (steps[j].summary === s.summary && (s.kind !== "run" || steps[j].raw === s.raw))
                || (s.kind === "mail" && s.q !== undefined && steps[j].q !== undefined))
            // ...and a call that did nothing never joins one that did: each reads its own outcome
-           && idle(steps[j]) === idle(s)) j += 1;
+           && idle(steps[j]) === idle(s)) { end = Math.max(end, steps[j].end || 0); j += 1; }
     const run = steps.slice(i, j);
     const summary = run.length > 1 ? together(run) : null;
     // ...and a run still under way is doing its NEWEST call: "Reading 3 files" said less than "Reading BudgetTable.js"
     const last = run[run.length - 1], doing = last.status === "running" ? last.doing || present(last.summary) : present(summary || "");
     // ...KEYED BY ITS FIRST CALL, whatever joins it after (the owner, 2026-11-23: Zed, Toad keep a row's key for good): keyed by every call in it,
     // the row was a new one each time the run grew - drawn again from nothing, its open output shut - `n` says how many it holds
-    if (run.length > 1 && summary) out.push({ ...s, ...(s.sh && run.some((x) => x.sh !== s.sh) ? { shs: [...new Set(run.map((x) => x.sh))], words: undefined } : {}), id: s.id, n: run.length, summary: withCount(summary, run), doing, status: statusOf(run), detail: run.map(detailOf).join("\n\n"), ...cutOf(run),
+    if (run.length > 1 && summary) out.push({ ...s, unfinished: run.some((x) => x.unfinished) || undefined, ...(s.sh && run.some((x) => x.sh !== s.sh) ? { shs: [...new Set(run.map((x) => x.sh))], words: undefined } : {}), id: s.id, n: run.length, summary: withCount(summary, run), doing, status: statusOf(run), ...(s.at ? { end: run.every((x) => x.end) ? Math.max(...run.map((x) => x.end)) : undefined } : {}), detail: run.map(detailOf).join("\n\n"), ...cutOf(run),
       // ...and the server's why of the newest try that failed rides on the merged row (say.step_why) - the page's reading is the fallback only
       ...(run.some((x) => x.why) ? { why: run.filter((x) => x.why).at(-1).why } : {}) });
     else for (const x of run) out.push({ ...x, summary: withCount(x.summary, [x]), detail: detailOf(x), ...cutOf([x]), ...(x.status === "running" && x.output ? { tail: tailOf(x.output) } : {}) });

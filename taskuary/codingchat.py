@@ -15,6 +15,7 @@ from pathlib import Path
 from loguru import logger
 
 from . import session_artifacts, sessionrecord
+from .acphelpers import parent_of
 
 ACP_KEEP = 20000                  # the newest updates kept per session: message chunks arrive a token at a time
 OUT_KEEP = 8000                   # the characters of one tool's output kept: the page shows 1,500 of it (agentSteps.detailOf)
@@ -198,7 +199,7 @@ def _local(steps: list) -> list: return [{**s, 'at': sessionrecord._local(s['at'
 
 def _worded(ups: list) -> list:
     "Each run of the agent's words ONE update, as written: a message streams a token at a time."
-    words = lambda u: u.get('sessionUpdate') == 'agent_message_chunk' and (u.get('content') or {}).get('type') == 'text'
+    words = lambda u: u.get('sessionUpdate') == 'agent_message_chunk' and (u.get('content') or {}).get('type') == 'text' and not parent_of(u)
     out = []
     for u in ups:
         if words(u) and out and words(out[-1]): out[-1] = {**out[-1], 'content': {'type': 'text', 'text': out[-1]['content']['text'] + str(u['content'].get('text') or '')}}

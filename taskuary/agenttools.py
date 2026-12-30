@@ -61,9 +61,11 @@ TOOLS = {
     'read_chat_history': ('read', "Search live Microsoft Teams work or school chats and watched Slack, Discord, Google Chat, Matrix, "
                                   "Mattermost and Rocket.Chat rooms. Read-only. Filter by connector_id, sender (sometimes a user ID), "
                                   "subject (room or chat title), query words and inclusive YYYY-MM-DD dates. To continue pass page alone, "
-                                  "even after an empty page. A narrow date range returns the conversation around a match.",
+                                  "even after an empty page. For historical Teams meeting or call transcripts use transcript=list "
+                                  "with since/until (max 31 days), then transcript=<returned ID> with the same dates and connector_id. "
+                                  "Requires Teams Inbound > Finished meetings. Use offset to continue the text.",
                           _S({'connector_id': _INT, 'query': _STR, 'sender': _STR, 'subject': _STR, 'since': _STR, 'until': _STR,
-                              'page': _STR, 'limit': _INT}), ('GET', '/api/agent/messages')),
+                              'page': _STR, 'limit': _INT, 'transcript': _STR, 'offset': _INT}), ('GET', '/api/agent/messages')),
     # ...AND THE MAILBOX ITSELF (the owner, 2026-12-02, to "one mailbox read tool (any folder, any date range) for every agent": "Yes") - the
     # one read the Advisor and the Assistant take too (mailboxread)
     'read_mailbox': ('read', "Read the owner's connected mailboxes themselves (Outlook, Gmail, IMAP) - not Taskuary's saved copy: any folder, "
@@ -1992,6 +1994,10 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         from . import chatread
         filters = {k: a[k] for k in TOOLS[name][2]['properties'] if a.get(k) is not None}
     if name == 'read_chat_history':
+        if filters.get('transcript'):
+            return _out(chatread.transcripts(store, tid, **filters), fence_it=True)
+        filters.pop('transcript', None)
+        filters.pop('offset', None)
         return _out(chatread.read(store, tid, **filters)
                     or 'No enabled chat history source for this task. Search saved messages instead.', fence_it=True)
     if name == 'search_messages':

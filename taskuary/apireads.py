@@ -330,7 +330,7 @@ def call(t: str, cfg: dict, key: str, path: str, params: dict | None = None, bod
     else: body = None
     if t == 'gohighlevel':
         location = _names('{location_id}', f)
-        if bare == '/workflows': h['Version'] = 'v4'
+        if bare == '/workflows': h['Version'] = '2021-07-28'
         query = parse_qsl(urlsplit(path).query, keep_blank_values=True)
         if post:
             if not isinstance(body, dict): raise NotARead('GoHighLevel contact search needs a JSON object')
@@ -352,6 +352,13 @@ def call(t: str, cfg: dict, key: str, path: str, params: dict | None = None, bod
     if s.get('local_tls') and urlsplit(url).hostname in ('localhost', '127.0.0.1', '::1'): kw['verify'] = False
     r = (sent(s, requests.post, url, **({'data': body} if s.get('body_as') == 'form' else {'json': body}), **kw) if post
          else sent(s, requests.get, url, **kw))
+    # Only a missing list route merits a version retry. Never replay writes or mask access errors.
+    if t == 'gohighlevel' and not post and bare == '/workflows' and r.status_code == 404:
+        kw['headers'] = {**kw['headers'], 'Version': 'v4'}
+        r = sent(s, requests.get, url, **kw)
+        if r.status_code == 404:
+            raise RuntimeError('GoHighLevel GET /workflows returned 404 on 2021-07-28 and v4. Check the location and '
+                               'workflows.readonly scope. This does not establish whether workflow creation is supported.')
     if raw and r.status_code in (301, 302, 303, 307, 308) and str(r.headers.get('Location') or '').startswith('https://'):
         r = sent(s, requests.get, r.headers['Location'], timeout=TIMEOUT * 4, allow_redirects=False)
     if r.status_code >= 300 or refused(s, r): raise answered(s, a, r)      # ...a vendor that says no with a 200 too

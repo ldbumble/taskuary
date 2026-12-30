@@ -5016,12 +5016,10 @@ const ChatGptSignIn = ({ conn, cfg, reload }) => {
   );
 };
 
-// AADSTS900971 "No reply address provided": Microsoft's page stopped at the organisation's approval step - for a person signing in, or
-// for an admin who opened an older approval link: v2.0/adminconsent, which returns only to a Web reply URL, never the app's desktop
-// one. The link is now the authorize page with prompt=admin_consent (msauth.admin_consent_url)
+// A desktop sign-in redirect alone may not be accepted for tenant-wide consent.
 const NO_REPLY = /AADSTS900971/;
 export const msSays = (d) => NO_REPLY.test(d || "") ? "Microsoft stopped at your organisation's approval step (error AADSTS900971, \"No reply address provided\") - "
-  + "your IT admin approves Taskuary once with the link below, then sign in again." : d;
+  + "ask your IT admin to check the Web redirect URI or grant consent in Microsoft Entra, then sign in again." : d;
 const STALL_MS = 90 * 1000;
 // Publisher verification changes the starting choice only for unconfigured cards.
 export const msStartsShared = (conn, cfg) => conn.MsApp === "acropora" ||
@@ -5310,7 +5308,8 @@ export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false }
             app's API permissions page does the same. Then click Sign in with Microsoft again.
           </Typography>
           <Typography variant="caption" data-tq-ms-no-reply="" sx={{ color: DIM, lineHeight: 1.5 }}>
-            Your admin saw error AADSTS900971 ("No reply address provided")? Their link came from an older Taskuary - send them this one.
+            For AADSTS900971, ask the app administrator to check the Web redirect URI (http://localhost/api/ms/callback)
+            or grant consent in Microsoft Entra under API permissions.
           </Typography>
           <Box sx={{ display: "flex", gap: 0.5, alignItems: "center" }}>
             <CopyValue value={adminUrl} label="Copy the link" style={{ flex: 1, minWidth: 0 }}><Typography component="span" sx={{ ...mono, fontSize: 11, color: INK, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{adminUrl}</Typography></CopyValue>
@@ -5442,9 +5441,11 @@ const MeetingsRow = ({ conn, reload }) => {
   return (
     <Box data-tq-meetings="">
       {!MEETINGS_ONLY.includes(conn.Type) && <RoleRow on={on} onToggle={teams ? flip : () => toggle("trigger")} label="Finished meetings"
-        desc={`Each meeting that finishes from now on comes in once, with its transcript, and opens one task.${teams ? " Your Microsoft 365 admin has to approve reading transcripts first." : ""}`} />}
+        desc={`Each meeting that finishes from now on comes in once, with its transcript, and opens one task.${teams ? " Your Microsoft 365 admin must approve transcript access. Agents with tool access can also look up earlier Teams meetings on request." : ""}`} />}
       {teams && on && (link
-        ? <Typography variant="body2" sx={{ mt: 1, color: DIM, wordBreak: "break-all" }}>Send this to your Microsoft 365 admin: <a href={link} target="_blank" rel="noreferrer">{link}</a></Typography>
+        ? <Typography variant="body2" sx={{ mt: 1, color: DIM, wordBreak: "break-all" }}><a href={link} target="_blank" rel="noreferrer">Open Microsoft admin approval</a> · <CopyValue value={link} label="Copy the link">Copy link</CopyValue>
+          <br />If Microsoft reports AADSTS900971, ask the app administrator to check the Web redirect URI
+          (http://localhost/api/ms/callback) or grant consent in Microsoft Entra under API permissions.</Typography>
         : <Button size="small" onClick={approve} sx={{ mt: 1 }}>Get the admin approval link</Button>)}
       {err && <Typography variant="caption" sx={{ color: "var(--tq-danger, #6b2733)", display: "block" }}>{err}</Typography>}
       {cfg.meetings_note && <Typography variant="caption" sx={{ color: DIM, display: "block", mt: 1, lineHeight: 1.5 }}>Meetings: {cfg.meetings_note}</Typography>}

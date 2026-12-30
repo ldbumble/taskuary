@@ -73,13 +73,14 @@ export function BrowseFrame({ title, area = "", summary, sections = [], section,
   const chips = useRef(null), many = sections.length > MANY, lit = useRef(null);
   const [expanded, setExpanded] = React.useState(false);
   const compact = area === "connections" && many && !folded;
+  const slides = many && !folded && !compact;
   const visibleSections = compact && !expanded
     ? sections.filter((s, i) => i < 4 || s.key === section)
     : sections;
   useLayoutEffect(() => {
     const box = chips.current;
     const place = (behavior) => {
-      if (!many || !box) return;
+      if (!slides || !box) return;
       edges(box);
       const chip = box.querySelector('[aria-pressed="true"]');
       if (!chip || box.scrollWidth <= box.clientWidth + 1) return;
@@ -89,12 +90,12 @@ export function BrowseFrame({ title, area = "", summary, sections = [], section,
     place(lit.current === folded && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto");
     lit.current = folded;
     // ...and again when the row's own width changes: a phone turned on its side, a window drawn narrow
-    if (!many || !box || typeof ResizeObserver === "undefined") return;
+    if (!slides || !box || typeof ResizeObserver === "undefined") return;
     let width = box.clientWidth;
     const seen = new ResizeObserver(() => { if (box.clientWidth !== width) { width = box.clientWidth; place("auto"); } });
     seen.observe(box);
     return () => seen.disconnect();
-  }, [many, section, folded, sections.length]);
+  }, [slides, section, folded, sections.length]);
   return (
     <Box ref={root} data-tq-view-label={detail ? openLabel : where} sx={{ display: "flex", flexDirection: "column", gap: 1.25, scrollMarginTop: "54px" }}>
       {/* 1. sections */}
@@ -113,7 +114,7 @@ export function BrowseFrame({ title, area = "", summary, sections = [], section,
         {!!sections.length && (
           // ...the shelves (each with its count) and the presses that make a new one (none) each a group that wraps as one: "+ New skill"
           // stood alone on a line of its own under the other three (the walk, 2026-11-21)
-          <Box ref={chips} onScroll={many ? (e) => edges(e.currentTarget) : undefined} data-tq-browse-chips={many && !folded ? "slides" : ""} sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 1.5, ...(many && !folded && !compact ? slideSx : {}) }}>
+          <Box ref={chips} onScroll={slides ? (e) => edges(e.currentTarget) : undefined} data-tq-browse-chips={slides ? "slides" : ""} sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 1.5, ...(slides ? slideSx : {}) }}>
             {/* ...and a group with nothing in it is not drawn: empty, it still took its gap - Settings' chips stood 8px off the page's edge */}
             {[true, false].filter((shelf) => visibleSections.some((s) => (!folded || s.key === section) && (s.n != null) === shelf)).map((shelf) => <Box key={String(shelf)} data-tq-browse-group={shelf ? "shelves" : "new"} sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
               {visibleSections.filter((s) => (!folded || s.key === section) && (s.n != null) === shelf).map((s) => (

@@ -16,7 +16,7 @@ test("Settings, Connections, Hub and Reports search with the one box", () => {
 });
 
 test("a group of chips with nothing in it is not drawn, so the first chip stands on the page's edge", () =>
-  assert.match(src("CanvasBrowse.jsx"), /\[true, false\]\.filter\(\(shelf\) => sections\.some\(/));
+  assert.match(src("CanvasBrowse.jsx"), /\[true, false\]\.filter\(\(shelf\) => visibleSections\.some\(/));
 
 test("the search for everything knows the page under it, and offers what that page is made of first", () => {
   const here = (hash) => groupsHere(hash)[0];

@@ -314,6 +314,14 @@ test("a new email identifies its mode once and counts both visible and blind cop
   assert.match(threaded, /data-tq-card-view="email-thread"/);
 });
 
+test("a delivery receipt replaces the optimistic sent text", async () => {
+  const { card } = await P;
+  const html = card(reply({ Status: "approved", FinalText: "Text from the delivery receipt." }),
+    { went: { text: "Original approval text." } });
+  assert.match(html, /Text from the delivery receipt/);
+  assert.doesNotMatch(html, /Original approval text/);
+});
+
 test("a sent email keeps Change, Cc and Bcc's room unseen, and its Attach stood in its foot", async () => {
   const { card } = await P, d = { channel: "email", to: ["erin@northwind.example"], subject: "Re: Plans", attachments: [{ name: "plans.pdf", size: 2048 }] };
   const went = card(reply({ Status: "approved", FinalText: "Thanks Erin.", DecidedAt: "2026-11-24 09:05:00", Deliver: JSON.stringify(d) }));

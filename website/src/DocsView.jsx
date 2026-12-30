@@ -33,6 +33,9 @@ const DOCS = {
   // stays in code and is not in it. The meter keeps it short (doclimits: selfclose.AGENTS_CHARS)
   agents: { label: "AGENTS.md", icon: <SmartToyIcon sx={{ fontSize: 19, color: "var(--tq-link, #55697a)" }} />,
     blurb: "How every agent works (read by every agent). Every agent, on every AI, reads it at its next turn - keep it to a few general sentences. Blank it to restore the default." },
+  // THE COORDINATOR'S ARE A FILE OF THEIR OWN (the owner, 2026-12-30: "is the instructions to coordinator in a new file agentsmeta.md")
+  agentsmeta: { label: "AGENTSMETA.md", icon: <SmartToyIcon sx={{ fontSize: 19, color: "var(--tq-link, #55697a)" }} />,
+    blurb: "How the coordinator works: the one you talk to in MetaChat, who walks you through your day and passes your words to the agents. It reads this at its next turn. Blank it to restore the default." },
   job: { label: "JOB.md", icon: <WorkOutlineIcon sx={{ fontSize: 19, color: "var(--tq-link, #55697a)" }} />,
     blurb: "What your job IS — the mission, the responsibilities, who you serve, the cadences the month runs on, the decisions that are yours and the ones you hand up. SOUL.md says how the funnel behaves; this is what it is protecting. Triage, the chat and the morning brief weigh what matters by it; working agents never see it. Write it yourself, or Generate from history reads it out of three months of your mail, both directions." },
   triage: { label: "TRIAGE.md", icon: <FilterAltIcon sx={{ fontSize: 19, color: "var(--tq-link, #55697a)" }} />,

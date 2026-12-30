@@ -371,7 +371,7 @@ def test_words_passed_on_are_kept_behind_a_strangers_trust(w):
 def brain(*answers):
     "A stand-in for the Assistant's model: each call gives the next answer, the last one again after that."
     from taskuary import metawalk
-    left = list(answers); return lambda system, user, **kw: '{}' if system == metawalk.LEAVES else left.pop(0) if len(left) > 1 else left[0]          # ...whether his line moves his walk is asked first, and these lines do not
+    left = list(answers); return lambda system, user, **kw: left.pop(0) if len(left) > 1 else left[0]          # ...whether his line moves his walk is asked first, and these lines do not
 def call(tid, text='add the date', tool='agent.tell'): return 'On it.\nCALL: ' + json.dumps({'kind': tool, 'params': {'ref': metachat.task_ref(tid), 'text': text}})
 def lines(s, tid): return [general.his_line(r)['text'] for r in rows(s, tid)]
 SENT = 'has', 'waiting', 'stopped'       # ...with no AI connected here, the turn that took it may have failed by the read
@@ -401,7 +401,7 @@ def fails(s, lid, line, tid, files=()):
     with mock.patch.object(general, 'to_agent', side_effect=RuntimeError('no road')): metachat.turn(s, lid, line, list(files), llm=brain(call(tid)))
 
 
-@pytest.mark.parametrize('kind, p, as_', [('regular_agent', {}, 'general'), ('coding_agent', {}, 'coding'), ('task.create_from_text', {'kind': 'general'}, 'general')])
+@pytest.mark.parametrize('kind, p, as_', [('regular_agent', {}, 'general'), ('task.create_from_text', {'kind': 'agent'}, 'general'), ('coding_agent', {}, 'coding'), ('task.create_from_text', {'kind': 'general'}, 'general')])
 def test_words_about_no_task_he_has_start_one_with_his_words_and_say_where(w, kind, p, as_):
     s, c = w; pdf = paper(); made = []
     def handoff(store, text, k, *a, said=None, files=None, **kw): made.append((said, k, files)); return {'taskId': task(store, 'Look into the hall')}
@@ -436,9 +436,9 @@ def test_a_decision_that_says_no_new_job_goes_to_the_task_before_him(w):
     s, c = w; tid = task(s, 'Offsite agenda'); email(s, c, tid, 'gail@northwind.example', '09:00'); from taskuary import metawalk
     with mock.patch.object(concierge, 'brain', lambda *a, **k: None): c.post('/api/metachat/focus', json={'do': 'begin'}); at = metawalk.state(s)['focus'] or metawalk.advance(s) or metawalk.state(s)['focus']
     said = 'CALL: ' + json.dumps({'kind': 'regular_agent', 'params': {'text': 'x', 'new': False}})
-    with mock.patch.object(concierge, 'handoff_task', side_effect=AssertionError('new work')), mock.patch.object(metachat, '_send') as sent: metachat.turn(s, 'l1', 'did they ask for lunch?', at=at, llm=lambda system, *a, **k: '{}' if system == metawalk.LEAVES else said)
+    with mock.patch.object(concierge, 'handoff_task', side_effect=AssertionError('new work')), mock.patch.object(metachat, '_send') as sent: metachat.turn(s, 'l1', 'did they ask for lunch?', at=at, llm=lambda system, *a, **k: said)
     assert sent.call_args[0][2] == tid
-    with mock.patch.object(concierge, 'handoff_task', side_effect=AssertionError('new work')), mock.patch.object(metachat, '_send') as sent: metachat.turn(s, 'l2', 'did they ask for lunch?', llm=lambda system, *a, **k: '{}' if system == metawalk.LEAVES else said)
+    with mock.patch.object(concierge, 'handoff_task', side_effect=AssertionError('new work')), mock.patch.object(metachat, '_send') as sent: metachat.turn(s, 'l2', 'did they ask for lunch?', llm=lambda system, *a, **k: said)
     assert not sent.called and '#new-task' in read(c)['talk'][-1]['text'], 'nothing before him: New is offered with his words, and nothing is started'
 
 
@@ -452,7 +452,7 @@ def test_a_task_and_the_line_it_came_from_are_kept_together_or_not_at_all(w):
 def test_a_file_he_adds_under_a_question_is_no_answer_a_quick_model_gives_for_him(w):
     s, c = w; tid = task(s, 'Renew the plan'); question(s, c, tid, '09:00'); c.post('/api/metachat/focus', json={'do': 'begin'}); from taskuary import metawalk
     with mock.patch.object(concierge, 'brain', lambda *a, **k: None): f = metawalk.state(s)['focus'] or metawalk.advance(s) or metawalk.state(s)['focus']
-    metachat.turn(s, 'l1', 'is this the cheaper one?', [paper()], at=f, llm=lambda system, *a, **k: '{"answers": true}' if system == metawalk.LEAVES else 'It is.')
+    metachat.turn(s, 'l1', 'is this the cheaper one?', [paper()], at=f, llm=lambda system, *a, **k: 'It is.')
     assert read(c)['decisions'][0]['kind'] == 'question' and [r.get('text') or r['d']['kind'] for r in read(c)['talk'][-3:]] == ['question', 'is this the cheaper one?', 'It is.']
 
 
@@ -478,6 +478,12 @@ def test_a_task_it_names_that_is_not_there_starts_no_new_one(w, kind):
     s, c = w; n = len(s.list_tasks())
     with mock.patch.object(concierge, 'handoff_task', side_effect=AssertionError('new work')): metachat.turn(s, 'l1', 'have them add dinner', llm=brain('CALL: ' + json.dumps({'kind': kind, 'params': {'ref': 'TQ-9999', 'text': 'x'}}), 'DECIDE: ' + json.dumps({'verb': kind, 'on': 'TQ-9999'}), 'Which task do you mean?'))
     assert len(s.list_tasks()) == n
+
+
+def test_a_job_on_a_task_he_has_goes_to_that_task_and_makes_no_other(w):
+    s, c = w; tid = task(s, 'Badges'); n = len(s.list_tasks())
+    with mock.patch.object(concierge, 'handoff_task', side_effect=AssertionError('new work')): got = metachat.turn(s, 'l1', 'tell the agent on badges to order two extra', llm=brain('CALL: ' + json.dumps({'kind': 'regular_agent', 'params': {'on': metachat.task_ref(tid), 'text': 'x'}})))
+    assert got['tid'] == tid and got['state'] in SENT and lines(s, tid) == ['tell the agent on badges to order two extra'] and len(s.list_tasks()) == n
 
 
 def test_what_it_looked_up_is_its_answer_and_no_new_work(w):
@@ -686,7 +692,7 @@ LOOKS = """activity.list agents.list agents.now app.find app.health approvals.li
 knowledge.search mailbox.read memory.about memory.list message.read missed.check outputs.find pipe.list pipe.read report.read reports.list repos.list rules.list sender.read setting.read settings.list
 task.read tasks.list timeline.search tools.describe tools.list""".split()
 PAGES = 'connection.create deleted.restore hub.comment hub.publish hub.vote page.open rule.change'.split()
-OFFERS = 'agent.answer agent.continue agent.tell answer_agent'.split()
+OFFERS = 'agent.answer agent.continue agent.tell answer_agent regular_agent coding_agent'.split()
 
 
 def world(s):
@@ -788,7 +794,7 @@ def test_an_agent_done_today_is_there_with_its_task_closed(w):
 def test_each_answer_names_the_line_it_answers_and_the_done_are_all_counted(w, monkeypatch):
     "Two asked before the first was answered: the first answer is the first line's, wherever it lands. And the picture shows the newest done, its number all of them."
     from taskuary import metawalk
-    s, c = w; line = lambda lid, text: metachat.turn(s, lid, text, llm=lambda system, user, *a, **k: '{}' if system == metawalk.LEAVES else ask(user))
+    s, c = w; line = lambda lid, text: metachat.turn(s, lid, text, llm=lambda system, user, *a, **k: ask(user))
     late = []
     def ask(user):
         if late: return 'Friday.'

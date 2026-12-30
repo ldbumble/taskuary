@@ -8,7 +8,7 @@ from urllib.parse import quote
 
 from loguru import logger
 
-from . import card, chatlog, general, origin, taskstate, turnend, verdicts
+from . import card, chatlog, general, origin, shipped, taskstate, turnend, verdicts
 from .store import TQ_REF, task_ref
 
 APPROVAL, QUESTION = 'approval', 'question'
@@ -141,6 +141,11 @@ def snapshot(store, since: float = 0) -> dict:
 # conversation and a place of its own: railwalk.seat), `proposed` (whom it is for is his to pick), `done` (answered; or, with a `line`, given to a task's agent),
 # `error` (not answered, or not sent), `cancelled` (he let it go: `left`). Nothing runs it again but his press. Words for an agent are HIS LINE AS HE TYPED IT, to ONE
 # task, by the road that task's own box takes (general.to_agent) - passed on, they open no closed task and settle nothing that waits there
+META_DOC, META_CHARS = 'agentsmeta', 4000
+def guidance(store) -> str:
+    "How the coordinator works: AGENTSMETA.md as the owner keeps it, comments out, cut at META_CHARS - the shipped text when it is empty."
+    plain = lambda t: re.sub(r'<!--.*?-->', '', t or '', flags=re.S).strip()
+    return plain(store.doc(META_DOC))[:META_CHARS] or plain(shipped.text(META_DOC))
 SEAT, LINE = 'metachat', 'metachat.line'
 _TURN, _BOOT = threading.Lock(), general.new_line_id()
 _OP = contextvars.ContextVar('metachat_line', default=None)       # the row being read
@@ -184,19 +189,16 @@ def _go(store, op, llm=None) -> dict:
 
 
 def _read(store, op, llm):
-    "The Assistant's turn on it, or what it asks of his walk (metawalk.asks). An offer it made (offer) moved the row on already, and stands."
+    """The coordinator's turn on it - the one reader of his line (the owner, 2026-12-30: "one coordinator"): it answers, passes his words on, starts work, or names what comes up next (metawalk.named).
+    An offer it made (offer) moved the row on already, and stands."""
     from . import concierge, metawalk, railwalk, say
-    p, at, whom, kept = _params(op), _OP.set(op), _FOR.set(to := []), concierge.KEPT.set(said := [])
+    p, at, whom, kept, has = _params(op), _OP.set(op), _FOR.set(to := []), concierge.KEPT.set(said := []), metawalk.HAND.set(hand := [])
     try:
         if p.get('made'): _start(store, op, ''); _move(store, op, 'done'); return          # ...it is that task already, whatever a model would read in it now
-        _whole(p); asks = '' if p['files'] else metawalk.asks(store, p['text'], p['at'], llm)
-        if asks == 'answers':
-            d = metawalk.question(store, p['at']); op = _move(store, op, 'running', answers=[d['tid'], d['target']])
-            if op: _send(store, op, d['tid'])
-            return
-        if not _walked(store, p, asks, llm):
-            with _TURN, railwalk.seated(SEAT): concierge.say(store, p['text'] or 'What is this?', key=metawalk.table(store, p['at']), llm=llm, images=p['files'] or None, line=op['OpId'])
+        _whole(p)
+        with _TURN, railwalk.seated(SEAT): concierge.say(store, p['text'] or 'What is this?', key=metawalk.table(store, p['at']), llm=llm, images=p['files'] or None, line=op['OpId'])
         # ...once its turn is over, with none of that turn's locks held
+        if len(hand) > 2 and not metawalk.bring(store, hand, llm) and hand[3]: concierge.record(store, _dock(store), 'assistant', hand[3])
         if to and to[0] == 'new': _start(store, op, to[1]); metawalk.go_on(store, p['at'], llm)
         elif to:
             if len(to) > 1: op = _move(store, op, 'running', answers=to)
@@ -206,7 +208,7 @@ def _read(store, op, llm):
     except Exception as e:
         logger.warning(f'metachat: a line was not answered - {e}')
         _move(store, op, 'error', why=say.plain(e) or 'It was not answered.')
-    finally: _OP.reset(at); _FOR.reset(whom); concierge.KEPT.reset(kept)
+    finally: _OP.reset(at); _FOR.reset(whom); metawalk.HAND.reset(has); concierge.KEPT.reset(kept)
 
 
 def _start(store, op, kind: str):
@@ -224,15 +226,6 @@ def _start(store, op, kind: str):
         why = f"{say.plain(e) or 'It did not start.'} Send it to its agent there."
     name = re.sub(r'[][]', '', (store.get_task(tid) or {}).get('Title') or task_ref(tid))
     concierge.record(store, _dock(store), 'assistant', f'[{name}](#task={tid}) was made, and Taskuary stopped as it started its agent. Open it to see whether it began.' if why == 'cut' else f'[{name}](#task={tid}) was made, but its agent did not start. {why}' if why else f'Started [{name}](#task={tid}).')
-
-
-def _walked(store, p, asks, llm) -> bool:
-    "What his line asks of his walk, done: words move on, and read or close nothing - that is a press. False where it asks nothing of it: an ordinary line."
-    from . import metawalk
-    if asks == 'old': return metawalk.old(store, p['text'], llm)
-    if asks == 'starts': metawalk.begin(store, llm, typed=True)
-    if asks == 'leaves': metawalk.move(store, p['at'], typed=True); metawalk.advance(store)
-    return bool(asks)
 
 
 def _whole(p: dict):
@@ -302,15 +295,19 @@ def _is_for(*whom) -> dict:
     return {'say': '', 'options': [], 'chips': [], 'decision': None}
 
 
-def gate(store, kind: str, p: dict) -> dict | None:
+def gate(store, kind: str, p: dict, said: str = '') -> dict | None:
     "The one door of what its model asks for, a tool or a decision: None where the desk's own road shows it, else what he is answered with."
     from . import metawalk
     if MAY.get(kind) == SHOW: return None
+    if kind == 'next' and p.get('rows') and metawalk.named(p['rows'], said): return {'say': said, 'options': [], 'chips': [], 'decision': None}
+    # ...several he wants gone are the list he goes through together, each his to press: what clears a set puts nothing down here by itself
+    if kind in ('pipe.remove', 'pipe.clear') and (rows := metawalk.rows_of((p.get('select') or {}).get('keys') if isinstance(p.get('select'), dict) else None)) and metawalk.named(rows, said): return {'say': said, 'options': [], 'chips': [], 'decision': None}
     on, op = _named(store, kind, p), _OP.get()
     # ...an answer that names no task is to the question he wrote under: its tool says so
     if kind in ('agent.answer', 'answer_agent') and not on and not _handle(p) and (q := metawalk.question(store, _params(op)['at'])): return _is_for(q['tid'], q['target'])
     if kind == 'agent.tell' and not on and not _handle(p) and (before := metawalk.before(store, _params(op)['at'])): on = {'tid': before}
-    if MAY.get(kind) == OFFER and on and on.get('tid') and (store.get_task(on['tid']) or {}).get('Status') not in ('done', 'dropped'):
+    # ...a job on a task he has is that task's agent's: his words go there, as they do when it is told
+    if (MAY.get(kind) == OFFER or kind in STARTS and not p.get('new')) and on and on.get('tid') and (store.get_task(on['tid']) or {}).get('Status') not in ('done', 'dropped'):
         # ...the answer to the question he wrote under is that question's, a file with it too: given to the task as words beside it, it was refused for the very question it answers
         q = kind in ('agent.answer', 'answer_agent') and metawalk.question(store, _params(op)['at'])
         return _is_for(int(on['tid']), *([q['target']] if q and q['tid'] == int(on['tid']) else []))
@@ -318,7 +315,7 @@ def gate(store, kind: str, p: dict) -> dict | None:
         before = metawalk.before(store, _params(op)['at'])
         if before and (store.get_task(before) or {}).get('Status') not in ('done', 'dropped', None): return _is_for(before)
         if p.get('new') is False: return _shown(store, kind, p, on, _params(op)['text'])          # ...it said this is no new job and nothing stands before him: none is made of his question
-    if (kind in STARTS or kind == 'task.create_from_text' and str(p.get('kind') or 'general') in ('general', 'coding')) and not on and not _handle(p) and _params(op)['text']:          # ...a task it named and that is not there is no new work
+    if (kind in STARTS or kind == 'task.create_from_text' and str(p.get('kind') or 'general') in ('general', 'agent', 'coding')) and not on and not _handle(p) and _params(op)['text']:          # ...a task it named and that is not there is no new work
         return _is_for('new', 'coding' if kind == 'coding_agent' or p.get('kind') == 'coding' else 'general')
     return _shown(store, kind, p, on, _params(op)['text'])
 

@@ -722,6 +722,7 @@ def parse_decision(text: str) -> tuple[str, dict | None]:
     # the decision is about ANOTHER item, named (PW-121) - in `ref` too, as HOW YOU ACT says a task the owner names goes: a live "mark it
     # done" called close with ref TQ-0004 and the ref was thrown away (2026-11-02)
     if (on := str(p.get('on') or p.get('ref') or '').strip()): d['on'] = on
+    if verb == 'next' and isinstance(p.get('rows'), list): d['rows'] = p['rows']          # ...rows of what the coordinator was shown (metawalk.hand)
     if (n := str(p.get('new')).lower()) in ('true', 'false'): d['new'] = n == 'true'  # a job of its own, not the item's hand-off - and "no" is kept as said (metachat.gate)
     if verb in ('next', 'remember') and str(p.get('section') or '').strip(): d['section'] = str(p['section']).strip()[:40]   # a rail heading (rail_section); a memory's place
     return text[:m.start()].strip(), d
@@ -2406,7 +2407,10 @@ def _system(store, llm=None) -> str:
     # or behind (2026-11-02); the bug report already says it (bugreport.py)
     from . import __version__
     from . import devphone          # ...and on the phone in Developer mode, the coding agents' tools - nowhere else
-    contract = shipped.prompt('concierge-phone' if DELIVERY.get() == PHONE else 'concierge-desk', in_part=IN_PART, owner=_owner(store))
+    from . import metachat, railwalk
+    # ...HOW THE COORDINATOR WORKS IS HIS FILE (the owner, 2026-12-30): AGENTSMETA.md; the code beside it says only where its words and CALLs go
+    if railwalk.seat() == metachat.SEAT: contract = metachat.guidance(store) + '\n\n' + shipped.prompt('concierge-meta', in_part=IN_PART, owner=_owner(store))
+    else: contract = shipped.prompt('concierge-phone' if DELIVERY.get() == PHONE else 'concierge-desk', in_part=IN_PART, owner=_owner(store))
     return f"{_counsel(store)}\n\n{told}{where}{pages}{devphone.block()}THIS IS TASKUARY {__version__}.\n\n{contract}"
 
 
@@ -5964,7 +5968,9 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
                       # what the owner handed over and where each stands (asks.py) - "where's the tab check?", "add Omar to that"
                       + (f"{asks_block}\n\n" if (asks_block := _asks_block(store, p)) else '')
                       # ...said whole once per conversation, then "unchanged" while it is (rail_for_turn - the owner, 2026-10-27)
-                      + (f"{rail_sent}\n\n" if (rail_sent := rail_for_turn(llm, tid, rail := _rail_block(p, store=store))) else '')
+                      # ...the coordinator has every row with what it needs to speak of it, numbered
+                      + (f'{metawalk.hand(store)}\n\n' if meta else '')
+                      + (f"{rail_sent}\n\n" if not meta and (rail_sent := rail_for_turn(llm, tid, rail := _rail_block(p, store=store))) else '')
                       + (f"CONVERSATION SO FAR:\n{so_far}\n\n" if so_far else '')
                       # ...the row's buttons are the CANVAS's now, by id; the Advisor's evidence stays, for "why?"
                       + ((f"{adv}\n\n" if (adv := _advice_block(store, item, adv_d)) else '') if item else '')
@@ -5975,7 +5981,7 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
                       # ...and WHAT A FILE SAYS, read here (attachtext): the API brain cannot open a path, and the CLI one runs with its tools off
                       + (f"{said}\n" if images and (said := attachtext.block(attachtext.of_paths(images), 'WHAT THE ATTACHED FILES SAY')) else ''))
         raw, call = parse_call(str(llm(system, asked, max_tokens=MAX_TOKENS) or '').strip())
-        rail_read(llm, tid, rail, rail_sent)
+        if not meta: rail_read(llm, tid, rail, rail_sent)
         # A LOOK-UP runs at once and comes straight back, because it changes nothing and waits for
         # nobody. The model then answers with what it read - one round only, so a question can never
         # become an unbounded search (the owner, 2026-09-07: "read should be immediate").
@@ -6049,7 +6055,7 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
                 trace and trace('tool', call['kind'], {'params': call['params']})
                 ask = (f"{table}\n\nYou looked up {call['kind']} and it says:\n{_cut(found, read_chars(call['kind']))}\n\nThe owner asked: {text}\n"
                        'The action CALLed again with the exact name you read runs.')
-            elif meta and (out := metachat.gate(store, call['kind'], call.get('params') or {})): return out
+            elif meta and (out := metachat.gate(store, call['kind'], call.get('params') or {}, reply)): return out
             else:
                 off = table_op_verb(call) if item else None
                 if off and not is_button(store, item, off):
@@ -6092,7 +6098,7 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
     # else's message, "what's waiting on me" a certificate notice - 10 of 63 real asks (the 2026-09-24 debug). The
     # model pulls an item in itself when the owner names one: task.read, timeline.search, or DECIDE ... ON:.
     verb = (decision or {}).get('verb')
-    if meta and decision: return metachat.gate(store, verb, decision)
+    if meta and decision: return metachat.gate(store, verb, decision, reply)
     if decision and handoff_verb(store, verb) != verb:
         decision, verb = {**decision, 'verb': 'regular_agent'}, 'regular_agent'
         # ...and with DEVELOPER MODE OFF the general agent takes it, said in one clause with where the switch is (the owner, 2026-11-02)

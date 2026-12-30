@@ -20,15 +20,19 @@ def go(c, do, id=None, **kw):
     "His press, and - after a move on - his page asking for the next, as it does once the move is answered."
     for d in (do, 'on') if do == 'move' else (do,): r = c.post('/api/metachat/focus', json={'do': d, 'id': id, **kw}); assert r.status_code == 200, r.text
     return read(c)
+def brings(rows, why=''): return f"{why}\nCALL: {json.dumps({'kind': 'next', 'params': {'rows': rows}})}" if rows else why          # ...what the coordinator says, and the rows it names with it
+def pressed(user): return 'It is your turn to speak.' in user          # ...its turn after a press; else it answers a line of his
+def shown(user): return [r for r in map(json.loads, (x for x in user.split('\n') if x.startswith('{'))) if 'row' in r]          # ...the rows the coordinator is shown
+def other(user, f): return [r['row'] for r in shown(user) if r['title'] not in str(f) and r['title'] != 'The last 7 days'][:1]          # ...the first that is not what stands before him
 def on(c):
     got = read(c); return next((r for r in got['talk'] if r['id'] == got['walk']['focus']), None)
 def told(c): return [r for r in read(c)['talk'] if r.get('news')]
 def says(s, c, text, leaves, at=None, lid='l1', **kw):
     "He types `text` with `at` on his table, and the model reads it as asking to move on (`leaves`) or not. -> what it was shown."
     heard = []
-    def ai(system, user, *a, **k): heard.append((system, user)); return json.dumps({'leaves': leaves}) if system == metawalk.LEAVES else 'All right.'
+    def ai(system, user, *a, **k): heard.append((system, user)); return brings(other(user, on(c)), 'Next, then.') if leaves else 'All right.'
     metachat.turn(s, lid, text, at=at or on(c)['id'], llm=ai, **kw); return heard
-def over(monkeypatch, why='Erin says it works again.'): monkeypatch.setattr(concierge, 'brain', lambda *a, **k: (lambda *x, **y: json.dumps({'over': bool(why), 'why': why})))
+def over(monkeypatch, why=''): monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None)          # ...nobody chooses: the order there is
 
 
 def test_nothing_comes_up_until_he_starts_and_then_the_oldest_approval_first(w):
@@ -126,8 +130,8 @@ def test_what_the_model_makes_of_a_question_moves_and_closes_nothing(w, monkeypa
 
 def test_a_line_that_asks_to_move_on_is_that_press_in_any_words(w):
     s, c = w
-    a = task(s, 'Renew the plan'); q = question(s, c, a, '08:00'); go(c, 'begin')
-    heard = says(s, c, 'ok, next one', True); (_, u), = heard; assert u.startswith('ok, next one\n') and u.endswith('Which plan should I renew? (Basic / Pro)'), 'his line and the question there, read once'
+    a = task(s, 'Renew the plan'); q = question(s, c, a, '08:00'); b = task(s, 'Scanner is down'); mail(s, 'Scanner is down', 'c1', b); go(c, 'begin'); assert on(c)['d']['tid'] == a
+    heard = says(s, c, 'ok, next one', True); (_, u), = heard; assert 'ok, next one' in u and 'Which plan should I renew?' in u, 'one reader, asked once, with the question there'
     assert s.get_review(q)['Status'] == 'pending' and next(x for x in read(c)['talk'] if x.get('d'))['came']['did'] == 'waits'
 
 
@@ -143,7 +147,7 @@ def test_a_line_not_plainly_read_as_a_move_is_an_ordinary_line_and_his_button_ne
 def test_his_words_answer_the_question_before_him_only_where_they_are_its_answer(w):
     s, c = w
     a = task(s, 'Renew the plan'); q = question(s, c, a, '08:00'); go(c, 'begin'); f = on(c); heard = []
-    def ai(is_): return lambda system, user, *a, **k: heard.append(system) or json.dumps({'answers': is_}) if system == metawalk.LEAVES else 'It is $200 a month.'
+    def ai(is_): return lambda system, user, *a, **k: heard.append(system) or ('CALL: {"kind": "agent.answer", "params": {"text": "x"}}' if is_ else 'It is $200 a month.')
     metachat.turn(s, 'l1', 'what does Basic cost?', at=f['id'], llm=ai(False)); assert s.get_review(q)['Status'] == 'pending' and on(c)['id'] == f['id'] and read(c)['talk'][-1]['text'] == 'It is $200 a month.', 'answered under it, the question stays where it was asked'
     metachat.turn(s, 'l2', 'the cheaper one', at=on(c)['id'], llm=ai(True)); r = next(x for x in read(c)['talk'] if x.get('line') == 'l2')
     assert s.get_review(q)['Status'] != 'pending' and (r['tid'], r['text']) == (a, 'the cheaper one') and len(heard) == 2
@@ -231,12 +235,12 @@ def test_two_tabs_move_on_once_and_a_restart_keeps_his_table(w):
 def test_move_on_typed_in_a_tab_that_shows_another_thing_closes_nothing(w, monkeypatch):
     s, c = w
     tid = task(s, 'Scanner is down'); mail(s, 'Scanner is down', 'c1', tid); a = task(s, 'Venue'); email(s, c, a, 'erin@northwind.example', '10:00')
-    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: (lambda *x, **y: '{"leaves": true, "over": true, "why": "It works."}'))
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None)
     say = lambda lid, at: c.post('/api/metachat/turn', json={'line_id': lid, 'text': 'Move on', 'at': at})
     go(c, 'begin'); first = on(c)['id']; go(c, 'move', first); assert on(c)['item']['tid'] == tid; now = on(c)['id']
     for n, at in enumerate((first, None)): assert say(f'l{n}', at).status_code == 200 and s.get_task(tid)['Status'] == 'open' and on(c)['id'] == now
     assert say('l0', now).status_code == 409, 'the same line, said of something else, is another line'
-    say('l3', now); assert s.get_task(tid)['Status'] == 'open' and (on(c) or {}).get('id') != now, 'his words move on, and close nothing'
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda system, user, **y: brings(other(user, on(c)), 'Venue, then.')); say('l3', now); assert s.get_task(tid)['Status'] == 'open' and (on(c) or {}).get('id') != now, 'his words move on, and close nothing'
 
 
 @pytest.mark.parametrize('who', ['you', 'github'])
@@ -394,7 +398,7 @@ def test_nothing_he_was_shown_leaves_his_conversation_and_what_is_older_can_be_a
 
 def test_the_model_chooses_across_everything_and_an_approval_comes_with_what_he_needs_to_decide_it(busy, monkeypatch):
     s, c, t = busy; a = email(s, c, t[5], 'gail@northwind.example', '10:00'); small = {'The lift is fixed', 'New parking plan'}
-    asked = picks(monkeypatch, lambda rows: json.dumps({'rows': [r['row'] for r in rows if r['title'] in small], 'why': 'Two small changes on the floor.'})); go(c, 'begin')
+    asked = picks(monkeypatch, lambda rows: brings([r['row'] for r in rows if r['title'] in small], 'Two small changes on the floor.')); go(c, 'begin')
     assert {x['title'] for x in on(c)['news']} == small and on(c)['why'] == 'Two small changes on the floor.' and len(asked) == 1, 'small things to know, over a card that waits'
     [card] = [r for r in asked[0] if 'waits_for_their_press' in r]; assert card['title'] == 'Floor job 5' and card['on_its_card'] == s.get_review(a)['DraftText']
     asked = picks(monkeypatch, named('Floor job 5', 'Gail asked for the date. I would send it.')); go(c, 'move', on(c)['id'])
@@ -408,21 +412,21 @@ def picks(monkeypatch, answer):
     "The model picks as `answer(rows)` says. -> what it was shown, each time it was asked."
     asked = []
     def ai(system, user, *a, **k):
-        if system != metawalk.PICKS: return '{}'
+        if not pressed(user): return ''
         asked.append([json.loads(x) for x in user.split('\n') if x.startswith('{')]); return answer([r for r in asked[-1] if 'row' in r])
     monkeypatch.setattr(concierge, 'brain', lambda *a, **k: ai); return asked
-def named(title, why='Gail waits on it.'): return lambda rows: json.dumps({'rows': [next((r['row'] for r in rows if r['title'] == title), 99)], 'why': why})
+def named(title, why='Gail waits on it.'): return lambda rows: brings([next((r['row'] for r in rows if r['title'] == title), 99)], why)
 def test_what_comes_next_is_the_row_a_model_names_with_why_asked_once_a_move(busy, monkeypatch):
     s, c, tids = busy; asked = picks(monkeypatch, named('Floor job 7')); go(c, 'begin')
     assert on(c)['item']['tid'] == tids[7] and on(c)['why'] == 'Gail waits on it.' and len(asked) == 1 and len(asked[0]) == 14
-    job = next(r for r in asked[0] if r['title'] == 'Floor job 0'); assert job | {'since': '', 'row': 0} == {'row': 0, 'section': 'Tasks', 'state': 'on you', 'title': 'Floor job 0', 'who': 'Erin Blake', 'why': job['why'], 'preview': 'Please see to job 0.', 'since': ''}
+    job = next(r for r in asked[0] if r['title'] == 'Floor job 0'); assert job | {'since': '', 'row': 0} == {'row': 0, 'ref': metachat.task_ref(tids[0]), 'section': 'Tasks', 'state': 'on you', 'title': 'Floor job 0', 'who': 'Erin Blake', 'why': job['why'], 'preview': 'Please see to job 0.', 'since': ''}
     for _ in range(3): read(c); go(c, 'on')
     metachat._named(s, 'next', {}); assert len(asked) == 1, 'reading the page, and a question about what is next, ask nothing'
     go(c, 'move', on(c)['id']); assert len(asked) == 2 and len(asked[1]) == 13 and len(on(c)['news']) == 3 and 'why' not in on(c), 'a pick that names no row: the order there is, and no reason'
     assert all(s.get_task(t)['Status'] == 'open' for t in tids)
 
 
-@pytest.mark.parametrize('answer', ['{"rows": [0], "why": "x"}', '{"rows": [15], "why": "x"}', '{"rows": ["2"]}', '{"rows": [true]}', '{"rows": 3}', '{}', 'Row 3.', None])
+@pytest.mark.parametrize('answer', [brings([0], 'x'), brings([99], 'x'), brings(['2']), brings([True]), brings(3), '', None])
 def test_a_pick_that_names_no_row_or_no_model_is_the_order_there_is(busy, monkeypatch, answer):
     s, c, tids = busy; picks(monkeypatch, lambda rows: answer) if answer else monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None)
     go(c, 'begin'); assert len(on(c)['news']) == 3 and 'why' not in on(c); go(c, 'move', on(c)['id']); assert on(c)['item']['tid'] == tids[0]
@@ -444,7 +448,7 @@ def sweeps(monkeypatch, ns, advice):
     "The model names the tasks `ns` as old, then says `advice[n]` of each: (is, why, until). -> the words it was shown of them."
     heard = []
     def ai(system, user, *a, **k):
-        if system == metawalk.PICKS: got = [r['row'] for r in map(json.loads, (x for x in user.split('\n') if x.startswith('{'))) if r['title'] in {f'Floor job {n}' for n in ns}]; return json.dumps({'rows': got, 'why': 'Nobody wrote on these in months.' if got else ''})
+        if pressed(user): got = [r['row'] for r in map(json.loads, (x for x in user.split('\n') if x.startswith('{'))) if r['title'] in {f'Floor job {n}' for n in ns}]; return brings(got, 'Nobody wrote on these in months.' if got else '')
         if system != metawalk.ADVICE: return '{}'
         heard.append(user); rows = [json.loads(x) for x in user.split('\n') if x.startswith('{"row"')]
         said = [(r['row'], advice.get(int(r['task'].split()[-1]))) for r in rows]
@@ -565,12 +569,18 @@ def test_asked_in_his_words_his_old_tasks_come_up_together_and_what_he_was_on_co
     heard = []
     def ai(system, user, *a, **k):
         heard.append(system)
-        if system == metawalk.LEAVES: return '{"old": true}'
         if system == metawalk.ADVICE: return json.dumps({'tasks': [{'row': n, 'is': 'over', 'why': 'The job is done.'} for n in (1, 2)]})
-        return json.dumps({'rows': [r['row'] for r in map(json.loads, (x for x in user.split('\n') if x.startswith('{'))) if r['title'] in ('Floor job 4', 'Floor job 5')], 'why': 'Untouched for weeks.'})
+        return brings([r['row'] for r in map(json.loads, (x for x in user.split('\n') if x.startswith('{'))) if r['title'] in ('Floor job 4', 'Floor job 5')], 'Untouched for weeks.')
     metachat.turn(s, 'l1', 'can we clear out the stale ones', at=was['id'], llm=ai); f = on(c)
-    assert [x['tid'] for x in f['sweep']] == [t[4], t[5]] and heard == [metawalk.LEAVES, metawalk.PICKS, metawalk.ADVICE] and all(s.get_task(i)['Status'] == 'open' for i in t)
+    assert [x['tid'] for x in f['sweep']] == [t[4], t[5]] and [h == metawalk.ADVICE for h in heard] == [False, True] and all(s.get_task(i)['Status'] == 'open' for i in t)
     go(c, 'move', f['id']); assert on(c)['item']['tid'] == was['item']['tid']
+
+
+def test_told_to_clear_old_ones_out_it_brings_their_list_and_puts_none_down(jobs, monkeypatch):
+    s, c, t = jobs; go(c, 'begin'); refs = [metachat.task_ref(t[n]) for n in (4, 5)]
+    def ai(system, user, *a, **k): return json.dumps({'tasks': [{'row': n, 'is': 'over', 'why': 'Old.'} for n in (1, 2)]}) if system == metawalk.ADVICE else 'I would clear these two.\nCALL: ' + json.dumps({'kind': 'pipe.remove', 'params': {'select': {'keys': refs}}})
+    metachat.turn(s, 'l1', 'half of this is ancient, clear it out', llm=ai)
+    assert [x['tid'] for x in on(c)['sweep']] == [t[4], t[5]] and on(c)['why'] == 'I would clear these two.' and all(s.get_task(i)['Status'] == 'open' for i in t)
 
 
 def test_with_no_model_to_read_them_his_words_answer_no_question(w, monkeypatch):
@@ -580,14 +590,14 @@ def test_with_no_model_to_read_them_his_words_answer_no_question(w, monkeypatch)
 
 def test_no_words_of_his_close_or_put_away_what_a_list_says_only_his_press_on_it(jobs, monkeypatch):
     s, c, t = jobs; sweeps(monkeypatch, [1, 2, 3], OLD); go(c, 'begin'); f = on(c)
-    for n, said in enumerate(({'agrees': True}, {'answers': True}, {'agrees': True, 'answers': True}, {'leaves': True})):
-        metachat.turn(s, f'l{n}', 'yes, close them', at=on(c)['id'], llm=lambda system, user, *a, **k: json.dumps(said) if system == metawalk.LEAVES else 'All right.')
-    assert all(s.get_task(i)['Status'] == 'open' and not s.get_task(i)['RemindAt'] for i in t) and [r['came']['did'] for r in read(c)['talk'] if r.get('sweep')] == ['kept'], 'one list, drawn once, passed by at his word'
+    for n, said in enumerate(('All right.', 'CALL: {"kind": "pipe.clear", "params": {"select": {"kind": "todo"}}}', 'CALL: {"kind": "close", "params": {}}')):
+        metachat.turn(s, f'l{n}', 'yes, close them', at=on(c)['id'], llm=lambda *a, **k: said)
+    assert all(s.get_task(i)['Status'] == 'open' and not s.get_task(i)['RemindAt'] for i in t) and [r.get('came') for r in read(c)['talk'] if r.get('sweep')] == [None], 'one list, drawn once, his to press'
 
 
 def test_words_that_move_him_on_read_nothing_and_what_was_said_before_them_is_what_they_answer(busy, monkeypatch):
     s, c, _ = busy; monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None); concierge.record(s, metachat._dock(s), 'assistant', 'Shall I look for the parking plan?'); go(c, 'begin'); f = on(c)
-    assert says(s, c, 'hm', False, lid='l0')[0][1] == 'hm', 'what was said before this came up is not what he answers'
+    says(s, c, 'hm', False, lid='l0')
     heard = says(s, c, 'next one', True); assert 'All right.' in heard[0][1] and heard[0][1].index('All right.') < heard[0][1].index('next one')
     assert unread(s) == 3 and told(c)[-1]['came']['did'] == 'unread' and on(c)['id'] != f['id']
 
@@ -606,26 +616,26 @@ def test_one_step_waits_on_its_models_no_longer_than_one_limit(jobs, monkeypatch
     s, c, t = jobs; monkeypatch.setattr(metawalk, 'ANSWER_IN', 3.); gate, asked = threading.Event(), []
     def ai(system, user, **kw):
         asked.append(system)
-        if system == metawalk.PICKS: time.sleep(2.); return json.dumps({'rows': [1, 2], 'why': 'Both are old.'})
+        if pressed(user): time.sleep(2.); return brings([1, 2], 'Both are old.')
         gate.wait(20); return '{}'
     monkeypatch.setattr(concierge, 'brain', lambda *a, **k: ai); metawalk._start(s)
     with metawalk.railwalk.seated(metachat.SEAT), metawalk.one_step(): at = time.monotonic(); metawalk._choose(s)
-    took = time.monotonic() - at; gate.set(); assert asked == [metawalk.PICKS, metawalk.ADVICE] and took < 4.5
+    took = time.monotonic() - at; gate.set(); assert [a == metawalk.ADVICE for a in asked] == [False, True] and took < 4.5
 
 
 def test_what_was_interrupted_twice_comes_back_each_in_its_turn(busy, monkeypatch):
     s, c, t = busy; monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None); a = email(s, c, t[6], 'gail@northwind.example', '10:00'); go(c, 'begin'); go(c, 'move', on(c)['id']); assert 'news' in on(c)
     def ai(system, user, *x, **k):
         if system == metawalk.ADVICE: return json.dumps({'tasks': [{'row': n, 'is': 'over', 'why': 'Done.'} for n in (1, 2)]})
-        return json.dumps({'rows': [r['row'] for r in map(json.loads, (x for x in user.split('\n') if x.startswith('{'))) if r['title'] in ('Floor job 4', 'Floor job 5')], 'why': 'Untouched.'})
-    metawalk.old(s, 'the stale ones', ai); f = on(c); assert 'sweep' in f; c.post('/api/metachat/focus', json={'do': 'word', 'id': f['id'], 'word': {str(t[4]): {'is': 'wanted'}}})
+        return brings([r['row'] for r in map(json.loads, (x for x in user.split('\n') if x.startswith('{'))) if r['title'] in ('Floor job 4', 'Floor job 5')], 'Untouched.')
+    metachat.turn(s, 'old', 'the stale ones', llm=ai); f = on(c); assert 'sweep' in f; c.post('/api/metachat/focus', json={'do': 'word', 'id': f['id'], 'word': {str(t[4]): {'is': 'wanted'}}})
     go(c, 'show', read(c)['decisions'][0]['id']); go(c, 'move', on(c)['id']); assert on(c)['word'][str(t[4])]['is'] == 'wanted'
     go(c, 'move', on(c)['id']); assert 'news' in on(c)
 
 
 def test_what_he_was_shown_is_what_that_means_to_the_coordinator_and_to_a_new_agent(busy, monkeypatch):
     s, c, _ = busy; monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None); go(c, 'begin'); f = on(c); heard, briefs = [], []
-    def ai(system, user, *a, **k): heard.append(user); return '{}' if system == metawalk.LEAVES else 'CALL: ' + json.dumps({'kind': 'regular_agent', 'params': {'text': 'x'}})
+    def ai(system, user, *a, **k): heard.append(user); return 'CALL: ' + json.dumps({'kind': 'regular_agent', 'params': {'text': 'x'}})
     monkeypatch.setattr(concierge, 'handoff_task', lambda *a, about, made_, **k: briefs.append(about) or {'taskId': task(s, 'New')})
     metachat.turn(s, 'l1', 'make a task to look into that', at=f['id'], llm=ai); assert 'New parking plan' in briefs[0] and 'New parking plan' in heard[-1]
 
@@ -658,43 +668,43 @@ def test_a_trust_says_what_else_it_starts(w, monkeypatch):
 
 def test_the_first_model_that_reads_his_line_hears_what_he_was_told_before_it(busy, monkeypatch):
     s, c, _ = busy; heard = []
-    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda system, user, *x, **y: json.dumps({'rows': [r['row'] for r in map(json.loads, (z for z in user.split('\n') if z.startswith('{'))) if r.get('section') == 'FYI'], 'why': 'The walnut desk goes on Friday.'}) if system == metawalk.PICKS else '{}')
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda system, user, *x, **y: brings([r['row'] for r in map(json.loads, (z for z in user.split('\n') if z.startswith('{'))) if r.get('section') == 'FYI'], 'The walnut desk goes on Friday.') if pressed(user) else '{}')
     go(c, 'begin'); f = on(c); assert f['why'] == 'The walnut desk goes on Friday.'
-    metachat.turn(s, 'l1', 'why does that matter?', at=f['id'], llm=lambda system, user, *a, **k: '{}' if system == metawalk.LEAVES else heard.append(user) or 'It is yours.'); assert 'walnut desk' in heard[0]
+    metachat.turn(s, 'l1', 'why does that matter?', at=f['id'], llm=lambda system, user, *a, **k: heard.append(user) or 'It is yours.'); assert 'walnut desk' in heard[0]
 
 
 def test_a_number_he_types_is_that_number(busy, monkeypatch):
     s, c, _ = busy; heard = []
-    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda system, user, *x, **y: json.dumps({'rows': [next(r['row'] for r in map(json.loads, (z for z in user.split('\n') if z.startswith('{'))) if r.get('section') == 'FYI')], 'why': 'Only to know.'}) if system == metawalk.PICKS else '{}')
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda system, user, *x, **y: brings([next(r['row'] for r in map(json.loads, (z for z in user.split('\n') if z.startswith('{'))) if r.get('section') == 'FYI')], 'Only to know.') if pressed(user) else '{}')
     go(c, 'begin'); assert 'item' in on(c)
     monkeypatch.setattr(concierge, 'chips_for', lambda *a, **k: [{'label': 'Mark done'}])
-    metachat.turn(s, 'l1', '1', at=on(c)['id'], llm=lambda system, user, *a, **k: '{}' if system == metawalk.LEAVES else heard.append(user) or 'One what?'); assert heard[0].rstrip().endswith('1') and 'Mark done' not in heard[0].split('\n')[-2:]
+    metachat.turn(s, 'l1', '1', at=on(c)['id'], llm=lambda system, user, *a, **k: heard.append(user) or 'One what?'); assert heard[0].rstrip().endswith('1') and 'Mark done' not in heard[0].split('\n')[-2:]
 
 
 def test_what_moved_while_the_model_thought_is_not_explained_by_what_it_read(w, monkeypatch):
     s, c = w; tid = task(s, 'Training dates', Summary='The dates of the training.'); r = email(s, c, tid, 'erin@northwind.example', '09:00')
-    def ai(system, user, *a, **k): s._exec('UPDATE review SET DraftText=? WHERE ReviewId=?', ('Neither day works.', r)); return json.dumps({'rows': [1], 'why': 'It offers Tuesday.'})
+    def ai(system, user, *a, **k): s._exec('UPDATE review SET DraftText=? WHERE ReviewId=?', ('Neither day works.', r)); return brings([1], 'It offers Tuesday.')
     monkeypatch.setattr(concierge, 'brain', lambda *a, **k: ai); go(c, 'begin'); assert on(c)['d']['rids'] == [r] and 'Tuesday' not in on(c)['why'] and 'dates of the training' in on(c)['why']
 
 
 def test_a_draft_written_anew_under_what_was_said_of_it_takes_that_away_and_his_own_edit_does_not(w, monkeypatch):
     s, c = w; tid = task(s, 'Training dates', Summary='The dates of the training.'); r = email(s, c, tid, 'erin@northwind.example', '09:00')
-    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda *x, **y: json.dumps({'rows': [1], 'why': 'It offers Tuesday.'})); go(c, 'begin'); assert on(c)['why'] == 'It offers Tuesday.'
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda *x, **y: brings([1], 'It offers Tuesday.')); go(c, 'begin'); assert on(c)['why'] == 'It offers Tuesday.'
     s.hold_review_edit(r, {'text': 'My own words.'}); assert on(c)['why'] == 'It offers Tuesday.'
     s._exec('UPDATE review SET DraftText=? WHERE ReviewId=?', ('Another draft.', r)); assert 'Tuesday' not in on(c)['why'] and 'dates of the training' in on(c)['why']
 
 
-@pytest.mark.parametrize('got', [{'rows': [1, 999], 'why': 'Both are ready.'}, {'rows': [1], 'why': ['wrong']}, {'rows': [], 'why': ''}, {'rows': '1', 'why': 'x'}])
+@pytest.mark.parametrize('got', [brings([1, 999], 'Both are ready.'), '', brings('1', 'It is ready.')])
 def test_a_pick_that_is_not_whole_says_nothing_over_a_card(w, monkeypatch, got):
     s, c = w; tid = task(s, 'Training dates', Summary='The dates of the training.'); email(s, c, tid, 'erin@northwind.example', '09:00')
-    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda *x, **y: json.dumps(got)); go(c, 'begin'); assert 'dates of the training' in on(c)['why'] and 'ready' not in on(c)['why'] and 'wrong' not in on(c)['why']
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda *x, **y: got); go(c, 'begin'); assert 'dates of the training' in on(c)['why'] and 'ready' not in on(c)['why'] and 'wrong' not in on(c)['why']
 
 
 def test_it_talks_with_him_knowing_what_was_said_and_what_he_did(w, monkeypatch):
     s, c = w; a = task(s, 'Offsite'); r = email(s, c, a, 'erin@northwind.example', '09:00'); notice(s, 'The lift is fixed', 'n1'); walkworld.reconcile(s); heard = []
-    turns = iter([{'rows': [], 'why': 'Morning. One thing needs you.'}, lambda rows: {'rows': [next(x['row'] for x in rows if x.get('section') == 'Their own week')], 'why': 'Your week first.'},
-                  lambda rows: {'rows': [next(x['row'] for x in rows if 'waits_for_their_press' in x)], 'why': 'Erin waits on this.'}, lambda rows: {'rows': [next(x['row'] for x in rows if x['title'] == 'The lift is fixed')], 'why': 'Enough tasks. The lift works.'}])
-    def ai(system, user, *a, **k): heard.append(user); got = next(turns); return json.dumps(got([json.loads(x) for x in user.split('\n') if x.startswith('{')]) if callable(got) else got)
+    turns = iter([([], 'Morning. One thing needs you.'), lambda rows: ([next(x['row'] for x in rows if x.get('section') == 'Their own week')], 'Your week first.'),
+                  lambda rows: ([next(x['row'] for x in rows if 'waits_for_their_press' in x)], 'Erin waits on this.'), lambda rows: ([next(x['row'] for x in rows if x['title'] == 'The lift is fixed')], 'Enough tasks. The lift works.')])
+    def ai(system, user, *a, **k): heard.append(user); got = next(turns); return brings(*(got(shown(user)) if callable(got) else got))
     monkeypatch.setattr(concierge, 'brain', lambda *a, **k: ai)
     press = lambda do, words, **k: c.post('/api/metachat/focus', json={'do': do, 'said': words, 'line_id': general.new_line_id(), **k}).raise_for_status()
     press('begin', 'Walk me through my tasks'); f = on(c); assert f['why'] == 'Morning. One thing needs you.' and f['news'] == [] and 'THEY: Walk me through my tasks' in heard[0] and 'WAITING FOR THEIR PRESS: 1' in heard[0]
@@ -705,40 +715,38 @@ def test_it_talks_with_him_knowing_what_was_said_and_what_he_did(w, monkeypatch)
 def test_tired_of_tasks_he_says_so_and_what_comes_next_is_chosen_knowing_it(w, monkeypatch):
     s, c = w; a = task(s, 'Offsite'); r = email(s, c, a, 'erin@northwind.example', '09:00'); notice(s, 'The lift is fixed', 'n1'); walkworld.reconcile(s); heard = []
     def ai(system, user, *x, **k):
-        if system == metawalk.LEAVES: return json.dumps({'leaves': 'sick of' in user})
         heard.append(user); rows = [json.loads(z) for z in user.split('\n') if z.startswith('{')]
-        return json.dumps({'rows': [next(z['row'] for z in rows if ('waits_for_their_press' in z) != ('sick of' in user) and z['title'] != 'The last 7 days')], 'why': 'Fair enough. The lift works again.' if 'sick of' in user else 'Erin waits.'})
+        return brings([next(z['row'] for z in rows if ('waits_for_their_press' in z) != ('sick of' in user) and z['title'] != 'The last 7 days')], 'Fair enough. The lift works again.' if 'sick of' in user else 'Erin waits.')
     monkeypatch.setattr(concierge, 'brain', lambda *x, **k: ai); go(c, 'begin'); f = on(c); assert f['d']['rids'] == [r]
-    metachat.turn(s, 'l1', 'I am sick of tasks, show me something else', at=f['id'], llm=ai); assert on(c)['item']['title'] == 'The lift is fixed' and 'THEY: I am sick of tasks' in heard[-1] and s.get_review(r)['Status'] == 'pending'
+    metachat.turn(s, 'l1', 'I am sick of tasks, show me something else', at=f['id'], llm=ai); assert on(c)['item']['title'] == 'The lift is fixed' and 'I am sick of tasks' in heard[-1] and len(heard) == 2 and s.get_review(r)['Status'] == 'pending'
 def test_a_task_he_asks_for_midway_is_started_and_the_conversation_goes_on_from_there(w, monkeypatch):
     s, c = w; a = task(s, 'Offsite'); r = email(s, c, a, 'erin@northwind.example', '09:00'); heard = []
     def ai(system, user, *x, **k):
-        if system == metawalk.LEAVES: return '{}'
-        if system != metawalk.PICKS: return 'CALL: ' + json.dumps({'kind': 'task.create_from_text', 'params': {'kind': 'general', 'text': 'book the hall'}})
+        if not pressed(user): return 'CALL: ' + json.dumps({'kind': 'task.create_from_text', 'params': {'kind': 'general', 'text': 'book the hall'}})
         heard.append(user); rows = [json.loads(z) for z in user.split('\n') if z.startswith('{')]
-        return json.dumps({'rows': [next(z['row'] for z in rows if 'waits_for_their_press' in z)], 'why': 'The hall is under way. Back to Erin: send it?' if len(heard) > 1 else 'Erin waits.'})
+        return brings([next(z['row'] for z in rows if 'waits_for_their_press' in z)], 'The hall is under way. Back to Erin: send it?' if len(heard) > 1 else 'Erin waits.')
     monkeypatch.setattr(concierge, 'brain', lambda *x, **k: ai); go(c, 'begin'); f = on(c)
     monkeypatch.setattr(concierge, 'handoff_task', lambda *x, **k: {'taskId': task(s, 'Book the hall')}); metachat.turn(s, 'l1', 'book the hall', at=f['id'], llm=ai)
     assert on(c)['d']['rids'] == [r] and on(c)['id'] != f['id'] and on(c)['why'].startswith('The hall is under way.') and 'Started [Book the hall]' in heard[1] and s.get_review(r)['Status'] == 'pending'
 def test_a_new_chat_starts_clean_and_brings_back_nothing_that_was_closed_or_read(w, monkeypatch):
     s, c = w; a = task(s, 'Venue'); s.add_comment(a, 'agent', 'agent:agent', 'Booked.'); general.close(s, a, 'owner') if hasattr(general, 'close') else concierge.close_task(s, a, 'owner', note='Done.')
     notice(s, 'The lift is fixed', 'n1'); notice(s, 'New parking plan', 'n2'); walkworld.reconcile(s); heard = []
-    def ai(system, user, *x, **k): heard.append(user); rows = [json.loads(z) for z in user.split('\n') if z.startswith('{')]; return json.dumps({'rows': [r['row'] for r in rows if r['title'] in ('The lift is fixed', 'Venue')], 'why': 'The lift works again.'})
+    def ai(system, user, *x, **k): heard.append(user); rows = [json.loads(z) for z in user.split('\n') if z.startswith('{')]; return brings([r['row'] for r in rows if r['title'] in ('The lift is fixed', 'Venue')], 'The lift works again.')
     monkeypatch.setattr(concierge, 'brain', lambda *x, **k: ai); go(c, 'begin'); go(c, 'move', on(c)['id'])
     go(c, 'fresh'); go(c, 'begin'); assert 'The lift works again.' not in heard[-1] and '"The lift is fixed"' not in heard[-1] and '"Venue"' not in heard[-1] and 'New parking plan' in heard[-1]
 def test_how_he_takes_things_is_seen_and_not_only_what_he_says(w, monkeypatch):
     s, c = w; r = email(s, c, task(s, 'Offsite'), 'erin@northwind.example', '09:00'); [notice(s, t, t) for t in ('The lift is fixed', 'New parking plan')]; walkworld.reconcile(s); heard = []
     def ai(system, user, *x, **k):
         heard.append(user); rows = [json.loads(z) for z in user.split('\n') if z.startswith('{')]; card = [z['row'] for z in rows if 'waits_for_their_press' in z]
-        return json.dumps({'rows': (card or [z['row'] for z in rows if z.get('section') == 'FYI'])[:1], 'them': 'in a hurry', 'why': 'Here it is.'})
+        return brings((card or [z['row'] for z in rows if z.get('section') == 'FYI'])[:1], 'Here it is.')
     monkeypatch.setattr(concierge, 'brain', lambda *x, **k: ai); go(c, 'begin'); f = on(c); was = lambda n: time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(time.time() - n))
     s.cx.execute('UPDATE operation SET CreatedAt=? WHERE OpId=?', (was(300), f['id'])); s.cx.execute("UPDATE review SET Status='approved', DecidedBy='owner', DecidedAt=?, DraftText='Yes.', FinalText='Yes, Tuesday.' WHERE ReviewId=?", (was(60), r)); s.cx.commit()
     go(c, 'on'); assert 'after 4 min, changed the words first' in heard[-1]
     g = on(c); s.cx.execute('UPDATE operation SET CreatedAt=? WHERE OpId=?', (was(3), g['id'])); s.cx.commit(); go(c, 'move', g['id']); assert re.search(r'after [3-6] s\]', heard[-1]) and 'in a hurry' not in json.dumps(read(c))
-def test_a_card_named_among_others_is_told_of_by_itself(w, monkeypatch):
+def test_a_card_named_among_others_is_not_told_of_as_two(w, monkeypatch):
     s, c = w; a, b = task(s, 'Offsite'), task(s, 'Badges'); email(s, c, a, 'erin@northwind.example', '09:00'); email(s, c, b, 'gail@northwind.example', '10:00'); asked = []
-    def ai(system, user, *x, **k): rows = [json.loads(z) for z in user.split('\n') if z.startswith('{')]; asked.append(len(rows)); return json.dumps({'rows': [1, 2], 'why': 'Two letters.'} if len(rows) > 1 else {'rows': [1], 'why': 'Erin asked for the date.'})
-    monkeypatch.setattr(concierge, 'brain', lambda *x, **k: ai); go(c, 'begin'); assert on(c)['why'] == 'Erin asked for the date.' and asked[-1] == 1
+    def ai(system, user, *x, **k): rows = [json.loads(z) for z in user.split('\n') if z.startswith('{')]; asked.append(len(rows)); return brings([1, 2], 'Two letters.') if len(rows) > 1 else brings([1], 'Erin asked for the date.')
+    monkeypatch.setattr(concierge, 'brain', lambda *x, **k: ai); go(c, 'begin'); assert 'd' in on(c) and on(c)['why'] and 'Two letters' not in on(c)['why'] and len(asked) == 1, 'one card, and nothing said over it that is of two'
 
 
 def test_a_trust_names_who_is_forwarded_too_and_starts_nothing_that_came_in_since(w, monkeypatch):
@@ -762,7 +770,7 @@ def test_a_trust_names_who_is_forwarded_too_and_starts_nothing_that_came_in_sinc
 
 def test_where_a_letter_goes_is_part_of_what_was_said_of_it(w, monkeypatch):
     s, c = w; tid = task(s, 'Training dates', Summary='The dates of the training.'); r = email(s, c, tid, 'erin@northwind.example', '09:00'); heard = []
-    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda system, user, *x, **y: heard.append(user) or json.dumps({'rows': [1], 'why': 'Erin asked for Tuesday.'})); go(c, 'begin')
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda system, user, *x, **y: heard.append(user) or brings([1], 'Erin asked for Tuesday.')); go(c, 'begin')
     assert 'erin@northwind.example' in json.loads([x for x in heard[0].split('\n') if x.startswith('{')][0])['it_goes'] and on(c)['why'] == 'Erin asked for Tuesday.' and 'Tuesday' in metawalk.told(s)
     s._exec('UPDATE review SET Deliver=? WHERE ReviewId=?', (json.dumps({'kind': 'new', 'channel': 'email', 'to': ['ray@northwind.example'], 'attachments': [{'name': 'rota.xlsx'}]}), r))
     assert metawalk._goes(s, s.get_review(r)) == 'to: ray@northwind.example; files: rota.xlsx'
@@ -771,14 +779,14 @@ def test_where_a_letter_goes_is_part_of_what_was_said_of_it(w, monkeypatch):
 
 def test_whom_he_copied_in_himself_is_part_of_where_it_goes(w, monkeypatch):
     s, c = w; tid = task(s, 'Training dates', Summary='The dates of the training.'); r = email(s, c, tid, 'erin@northwind.example', '09:00')
-    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda *x, **y: json.dumps({'rows': [1], 'why': 'Only Erin gets it.'})); go(c, 'begin'); assert on(c)['why'] == 'Only Erin gets it.'
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda *x, **y: brings([1], 'Only Erin gets it.')); go(c, 'begin'); assert on(c)['why'] == 'Only Erin gets it.'
     s.hold_review_edit(r, {'text': 'My own words.', 'bcc': ['ray@northwind.example']})
     assert 'bcc: ray@northwind.example' in metawalk._goes(s, s.get_review(r)) and 'Only Erin' not in on(c)['why']
 
 
 def test_what_was_said_of_three_old_tasks_is_not_said_of_the_two_that_could_be_read(jobs, monkeypatch):
     s, c, t = jobs; real = metawalk._words; monkeypatch.setattr(metawalk, '_words', lambda st, tid: None if tid == t[2] else real(st, tid))
-    def ai(system, user, **k): return json.dumps({'tasks': [{'row': n, 'is': 'over', 'why': 'Done.'} for n in (1, 2)]} if system == metawalk.ADVICE else {'rows': [1, 2, 3], 'why': 'The third needs attention.'})
+    def ai(system, user, **k): return json.dumps({'tasks': [{'row': n, 'is': 'over', 'why': 'Done.'} for n in (1, 2)]}) if system == metawalk.ADVICE else brings([1, 2, 3], 'The third needs attention.')
     monkeypatch.setattr(concierge, 'brain', lambda *a, **k: ai); go(c, 'begin'); assert len(on(c)['sweep']) == 2 and not on(c).get('why')
 
 
@@ -788,7 +796,7 @@ def test_a_trust_is_told_whole_and_pressed_as_it_was_drawn(w, monkeypatch):
     t = s.create_task({'Title': 'Order badges', 'Kind': 'general', 'Status': 'open', 'Origin': 'stranger'}, 'triage')
     wrote = lambda who, n: s.add_message({'TaskId': t, 'Channel': 'email', 'SourceName': 'alex@northwind.example', 'FromName': who, 'FromEmail': f'{who}@vendor.example', 'Subject': 'Badges', 'BodyText': 'Please do it.', 'ExternalId': f'b{n}', 'ConversationId': 'b', 'SentAt': f'2026-12-27 09:0{n}:00', 'Status': 'routed'})
     wrote('gail', 1); d = read(c)['decisions'][0]; assert d['hold']['seen'] == origin.hold(s, t)['seen'] and 'next messages' in metawalk._asks_him(s, d)['and_from_then_on']
-    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda *x, **y: json.dumps({'rows': [1], 'why': 'Gail is known to you.'})); go(c, 'begin'); assert on(c)['why'] == 'Gail is known to you.'
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda *x, **y: brings([1], 'Gail is known to you.')); go(c, 'begin'); assert on(c)['why'] == 'Gail is known to you.'
     wrote('omar', 2); assert 'Gail is known' not in on(c)['why'] and 'Gail is known' not in metawalk.told(s), 'said of Gail alone, it is not said of two'
     assert 'omar' in metawalk.told(s) and 'next messages' in metawalk.told(s), 'what his next line is read with names who is on it by now'
     r = c.post(f'/api/tasks/{t}/trust', params={'seen': d['hold']['seen'], 'also': ''}); assert r.status_code == 409 and origin.hold(s, t), 'drawn for Gail alone, it grants nobody else'
@@ -801,15 +809,6 @@ def test_look_brings_back_the_last_card_he_passed_when_nothing_else_is_left(w, m
         if (f := read(c)['walk']['focus']) is None: break
         c.post('/api/metachat/focus', json={'do': 'move', 'id': f}); c.post('/api/metachat/focus', json={'do': 'on'}) if read(c)['walk']['ready'] else None
     assert read(c)['walk']['focus'] is None and read(c)['decisions']; c.post('/api/metachat/focus', json={'do': 'show', 'id': did}); assert on(c)['d']['id'] == did
-
-
-@pytest.mark.parametrize('said', ['{"leaves": true, "answers": true, "old": false}', '{"leaves": "true", "answers": true}', '{"answers": true}\n{"answers": false, "leaves": true}',
-                                  '{"answers": true} No, that is a question.', '{"answers": false, "answers": true}', '{"leaves": true} or not', '{"leaves": false, "leaves": true}'])
-def test_a_reading_that_says_two_things_does_neither(w, monkeypatch, said):
-    s, c = w; d = {'target': 'q', 'tid': 1, 'title': 'Signs', 'what': 'Which size?'}
-    for q, on_ in ((d, False), (None, True)):
-        monkeypatch.setattr(metawalk, 'question', lambda *a, q=q: q); monkeypatch.setattr(metawalk, 'going', lambda st, on_=on_: on_)
-        assert metawalk.asks(s, 'what is next?', at='x', llm=lambda *a, **k: said) == ''
 
 
 def test_a_read_that_failed_says_so_and_his_card_stays_to_press_again(busy, monkeypatch):
@@ -825,22 +824,22 @@ def test_a_read_that_failed_says_so_and_his_card_stays_to_press_again(busy, monk
 def test_an_old_task_somebody_wrote_on_meanwhile_is_not_on_the_list_he_asked_for(jobs, monkeypatch):
     s, c, t = jobs; go(c, 'begin'); late = []
     def ai(system, user, **k):
-        if system != metawalk.ADVICE: return json.dumps({'rows': [1, 2, 3], 'why': 'All three are old.'})
+        if system != metawalk.ADVICE: return brings([1, 2, 3], 'All three are old.')
         late.append(s.add_comment(t[0], 'gail', 'We need this after all.', 'user')); return json.dumps({'tasks': [{'row': n, 'is': 'over', 'why': 'Done.'} for n in (1, 2, 3)]})
-    assert metawalk.old(s, 'the old ones', ai) and late; f = on(c); assert t[0] not in [x['tid'] for x in f['sweep']] and len(f['sweep']) == 2 and not f.get('why')
+    metachat.turn(s, 'old', 'the old ones', llm=ai); assert late; f = on(c); assert t[0] not in [x['tid'] for x in f['sweep']] and len(f['sweep']) == 2 and not f.get('why')
 
 
 def test_a_list_he_comes_back_to_leaves_out_what_was_written_on_since(jobs, monkeypatch):
     s, c, t = jobs; go(c, 'begin'); r = email(s, c, task(s, 'Offsite'), 'erin@northwind.example', '09:00')
-    def ai(system, user, **k): return json.dumps({'tasks': [{'row': n, 'is': 'over', 'why': 'Done.'} for n in (1, 2, 3)]} if system == metawalk.ADVICE else {'rows': [1, 2, 3], 'why': 'All three are old.'})
-    assert metawalk.old(s, 'the old ones', ai) and len(on(c)['sweep']) == 3 and on(c)['why']; monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None)
+    def ai(system, user, **k): return json.dumps({'tasks': [{'row': n, 'is': 'over', 'why': 'Done.'} for n in (1, 2, 3)]}) if system == metawalk.ADVICE else brings([r['row'] for r in shown(user) if str(r['title']).startswith('Floor job')][:3], 'All three are old.')
+    metachat.turn(s, 'old', 'the old ones', llm=ai); assert len(on(c)['sweep']) == 3 and on(c)['why']; monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None)
     c.post('/api/metachat/focus', json={'do': 'show', 'id': read(c)['decisions'][0]['id']}); s.add_comment(t[0], 'gail', 'We need this after all.', 'user')
     go(c, 'move', on(c)['id']); f = on(c); assert t[0] not in [x['tid'] for x in f['sweep']] and len(f['sweep']) == 2 and not f.get('why')
 
 
 def test_what_was_said_of_two_is_not_said_of_the_one_that_is_left(w, monkeypatch):
     s, c = w; notice(s, 'The lift is fixed', 'n1'); notice(s, 'The canteen is shut', 'n2'); walkworld.reconcile(s); real = metawalk._news
-    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda *x, **y: json.dumps({'rows': [1, 2], 'why': 'Both are about the building.'})); metawalk._start(s)
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda *x, **y: brings([1, 2], 'Both are about the building.')); metawalk._start(s)
     with metawalk.railwalk.seated(metachat.SEAT): pick = metawalk._choose(s)
     assert len(pick['keys']) == 2; monkeypatch.setattr(metawalk, '_news', lambda *a: real(*a)[:1]); metawalk._step(s, pick)
     assert not on(c).get('why')
@@ -848,9 +847,9 @@ def test_what_was_said_of_two_is_not_said_of_the_one_that_is_left(w, monkeypatch
 
 def test_a_typed_next_has_one_limit_with_what_it_brings(jobs, monkeypatch):
     s, c, t = jobs; monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None); go(c, 'begin'); monkeypatch.setattr(metawalk, 'ANSWER_IN', 1.); gate = threading.Event()
-    def ai(system, *a, **k):
-        if system == metawalk.LEAVES: time.sleep(.7); return '{"leaves": true}'
-        gate.wait(20); return '{}'
+    def ai(system, user, *a, **k):
+        if not pressed(user) and system != metawalk.ADVICE: time.sleep(.7); return brings(other(user, on(c)), 'Next.')
+        gate.wait(20); return ''
     monkeypatch.setattr(concierge, 'brain', lambda *a, **k: ai); at = time.monotonic(); metachat.turn(s, 'l1', 'next', at=on(c)['id'], llm=ai); took = time.monotonic() - at; gate.set(); assert took < 1.6
 
 
@@ -902,7 +901,7 @@ def test_a_line_that_could_not_be_read_says_so_and_can_be_sent_again(w, monkeypa
     s, c = w; question(s, c, task(s, 'Renew the plan'), '09:00'); monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None); go(c, 'begin')
     with monkeypatch.context() as m:
         m.setattr(workerstate, 'stands', lambda *a, **k: (_ for _ in ()).throw(RuntimeError('busy')))
-        got = metachat.turn(s, 'l1', 'Basic', at=on(c)['id'], llm=lambda *a, **k: '')
+        got = metachat.turn(s, 'l1', 'Basic', at=on(c)['id'], llm=lambda *a, **k: 'CALL: {"kind": "agent.answer", "params": {"text": "Basic"}}')
     assert got['state'] == 'failed' and not read(c)['busy']
 
 
@@ -930,7 +929,7 @@ def test_a_line_is_read_against_every_question_that_stands_there(w, monkeypatch)
     s, c = w; tid = task(s, 'Book the flight'); g = workerstate.group_key('g1:both'); heard = []
     for i, q in enumerate(('Which city?', 'Which date?'), 1): workerstate.record(s, tid, 'g1', 'input_needed', request_id=workerstate.question_id(g, i), text=q, choices=['Pro - $540', 'Basic - $200'] if i == 1 else None)
     monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None); go(c, 'begin'); at = read(c)['walk']['focus']
-    assert metawalk.asks(s, 'Boston.', at=at, llm=lambda how, what, **k: heard.append(what) or '{"answers": false}') == ''
+    metachat.turn(s, 'l1', 'Boston.', at=at, llm=lambda how, what, **k: heard.append(what) or 'Which date, then?')
     assert '$540' in heard[0] and '$540' in metawalk._asks_him(s, read(c)['decisions'][0])['the_question_whole']
     assert 'Which city?' in heard[0] and 'Which date?' in heard[0], 'one answer settles both, so both are what it is read against'
 
@@ -957,9 +956,9 @@ def test_asked_to_be_taken_through_it_he_is_from_the_top_with_a_card_and_not_tol
     "Typed instead of pressed: the walk starts, the first thing stands under his line with its buttons, what stood there is put aside unsettled - and no answer in words takes its place."
     s, c = w
     tid = task(s, 'Offsite agenda'); r = email(s, c, tid, 'gail@northwind.example', '09:00'); go(c, 'begin'); was = on(c)
-    metachat.turn(s, 'l1', line, at=was['id'], llm=lambda system, user, *a, **k: json.dumps({'starts': True}) if system == metawalk.LEAVES else '{}' if 'JSON' in system else 'Your list opens with the offsite.')
+    metachat.turn(s, 'l1', line, at=was['id'], llm=lambda system, user, *a, **k: brings([1], 'Your list opens with the offsite.'))
     talk = read(c)['talk']; i = next(n for n, x in enumerate(talk) if x.get('line') == 'l1')
-    assert [x['role'] for x in talk[i:]] == ['user', 'shown'] and on(c)['id'] == talk[-1]['id'] != was['id'] and read(c)['walk']['on']
+    assert [x['role'] for x in talk[i:]] == ['user', 'shown'] and on(c)['why'] == 'Your list opens with the offsite.' and on(c)['id'] == talk[-1]['id'] != was['id'] and read(c)['walk']['on']
     assert s.get_review(r)['Status'] == 'pending' and s.get_task(tid)['Status'] == 'open'
 
 

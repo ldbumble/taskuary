@@ -125,7 +125,8 @@ function useBrought(focus, at) {
   // ...and whether he had it before him, so a window that changes its width gives it back to him, and moves nothing where he read further up
   useEffect(() => { if (!focus || !window.IntersectionObserver) return undefined; const o = new IntersectionObserver(([e]) => { at.bring.current = e.isIntersecting ? bring : null; }, { root: box.current.parentElement });
     o.observe(box.current); return () => { o.disconnect(); at.bring.current = null; }; }, [focus, at]);   // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { stood.current = null; if (!focus || !at.press.current && !at.foot.current) return; if (at.press.current) head.current?.focus({ preventScroll: true }); at.press.current = false; setNear(true);
+  // ...as it is drawn, before a press can land on what is drawn with it: a card that came by itself took the keyboard of the one he pressed for
+  useLayoutEffect(() => { stood.current = null; if (!focus || !at.press.current && !at.foot.current) return; if (at.press.current) head.current?.focus({ preventScroll: true }); at.press.current = false; setNear(true);
     bring(); at.held.current = held; return () => { at.held.current = null; }; }, [focus, at]);   // eslint-disable-line react-hooks/exhaustive-deps
   return { box, head, near };
 }

@@ -30,6 +30,8 @@ test("a report's rows say their chart, their columns' decimals and one line of w
   assert.equal(reportSummary(days), "5 days · peak 71 on Aug 22, the latest day");
   assert.equal(reportSummary([...days, { day: "2026-08-23", tickets: 9 }]), "6 days · peak 71 on Aug 22, latest 9");
   assert.equal(reportSummary([1, 2, 3, 4, 5].map((m) => ({ month: `2026-0${m}`, headcount: 112 }))), "5 rows · peak 112 on 2026-01, latest 112", "one headcount read five times is no 560");
+  assert.equal(reportSummary([1, 2, 3, 4].map((m) => ({ month: `2026-0${m}`, headcount: 112 }))), "4 rows · peak 112 on 2026-01, latest 112");
+  assert.equal(reportSummary([5, 4, 3, 2, 1].map((m) => ({ month: `2026-0${m}`, headcount: 100 + m }))), "5 rows · peak 105 on 2026-05", "newest first, the last row is no latest");
   // an average is not summed; a table with no number has no chart; numbers sent as strings still count
   assert.equal(reportSummary([{ site: "Lakeview", avg_wait: 4 }, { site: "Riverside", avg_wait: 7 }]), "2 rows · largest Riverside at 7");
   assert.equal(reportShape([{ site: "Lakeview", lead: "Erin Blake" }, { site: "Riverside", lead: "Gail Moreno" }]).chart, null);

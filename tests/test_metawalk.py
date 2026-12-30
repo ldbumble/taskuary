@@ -760,11 +760,23 @@ def test_look_brings_back_the_last_card_he_passed_when_nothing_else_is_left(w, m
     assert read(c)['walk']['focus'] is None and read(c)['decisions']; c.post('/api/metachat/focus', json={'do': 'show', 'id': did}); assert on(c)['d']['id'] == did
 
 
-def test_a_reading_that_says_two_things_does_neither(w, monkeypatch):
-    s, c = w; both = lambda *a, **k: '{"leaves": true, "answers": true, "old": false}'; odd = lambda *a, **k: '{"leaves": "true", "answers": true}'; twice = lambda *a, **k: '{"answers": true}\n{"answers": false, "leaves": true}'; d = {'target': 'q', 'tid': 1, 'title': 'Signs', 'what': 'Which size?'}
+@pytest.mark.parametrize('said', ['{"leaves": true, "answers": true, "old": false}', '{"leaves": "true", "answers": true}', '{"answers": true}\n{"answers": false, "leaves": true}',
+                                  '{"answers": true} No, that is a question.', '{"answers": false, "answers": true}', '{"leaves": true} or not', '{"leaves": false, "leaves": true}'])
+def test_a_reading_that_says_two_things_does_neither(w, monkeypatch, said):
+    s, c = w; d = {'target': 'q', 'tid': 1, 'title': 'Signs', 'what': 'Which size?'}
     for q, on_ in ((d, False), (None, True)):
         monkeypatch.setattr(metawalk, 'question', lambda *a, q=q: q); monkeypatch.setattr(metawalk, 'going', lambda st, on_=on_: on_)
-        assert metawalk.asks(s, 'what is next?', at='x', llm=both) == '' == metawalk.asks(s, 'what is next?', at='x', llm=odd) == metawalk.asks(s, 'what is next?', at='x', llm=twice)
+        assert metawalk.asks(s, 'what is next?', at='x', llm=lambda *a, **k: said) == ''
+
+
+def test_a_read_that_failed_says_so_and_his_card_stays_to_press_again(busy, monkeypatch):
+    s, c = busy[:2]; monkeypatch.setattr(concierge, "brain", lambda *a, **k: None); go(c, "begin")
+    while not (f := on(c)).get('news') and not (f.get('item') or {}).get('mid'): go(c, 'move', f['id'])
+    real = funnel.settle; monkeypatch.setattr(funnel, 'settle', lambda *a, **k: (_ for _ in ()).throw(RuntimeError('locked')))
+    r = c.post('/api/metachat/focus', json={'do': 'move', 'id': f['id']}); assert r.status_code == 409 and 'could not be marked read' in r.json()['detail']
+    assert on(c)['id'] == f['id'] and not on(c).get('came'), 'nothing is said to have come of it'
+    monkeypatch.setattr(funnel, 'settle', real); assert c.post('/api/metachat/focus', json={'do': 'move', 'id': f['id']}).status_code == 200
+    assert next(r for r in read(c)['talk'] if r['id'] == f['id'])['came']['did'] == 'read'
 
 
 def test_an_old_task_somebody_wrote_on_meanwhile_is_not_on_the_list_he_asked_for(jobs, monkeypatch):

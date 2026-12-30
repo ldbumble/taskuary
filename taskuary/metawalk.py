@@ -8,7 +8,7 @@ finish since is brought to him instead. What still waits stays open (_held).
 OLD OPEN TASKS ARE GONE THROUGH TOGETHER where that model names several (_advise): its advice on each stands before him, and his one word on them all (settle)
 closes or puts away - only what is on that list, and only what has not changed since.
 A model moves nothing: it names rows, and reads whether a line of his asks to move on (asks)."""
-import contextlib, contextvars, hashlib, json, threading, time
+import contextlib, contextvars, hashlib, json, re, threading, time
 from datetime import datetime
 
 from loguru import logger
@@ -355,6 +355,12 @@ def one_step():
     at = _BY.set(_BY.get() or time.monotonic() + ANSWER_IN)
     try: yield
     finally: _BY.reset(at)
+def _strict(said: str) -> dict:
+    "A flat answer and nothing beside it, each thing said once - ValueError for any other."
+    def once(pairs):
+        if len(dict(pairs)) < len(pairs): raise ValueError('said twice')
+        return dict(pairs)
+    return json.loads(re.sub(r'^```\w*\s*|\s*```$', '', said.strip()), object_pairs_hook=once)
 def _asked(store, how: str, what: str, llm=None, room: int = 200, one=False) -> dict:
     "One line of JSON off the quick model, no tools - {} where none answers, or not in time. `one`: a flat answer, and two of them are none."
     from . import concierge
@@ -362,7 +368,7 @@ def _asked(store, how: str, what: str, llm=None, room: int = 200, one=False) -> 
     got, left = [], ANSWER_IN if (by := _BY.get()) is None else by - time.monotonic()
     if left <= 0: return {}
     def ask():
-        try: ai = llm or concierge.brain(store, fast=True); said = str(ai(how, what, max_tokens=room) or '') if ai else '{}'; got.append({} if one and said.count('{') > 1 else json_of(said))
+        try: ai = llm or concierge.brain(store, fast=True); said = str(ai(how, what, max_tokens=room) or '') if ai else '{}'; got.append(_strict(said) if one else json_of(said))
         except Exception as e: logger.warning(f'metawalk: nothing was read - {e}')
     t = threading.Thread(target=contextvars.copy_context().run, args=(ask,), daemon=True); t.start(); t.join(left)
     return got[0] if got and isinstance(got[0], dict) else {}
@@ -414,6 +420,7 @@ def _words(store, tid) -> str | None:
     said += [(c.get('CreatedAt'), c.get('Actor'), c.get('Body')) for c in store.list_comments(tid)]
     words = '\n\n'.join(f"[{a}] {who}: {b or ''}" for a, who, b in sorted(said, key=lambda x: str(x[0])))
     return None if len(words) > WHOLE or len(talk) >= LINES else words
+NOT_READ = 'That could not be marked read. Press it again.'
 def _leave(store, f, done, rows, typed=False) -> dict:
     """What his move on does to the item he was shown -> {did: 'read'|'closed'|'kept', why?} - or {'new': item} where it is no longer what he saw."""
     if how := _through(store, f, rows): return {'did': how}
@@ -426,6 +433,7 @@ def _leave(store, f, done, rows, typed=False) -> dict:
     if railwalk.kind_of(mine[0]) == 'reads':
         if typed: return {'did': 'unread'}
         read = railwalk.read_rows(store, rows, f['marks'], False, 'owner')
+        if not read and not railwalk._his_again(store, mine[0]): raise LookupError(NOT_READ)          # ...his press is not through: the card keeps it
         return {'did': 'read', 'keys': read} if read else {'did': 'kept'}
     if not tid or not _open(store, tid): return {'did': 'kept'}
     if why := (_since if done else _held)(store, tid, f): return {'did': 'kept', 'why': why}
@@ -447,7 +455,11 @@ def _move(store, st, waits, fid, done, typed):
     elif f and 'sweep' in f and not f.get('came'): _keep(st, f['sweep'], f.get('word', {})); _came(store, fid, did='kept')
     elif f and 'news' in f and not f.get('came') and typed: _came(store, fid, did='unread')
     elif f and 'news' in f and not f.get('came'):          # ...read as he was shown them, never one that changed since
-        with store.one_write(): _came(store, fid, did='read', keys=railwalk.read_rows(store, rows, [k for k, m in f['marks'].items() if (r := railwalk.find(rows, k)) and _mark(store, r) == m], False, 'owner'))
+        same = [k for k, m in f['marks'].items() if (r := railwalk.find(rows, k)) and _mark(store, r) == m]
+        with store.one_write():
+            read = railwalk.read_rows(store, rows, same, False, 'owner')
+            if not read and any(not railwalk._his_again(store, railwalk.find(rows, k)) for k in same): raise LookupError(NOT_READ)
+            _came(store, fid, did='read', keys=read)
         funnel.invalidate()
     elif f and 'item' in f and not f.get('came'):
         with store.one_write(): out = _leave(store, f, done, rows, typed)

@@ -277,7 +277,7 @@ test("a stranger's Trust covers what its line had read, and a landing press name
   world.lists[12] = { items: [{ kind: "turn", id: "t:1", state: "done", steps: [], cards: [{ id: "land:5", kind: "card", what: "land", status: "pending" }] }] };
   world.landing = { ask: true, own: true, ahead: 1, changed: 1, plus: 2, minus: 1, files: [], branch: "fix-rounding", base: "master", shown: "a@1", answers: [{ how: "merge", label: "Merge commit" }], proposal: { how: "merge", why: "ready" } };
   fresh(); const page = (await mount())(() => {}), { el } = page; t.after(() => { page.close(); window.close(); });
-  await showIt(el, T.id); const line = await until(() => $(el, "[data-tq-held-start]")); assert.match(line.textContent, /also starts their other task: Parking plan\./); assert.match(line.textContent, /also trusts Omar Keller.*next messages/); press(line, "Trust Ray"); await until(() => world.posts.length);
+  await showIt(el, T.id); const line = await until(() => $(el, "[data-tq-held-start]")); assert.match(line.textContent, /also starts their other task:\s*Parking plan/); assert.match(line.textContent, /also trusts Omar Keller.*next messages/); press(line, "Trust Ray"); await until(() => world.posts.length);
   assert.deepEqual([world.posts[0][0], world.posts[0][2].params], ["/api/tasks/11/trust", { seen: "as-drawn", also: "14" }]);
   await showIt(el, L.id); fire(await until(() => $(el, '[data-tq-press="merge"]')), "click"); await until(() => world.posts.length > 1);
   assert.deepEqual(world.posts[1].slice(0, 2), ["/api/tasks/12/landing", { how: "merge", shown: "a@1" }]);

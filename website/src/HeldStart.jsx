@@ -31,7 +31,8 @@ export default function HeldStart({ taskId, hold, onChanged, onRow = false, quie
       </Box>
       {/* ...`does`: all the same press does, where it is asked once for all of it (MetaChat): whom else it trusts, and the other tasks it starts - those and no others */}
       {does?.people?.length > 0 && <Typography sx={{ fontSize: 13.5, mt: 0.75 }} data-tq-trust-people="">This also trusts {does.people.join(", ")}, whose words are on it too.</Typography>}
-      {does?.starts?.length > 0 && <Typography sx={{ fontSize: 13.5, mt: 0.75 }} data-tq-trust-also="">This also starts {does.starts.length === 1 ? "their other task" : `their ${does.starts.length} other tasks`}: {does.starts.map((x) => x.title).join("; ")}.</Typography>}
+      {does?.starts?.length > 0 && <Typography component="div" sx={{ fontSize: 13.5, mt: 0.75, "& ul": { m: 0, pl: 2.25 } }} data-tq-trust-also="">This also starts {does.starts.length === 1 ? "their other task" : `their ${does.starts.length} other tasks`}:
+        <ul>{does.starts.map((x, i) => <li key={x.tid ?? i}>{x.title}</li>)}</ul></Typography>}
       {hold.after && <Typography variant="caption" sx={{ display: "block", color: "var(--tq-faint, #8a857b)", mt: 0.5, ...(does ? { fontSize: 13.5, color: "inherit", mt: 0.75 } : {}) }} data-tq-trust-after="">{hold.after}</Typography>}
       {does && press}
       {err && <Typography role="alert" variant="caption" sx={{ display: "block", color: "var(--tq-danger, #8a3646)", mt: 0.5 }}>{err}</Typography>}

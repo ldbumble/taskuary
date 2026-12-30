@@ -60,6 +60,52 @@ class Problems(unittest.TestCase):
         problems.dismiss(s, f'back:{key}')                            # Got it
         self.assertEqual(problems.news(s), [])
 
+    # THE NETWORK DOWN IS ONE LINE (the owner, 2026-12-29: "for internet failures we got failure per system instead of network error. only show
+    # item specific error or connection failure specific")
+    NET = "HTTPSConnectionPool(host='api.northwind.example', port=443): Max retries exceeded with url: /x (Caused by NameResolutionError('getaddrinfo failed'))"
+    def _down(self, s, *types, err=None):
+        cs = [_on(s, t) for t in types]
+        for c in cs: s.touch_connector(c['ConnectorId'], err or self.NET); _since(s, c, minutes=problems.GRACE_MINUTES + 5)
+        return cs
+
+    def test_several_out_of_reach_at_once_are_one_line_and_one_end(self):
+        s = MemoryStore(); a, b, g = self._down(s, 'outlook', 'teams', 'github')
+        [one] = problems.collect(s)
+        self.assertEqual((one['key'], one['title'], one['connector']), ('network', 'Connection problem: 3 things cannot be reached', None))
+        for c in (a, b, g): self.assertIn(c['Name'], one['detail'])
+        self.assertEqual(len(problems.collect(s, all_of_them=True)), 3, 'the troubleshooter still reads each')
+        s.touch_connector(a['ConnectorId'])
+        self.assertEqual(problems.collect(s)[0]['title'], 'Connection problem: 2 things cannot be reached')
+        self.assertEqual([n['title'] for n in problems.news(s)], [f"{a['Name']} is working again"], 'only what does work is said to')
+        for c in (b, g): s.touch_connector(c['ConnectorId'])
+        self.assertEqual(problems.collect(s), [])
+        [back] = problems.news(s); self.assertEqual((back['title'], back['fix']), ('The connection is back', 'Open Connections'))
+        for c in (a, b, g): self.assertIn(c['Name'], back['detail'])
+        problems.dismiss(s, back['key']); self.assertEqual(problems.news(s), [])
+
+    def test_what_a_service_said_and_one_alone_out_of_reach_stay_their_own(self):
+        s = MemoryStore(); [a] = self._down(s, 'github')
+        self.assertEqual([p['key'] for p in problems.collect(s)], [f"connector:{a['ConnectorId']}"])
+        [b] = self._down(s, 'teams', err='Graph error 403: Forbidden'); self.assertEqual(len(problems.collect(s)), 2)
+        self._down(s, 'outlook'); self.assertEqual({p['key'] for p in problems.collect(s)}, {'network', f"connector:{b['ConnectorId']}"})
+
+    def test_the_one_line_put_down_stays_down_for_all_it_covers(self):
+        s = MemoryStore(); a, b = self._down(s, 'outlook', 'github'); problems.collect(s)
+        self.assertEqual(problems.dismiss(s, 'network')['remaining'], 0)
+        s.touch_connector(a['ConnectorId'], self.NET); self.assertEqual(problems.collect(s), [])
+        s.touch_connector(a['ConnectorId']); self.assertEqual(problems.collect(s), [], 'the last one left was read too')
+
+    def test_only_a_missing_connection_counts_as_one(self):
+        from taskuary.failures import unreached
+        for t in (self.NET, "Can't reach the API server - check your internet or DNS (ENOTFOUND)", 'The service could not be reached'): self.assertTrue(unreached(t), t)
+        for t in ('', 'Graph error 503: Service Unavailable', 'the query timed out after 300 s', 'the WhatsApp bridge is not running at http://127.0.0.1:8977',
+                  "HTTPConnectionPool(host='localhost', port=8977): Max retries exceeded"): self.assertFalse(unreached(t), t)
+        self.assertTrue(unreached('Read timed out', slow=True))
+
+    def test_a_recovered_line_names_what_its_button_opens(self):
+        s = MemoryStore(); [a] = self._down(s, 'github'); problems.collect(s); s.touch_connector(a['ConnectorId']); problems.collect(s)
+        self.assertEqual(problems.news(s)[0]['fix'], 'Open the card')
+
     def test_a_failing_card_switched_off_is_not_working_again(self):
         """Turning a failing card off stops it being read; it did not heal, so the episode closes without a word."""
         s = MemoryStore()

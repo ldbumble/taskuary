@@ -19,6 +19,14 @@ _NO_AI = re.compile(r'no AI connector|no AI is (set up|connected)|no brain', re.
 # a web call that never answered, as requests words it - its host, port and seconds are no reason anyone can act on (2026-11-09)
 _UNREACHED = re.compile(r'HTTPS?ConnectionPool\(|Max retries exceeded|Failed to establish a new connection', re.I)
 _SLOW = re.compile(r'timed? ?out|ReadTimeout|ConnectTimeout', re.I)
+_NO_NET = re.compile(r'ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ENETUNREACH|EHOSTUNREACH|Network is unreachable|(?:could not|can.t) (?:be reached|reach)|did not answer in time', re.I)
+_HERE = re.compile(r'127\.0\.0\.1|localhost|\[::1\]', re.I)
+def unreached(text, slow: bool = False) -> bool:
+    """Did this fail for want of a connection to a service out there - not for what the service said, nor a program of this computer's own?
+    `slow`: a bare time-out counts too, as it does for a poll; a routine's step that ran too long is that step's own failure."""
+    from .say import _DNS
+    t = str(text or '')
+    return bool(t) and not _HERE.search(t) and any(r.search(t) for r in (_UNREACHED, _DNS, _NO_NET, *([_SLOW] if slow else [])))
 _BAD_IMAGE = re.compile(r'\[WinError (193|216)\]')
 # ...and an API brain that TURNED THE REQUEST DOWN, as llm.make_llm raises it: "hipaa_ai error 400 at https://<gateway>/v1/chat/completions:
 # {"error": ...}" reached the agent pane whole - the gateway's address and a page of JSON (2026-11-09). The AI, and its own reason when it gave one

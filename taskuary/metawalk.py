@@ -118,6 +118,10 @@ def _add(store, p: dict, tid=None) -> str:
     oid = general.new_line_id()
     store.add_operation({'OpId': oid, 'Kind': 'walk.shown', 'TargetKind': SHOWN, 'TargetId': tid, 'ParamsJson': json.dumps({**p, 'after': _said(store), 'shape': SHAPE}, default=str), 'Actor': 'owner', 'Version': 1, 'Status': 'done'})
     return oid
+def _rows(store, r) -> dict:
+    "A report that is rows and no words: its rows, so its line can say what they add up to."
+    text = str((store.get_message(r['mid']) or {}).get('BodyText') or '') if r['kind'] == 'report' and r.get('mid') else ''
+    return {'rows': text} if text[:1] == '{' and len(text) <= 4000 else {}
 def _put(store, st, got, rows, note='', why=''):
     "One thing on his table: a row of his conversation from here on, and where the walk stands."
     from . import concierge
@@ -132,7 +136,7 @@ def _put(store, st, got, rows, note='', why=''):
     elif what == 's': p = x
     elif what == 'n':
         news = [concierge.card_for(funnel._present_one(store, r)) | {'under': 'Finished' if r['kind'] == 'agentdone' else lanes.SECTION_WORDS[lanes.level_of(r)],
-                                                                     'turn': _turn(store, r['tid']) if r.get('tid') else None} for r in x]
+                                                                     'turn': _turn(store, r['tid']) if r.get('tid') else None, **_rows(store, r)} for r in x]
         p = {'news': news, 'marks': (marks := {r['key']: _mark(store, r) for r in x})}; st['seen'].update(marks)
     else:
         r = railwalk.find(rows, x['key']) or x; marks = {r['key']: _mark(store, r)}

@@ -6,6 +6,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { Box, Button, CircularProgress, Typography } from "@mui/material";
 import api from "./api";
 import SendIcon from "@mui/icons-material/ArrowUpward";
+import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { OneBox, micInto } from "./AgentSummary.jsx";
 import { GrowBox } from "./growBox.jsx";
 import { lineName } from "./answerAgent.js";
@@ -172,7 +173,7 @@ function News({ r, active, focus, at, move, onReopen, onOpenTask }) {
     <Words at={head} title={r.news.length === 1 ? "One thing to know." : `${r.news.length} things to know.`} why={r.why} />
     {by.map(({ under, items }) => <Box key={under} sx={{ mb: 1 }}>
       <Typography component="h2" sx={{ fontSize: 13.5, fontWeight: 600, color: INK, mb: 0.25 }}>
-        <Box component="button" type="button" data-tq-meta-under-of={under} aria-expanded={!shut.has(under)} onClick={() => fold(under)} sx={{ ...link, fontWeight: 600, color: "inherit", textDecoration: "none" }}>{under} <Box component="span" sx={{ fontWeight: 400, color: DIM }}>{items.length}</Box> <Box component="span" aria-hidden sx={{ color: FAINT }}>{shut.has(under) ? "\u203a" : "\u2304"}</Box></Box></Typography>
+        <Box component="button" type="button" data-tq-meta-under-of={under} aria-expanded={!shut.has(under)} onClick={() => fold(under)} sx={{ ...link, fontWeight: 600, color: "inherit", textDecoration: "none" }}>{under} <Box component="span" sx={{ fontWeight: 400, color: DIM }}>{items.length}</Box> <ExpandMoreIcon aria-hidden sx={{ fontSize: 17, color: FAINT, verticalAlign: "-4px", transition: "transform .15s", transform: shut.has(under) ? "rotate(-90deg)" : "none" }} /></Box></Typography>
       {!shut.has(under) && <div data-tq-meta-lines={under}>{items.map((c) => <Box key={c.key} sx={{ fontSize: 13.5, color: INK, py: 0.25 }}>
         <Box data-tq-meta-line-of={c.key} sx={{ display: "flex", flexWrap: "wrap", columnGap: 1, alignItems: "baseline", minWidth: 0 }}>
           <Box component="button" type="button" data-tq-meta-tell={c.key} aria-expanded={open.has(c.key)} onClick={() => turn(c.key)} sx={{ ...link, whiteSpace: "normal", textAlign: "left" }}>{c.title}</Box>
@@ -249,7 +250,7 @@ function Decision({ d, why, does, open, active: shows, onSettled, onOpenTask, fo
       : card ? <Conversation items={[{ ...card, kind: "card" }]} drawCard={draw} landing={landing} name="Agent" tid={d.tid} onChanged={changed} />
       : permit && open ? said(`${wants(d)}. Allow or refuse it in its task, on the terminal's own screen.`)
       : ask ? <AskedCard qs={ask.qs} onAnswer={waits ? answer : null} />
-      : found ? <HeldStart taskId={d.tid} hold={does.hold} does={does} onChanged={changed} />
+      : found ? <div className="tq-turn-frame tq-mt-trust"><HeldStart taskId={d.tid} hold={does.hold} does={does} onChanged={changed} /></div>
       : failed ? null
       : over ? said(`This no longer waits on you: ${d.what}.`)
       : <CircularProgress size={18} sx={{ my: 2 }} />}
@@ -259,7 +260,7 @@ function Decision({ d, why, does, open, active: shows, onSettled, onOpenTask, fo
 }
 
 // ...before a word is said here: what needs him, by name, and the one way in
-const Hello = ({ head, first, old, works, begin }) => <div className="tq-mt-hello" data-tq-meta-hello=""><h2>{head.needs || (old ? "MetaChat" : works ? "Your agents are on it" : "All clear")}</h2><p>{first || "Ask about any of your work, or say what you want done."}</p>{begin}</div>;
+const Hello = ({ head, first, more, old, works, begin }) => <div className="tq-mt-hello" data-tq-meta-hello=""><h2>{head.needs || (old ? "MetaChat" : works ? "Your agents are on it" : "All clear")}</h2>{first.length ? <ul>{first.map((x) => <li key={x}>{x}</li>)}{more > 0 && <li>and {more} more</li>}</ul> : <p>Ask about any of your work, or say what you want done.</p>}{begin}</div>;
 // A DECISION HE WENT PAST UNPRESSED is one line where it stood, still waiting, until it is brought up again (rule 10)
 const Passed = ({ d, onShow }) => <p className="tq-mt-words tq-mt-past" data-tq-meta-down={d.id}>{d.title} still waits for you. <Box component="button" type="button" data-tq-meta-show={d.id} onClick={onShow} sx={{ ...link, fontSize: "inherit" }}>{d.kind === "question" ? label("answer_agent") : "Look"}</Box></p>;
 
@@ -316,13 +317,13 @@ export default function MetaChatView({ onOpenTask, active = true }) {
         : x.shown.item ? <Item key={x.shown.id} r={x.shown} active={active} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onDid={(r) => did(r.id)} onReopen={(r) => go1("reopen", r.id)} onOpenTask={onOpenTask} />
         : isDown(x.shown, table?.id, waits, settled) ? <Passed key={x.shown.d.id} d={x.shown.d} onShow={() => show(x.shown.d)} />
         : <Decision key={x.shown.d.id} d={x.shown.d} why={x.shown.why} does={waits.find((w) => w.id === x.shown.d.id)} open={waits.some((w) => w.id === x.shown.d.id)} active={active} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onSettled={settle} onOpenTask={onOpenTask} onSend={send} />);
-  const head = headline(data || {}, late), start = begins && <Button variant="outlined" data-tq-meta-begin="" onClick={() => go1(walk.on && walk.ready ? "on" : "begin")} sx={small}>{label("walk")}</Button>;
+  const head = headline(data || {}, late), start = begins && <Button variant="outlined" data-tq-meta-begin="" {...(talk.length ? {} : { variant: "contained", disableElevation: true })} onClick={() => go1(walk.on && walk.ready ? "on" : "begin")} sx={small}>{label("walk")}</Button>;
   return <Box data-tq-metachat="" className="tq-mt" sx={{ mx: { xs: -1.5, md: -1.75 }, my: { xs: -1.5, md: -2.25 } }}>
     <h1 className="tq-mt-sr" aria-live="polite" data-tq-meta-head="">{!data ? (late ? head.rest : "Reading what is waiting…") : [head.needs, head.rest].filter(Boolean).join(" ")}</h1>
     <div className="tq-mt-chat">
     <Box ref={room} className="tq-aui-chat tq-mt-room" data-tq-meta-history="" onScroll={(e) => { const b = e.currentTarget; foot.current = b.scrollHeight - b.scrollTop - b.clientHeight < 60; }}
       sx={{ "--tq-vp-top": "24px", flex: 1, minHeight: 0, overflowY: "auto", py: 3, px: MID, containerType: "inline-size", containerName: "tq-chat" }}>
-      {!!data && !talk.length && !going && !step && <Hello head={head} first={firstOf(waits)} old={late || missed} works={agents.work.length} begin={start} />}
+      {!!data && !talk.length && !going && !step && <Hello head={head} first={firstOf(waits)} more={(data.on_you || waits.length) - firstOf(waits).length} old={late || missed} works={agents.work.length} begin={start} />}
       {!!data?.earlier && <Box component="button" type="button" data-tq-meta-earlier="" onClick={older} sx={{ ...link, fontSize: 12.5, display: "block", mx: "auto", mb: 3 }}>Show earlier</Box>}
       {laid(talk).map(draw)}
       {start && talk.length > 0 && <div style={{ marginBottom: 24 }}>{head.needs && !table && <p className="tq-mt-words">{head.needs}</p>}{start}</div>}

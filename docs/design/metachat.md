@@ -7,7 +7,7 @@ One conversation with one coordinator, from the top down. Every task is an agent
 - **One thing at a time.** What it is and why it matters now, then the card or the report itself, then the buttons under it. Nothing is drawn above what was already said.
 - **An approval comes with enough to decide on:** who asked, what they wrote, what the agent found, what the press does, and what the coordinator would do.
   What was said of a card is dropped where the card changed while the model was thinking.
-- **Trust is asked once a person.** The card names the other tasks the press starts (`origin.starts_too`); if that list changed since, nobody is trusted and it says so.
+- **Trust is asked once a person.** The card names everybody the press trusts, the other tasks it starts and what follows from then on (`origin.trust_covers`); if any of it changed since, nobody is trusted and it says so.
 - **A mix.** Approvals, finished work, FYIs, reports and ideas take turns, so a person who leaves their tasks undone still hears the rest.
 - **Beside it, the agents at work:** what each is on, what it is working with, and the steps behind it. To look at only; nothing there is pressed.
 

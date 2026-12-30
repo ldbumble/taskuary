@@ -3,6 +3,7 @@
 import { age, plural } from "./timeWords.js";
 import { stillOwed } from "./chatStream.js";
 import { ICONS } from "./replayKinds.js";
+import { jsonRows, reportSummary } from "./reportRows.js";
 import { doingOf, firstLine, stepOf, stepsIn } from "./swarmLanes.js";
 
 // ...one brought up and passed by unpressed is a line of the history - its edits are kept by its review (heldEdits) - until it is on his table again. Whatever was settled stays a card
@@ -47,7 +48,7 @@ export const wants = (d) => { const w = String(d.what || "").trim();
   return d.kind === "question" ? w || "It has a question" : d.state === "check" ? `Check whether ${w} went up` : d.state === "failed" ? `Look at ${w || "its next step"}: it did not go` : `Approve ${w || "its next step"}`; };
 
 // ...and what waits, by name, where nothing was said yet
-export const firstOf = (waits = []) => { const names = [...new Set(waits.map((d) => d.title).filter(Boolean))]; return names.length ? `${names.length > 2 ? "Among them: " : ""}${names.slice(0, 2).join(" and ")}.` : ""; };
+export const firstOf = (waits = []) => [...new Set(waits.map((d) => d.title).filter(Boolean))].slice(0, 3);
 // THE TOP IN ONE SENTENCE: what needs him, then who works
 const COUNT = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
 // ...`on_you` is the number every surface says (lanes.census), a reply he owes in it; where the last read failed (`old`) nothing is said to be clear
@@ -89,7 +90,9 @@ export const newsBy = (news) => [...news.reduce((by, c) => by.set(c.under, [...(
 const bare = (s) => String(s || "").trim().replace(/[\s.]+$/, "");
 const past = (s, title) => { const [x, y] = [s, title].map(bare); if (!y || !x.toLowerCase().startsWith(y.toLowerCase())) return y.toLowerCase().startsWith(x.toLowerCase()) ? "" : x === y ? "" : String(s).trim();
   return x.slice(y.length).replace(/^[\s.:,\u00b7-]+/, ""); };          // ...what it says beyond its title
-export const saidOf = (c) => [c.who, c.summary || (/^\s*[{[]/.test(c.preview || "") ? "" : c.preview) || c.why].map((s) => (s ? past(s, c.title) : "")).filter(Boolean).join(" \u00b7 ");
+// ...a report of rows says what they add up to, as its card does (reportRows); and nothing says again what the heading over it says: a report landed, an idea is the Advisor's
+const counted = (c) => { const rows = jsonRows(c.rows); return rows?.length ? reportSummary(rows) : ""; };
+export const saidOf = (c) => [c.who === c.under ? "" : c.who, c.summary || counted(c) || (/^\s*[{[]/.test(c.preview || "") ? "" : c.preview) || (c.kind === "report" && !c.brief_today ? "" : c.why)].map((s) => (s ? past(s, c.title) : "")).filter(Boolean).join(" \u00b7 ");
 // WHAT CAME OF A LINE OF HIS, as its row has it (metachat._became) - '' where the conversation says it
 export const taskOf = (r) => `${r.ref} ${r.title}`.trim();
 export const receiptOf = (r) => { const who = r.title ? `the agent on ${taskOf(r)}` : "", why = r.why || "";

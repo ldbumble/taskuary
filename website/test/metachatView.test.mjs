@@ -309,7 +309,7 @@ test("what only informs him stands together, a line each under what it is; one o
   world.shown = [{ id: "n1", role: "shown", news, came: { did: "read", keys: ["a", "b", "c"] } }]; world.queue = [{ d: world.decisions[0] }];
   const page = (await mount())(() => {}), { el } = page; t.after(() => { page.close(); fresh(); world.lists = {}; });
   const told = await until(() => $(el, "[data-tq-meta-news]")), line = (k) => $(told, `[data-tq-meta-tell="${k}"]`);
-  assert.deepEqual([...told.querySelectorAll("h2")].map((x) => x.textContent), ["Finished 1 \u2304", "FYI 2 \u2304"]); assert.equal(told.querySelectorAll("[data-tq-meta-tell]").length, 3);
+  assert.deepEqual([...told.querySelectorAll("h2")].map((x) => x.textContent), ["Finished 1 ", "FYI 2 "]); assert.equal(told.querySelectorAll("[data-tq-meta-tell]").length, 3);
   assert.match(told.textContent, /All 40 lines match/); assert.match(told.textContent, /Erin Blake · Back on Monday/); assert.doesNotMatch(told.textContent, /The ledger is reconciled/);
   const steps = world.steps.length; fire(line("a"), "click"); await until(() => /The ledger is reconciled/.test(told.textContent)); assert.equal(line("a").getAttribute("aria-expanded"), "true");
   fire(line("a"), "click"); await until(() => !/The ledger is reconciled/.test(told.textContent)); assert.equal(world.steps.length, steps, "opening it moves nothing");

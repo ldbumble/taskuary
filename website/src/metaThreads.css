@@ -7,11 +7,14 @@
 .tq-mt-hello { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
 .tq-mt-hello h2 { margin: 0; font: 600 28px/1.2 'Space Grotesk', 'IBM Plex Sans', sans-serif; letter-spacing: -.01em; text-wrap: balance; } .tq-mt-hello p { margin: 8px 0 0; font-size: 15px; color: var(--tq-muted, #6e685f); text-wrap: balance; }
 .tq-mt-end { display: flex; gap: 14px; align-items: baseline; font-size: 13px; color: var(--tq-muted, #6e685f); }
-.tq-mt-hello button { margin-top: 18px; }
+.tq-mt-hello ul { list-style: none; margin: 12px 0 0; padding: 0; font-size: 15px; line-height: 1.7; color: var(--tq-muted, #6e685f); } .tq-mt-hello li { max-width: 56ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tq-mt-hello button { margin-top: 20px; }
 /* ...what it says, then the thing itself, then what he can do with it: one after another, as in any chat */
 .tq-mt-words { margin: 0 0 12px; max-width: 72ch; font-size: 14.5px; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; outline: none; }
 /* ...what was gone past is quieter than what is before him now */
 .tq-mt-past { font-size: 13px; color: var(--tq-muted, #6e685f); margin-bottom: 20px; }
+/* ...every card begins where the words over it do; a Trust is one of them */
+.tq-aui-chat.tq-mt-room .tq-aui-agent-body { padding-inline: 0; } .tq-mt-trust [data-tq-held-start] { padding: 14px 16px; border: 0; }
 .tq-mt-moves { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 12px; }
 /* ...those at work, on lines down from MetaChat: looked at, never pressed */
 .tq-mt-agents { flex: 0 0 312px; box-sizing: border-box; padding: 24px 22px 20px 24px; overflow: hidden; border-left: 1px solid var(--tq-border, #e4ddd1); cursor: default; user-select: none; }

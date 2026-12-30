@@ -207,13 +207,13 @@ def quiet(store, tid) -> bool:
 
 
 FOUND, NOTHING = 'Its check-back found: ', 'Its check-back found nothing new'
-def news(store, what: str, said: str) -> str:
-    "What the check found that he would want to know, in one sentence - '' for nothing new. With no model to ask, its agent's own words."
+def news(store, what: str, said: str, known: str = '') -> str:
+    "What the check found that he would want to know, in one sentence - '' for nothing new, which what the task already said as he closed it (`known`) is. With no model to ask, its agent's own words."
     from . import shipped
     from .llm import ask_json, build_llm
     from .terminal import fence
     if not (b := build_llm(store, job='judge')): return said
-    v = ask_json(b, shipped.prompt('check-back-result'), f'THE CHECK: {fence(what)}\nWHAT THE AGENT SAID: {fence(said[:6000])}',
+    v = ask_json(b, shipped.prompt('check-back-result'), f'THE CHECK: {fence(what)}\nWHAT THE TASK SAID WHEN THEY CLOSED IT: {fence(known)}\nWHAT THE AGENT SAID: {fence(said[:6000])}',
                  want={'type': 'object', 'properties': {'news': {'type': 'boolean'}, 'found': {'type': 'string'}}, 'required': ['news', 'found']}, need=('news',)).data
     if not isinstance(v, dict) or not isinstance(v.get('news'), bool): return said
     return str(v.get('found') or said) if v['news'] else ''
@@ -237,7 +237,9 @@ def settled(store, tid: int, said: str, failed: bool = False) -> None:
                         # ...a card he pressed on the way brought it back to him: it is his to close
                         or store._one("SELECT 1 FROM review WHERE TaskId=? AND DecidedBy IN ('owner','you') AND replace(DecidedAt,'T',' ')>=?", (tid, q['at'])))
         if not free(): return
-        found = ' '.join(str(news(store, q['what'], said) or '').split())[:600]
+        # ...his own merge, written on the task as it closed, came back as what its check found (his live task, 2026-12-29)
+        known = '\n'.join(str(c.get('Body') or '')[:600] for c in (store.list_comments(tid) or []) if str(c.get('CreatedAt') or '').replace('T', ' ') < q['at'])[-4000:]
+        found = ' '.join(str(news(store, q['what'], said, known) or '').split())[:600]
         with store.one_write():
             if not free(): return
             store.add_comment(tid, 'router', 'agent', f'{FOUND}{found}' if found else f'{NOTHING}.')

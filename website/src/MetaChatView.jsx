@@ -216,14 +216,14 @@ function Item({ r, active: shows, focus, at, move, onDid, onReopen, onOpenTask }
     <Words at={head} title={made ? c.who : c.title} why={r.why} />
     {r.note === "new" && <Typography data-tq-meta-note="" sx={{ fontSize: 12.5, color: DIM, mb: 0.75 }}>Something new came since you were shown this. Nothing was closed.</Typography>}
     {near ? <Whole c={c} turn={r.turn} active={shows} onDone={() => onDid(r)} onOpenTask={onOpenTask} /> : <Box sx={{ minHeight: 60 }} />}
-    <Moves r={r} move={move} next={c.tid ? undefined : "read"} done={["agentdone", "agent"].includes(c.kind)} onOpen={c.tid ? () => onOpenTask(c.tid) : null} />
+    <Moves r={r} move={move} next={c.tid && c.kind !== "agentdone" ? undefined : "read"} done={c.kind === "agent"} onOpen={c.tid ? () => onOpenTask(c.tid) : null} />
     <Came r={r} onReopen={onReopen} />
   </Box>;
 }
 
 // ONE DECISION OF HIS HISTORY: whose it is, then its task's own card, wherever it now stands - waiting, pressed, failed, answered in its task. `open`:
 // the server still counts it as waiting. Its task is read while something can still come of it and MetaChat is on his screen, never after
-function Decision({ d, why, starts, open, active: shows, onSettled, onOpenTask, focus, at, move, onSend }) {
+function Decision({ d, why, does, open, active: shows, onSettled, onOpenTask, focus, at, move, onSend }) {
   const { box, head, near } = useBrought(focus, at), active = shows && near;
   const [over, setOver] = useState(false), live = active && (open || !over);
   const { list, load, failed } = useConversation(d.tid, live), [read, setRead] = useState(false), changed = useNewest(() => { load(); });
@@ -247,7 +247,7 @@ function Decision({ d, why, starts, open, active: shows, onSettled, onOpenTask, 
       : card ? <Conversation items={[{ ...card, kind: "card" }]} drawCard={draw} landing={landing} name="Agent" tid={d.tid} onChanged={changed} />
       : permit && open ? said(`${wants(d)}. Allow or refuse it in its task, on the terminal's own screen.`)
       : ask ? <AskedCard qs={ask.qs} onAnswer={waits ? answer : null} />
-      : found ? <HeldStart taskId={d.tid} hold={list.hold} also={starts} onChanged={changed} />
+      : found ? <HeldStart taskId={d.tid} hold={list.hold} does={does} onChanged={changed} />
       : failed ? null
       : over ? said(`This no longer waits on you: ${d.what}.`)
       : <CircularProgress size={18} sx={{ my: 2 }} />}
@@ -259,7 +259,7 @@ function Decision({ d, why, starts, open, active: shows, onSettled, onOpenTask, 
 // ...before a word is said here: what needs him, by name, and the one way in
 const Hello = ({ head, first, old, works, begin }) => <div className="tq-mt-hello" data-tq-meta-hello=""><h2>{head.needs || (old ? "MetaChat" : works ? "Your agents are on it" : "All clear")}</h2><p>{first || "Ask about any of your work, or say what you want done."}</p>{begin}</div>;
 // A DECISION HE WENT PAST UNPRESSED is one line where it stood, still waiting, until it is brought up again (rule 10)
-const Passed = ({ d, onShow }) => <p className="tq-mt-words" data-tq-meta-down={d.id}>{d.title} still waits for you. <Box component="button" type="button" data-tq-meta-show={d.id} onClick={onShow} sx={{ ...link, fontSize: "inherit" }}>{d.kind === "question" ? label("answer_agent") : "Look"}</Box></p>;
+const Passed = ({ d, onShow }) => <p className="tq-mt-words tq-mt-past" data-tq-meta-down={d.id}>{d.title} still waits for you. <Box component="button" type="button" data-tq-meta-show={d.id} onClick={onShow} sx={{ ...link, fontSize: "inherit" }}>{d.kind === "question" ? label("answer_agent") : "Look"}</Box></p>;
 
 const MID = "max(14px, calc(50% - 380px))";          // the conversation's one narrow column, its room still scrolled from edge to edge
 export default function MetaChatView({ onOpenTask, active = true }) {
@@ -308,12 +308,12 @@ export default function MetaChatView({ onOpenTask, active = true }) {
   const stands = () => (table ? { at: table.id } : {});          // ...what is before him as he presses Enter
   const draw = (x) => (x.rows ? <Conversation key={x.rows[0].id} items={x.rows} name="MetaChat" tid={null} onChanged={go} />
         : x.under ? <Under key={`${x.under.id}:under`} r={x.under} busy={!!going} onPress={press} onOpenTask={onOpenTask} />
-        : x.again ? <p key={`${x.again.id}:again`} className="tq-mt-words" data-tq-meta-up-again={x.again.d.id}>{x.again.d.title} came up again further down.</p>
+        : x.again ? <p key={`${x.again.id}:again`} className="tq-mt-words tq-mt-past" data-tq-meta-up-again={x.again.d.id}>{x.again.d.title} came up again further down.</p>
         : x.shown.news ? <News key={x.shown.id} r={x.shown} active={active} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onReopen={(r) => go1("reopen", r.id)} onOpenTask={onOpenTask} />
         : x.shown.sweep ? <Sweep key={x.shown.id} r={x.shown} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onWord={(r, word) => tell(r.id, "word", { word }).then(async (ok) => ok && (await go(), true))} onSettle={(r, word) => go1("settle", r.id, { word })} onReopen={(r, tid) => go1("reopen", r.id, { tid })} onOpenTask={onOpenTask} />
         : x.shown.item ? <Item key={x.shown.id} r={x.shown} active={active} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onDid={(r) => did(r.id)} onReopen={(r) => go1("reopen", r.id)} onOpenTask={onOpenTask} />
         : isDown(x.shown, table?.id, waits, settled) ? <Passed key={x.shown.d.id} d={x.shown.d} onShow={() => show(x.shown.d)} />
-        : <Decision key={x.shown.d.id} d={x.shown.d} why={x.shown.why} starts={waits.find((w) => w.id === x.shown.d.id)?.starts} open={waits.some((w) => w.id === x.shown.d.id)} active={active} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onSettled={settle} onOpenTask={onOpenTask} onSend={send} />);
+        : <Decision key={x.shown.d.id} d={x.shown.d} why={x.shown.why} does={waits.find((w) => w.id === x.shown.d.id)} open={waits.some((w) => w.id === x.shown.d.id)} active={active} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onSettled={settle} onOpenTask={onOpenTask} onSend={send} />);
   const head = headline(data || {}, late), start = begins && <Button variant="outlined" data-tq-meta-begin="" onClick={() => go1(walk.on && walk.ready ? "on" : "begin")} sx={small}>{label("walk")}</Button>;
   return <Box data-tq-metachat="" className="tq-mt" sx={{ mx: { xs: -1.5, md: -1.75 }, my: { xs: -1.5, md: -2.25 } }}>
     <h1 className="tq-mt-sr" aria-live="polite" data-tq-meta-head="">{!data ? (late ? head.rest : "Reading what is waiting…") : [head.needs, head.rest].filter(Boolean).join(" ")}</h1>

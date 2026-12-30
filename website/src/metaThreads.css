@@ -10,6 +10,8 @@
 .tq-mt-hello button { margin-top: 18px; }
 /* ...what it says, then the thing itself, then what he can do with it: one after another, as in any chat */
 .tq-mt-words { margin: 0 0 12px; max-width: 72ch; font-size: 14.5px; line-height: 1.55; white-space: pre-line; overflow-wrap: anywhere; outline: none; }
+/* ...what was gone past is quieter than what is before him now */
+.tq-mt-past { font-size: 13px; color: var(--tq-muted, #6e685f); margin-bottom: 20px; }
 .tq-mt-moves { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 12px; }
 /* ...those at work, on lines down from MetaChat: looked at, never pressed */
 .tq-mt-agents { flex: 0 0 312px; box-sizing: border-box; padding: 24px 22px 20px 24px; overflow: hidden; border-left: 1px solid var(--tq-border, #e4ddd1); cursor: default; user-select: none; }

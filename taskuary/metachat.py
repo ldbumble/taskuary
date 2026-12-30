@@ -65,7 +65,7 @@ def _by_person(store, ds) -> list:
     for d in ds:
         if d['sort'] == 'trust':
             if d['tid'] in with_: continue
-            d = {**d, 'starts': [{'tid': t, 'title': (store.get_task(t) or {}).get('Title') or task_ref(t)} for t in origin.starts_too(store, d['tid'])]}
+            does = origin.trust_covers(store, d['tid']); d = {**d, **does, 'starts': [{'tid': t, 'title': (store.get_task(t) or {}).get('Title') or task_ref(t)} for t in does['starts']]}
             with_ |= {x['tid'] for x in d['starts']}
         out.append(d)
     return out
@@ -204,13 +204,14 @@ def _start(store, op, kind: str):
     p, why = _params(op), ''
     made = lambda tid: store.update_operation(op['OpId'], {'ParamsJson': json.dumps({**_params(store.get_operation(op['OpId'])), 'made': tid})})          # ...on his line as it is made: read again after a restart, it is that task
     try:
-        if tid := p.get('made'): why = 'Taskuary stopped as it started.'
+        # ...stopped somewhere between making it and saying so: its own chat says whether its agent began, and where it does not, nobody claims either
+        if tid := p.get('made'): why = '' if general.working(store, tid) or chatlog._newest_turn(store, tid) else 'cut'
         else: tid = concierge.handoff_task(store, p['text'], kind, 'owner', said=p['text'], files=p['files'] or None, dock_tid=_dock(store), about=metawalk.told(store, p['at']) if p['at'] else '', made_=made)['taskId']
     except Exception as e:
         if not (tid := _params(store.get_operation(op['OpId'])).get('made')): raise
         why = f"{say.plain(e) or 'It did not start.'} Send it to its agent there."
     name = re.sub(r'[][]', '', (store.get_task(tid) or {}).get('Title') or task_ref(tid))
-    concierge.record(store, _dock(store), 'assistant', f'[{name}](#task={tid}) was made, but its agent did not start. {why}' if why else f'Started [{name}](#task={tid}).')
+    concierge.record(store, _dock(store), 'assistant', f'[{name}](#task={tid}) was made, and Taskuary stopped as it started its agent. Open it to see whether it began.' if why == 'cut' else f'[{name}](#task={tid}) was made, but its agent did not start. {why}' if why else f'Started [{name}](#task={tid}).')
 
 
 def _walked(store, p, asks, llm) -> bool:
@@ -290,10 +291,14 @@ def _is_for(*whom) -> dict:
 
 def gate(store, kind: str, p: dict) -> dict | None:
     "The one door of what its model asks for, a tool or a decision: None where the desk's own road shows it, else what he is answered with."
+    from . import metawalk
     if MAY.get(kind) == SHOW: return None
     on, op = _named(store, kind, p), _OP.get()
     if MAY.get(kind) == OFFER and on and on.get('tid') and (store.get_task(on['tid']) or {}).get('Status') not in ('done', 'dropped'):
         return _is_for(int(on['tid']))
+    if kind in STARTS and p.get('verb') and not p.get('new') and not on and not _handle(p):          # ...a decision that says no new job is the hand-off of what stands before him, as at his desk
+        before = metawalk.before(store, _params(op)['at'])
+        if before and (store.get_task(before) or {}).get('Status') not in ('done', 'dropped', None): return _is_for(before)
     if (kind in STARTS or kind == 'task.create_from_text' and str(p.get('kind') or 'general') in ('general', 'coding')) and not on and not _handle(p) and _params(op)['text']:          # ...a task it named and that is not there is no new work
         return _is_for('new', 'coding' if kind == 'coding_agent' or p.get('kind') == 'coding' else 'general')
     return _shown(store, kind, p, on, _params(op)['text'])

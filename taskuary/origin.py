@@ -545,19 +545,22 @@ def heard(store, tid, msgs=None) -> list:
 # ...TRUST IS A PRESS ON A PERSON, NOT A TASK (the owner, 2026-11-11: "Trust starts the held agent"; the roads audit, 2026-11-19 #6): Omar
 # Keller held on two tasks, trusted on one, stayed held on the other until a second Trust. The press remembers him (senders.vouch, read by
 # of_message on every task); these two say which of his other tasks it released, so the press starts them too
-def starts_too(store, tid: int) -> list:
-    "The other tasks a Trust on `tid` lets go, before it is pressed: those held for nobody but who wrote on it, or rides in it forwarded (senders.vouch)."
-    def who(ms):
-        from .ingest import is_ours
-        ms = [m for m in ms if not is_ours(m)]
-        return {k for m in ms if (k := senders.chat_key(m))} | {a for m in ms if '@' in (a := str((senders.outsider(store, senders.row_msg(m), mid=m.get('MessageId')) or {}).get('addr') or '').strip().lower())}
-    h = hold(store, tid)
-    if not h or not h.get('seen'): return []
-    known, out = who(m for m in store.list_messages(tid) if str(m.get('Channel') or '').lower() != 'github'), []          # ...GitHub's is a trust of that one task
-    for t in sorted(held_tasks(store, but=tid, settle=False)):
+def trust_covers(store, tid: int) -> dict:
+    """What a Trust on `tid` does, before it is pressed, as the press itself does it (senders.vouches): {starts: the other tasks it lets go, each held for nobody
+    it does not cover; people: who else it trusts beside the one it names; after: what it lets them do from then on}."""
+    if not (h := hold(store, tid)) or not h.get('seen'): return {'starts': [], 'people': [], 'after': ''}
+    of = lambda ms: [(str(w).lower(), str(k).lower(), n) for w, k, n in senders.vouches(store, ms)]
+    t, ms = store.get_task(tid) or {}, store.list_messages(tid); past = senders.since(t)
+    kept = of(filter(past, ms)); known = {(w, k) for w, k, _ in kept}
+    # ...the one its button names, by who they are: a display name is spelled as each mail spells it
+    m = senders.whom(store, ms, past, _memo(store), senders.start_held(t)); named = {(w, k) for w, k, _ in of([m] if m else [])}
+    def goes(t):
         mids = set((hold(store, t) or {}).get('mids') or ())
-        if who(m for m in store.list_messages(t) if m['MessageId'] in mids) <= known: out.append(t)
-    return out
+        each = [{(w, k) for w, k, _ in of([m])} for m in store.list_messages(t) if m['MessageId'] in mids]
+        return bool(each) and all(x and x <= known for x in each)
+    return {'starts': [t for t in sorted(held_tasks(store, but=tid, settle=False)) if goes(t)], 'after': h.get('after') or '',
+            'people': list({(w, k): n for w, k, n in kept if n and (w, k) not in named}.values())}
+def starts_too(store, tid: int) -> list: return trust_covers(store, tid)['starts']
 def held_tasks(store, but=None, whole: bool = False, settle: bool = True) -> set:
     """The open tasks an untrusted sender's words hold now, other than `but` - read before a Trust press on `but`. A TRUST IS A PERSON'S (the
     owner, 2026-12-14: "all buttons instant" - Trust judged every held task in the home again, ~5,000 statements and a third of a second on a

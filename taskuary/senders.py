@@ -441,22 +441,26 @@ def _chat_known(store, msg: dict, ch: str, exclude_mid, on: bool, memo: dict = N
 
 
 def vouch(store, rows) -> None:
+    for where, who, _ in vouches(store, rows): _keep(store, where, who)
+def vouches(store, rows) -> list:
     """The owner's say-so for EVERY person who wrote on the task so far, and every outsider a mail of theirs forwards: remembered per channel
     and person, so their later lines - here and on their next tasks - are never held again (the owner, 2026-12-09: "i click it and then it
     comes back again. it's not sticking" - a press remembered one person, and the colleague on CC held the thread on their next reply). Only
-    someone who never wrote on it before his press arrives a stranger."""
+    someone who never wrote on it before his press arrives a stranger. -> [(where, who, their name)]: what the press keeps, and what a card says of it before."""
     from .ingest import CHAT_CHANNELS, is_ours
+    out = []
     for m in rows:
         if is_ours(m): continue
-        ch, d = (m.get('Channel') or '').lower(), row_msg(m)
-        if ch == 'email' and (o := outsider(store, d, mid=m.get('MessageId'))) and '@' in (o['addr'] or ''): _keep(store, m.get('SourceName') or '', o['addr'])
+        ch, d, name = (m.get('Channel') or '').lower(), row_msg(m), str(m.get('FromName') or m.get('FromEmail') or '')
+        if ch == 'email' and (o := outsider(store, d, mid=m.get('MessageId'))) and '@' in (o['addr'] or ''): out.append((m.get('SourceName') or '', o['addr'], o['addr']))
         if _known(store, d, m.get('MessageId'))[0]: continue                    # ...a sender known by a stronger proof needs no press kept
-        if ch in CHAT_CHANNELS and (who := chat_key(m)): _keep(store, ch, who)
+        if ch in CHAT_CHANNELS and (who := chat_key(m)): out.append((ch, who, name))
         # a tracker's author, else (no author to name) its project; an alert's source - never "everyone who can raise an alert"
-        elif ch in TRACKERS + ALERTS: _keep(store, ch, (ch in TRACKERS and _author(m)) or _place(m))
+        elif ch in TRACKERS + ALERTS: out.append((ch, (ch in TRACKERS and _author(m)) or _place(m), name))
         # ...a mail sender per mailbox, like the Sent Items hit. A From that failed verification may be forged: kept as that (known)
         elif ch == 'email' and '@' in (addr := str(m.get('FromEmail') or '')):
-            _keep(store, ('' if auth(m) != 'fail' else UNVERIFIED) + (m.get('SourceName') or '').strip(), addr)
+            out.append((('' if auth(m) != 'fail' else UNVERIFIED) + (m.get('SourceName') or '').strip(), addr, name))
+    return out
 
 def _keep(store, where: str, who: str):
     if store.trusted_sender(where, who) not in OWNER_SAID: store.remember_trust(where, who, 'you vouched for them')

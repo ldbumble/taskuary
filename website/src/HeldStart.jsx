@@ -9,11 +9,11 @@ import React, { useState } from "react";
 import { Box, Button, CircularProgress, Typography } from "@mui/material";
 import { TRUST_PRESS, trustTask } from "./trustTask.js";
 import { heldPointer } from "./strangerLine.js";
-export default function HeldStart({ taskId, hold, onChanged, onRow = false, quiet = false, also = null }) {
+export default function HeldStart({ taskId, hold, onChanged, onRow = false, quiet = false, does = null }) {
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const trust = async () => {
     setBusy(true); setErr("");
-    try { await trustTask(taskId, "", hold.seen, also); onChanged?.(); }
+    try { await trustTask(taskId, "", hold.seen, does?.starts); onChanged?.(); }
     catch (e) { setErr(e?.response?.data?.detail || "It was not trusted - try again."); onChanged?.(); }
     finally { setBusy(false); }
   };
@@ -27,9 +27,10 @@ export default function HeldStart({ taskId, hold, onChanged, onRow = false, quie
           startIcon={busy ? <CircularProgress size={12} color="inherit" /> : null} sx={{ flexShrink: 0, fontSize: 12.5, minHeight: 30, textTransform: "none" }}>
           {busy ? "Starting…" : hold.person || "Trust them"}</Button>}
       </Box>
-      {/* ...`also`: the other tasks the same press starts, where it is asked once for them all (MetaChat); it covers those and no others */}
-      {also?.length > 0 && <Typography sx={{ fontSize: 13.5, mt: 0.75 }} data-tq-trust-also="">This also starts {also.length === 1 ? "their other task" : `their ${also.length} other tasks`}: {also.map((x) => x.title).join("; ")}.</Typography>}
-      {hold.after && <Typography variant="caption" sx={{ display: "block", color: "var(--tq-faint, #8a857b)", mt: 0.5 }} data-tq-trust-after="">{hold.after}</Typography>}
+      {/* ...`does`: all the same press does, where it is asked once for all of it (MetaChat): whom else it trusts, and the other tasks it starts - those and no others */}
+      {does?.people?.length > 0 && <Typography sx={{ fontSize: 13.5, mt: 0.75 }} data-tq-trust-people="">This also trusts {does.people.join(", ")}, who wrote on it too.</Typography>}
+      {does?.starts?.length > 0 && <Typography sx={{ fontSize: 13.5, mt: 0.75 }} data-tq-trust-also="">This also starts {does.starts.length === 1 ? "their other task" : `their ${does.starts.length} other tasks`}: {does.starts.map((x) => x.title).join("; ")}.</Typography>}
+      {(does?.after || hold.after) && <Typography variant="caption" sx={{ display: "block", color: "var(--tq-faint, #8a857b)", mt: 0.5 }} data-tq-trust-after="">{does?.after || hold.after}</Typography>}
       {err && <Typography role="alert" variant="caption" sx={{ display: "block", color: "var(--tq-danger, #8a3646)", mt: 0.5 }}>{err}</Typography>}
     </Box>);
 }

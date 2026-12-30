@@ -645,11 +645,15 @@ def test_a_trust_says_what_else_it_starts(w, monkeypatch):
         return t
     a, b, both, other = held('Order badges', 'gail'), held('Reconcile the feed', 'gail'), held('Both of them', 'gail', 'omar'), held('Parking', 'omar')
     trusts = lambda: [d for d in read(c)['decisions'] if d['sort'] == 'trust']
-    assert origin.starts_too(s, a) == [b], 'never one that is held for somebody else as well'
+    elsewhere = held('To the other mailbox', 'gail'); s._exec("UPDATE message SET SourceName='alex@portal.example' WHERE TaskId=?", (elsewhere,))
+    assert origin.starts_too(s, a) == [b], 'never one that is held for somebody else as well, or came to a mailbox this press is not for'
+    assert elsewhere in [x['tid'] for x in trusts()], '...which asks for itself'
+    assert len(origin.trust_covers(s, both)['people']) == 1 and origin.trust_covers(s, both)['people'][0] not in origin.hold(s, both)['who'].lower() and origin.trust_covers(s, both)['starts'] == [a, b, other] and 'next messages' in origin.trust_covers(s, both)['after'], 'all it trusts and starts is named before it'
+    d = next(d for d in trusts() if d['tid'] == both); assert len(d['people']) == 1; s.update_task(both, {'Status': 'waiting'}, 'owner'); s.update_task(both, {'Status': 'dropped'}, 'owner')
     d = next(d for d in trusts() if d['tid'] == a); assert d['starts'] == [{'tid': b, 'title': 'Reconcile the feed'}] and b not in [x['tid'] for x in trusts()], 'one press on a person is asked once'
     seen, press = origin.hold(s, a)['seen'], lambda also: c.post(f'/api/tasks/{a}/trust', params={'seen': origin.hold(s, a)['seen'], 'also': also})
     late = held('Came in since', 'gail'); r = press(str(b)); assert r.status_code == 409 and 'nobody was trusted' in r.json()['detail'] and not started and origin.hold(s, a), 'more than he was shown: nothing starts'
-    r = press(f'{b},{late}'); assert r.status_code == 200 and sorted(r.json()['released']) == [b, late] and origin.hold(s, both) and origin.hold(s, other), 'what it starts is what it said'
+    r = press(f'{b},{late}'); assert r.status_code == 200 and sorted(r.json()['released']) == [b, late] and origin.hold(s, elsewhere) and origin.hold(s, other), 'what it starts is what it said'
 
 
 def test_the_first_model_that_reads_his_line_hears_what_he_was_told_before_it(busy, monkeypatch):
@@ -671,6 +675,28 @@ def test_what_moved_while_the_model_thought_is_not_explained_by_what_it_read(w, 
     s, c = w; tid = task(s, 'Training dates', Summary='The dates of the training.'); r = email(s, c, tid, 'erin@northwind.example', '09:00')
     def ai(system, user, *a, **k): s._exec('UPDATE review SET DraftText=? WHERE ReviewId=?', ('Neither day works.', r)); return json.dumps({'rows': [1], 'why': 'It offers Tuesday.'})
     monkeypatch.setattr(concierge, 'brain', lambda *a, **k: ai); go(c, 'begin'); assert on(c)['d']['rids'] == [r] and 'Tuesday' not in on(c)['why'] and 'dates of the training' in on(c)['why']
+
+
+def test_a_draft_written_anew_under_what_was_said_of_it_takes_that_away_and_his_own_edit_does_not(w, monkeypatch):
+    s, c = w; tid = task(s, 'Training dates', Summary='The dates of the training.'); r = email(s, c, tid, 'erin@northwind.example', '09:00')
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda *x, **y: json.dumps({'rows': [1], 'why': 'It offers Tuesday.'})); go(c, 'begin'); assert on(c)['why'] == 'It offers Tuesday.'
+    monkeypatch.setattr(metawalk, 'his_words', lambda rv: 'mine'); s._exec('UPDATE review SET DraftText=? WHERE ReviewId=?', ('My own words.', r)); assert on(c)['why'] == 'It offers Tuesday.'
+    monkeypatch.setattr(metawalk, 'his_words', lambda rv: ''); assert 'Tuesday' not in on(c)['why'] and 'dates of the training' in on(c)['why']
+
+
+@pytest.mark.parametrize('got', [{'rows': [1, 999], 'why': 'Both are ready.'}, {'rows': [1], 'why': ['wrong']}, {'rows': [], 'why': 'x'}, {'rows': '1', 'why': 'x'}])
+def test_a_pick_that_is_not_whole_says_nothing_over_a_card(w, monkeypatch, got):
+    s, c = w; tid = task(s, 'Training dates', Summary='The dates of the training.'); email(s, c, tid, 'erin@northwind.example', '09:00')
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda *x, **y: json.dumps(got)); go(c, 'begin'); assert 'dates of the training' in on(c)['why'] and 'ready' not in on(c)['why'] and 'wrong' not in on(c)['why']
+
+
+def test_what_is_new_is_not_left_behind_approvals_that_keep_coming(w, monkeypatch):
+    s, c = w; notice(s, 'The lift is fixed', 'n1'); walkworld.reconcile(s); came = []
+    def ai(system, user, *a, **k): rows = [json.loads(x) for x in user.split('\n') if x.startswith('{')]; return json.dumps({'rows': [next((r['row'] for r in rows if 'waits_for_their_press' in r), 1)], 'why': 'This one.'})
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: ai)
+    for n in range(4):
+        email(s, c, task(s, f'Offsite {n}'), 'erin@northwind.example', f'1{n}:00'); go(c, 'move', on(c)['id']) if n else go(c, 'begin'); came.append('d' if 'd' in on(c) else 'news')
+    assert came == ['d', 'd', 'news', 'd']
 
 
 def test_a_typed_next_has_one_limit_with_what_it_brings(jobs, monkeypatch):

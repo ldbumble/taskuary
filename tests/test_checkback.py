@@ -287,6 +287,17 @@ def test_a_check_that_found_something_is_shown_once_on_the_closed_task(s):
     assert processing_unread.finish_evidence(s, tid)['summary'] == 'Erin Blake approved the rota.'
 
 
+def test_a_check_is_judged_against_what_the_task_said_as_he_closed_it(s):
+    "The owner, 2026-12-29: a task he had closed came back for the merge he had made himself, which the task said as it closed."
+    from taskuary import processing_unread
+    tid = _task(s); checkback.set_check(s, tid, 'in 1 hour', 'whether #12 is merged'); s.add_comment(tid, 'router', 'agent', '#12: You merged it on GitHub.')
+    s._exec("UPDATE comment SET CreatedAt=? WHERE TaskId=?", (_at(hours=-1).strftime('%Y-%m-%d %H:%M:%S'), tid)); s.update_task(tid, {'Status': 'done'}, 'owner')
+    _tick(s, _at(hours=2)); heard = []
+    def ask(b, system, user, **k): heard.append(user); return mock.Mock(data={'news': 'You merged it' not in user.split('WHAT THE AGENT SAID')[0], 'found': 'It is merged.'})
+    with mock.patch('taskuary.llm.build_llm', return_value=object()), mock.patch('taskuary.llm.ask_json', ask): checkback.settled(s, tid, '#12 has been merged.')
+    assert heard and s.get_task(tid)['Status'] == 'done' and processing_unread.finish_evidence(s, tid) is None
+
+
 def test_a_check_that_needs_him_fails_or_that_he_wrote_on_leaves_the_task_open(s):
     ask = lambda tid: s.add_review({'TaskId': tid, 'Kind': 'reply', 'Status': 'pending', 'DraftText': 'Hi Erin - did you get to it?', 'ToRecipients': ERIN})
     wrote = lambda tid: s.add_comment(tid, 'owner', general.USER_TYPE, 'what did she say?')

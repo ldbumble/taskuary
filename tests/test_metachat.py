@@ -421,6 +421,22 @@ def test_a_line_that_made_its_task_before_a_restart_is_that_task_and_makes_no_ot
     assert f'](#task={tid}) was made' in read(c)['talk'][-1]['text'] and not no.called
 
 
+def test_a_line_read_again_never_says_an_agent_that_began_did_not(w):
+    s, c = w; tid = task(s, 'Look into the hall')
+    def cut(*a, made_, **kw): made_(tid); raise KeyboardInterrupt
+    with mock.patch.object(concierge, 'handoff_task', cut), pytest.raises(KeyboardInterrupt): metachat.turn(s, 'l1', 'look into the hall', llm=brain('CALL: ' + json.dumps({'kind': 'regular_agent', 'params': {'text': 'x'}})))
+    with mock.patch.object(metachat, '_BOOT', 'another'), mock.patch.object(metachat.chatlog, '_newest_turn', lambda *a: {'Key': 't:1', 'Body': '{}'}): assert press(c, 'l1', again=True) == 200
+    assert read(c)['talk'][-1]['text'].startswith('Started [Look into the hall]')
+
+
+def test_a_decision_that_says_no_new_job_goes_to_the_task_before_him(w):
+    s, c = w; tid = task(s, 'Offsite agenda'); email(s, c, tid, 'gail@northwind.example', '09:00'); from taskuary import metawalk
+    with mock.patch.object(concierge, 'brain', lambda *a, **k: None): c.post('/api/metachat/focus', json={'do': 'begin'}); at = metawalk.state(s)['focus'] or metawalk.advance(s) or metawalk.state(s)['focus']
+    said = 'CALL: ' + json.dumps({'kind': 'regular_agent', 'params': {'text': 'x', 'new': False}})
+    with mock.patch.object(concierge, 'handoff_task', side_effect=AssertionError('new work')), mock.patch.object(metachat, '_send') as sent: metachat.turn(s, 'l1', 'did they ask for lunch?', at=at, llm=lambda system, *a, **k: '{}' if system == metawalk.LEAVES else said)
+    assert sent.call_args[0][2] == tid
+
+
 def test_a_task_and_the_line_it_came_from_are_kept_together_or_not_at_all(w):
     s, _ = w; n = len(s.list_tasks())
     def stops(tid): raise KeyboardInterrupt

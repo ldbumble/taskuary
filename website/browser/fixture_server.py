@@ -932,15 +932,26 @@ async def run() -> None:
             if how["model"] == "slow": time.sleep(15)
             rows = [json.loads(x) for x in user.split("\n") if x.startswith("{")]
             if system == metawalk.PICKS:
-                old, news = [r["row"] for r in rows if "row" in r and r["title"].startswith("Order")], [r for r in rows if "row" not in r]
-                day = f"A quiet morning. The lift is back in service and most of the {len(news)} notes are building news; the ledger work finished overnight." if news else ""
-                many = bool(old) and not how["swept"]; how["swept"] = how["swept"] or many
-                return json.dumps({"day": day, "rows": old[:5] if many else old[7:8], "why": "These have been open since last week and nobody wrote again." if many else "Erin is waiting on this one."})
+                old, press = [r["row"] for r in rows if str(r.get("title")).startswith("Order")], [r for r in rows if "waits_for_their_press" in r]
+                news = [r["row"] for r in rows if r.get("section") in ("FYI", "Reports", "Advisor")]
+                if many := bool(old) and not how["swept"]: how["swept"] = True; return json.dumps({"rows": old[:5], "why": "Nobody has written on these since last week."})
+                turn = how["turn"] = how.get("turn", 0) + 1
+                if press and turn % 2: return json.dumps({"rows": [press[-1]["row"]], "why": f"{press[-1]['title']}: this waits for you. Erin asked for it this morning and the agent has written it. You decide whether it goes as it stands. I would send it."})
+                if news: return json.dumps({"rows": news[:1] if turn % 4 else news[:4], "why": "Worth a minute: this came in overnight and nothing needs doing."})
+                return json.dumps({"rows": old[7:8], "why": "Erin is waiting on this one."})
             if system == metawalk.ADVICE:
                 return json.dumps({"tasks": [{"row": r["row"], "is": ("over", "wanted", "later")[r["row"] % 3], "until": "2027-02-01", "why": "Nobody has written on it since."} for r in rows if "row" in r]})
             if system == metawalk.LEAVES: return json.dumps({"agrees": "- Order" in user and user.split("THEIR LINE:\n")[-1].startswith("yes")})
             return "{}" if "JSON" in system else "All right. Nothing was closed."
         concierge.brain = lambda *a, **k: None if how["model"] == "down" else picks
+
+        # ...agents at work that are nobody's: what stands beside his conversation is drawn off them (metachat._at_work)
+        from taskuary import metachat
+        shot, crew = metachat.snapshot, {"working": []}
+        metachat.snapshot = lambda *a, **k: (lambda d: {**d, "working": d["working"] + crew["working"]})(shot(*a, **k))
+
+        @app.post("/api/fixture/day/working")
+        def day_working(body: dict): crew.update(body); return {"ok": True}
 
         @app.post("/api/fixture/day/model")
         def day_model(body: dict): how.update(body); return how

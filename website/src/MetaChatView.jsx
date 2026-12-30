@@ -1,5 +1,5 @@
 // METACHAT: ONE CONVERSATION OVER ALL HIS WORK (docs/design/r1-home.md). What waits on him is Taskuary's own records (GET /api/metachat), so an approval
-// stands here with every AI switched off. Show brings the task's own card - the component and the routes its task draws (chatCard.jsx), on the one copy
+// stands here with every AI switched off. It reads from the top down, each thing he is brought a card in it with its own buttons; beside it his agents are drawn at work, to look at. Show brings the task's own card - the component and the routes its task draws (chatCard.jsx), on the one copy
 // of that task's chat (chatStore) - so a press here is the press there, once. Nothing is on the table until he asks for it. His box speaks to MetaChat, or
 // to the one agent whose question is on the table, and says which.
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -21,7 +21,7 @@ import { label } from "./buttons.js";
 import { chatCard } from "./chatCard.jsx";
 import { closeoutOf } from "./reviewProposal.js";
 import { onLive } from "./live.js";
-import { adviceOf, agentsOf, askIn, boxesFor, boxFor, boxOf, cameOf, chose, cardIn, headline, isDown, isOver, keepBox, keepChose, laid, landedOver, lineFor, newsBy, receiptOf, retryIn, saidOf, saysOf, settledIn, slotsOf, taskOf, wants, wordStands } from "./metachat.js";
+import { adviceOf, agentsOf, askIn, boxesFor, boxFor, boxOf, cameOf, chose, cardIn, headline, isDown, isOver, keepBox, keepChose, laid, landedOver, lineFor, newsBy, receiptOf, retryIn, saidOf, settledIn, slotsOf, taskOf, wants, wordStands } from "./metachat.js";
 import { useNewest } from "./newest.js";
 import { withPicks } from "./questionsCard.js";
 import { latest } from "./singleFlight.js";
@@ -29,7 +29,7 @@ import { fileChips, fileState, usePromptImages, useSendWhenUp } from "./promptIm
 import { PendingReply, Transient, useDotsHost } from "./Transient.jsx";
 import PickList from "./PickList.jsx";
 import { ALERT_INK, DIM, FAINT, INK } from "./theme.jsx";
-import { AtWork, Says } from "./MetaAgents.jsx";
+import { Agents } from "./MetaAgents.jsx";
 import "./metaThreads.css";
 
 const link = { border: 0, p: 0, bgcolor: "transparent", font: "inherit", color: "var(--tq-link, #41525f)", cursor: "pointer", fontWeight: 500, whiteSpace: "nowrap", textUnderlineOffset: "3px", "&:hover": { textDecoration: "underline" } };
@@ -63,16 +63,6 @@ function useSnapshot(active) {
   const earlier = useCallback(() => { from.current = held.current?.earlier || from.current; return go(); }, [go]);
   return { data, down, missed, late: missed || !!data?.old, go, held, earlier };
 }
-// HE PAUSES: nothing pressed, typed, pointed at or scrolled for a while
-const PAUSE = 6000;
-function usePaused(on) {
-  const [still, setStill] = useState(false);
-  useEffect(() => { if (!on) return undefined;
-    let t = 0; const his = ["pointerdown", "pointermove", "keydown", "wheel", "touchmove"], go = () => { setStill(false); clearTimeout(t); t = setTimeout(() => setStill(true), PAUSE); };
-    go(); his.forEach((k) => window.addEventListener(k, go, { passive: true })); return () => { clearTimeout(t); his.forEach((k) => window.removeEventListener(k, go)); }; }, [on]);
-  return on && still;
-}
-
 // HIS ONE BOX, one for each whom it speaks to: MetaChat, MetaChat alone (`ask`: no agent gets it), or the question on the table (`to`), by its asking (`target`)
 // and no later one. Whom it is for is that box's own and never changes under him: only his press brings another. Words, files and a press that waits for a
 // file are that box's too: another one shown lets the press go and keeps the rest there, hidden with it (`on`). They stay in it until the server has the line
@@ -135,28 +125,26 @@ function Under({ r, busy, onPress, onOpenTask }) {
 }
 
 // WHAT IS BROUGHT UP COMES INTO VIEW, whole where it fits, else from its head, and again as what it holds comes in, until he scrolls or presses in it. The keyboard goes with
-// it only where his own press brought it (`at.press`), and nothing moves under him while he reads further up. What he is told just before it comes into view with it. `near`: it is read only once it is on his screen
+// it only where his own press brought it (`at.press`), and nothing moves under him while he reads further up. `near`: it is read only once it is on his screen
 function useBrought(focus, at) {
-  const box = useRef(null), head = useRef(null), stood = useRef(null), lead = useRef(null), [near, setNear] = useState(false);
-  const bring = () => { const b = box.current, room = b.parentElement, from = lead.current || b, top = from.offsetTop - room.offsetTop, tall = b.offsetTop + b.offsetHeight - from.offsetTop + 30;           // ...with room for the word that it is at work
+  const box = useRef(null), head = useRef(null), stood = useRef(null), [near, setNear] = useState(false);
+  const bring = () => { const b = box.current, room = b.parentElement, top = b.offsetTop - room.offsetTop, tall = b.offsetHeight + 30;           // ...with room for the word that it is at work
     room.scrollTop = tall > room.clientHeight ? top - 8 : top + tall - room.clientHeight; stood.current = room.scrollTop; };
   const held = () => stood.current !== null && box.current?.parentElement?.scrollTop === stood.current && (bring(), true);          // ...unless he has scrolled since
   useEffect(() => whenSeen(box.current, () => setNear(true)), []);
   useEffect(() => { const b = box.current, his = () => { stood.current = null; }, grown = new ResizeObserver(held);
     grown.observe(b); b.addEventListener("pointerdown", his); b.addEventListener("keydown", his); return () => { grown.disconnect(); b.removeEventListener("pointerdown", his); b.removeEventListener("keydown", his); }; }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { stood.current = null; if (!focus || !at.press.current && !at.foot.current) return; if (at.press.current) head.current?.focus({ preventScroll: true }); at.press.current = false; setNear(true);
-    const before = box.current.previousElementSibling; lead.current = before?.matches("[data-tq-meta-news=unread]") ? before : null; bring(); at.held.current = held; return () => { at.held.current = null; }; }, [focus, at]);   // eslint-disable-line react-hooks/exhaustive-deps
+    bring(); at.held.current = held; return () => { at.held.current = null; }; }, [focus, at]);   // eslint-disable-line react-hooks/exhaustive-deps
   return { box, head, near };
 }
-// ...whose it is, the way to it, and - on his table while he walks - his own move on from it
-function Head({ at, title, name, onOpen, move }) {
-  return <Box ref={at} tabIndex={-1} sx={{ display: "flex", alignItems: "baseline", gap: 1, mb: 0.75, outline: "none" }}>
-    <Typography component="h2" sx={{ fontSize: 14, fontWeight: 600, color: INK, minWidth: 0, ...clip }}>{title}</Typography>
-    <Typography sx={{ fontSize: 12.5, color: FAINT, flexShrink: 0 }}>{name}</Typography>
-    {onOpen && <Box component="button" type="button" onClick={onOpen} sx={{ ...link, fontSize: 12.5, ml: 0.5 }}>Open the task</Box>}
-    {move && <Box component="button" type="button" data-tq-meta-move="" disabled={move.busy} aria-busy={move.busy} onClick={move.go} sx={{ ...link, fontSize: 12.5, ml: "auto", pl: 1 }}>Move on</Box>}
-  </Box>;
-}
+// WHAT IT SAYS AS IT BRINGS ONE: whose it is, then what it is, why now and what he decides - its words in the chat, over the thing itself
+const Words = ({ at, title, why }) => <p ref={at} tabIndex={-1} className="tq-mt-words" data-tq-meta-why=""><b>{title}</b>{why ? `\n${why}` : ""}</p>;
+// WHAT HE CAN DO WITH IT, under it: nothing about a task, and no read mark, changes but by his press here or on the card
+const Moves = ({ r, move, next, done, onOpen }) => { const mine = move && !r.came; return (mine || onOpen) && <div className="tq-mt-moves" data-tq-meta-moves="">
+  {mine && <Button variant="outlined" disabled={move.busy} aria-busy={move.busy} data-tq-meta-move="" onClick={() => move.go()} sx={small}>{label("next", next)}</Button>}
+  {mine && done && <Button variant="outlined" disabled={move.busy} data-tq-meta-done="" onClick={() => move.go(true)} sx={small}>{label("close")}</Button>}
+  {onOpen && <Box component="button" type="button" onClick={onOpen} sx={{ ...link, fontSize: 12.5 }}>Open the task</Box>}</div>; };
 
 // WHAT AN AGENT CAME BACK WITH: the turn it was then (`turn`), as its task's chat has it, never a later one - its words, its files, its views
 function LastTurn({ c, turn, active }) {
@@ -182,29 +170,16 @@ function Came({ r, onReopen }) {
   return came && <Typography role="status" data-tq-meta-came={r.came.did} sx={{ fontSize: 12.5, color: DIM, mt: 0.75 }}>{came}{" "}
     {["closed", "read"].includes(r.came.did) && !r.came.undone && <Box component="button" type="button" data-tq-meta-reopen="" onClick={() => onReopen(r)} sx={{ ...link, fontSize: 12.5 }}>Reopen</Box>}</Typography>;
 }
-// THE LINES THAT WERE ON HIS SCREEN, long enough to be more than scrolled past: said to the server once it is so, and again until it is heard
-const READ_IN = 700, SEEN = 0.6;
-function useOnScreen(box, r, active, drawn, onTold) {
-  const said = useRef(new Set()), tell = useNewest(onTold);
-  useEffect(() => { if (!active || r.came?.back || typeof IntersectionObserver === "undefined") return undefined;
-    let t = 0, n = 0; const on = new Set(), wait = (ms = READ_IN) => { clearTimeout(t); t = setTimeout(go, ms); };
-    const go = async () => { const keys = [...on].filter((k) => !said.current.has(k)); if (!keys.length || document.hidden) return;
-      keys.forEach((k) => said.current.add(k)); if (await tell(keys)) { n = 0; return; } keys.forEach((k) => said.current.delete(k)); if (t !== null) wait(retryIn(++n)); };
-    const io = new IntersectionObserver((es) => { es.forEach((e) => { const k = e.target.getAttribute("data-tq-meta-line-of"); if (e.intersectionRatio >= SEEN) on.add(k); else on.delete(k); }); wait(); }, { threshold: SEEN }), back = () => wait();
-    box.current.querySelectorAll("[data-tq-meta-line-of]").forEach((e) => io.observe(e)); document.addEventListener("visibilitychange", back);
-    return () => { io.disconnect(); document.removeEventListener("visibilitychange", back); clearTimeout(t); t = null; }; }, [box, active, r.news.length, !!r.came?.back, drawn, tell]);
-}
-// WHAT ONLY INFORMS HIM, TOLD TOGETHER (metawalk._tell): the short account of it, and under that a line each by what it is, each opening where it stands. More than
-// his screen holds comes folded under its headings, the longest first: a line he has not had on his screen is not read
-function News({ r, active, onTold, onReopen, onOpenTask }) {
-  const flip = (set) => (k) => set((o) => { const n = new Set(o); if (!n.delete(k)) n.add(k); return n; }), box = useRef(null), by = newsBy(r.news);
+// WHAT ONLY INFORMS HIM, brought up as one card (metawalk._put): the short account of it, and under that a line each by what it is, each opening where it stands. It is
+// read by his press on it, and by nothing else. More than his screen holds comes folded under its headings, the longest first
+function News({ r, active, focus, at, move, onReopen, onOpenTask }) {
+  const flip = (set) => (k) => set((o) => { const n = new Set(o); if (!n.delete(k)) n.add(k); return n; }), { box, head } = useBrought(focus, at), by = newsBy(r.news);
   const [open, setOpen] = useState(() => new Set()), [shut, setShut] = useState(() => new Set()), turn = flip(setOpen), fold = flip(setShut);
   useLayoutEffect(() => { let over = box.current.offsetHeight - box.current.parentElement.clientHeight;
     const long = [...box.current.querySelectorAll("[data-tq-meta-lines]")].sort((a, b) => b.offsetHeight - a.offsetHeight).filter((e) => { const fold = over > 0; over -= e.offsetHeight; return fold; });
     if (long.length) setShut(new Set(long.map((e) => e.getAttribute("data-tq-meta-lines")))); }, []);
-  useOnScreen(box, r, active, shut, onTold);
   return <Box ref={box} component="section" data-tq-meta-news={r.came ? "" : "unread"} aria-label="For you to know" sx={{ mb: 3 }}>
-    {r.day && <Typography data-tq-meta-day="" sx={{ fontSize: 14, color: INK, mb: 1, maxWidth: "72ch" }}>{r.day}</Typography>}
+    <Words at={head} title={r.news.length === 1 ? "One thing to know." : `${r.news.length} things to know.`} why={r.why} />
     {by.map(({ under, items }) => <Box key={under} sx={{ mb: 1 }}>
       <Typography component="h2" sx={{ fontSize: 13.5, fontWeight: 600, color: INK, mb: 0.25 }}>
         <Box component="button" type="button" data-tq-meta-under-of={under} aria-expanded={!shut.has(under)} onClick={() => fold(under)} sx={{ ...link, fontWeight: 600, color: "inherit", textDecoration: "none" }}>{under} <Box component="span" sx={{ fontWeight: 400, color: DIM }}>{items.length}</Box> <Box component="span" aria-hidden sx={{ color: FAINT }}>{shut.has(under) ? "\u203a" : "\u2304"}</Box></Box></Typography>
@@ -214,6 +189,7 @@ function News({ r, active, onTold, onReopen, onOpenTask }) {
           <Typography component="span" title={saidOf(c)} sx={{ fontSize: 12.5, color: DIM, minWidth: 0, ...clip }}>{saidOf(c)}</Typography></Box>
         {open.has(c.key) && <Box sx={{ my: 1 }}><Whole c={c} turn={c.turn} active={active} onDone={() => {}} onOpenTask={onOpenTask} />
           {c.tid && <Box component="button" type="button" onClick={() => onOpenTask(c.tid)} sx={{ ...link, fontSize: 12.5, mt: 0.5 }}>Open the task</Box>}</Box>}</Box>)}</div>}</Box>)}
+    <Moves r={r} move={move} next="batch" />
     <Came r={r} onReopen={onReopen} />
   </Box>;
 }
@@ -233,8 +209,7 @@ function Sweep({ r, focus, at, move, saves, onChose, onWord, onSettle, onReopen,
   const settle = async () => { setGoes(true); await last(); await onSettle(r, word); setGoes(false); };
   const off = !is || move.busy || goes, field = { font: "inherit", fontSize: 12.5, minHeight: 28, padding: "2px 8px", boxSizing: "border-box", borderRadius: 8, border: "1px solid var(--tq-border, #d8d1c5)", background: "transparent", color: "inherit" };
   return <Box ref={box} component="section" data-tq-meta-sweep="" aria-label="Open for a while" sx={{ mb: 3 }}>
-    <Head at={head} title="Open for a while" name={`${r.sweep.length} tasks`} move={move} />
-    {r.why && <Typography data-tq-meta-why="" sx={{ fontSize: 12.5, color: DIM, mb: 0.75 }}>{r.why}</Typography>}
+    <Words at={head} title={`${r.sweep.length} tasks have been open for a while.`} why={r.why} />
     {r.sweep.map((x) => { const w = word[x.tid], came = r.came?.each?.[x.tid] || r.came;
       return <Box key={x.tid} data-tq-meta-old={x.tid} sx={{ py: 0.75, borderTop: "1px solid var(--tq-border, #e4ddd1)", display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center" }}>
         <Box sx={{ flex: "1 1 260px", minWidth: 0 }}>
@@ -245,22 +220,23 @@ function Sweep({ r, focus, at, move, saves, onChose, onWord, onSettle, onReopen,
           {w.is === "later" && <input type="date" aria-label={`The day ${x.title} comes back`} value={w.until} disabled={off} onChange={(e) => set(x.tid, { until: e.target.value })} style={field} />}
         {r.came && <Came r={{ id: r.id, came }} onReopen={() => onReopen(r, x.tid)} />}</Box>; })}
     <Button variant="outlined" disabled={off || !wordStands(word)} data-tq-meta-settle="" onClick={settle} sx={{ ...small, mt: 1 }}>{label("approve", "action")}</Button>
+    <Moves r={r} move={move} />
   </Box>;
 }
 function Item({ r, active: shows, focus, at, move, onDid, onReopen, onOpenTask }) {
   const c = r.item, { box, head, near } = useBrought(focus, at), made = madeBy(c);
   return <Box ref={box} component="section" data-tq-meta-item={c.key} aria-label={c.title} sx={{ mb: 3 }}>
-    <Head at={head} title={made ? c.who : c.title} name={c.ref || (made ? "" : c.who)} onOpen={c.tid ? () => onOpenTask(c.tid) : null} move={move} />
+    <Words at={head} title={made ? c.who : c.title} why={r.why} />
     {r.note === "new" && <Typography data-tq-meta-note="" sx={{ fontSize: 12.5, color: DIM, mb: 0.75 }}>Something new came since you were shown this. Nothing was closed.</Typography>}
-    {r.why && <Typography data-tq-meta-why="" sx={{ fontSize: 12.5, color: DIM, mb: 0.75 }}>{r.why}</Typography>}
     {near ? <Whole c={c} turn={r.turn} active={shows} onDone={() => onDid(r)} onOpenTask={onOpenTask} /> : <Box sx={{ minHeight: 60 }} />}
+    <Moves r={r} move={move} next={c.tid ? undefined : "read"} done={["agentdone", "agent"].includes(c.kind)} onOpen={c.tid ? () => onOpenTask(c.tid) : null} />
     <Came r={r} onReopen={onReopen} />
   </Box>;
 }
 
 // ONE DECISION OF HIS HISTORY: whose it is, then its task's own card, wherever it now stands - waiting, pressed, failed, answered in its task. `open`:
 // the server still counts it as waiting. Its task is read while something can still come of it and MetaChat is on his screen, never after
-function Decision({ d, open, active: shows, onSettled, onOpenTask, focus, at, move, onAsks, onSend }) {
+function Decision({ d, why, open, active: shows, onSettled, onOpenTask, focus, at, move, onAsks, onSend }) {
   const { box, head, near } = useBrought(focus, at), active = shows && near;
   const [over, setOver] = useState(false), live = active && (open || !over);
   const { list, load, failed } = useConversation(d.tid, live), [read, setRead] = useState(false), changed = useNewest(() => { load(); });
@@ -280,7 +256,7 @@ function Decision({ d, open, active: shows, onSettled, onOpenTask, focus, at, mo
   const landing = <LandingCard taskId={d.tid} inChat onChanged={changed} rev={list?.rev || ""} />;
   const said = (w) => <Typography data-tq-meta-over="" sx={{ fontSize: 13.5, color: DIM }}>{w}</Typography>;
   return <Box ref={box} component="section" data-tq-meta-decision={d.id} aria-label={d.title} sx={{ mb: 3 }}>
-    <Head at={head} title={d.title} name={d.ref} onOpen={() => onOpenTask(d.tid)} move={move} />
+    <Words at={head} title={d.title} why={why} />
     {past ? said(`${d.what}: the agent asked again after this, so what came of it is in the task.`)
       : card ? <Conversation items={[{ ...card, kind: "card" }]} drawCard={draw} landing={landing} name="Agent" tid={d.tid} onChanged={changed} />
       : permit && open ? said(`${wants(d)}. Allow or refuse it in its task, on the terminal's own screen.`)
@@ -290,21 +266,22 @@ function Decision({ d, open, active: shows, onSettled, onOpenTask, focus, at, mo
       : over ? said(`This no longer waits on you: ${d.what}.`)
       : <CircularProgress size={18} sx={{ my: 2 }} />}
     {failed && live && <NotRead what="This card" onRetry={load} />}
+    <Moves r={{}} move={move} onOpen={() => onOpenTask(d.tid)} />
   </Box>;
 }
 
-// ...before a word is said here, with nothing for him
-const Hello = ({ old, works }) => <div className="tq-mt-hello" data-tq-meta-hello=""><h2>{old ? "MetaChat" : works ? "Your agents are on it" : "All clear"}</h2><p>Ask about any of your work. What needs you comes up here.</p></div>;
+// ...before a word is said here: what needs him, and the one way in
+const Hello = ({ head, old, works, begin }) => <div className="tq-mt-hello" data-tq-meta-hello=""><h2>{head.needs || (old ? "MetaChat" : works ? "Your agents are on it" : "All clear")}</h2><p>Ask about any of your work, or say what you want done.</p>{begin}</div>;
+// A DECISION HE WENT PAST UNPRESSED is one line where it stood, still waiting, until it is brought up again (rule 10)
+const Passed = ({ d, onShow }) => <p className="tq-mt-words" data-tq-meta-down={d.id}>{d.title} still waits for you. <Box component="button" type="button" data-tq-meta-show={d.id} onClick={onShow} sx={{ ...link, fontSize: "inherit" }}>{d.kind === "question" ? label("answer_agent") : "Look"}</Box></p>;
 
 const MID = "max(14px, calc(50% - 380px))";          // the conversation's one narrow column, its room still scrolled from edge to edge
 export default function MetaChatView({ onOpenTask, active = true }) {
-  const [open, setOpen] = useState(false), [full, setFull] = useState(false), [work, setWork] = useState(null), { data, down: lost, missed, late, go, held: read, earlier } = useSnapshot(active), [turned, setTurned] = useState(() => (draft("ask") ? "ask" : null)), asks = useRef({}), boxes = useRef({}), [opened, setOpened] = useState(boxesFor);
+  const { data, down: lost, missed, late, go, held: read, earlier } = useSnapshot(active), [turned, setTurned] = useState(() => (draft("ask") ? "ask" : null)), asks = useRef({}), boxes = useRef({}), [opened, setOpened] = useState(boxesFor);
   const [step, setStep] = useState(null), [stuck, setStuck] = useState(""), [typed, setTyped] = useState(false), [settled, setSettled] = useState(() => new Set()), [going, setGoing] = useState(""), [slot, host] = useDotsHost(), room = useRef(null);
   const talk = data?.talk || [], last = talk.at(-1)?.id ?? null, came = talk.at(-1)?.came?.did || talk.at(-1)?.state, waits = data?.decisions || [], walk = data?.walk || {}, table = talk.find((r) => r.id === walk.focus && !r.came) || null, now = table?.d || null;
-  // HIS AGENTS SPEAK IN IT: each line stands over the card on his table - so the card he presses for comes up under them and moves none - or under it where it came since (`under`)
   const [clock, setClock] = useState(() => Date.now()); useEffect(() => { setClock(Date.now()); const t = setInterval(() => setClock(Date.now()), 30000); return () => clearInterval(t); }, [data]);
-  const agents = agentsOf(data, clock), says = saysOf(agents, talk, now?.id).filter((r) => !settled.has(r.id)), under = useRef(new Map()).current, opening = !under.size, own = (r) => r.id || `d${r.tid}`;
-  if (data) says.forEach((r) => { if (!under.has(own(r))) under.set(own(r), opening ? null : table?.id || null); });
+  const agents = agentsOf(data, clock);
   const foot = useRef(true), place = useRef({ press: { current: false }, held: { current: null }, foot }).current, tried = useRef("");
   // HIS WALK IS THE SERVER'S (metawalk): each step is asked of it, and what stands on his table is the read's - in every tab, and after a restart
   const go1 = useCallback(async (what, id = null, more = {}) => { const mine = { what, id }; setStep(mine); setStuck(""); if (["show", "begin", "move", "settle"].includes(what)) place.press.current = true;
@@ -316,8 +293,8 @@ export default function MetaChatView({ onOpenTask, active = true }) {
   useEffect(() => { if (!data) return; if (now && was.current !== null) setTurned(null); was.current = now?.id || ""; if (now?.kind === "question") setOpened((o) => (o.some((x) => x.id === now.id) ? o : [...o, now])); }, [now?.id, !data]);   // eslint-disable-line react-hooks/exhaustive-deps
   // ...said to the server beside his steps, and heard by the read its write brings
   const tell = useCallback((id, what, more) => api.post("/api/metachat/focus", { do: what, id, ...more }, { timeout: 0 }).then(() => true, () => false), []);
-  // THE NEXT THING COMES BY ITSELF once the one on his table is through with, and what is new for him to know as he pauses over it - never over words he is typing, and once a read, so a rail with nothing to bring is not asked again
-  const paused = usePaused(active && !!walk.on && !!walk.news && !walk.ready), rest = active && walk.on && (walk.ready || paused) && !typed && !going && !step && !data.busy, comes = useAsked(useCallback(() => go1("on"), [go1]), rest);
+  // THE NEXT THING COMES BY ITSELF once his press is through with the one before it - never over words he is typing, and once a read, so a rail with nothing to bring is not asked again
+  const rest = active && walk.on && walk.ready && !typed && !going && !step && !data.busy, comes = useAsked(useCallback(() => go1("on"), [go1]), rest);
   useEffect(() => { if (rest && tried.current !== data.rev) { tried.current = data.rev; comes(); } }, [rest, data?.rev, comes]);   // eslint-disable-line react-hooks/exhaustive-deps
   const settle = useCallback((id) => setSettled((s) => (s.has(id) ? s : new Set(s).add(id))), []), asked = useCallback((id, qs) => { asks.current[id] = qs; }, []);
   // POSTED UNDER ITS OWN NAME: the server holds one line of that name, so one with no answer is there once its row is read, and sent again is still the one. -> why it is not
@@ -335,9 +312,6 @@ export default function MetaChatView({ onOpenTask, active = true }) {
   useEffect(() => { if (last && (first.current || foot.current && (!table || talk.slice(-2).some((r) => r.role === "user")))) { down(); first.current = false; } }, [last, came]);   // eslint-disable-line react-hooks/exhaustive-deps
   const tall = useRef(0), older = () => { tall.current = room.current.scrollHeight; earlier(); };           // ...what is older comes in above, and what he looks at stays where it is
   useLayoutEffect(() => { const e = room.current; if (tall.current) { e.scrollTop += e.scrollHeight - tall.current; tall.current = 0; } }, [data?.since]);
-  // WHAT HE IS TOLD WHILE A THING STANDS THERE goes in under it and moves nothing: where that is below his screen, a word at its foot says so, and brings it
-  const told = table && talk.at(-1)?.news && !talk.at(-1).came ? last : null, [below, setBelow] = useState(false), measure = () => { const e = room.current; setBelow(e.scrollHeight - e.scrollTop - e.clientHeight >= 60); };
-  useLayoutEffect(() => { if (told) measure(); }, [told]);
   // A LONG TEXT NEVER MOVES THE CHAT: as his box grows, all that stands on it goes up over the chat's end with it, and the chat keeps its height
   const stand = useRef(null); useLayoutEffect(() => { if (!window.CSS?.supports?.("field-sizing", "content")) return undefined;
     const e = stand.current, o = new ResizeObserver(() => { const b = [...e.querySelectorAll(".tq-aui-composer")].find((x) => x.offsetHeight); e.style.marginTop = `${Math.min(0, BOX_REST - (b?.getBoundingClientRect().height || 0))}px`; });
@@ -345,40 +319,36 @@ export default function MetaChatView({ onOpenTask, active = true }) {
   // ...and stays at its foot, or with the card just brought there, as the row over his box opens and folds
   useEffect(() => { const o = new ResizeObserver(() => { if (!place.held.current?.() && foot.current) down(); }); o.observe(room.current); return () => o.disconnect(); }, []);
   const box = turned ?? (boxFor(now, waits, draft)?.id || "");
-  const moves = (r) => (walk.on && r.id === table?.id ? { busy: !!going || step?.id === r.id, go: () => go1("move", r.id) } : null);
+  const moves = (r) => (walk.on && r.id === table?.id ? { busy: !!going || step?.id === r.id, go: (done) => go1("move", r.id, done === true ? { done } : {}) } : null);
   const stands = () => (walk.on && table ? { at: table.id, ...(table.sweep ? { word: adviceOf(table, chose(table.id)) } : {}) } : {});          // ...what is before him as he presses Enter
   const draw = (x) => (x.rows ? <Conversation key={x.rows[0].id} items={x.rows} name="MetaChat" tid={null} onChanged={go} />
         : x.under ? <Under key={`${x.under.id}:under`} r={x.under} busy={!!going} onPress={press} onOpenTask={onOpenTask} />
-        : x.shown.news ? <News key={x.shown.id} r={x.shown} active={active} onTold={(keys) => tell(x.shown.id, "told", { keys })} onReopen={(r) => go1("reopen", r.id)} onOpenTask={onOpenTask} />
+        : x.shown.news ? <News key={x.shown.id} r={x.shown} active={active} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onReopen={(r) => go1("reopen", r.id)} onOpenTask={onOpenTask} />
         : x.shown.sweep ? <Sweep key={x.shown.id} r={x.shown} saves={saving} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onChose={(tid, w) => Object.values(boxes.current).forEach((b) => b.chose(x.shown.id, tid, w))} onWord={(r, word) => tell(r.id, "word", { word }).then(async (ok) => ok && (await go(), true))} onSettle={(r, word) => go1("settle", r.id, { word })} onReopen={(r, tid) => go1("reopen", r.id, { tid })} onOpenTask={onOpenTask} />
         : x.shown.item ? <Item key={x.shown.id} r={x.shown} active={active} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onDid={(r) => did(r.id)} onReopen={(r) => go1("reopen", r.id)} onOpenTask={onOpenTask} />
-        : isDown(x.shown, table?.id, waits, settled) ? null          // ...its agent says so again below
-        : <Decision key={x.shown.d.id} d={x.shown.d} open={waits.some((w) => w.id === x.shown.d.id)} active={active} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onSettled={settle} onOpenTask={onOpenTask} onAsks={asked} onSend={send} />);
-  const head = headline(data || {}, late), since = (r) => !!table && under.get(own(r)) === table.id, more = says.length - 6, speak = (rs) => rs.map((r) => { const id = own(r);
-    return <Says key={id} r={r} down={!!r.d && talk.some((x) => x.d?.id === r.id)} open={work === id} onPress={() => (r.d ? show(r.d) : setWork(work === id ? null : id))} onOpenTask={onOpenTask}>{!r.d && <LastTurn c={{ tid: r.tid, summary: r.says }} turn={r.turn} active={active} />}</Says>; });
-  const parts = laid(talk), at = parts.findIndex((x) => x.shown && x.shown.id === table?.id), over = at < 0 ? parts.length : at - (parts[at - 1]?.shown?.news ? 1 : 0), rows = full || more <= 1 ? says : says.slice(0, 6);          // ...what he was told just before a card stays right over it (useBrought)
+        : isDown(x.shown, table?.id, waits, settled) ? <Passed key={x.shown.d.id} d={x.shown.d} onShow={() => show(x.shown.d)} />
+        : <Decision key={x.shown.d.id} d={x.shown.d} why={x.shown.why} open={waits.some((w) => w.id === x.shown.d.id)} active={active} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onSettled={settle} onOpenTask={onOpenTask} onAsks={asked} onSend={send} />);
+  const head = headline(data || {}, late), start = begins && <Button variant="outlined" data-tq-meta-begin="" onClick={() => go1(walk.on && walk.ready ? "on" : "begin")} sx={small}>{label("walk")}</Button>;
   return <Box data-tq-metachat="" className="tq-mt" sx={{ mx: { xs: -1.5, md: -1.75 }, my: { xs: -1.5, md: -2.25 } }}>
     <h1 className="tq-mt-sr" aria-live="polite" data-tq-meta-head="">{!data ? (late ? head.rest : "Reading what is waiting…") : [head.needs, head.rest].filter(Boolean).join(" ")}</h1>
-    <Box ref={room} className="tq-aui-chat tq-mt-room" data-tq-meta-history="" onScroll={(e) => { const b = e.currentTarget; foot.current = b.scrollHeight - b.scrollTop - b.clientHeight < 60; if (told) measure(); }}
+    <div className="tq-mt-chat">
+    <Box ref={room} className="tq-aui-chat tq-mt-room" data-tq-meta-history="" onScroll={(e) => { const b = e.currentTarget; foot.current = b.scrollHeight - b.scrollTop - b.clientHeight < 60; }}
       sx={{ "--tq-vp-top": "24px", flex: 1, minHeight: 0, overflowY: "auto", py: 3, px: MID, containerType: "inline-size", containerName: "tq-chat" }}>
-      {!!data && !talk.length && !going && !says.length && <Hello old={late || missed} works={agents.work.length} />}
+      {!!data && !talk.length && !going && !step && <Hello head={head} old={late || missed} works={agents.work.length} begin={start} />}
       {!!data?.earlier && <Box component="button" type="button" data-tq-meta-earlier="" onClick={older} sx={{ ...link, fontSize: 12.5, display: "block", mx: "auto", mb: 3 }}>Show earlier</Box>}
-      {[...parts.slice(0, over).map(draw), ...speak(rows.filter((r) => !since(r))),
-        more > 1 && !full && <Box key="more" component="button" type="button" data-tq-meta-more="" onClick={() => setFull(true)} sx={{ ...link, fontSize: 13, alignSelf: "flex-start", ml: "34px", mb: 2.5 }}>{more} more</Box>,
-        begins && <Box key="walk" component="button" type="button" data-tq-meta-begin="" onClick={() => go1(walk.on && walk.ready ? "on" : "begin")} sx={{ ...link, fontSize: 13, alignSelf: "flex-start", ml: "34px", mb: 2.5 }}>{label("walk")}</Box>,
-        ...parts.slice(over).map(draw), ...speak(rows.filter(since))]}
+      {laid(talk).map(draw)}
+      {start && talk.length > 0 && <div style={{ marginBottom: 24 }}>{head.needs && !table && <p className="tq-mt-words">{head.needs}</p>}{start}</div>}
       {(missed || late) && <div className="tq-mt-end">
         {late && <span>{head.rest}</span>}{missed && <NotRead what={lost ? "What is waiting" : "Some of what is waiting"} onRetry={go} />}</div>}
       {walk.on && !table && !walk.ready && !waits.length && !step && <Typography data-tq-meta-end="" sx={{ fontSize: 13.5, color: DIM, mb: 3 }}>{walk.left ? "That is everything new. What you left open is still in your inbox." : "That is everything for now."}</Typography>}
       {reply && <Transient slot={slot}><div className="tq-aui-thinking"><PendingReply /></div></Transient>}
     </Box>
     <Box ref={stand} className="tq-mt-foot" sx={{ px: MID }}>{host}
-      {told && below && <Box sx={{ position: "absolute", bottom: "100%", left: 0, right: 0, display: "flex", justifyContent: "center", pb: 1, pointerEvents: "none" }}>
-        <Button variant="outlined" data-tq-meta-below="" onClick={down} sx={{ ...small, pointerEvents: "auto", bgcolor: "background.paper", "&:hover": { bgcolor: "background.paper" } }}>New for you to know</Button></Box>}
       {stuck && <Typography role="alert" data-tq-meta-stuck="" sx={{ fontSize: 12.5, color: ALERT_INK, mb: 0.5 }}>{stuck}</Typography>}
-      {agents.work.length > 0 && <AtWork rows={agents.work} open={open} onOpen={() => setOpen((o) => !o)} onOpenTask={onOpenTask} />}
       {[{ id: "" }, { id: "ask", ask: true }, ...opened.map((d) => ({ id: d.id, to: d }))].map((x) => <Composer key={x.id} {...x} stands={stands} on={box === x.id} open={waits.some((w) => w.id === x.id)}
         waits={now?.kind === "question" && waits.some((w) => w.id === now.id)} qs={asks.current[x.id]} busy={!!going} going={going} got={got} onSend={send} onTurn={setTurned} onShow={() => (x.to ? show(x.to) : setTurned(x.id))} onClear={() => setTurned((b) => (b === "" ? null : b))} onTyped={setTyped} hold={boxes} />)}
     </Box>
+    </div>
+    <Agents rows={agents.work} done={agents.done} />
   </Box>;
 }

@@ -52,28 +52,20 @@ const COUNT = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eig
 export const headline = (d, old = false) => { const n = d.on_you || 0, k = (d.decisions || []).length, m = (d.working || []).length;
   return { needs: n ? `${COUNT[n] || n} ${n === 1 ? "thing needs" : "things need"} you.` : k ? `${plural(k, "card waits", "cards wait")} for you.` : "", rest: old ? "Not up to date." : [!n && !k && "No waiting cards.", m && `${plural(m, "agent is", "agents are")} working.`].filter(Boolean).join(" ") }; };
 
-// HIS AGENTS AS THEY STAND: who needs him (`you`), who is at `work`, and what came back `done` - each with its task, the picture of what it is about (replayKinds), how long
-// it has been so, and what it says: its ask in a sentence, the step it is on in the chat's own words, or its last word
-const ASKS = { email: "mail", reply: "mail", calendar: "clock", post: "send", trust: "you", permit: "run", held: "run", land: "check", closeout: "check" };
+// HIS AGENTS AS THEY STAND, drawn beside his conversation: who is at `work` - its task, the step it is on in the chat's own words, what it is working with, and the trail of the steps
+// before it, each in its kind's colour (replayKinds) - and what came back `done`
+const GIVEN = ["command", "cmd", "query", "pattern", "file_path", "path", "url", "text", "title"];
+// ...what the step was given, where its words do not say it already
+export const givenOf = (s, says = "") => { const a = s?.args || {}, v = String(GIVEN.map((k) => a[k]).find((x) => typeof x === "string" && x.trim()) || s?.paths?.[0] || "").replace(/\s+/g, " ").trim(); return v && !says.includes(v) ? v.slice(0, 120) : ""; };
 export function agentsOf(data, now = Date.now()) {
   const row = (x, more) => ({ tid: x.tid, title: x.title || x.ref, at: x.since ? age(x.since * 1000, now) : "", ...more });
   return {
-    you: (data?.decisions || []).map((d) => { const icon = d.kind === "question" ? "ask" : ASKS[d.sort] || "tool", mail = icon === "mail" && d.state === "pending", w = mail ? `${d.what} is ready to send` : wants(d);
-      return row(d, { id: d.id, d, mail, icon: ICONS[icon], says: `${w.charAt(0).toUpperCase()}${w.slice(1)}${/[.?!]$/.test(w) ? "" : "."}` }); }),
-    work: (data?.working || []).map((a) => { const s = stepsIn({ steps: a.step ? [a.step] : [] })[0], k = stepOf(s?.kind);
-      return row(a, { says: s ? doingOf(s) : "Reading the task", moved: a.moved || 0, icon: ICONS[s ? k.icon : "file"], light: k.light, dark: k.dark }); }),
-    done: (data?.done || []).map((a) => row(a, { says: firstLine(a.said) || "Its work is done.", turn: a.turn, icon: ICONS.check })),
+    work: (data?.working || []).map((a) => { const steps = stepsIn({ steps: a.steps || (a.step ? [a.step] : []) }), s = steps.at(-1), k = stepOf(s?.kind), says = s ? doingOf(s) : "Reading the task";
+      return row(a, { says, given: givenOf(a.step, says), icon: ICONS[s ? k.icon : "file"], light: k.light, dark: k.dark,
+        trail: steps.map((x) => { const c = stepOf(x.kind); return { id: x.id, light: c.light, dark: c.dark, bad: x.status === "error" }; }) }); }),
+    done: (data?.done || []).map((a) => row(a, { icon: ICONS.check })),
   };
 }
-// THE LINES OF THOSE AT WORK, one each: `t` 0 fanned out and running into the one row at `mid`, 1 each straight to its own row, `high` apart - and where its picture rides on it
-const COLS = [0.36, 0.44, 0.3, 0.22];
-export const fanOf = (n, { left, t, mid, high, pics = true }) => Array.from({ length: n }, (_, i) => {
-  const to = (a, b) => a + (b - a) * t, own = high * (i + 0.5) + 3, y = to(mid + (i - (n - 1) / 2) * Math.min(20, 84 / Math.max(1, n - 1)), own), e = to(mid, own), end = left + 12, turn = left * 0.5, half = (turn + end) / 2;
-  const x = to(left * (n === 1 ? 0.5 : COLS[i % 4]), left + 25), u = Math.min(1, Math.max(0, (x - turn) / (end - turn))), f = (v) => +v.toFixed(1), gap = pics && x + 13 < turn ? `H${f(x - 13)}M${f(x + 13)} ${f(y)}` : "";
-  return { d: `M0 ${f(y)}${gap}H${f(turn)}C${f(half)} ${f(y)} ${f(half)} ${f(e)} ${f(end)} ${f(e)}`, x: f(x), y: f(y + (e - y) * u * u * (3 - 2 * u)) };
-});
-// WHAT HIS AGENTS SAY IN THE CONVERSATION: what is done, but for what he was told or brought already (`talk`), then each that needs him, but for the one on his table (`now`)
-export const saysOf = ({ you, done }, talk = [], now = null) => { const had = new Set(talk.flatMap((r) => [r.item?.tid, ...(r.news || []).map((c) => c.tid)])); return [...done.filter((r) => !had.has(r.tid)), ...you.filter((r) => r.id !== now)]; };
 
 // HIS WORD ON THE TASKS HE GOES THROUGH TOGETHER, as the list stands before he touches it: the advice on each - {task: {is, until}} - and whether it can go: a later one has its day
 export const adviceOf = (r, mine = {}) => Object.fromEntries((r.sweep || []).map((x) => { const { is, until } = mine[x.tid] || r.word?.[x.tid] || x; return [x.tid, { is, until: until || "" }]; }));      // ...or what he chose since (`word`), here and not yet read back (`mine`)
@@ -89,10 +81,10 @@ export function laid(talk = []) {
 }
 // WHAT HIS MOVING ON DID to a thing shown (metawalk._leave), said once under it
 export const cameOf = (r) => { const { did, why = "", undone } = r.came || {}; if (undone) return "It is back.";
-  return { later: `Back ${r.came?.until}.`, closed: `Closed: ${why}`, read: r.news && did === "read" && r.came.keys.length < r.news.length ? `${r.came.keys.length} of ${r.news.length} marked read.` : "Marked read.", kept: why ? `Stays open: ${why}.` : "Stays open.", handed: "With its agent now.", new: "Something new came, so it is below as it is now." }[did] || ""; };
+  return { later: `Back ${r.came?.until}.`, closed: why ? `Closed: ${why}` : "Marked done.", read: r.news && did === "read" && r.came.keys.length < r.news.length ? `${r.came.keys.length} of ${r.news.length} marked read.` : "Marked read.", kept: why ? `Stays open: ${why}.` : "Stays open.", handed: "With its agent now.", new: "Something new came, so it is below as it is now." }[did] || ""; };
 // WHAT ONLY INFORMS HIM, as the server told it: [{under, items}] in its order, and what each says beside its title - what its agent did, else its own words, and whose
 export const newsBy = (news) => [...news.reduce((by, c) => by.set(c.under, [...(by.get(c.under) || []), c]), new Map())].map(([under, items]) => ({ under, items }));
-export const saidOf = (c) => [c.who, c.summary || c.preview || c.why].filter(Boolean).join(" · ");
+export const saidOf = (c) => [c.who, c.summary || (/^\s*[{[]/.test(c.preview || "") ? "" : c.preview) || c.why].filter(Boolean).join(" · ");
 // WHAT CAME OF A LINE OF HIS, as its row has it (metachat._became) - '' where the conversation says it
 export const taskOf = (r) => `${r.ref} ${r.title}`.trim();
 export const receiptOf = (r) => { const who = r.title ? `the agent on ${taskOf(r)}` : "", why = r.why || "";

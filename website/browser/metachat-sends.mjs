@@ -62,16 +62,15 @@ try {
   await pressIt(); await sleep(2500); say("pressed: the page is at", await a.evaluate(() => location.hash)); await shot(a, "6-link-pressed");
   await a.goto(`${h.ui}#metachat`, { waitUntil: "domcontentloaded" }); await a.waitForSelector("[data-tq-meta-words]", { timeout: 60000 }); await sleep(1500);
   await fx("brain", { says: ['Sure.\nCALL: {"kind": "task.create_from_text", "params": {"kind": "general", "text": "x"}}'] });
-  await type(a, "look into a second hall"); await send(a); await sleep(3500); say("asked for new work: its link, and where the page is", await brought()); await pressIt(); await sleep(2500); await shot(a, "7-new-with-his-words");
-  say("new work: the box in New holds", await a.evaluate(() => [...document.querySelectorAll('[data-tq-new] textarea:not([aria-hidden]), [data-tq-new] [contenteditable="true"]')].map((e) => e.value ?? e.innerText).filter(Boolean)));
+  await type(a, "look into a second hall"); await send(a); await sleep(3500); say("asked for new work: started, its link, and where the page is", await brought()); await pressIt(); await sleep(2500); await shot(a, "7-new-with-his-words");
+  say("new work: the page is at", await a.evaluate(() => location.hash));
   await a.goto(`${h.ui}#metachat`, { waitUntil: "domcontentloaded" }); await a.waitForSelector("[data-tq-meta-words]", { timeout: 60000 }); await sleep(1500);
   await fx("brain", { says: ['Sure.\nCALL: {"kind": "agent.tell", "params": {"ref": "TQ-0001", "text": "x"}}'] }); const four = "have the offsite agent add dinner";
-  await type(a, four); await send(a); await has(a, () => document.querySelector("[data-tq-meta-pick]")); await shot(a, "7-whom-it-is-for"); await b.reload({ waitUntil: "domcontentloaded" }); await b.bringToFront(); await has(b, () => document.querySelector("[data-tq-meta-pick]"));
-  await Promise.all([a, b].map((p) => p.evaluate((n) => document.querySelectorAll("[data-tq-meta-pick]")[n]?.click(), p === a ? 0 : 1))); await sleep(3500);
-  say("two recipients pressed at once, from two tabs", [await went(t.taskId, four), await went(v.taskId, four)]); await a.bringToFront(); await shot(a, "7-one-of-them");
+  await type(a, four); await send(a); await sleep(3500);
+  say("it goes to the task he means, and to no other", [await went(t.taskId, four), await went(v.taskId, four)]); await a.bringToFront(); await shot(a, "7-it-went");
 
   const x = await fx("task", { title: "Clear last year's exports", prompt: "Delete last year's exports" }); await fx("hold", { taskId: x.taskId, command: "rm -rf /srv/exports-2025", about: "Delete last year's invoice exports: each is in the archive" });
-  await has(a, () => document.querySelector("[data-tq-meta-show]")); await sleep(800); await a.click("[data-tq-meta-show]"); await has(a, () => document.querySelector("[data-tq-held-about]")); await sleep(1200);
+  await sleep(1200); await api("/api/metachat/focus", { do: "show", id: (await api("/api/metachat")).decisions.find((r) => r.tid === x.taskId)?.id }); await has(a, () => document.querySelector("[data-tq-held-about]")); await sleep(1200);
   say("a held command, with its agent's words", await a.evaluate(() => [document.querySelector("[data-tq-held-about]")?.innerText, document.querySelector("[data-tq-meta-decision]")?.innerText.replace(/\s+/g, " ").slice(0, 400)])); await shot(a, "8-held-command");
 } catch (e) { say("STOPPED", String(e.stack || e).slice(0, 900)); }
 say("page errors", errors); if (process.env.LOG) await writeFile(path.join(OUT, "server.log"), h.log()); await writeFile(path.join(OUT, "README.txt"), said.join("\n") + "\n"); await h.close(); process.exit(0);

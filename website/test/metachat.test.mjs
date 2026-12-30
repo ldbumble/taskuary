@@ -1,32 +1,19 @@
 // METACHAT'S OWN CHOICES (metachat.js): what each of his agents' rows says, what its history holds, and which card of a chat a decision is. Invented.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { agentsOf, askIn, boxFor, cameOf, cardIn, fanOf, headline, isDown, isOver, laid, landedOver, lineFor, newsBy, saidOf, saysOf, receiptOf, retryIn, settledIn, slotsOf, wants } from "../src/metachat.js";
+import { agentsOf, askIn, boxFor, cameOf, cardIn, headline, isDown, isOver, laid, landedOver, lineFor, newsBy, saidOf, receiptOf, retryIn, settledIn, slotsOf, wants } from "../src/metachat.js";
 import { ADDRESS_OF, inMenu, canvasRequestFromHash, placeOf, VIEW_AT } from "../src/canvasLinks.js";
 
 const d = (id, kind = "approval", more = {}) => ({ id, tid: Number(id.slice(2)), kind, what: "the email to gail@northwind.example", rids: [Number(id.slice(2))], ...more });
 const A = d("rv1"), B = d("rv2"), Q = d("rv3", "question", { what: "Which plan should I renew?" });
 
-test("his agents as they stand: who needs him says what for, who works says on what, who is done says so", () => {
-  const now = 1798300000000, at = now / 1000 - 300, of = (x) => Object.values(agentsOf(x, now)).map((g) => g.map((r) => [r.title, r.says, r.at]));
-  assert.deepEqual(of({ decisions: [{ ...Q, title: "Expense tool", since: at }, { ...A, title: "Offsite", sort: "email", state: "pending" }, { ...B, title: "Venue", sort: "email", state: "failed" }], done: [{ tid: 9, title: "Spend by site", since: at, said: "The report is ready.\nThree sites are over." }],
-    working: [{ tid: 5, ref: "TQ-0005", title: "Card feed", since: at, step: { id: "w1", name: "Read", args: { file_path: "exports/november.csv" }, status: "in_progress" } }, { tid: 6, ref: "TQ-0006", title: "", since: 0, step: null }] }),
-  [[["Expense tool", "Which plan should I renew?", "5m"], ["Offsite", "The email to gail@northwind.example is ready to send.", ""], ["Venue", "Look at the email to gail@northwind.example: it did not go.", ""]],
-    [["Card feed", "Reading november.csv", "5m"], ["TQ-0006", "Reading the task", ""]], [["Spend by site", "The report is ready.", "5m"]]]);
-  const acp = { id: "w2", name: "Read", title: "Read the reconciliation notes", tool_kind: "read", paths: ["notes.md"], args: {}, status: "in_progress" };
-  assert.equal(agentsOf({ working: [{ tid: 7, step: acp }] }, now).work[0].says, "Reading the reconciliation notes");
-  assert.deepEqual(agentsOf(null), { you: [], work: [], done: [] });
-});
-test("what they say in it: not the one whose card is on his table, nor work he was told of or brought already", () => {
-  const all = agentsOf({ decisions: [A, B], done: [{ tid: 7 }, { tid: 8 }, { tid: 9 }] }), who = (...x) => saysOf(all, ...x).map((r) => r.id || r.tid);
-  assert.deepEqual(who(), [7, 8, 9, "rv1", "rv2"]); assert.deepEqual(who([{ item: { tid: 7 } }, { news: [{ tid: 8 }] }], "rv1"), [9, "rv2"]);
-});
-test("every line at work runs into the one row, and opened each goes straight to its own", () => {
-  for (const n of [1, 4, 12]) {
-    const end = (d) => Number(d.split(" ").at(-1)), folded = fanOf(n, { left: 340, t: 0, mid: 22, high: 34 }), open = fanOf(n, { left: 340, t: 1, mid: 400, high: 34 });
-    assert.ok(folded.every((l) => end(l.d) === 22)); assert.equal(new Set(folded.map((l) => l.y)).size, n, "each its own line"); assert.ok(Math.max(...folded.map((l) => Math.abs(l.y - 22))) <= 42);
-    open.forEach((l, i) => assert.deepEqual([end(l.d), l.y], [34 * (i + 0.5) + 3, 34 * (i + 0.5) + 3]));
-  }
+test("his agents at work: the step each is on, what it is working with, and the trail of its steps", () => {
+  const now = 1798300000000, at = now / 1000 - 300, read = { id: "w1", name: "Read", args: { file_path: "exports/november.csv" }, status: "completed" }, run = { id: "w2", name: "Bash", args: { command: "python totals.py --month 11" }, status: "in_progress" };
+  const { work, done } = agentsOf({ decisions: [A], done: [{ tid: 9, title: "Spend by site", since: at }], working: [{ tid: 5, ref: "TQ-0005", title: "Card feed", since: at, step: run, steps: [read, run] }, { tid: 6, ref: "TQ-0006", title: "", since: 0, step: null }] }, now);
+  assert.deepEqual(work.map((r) => [r.title, r.at, r.trail.length]), [["Card feed", "5m", 2], ["TQ-0006", "", 0]]); assert.equal(work[1].says, "Reading the task"); assert.deepEqual(done.map((r) => [r.title, r.at]), [["Spend by site", "5m"]]);
+  assert.ok(`${work[0].says} ${work[0].given}`.includes("totals.py"), "what it works with is there once"); assert.ok(work.every((r) => r.icon && r.says));
+  const acp = { id: "w3", name: "Read", title: "Read the reconciliation notes", tool_kind: "read", paths: ["notes.md"], args: {}, status: "in_progress" };
+  assert.equal(agentsOf({ working: [{ tid: 7, step: acp }] }, now).work[0].says, "Reading the reconciliation notes"); assert.deepEqual(agentsOf(null), { work: [], done: [] });
 });
 test("one card waits on his table: one passed by is a line, and what was settled stays a card", () => {
   const r = (id, x) => ({ id, role: "shown", d: x }), none = new Set();

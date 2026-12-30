@@ -291,7 +291,11 @@ function Decision({ review: r, original, closeout, onChanged, onOpenTask, onSent
   // always wins. Approval submits the exact same value the card shows.
   // A pressed action freezes editing, but its DraftText is a JSON proposal.
   // Keep the same displayed field until its receipt arrives.
-  const value = useAttempt && !proposal ? delivery.body : boxText({ text, draft: signedDraft(filed, signature) });
+  const [approvedPreview, setApprovedPreview] = useState(null);
+  const approved = approvedPreview?.rid === rid ? approvedPreview : null;
+  const value = useAttempt && !proposal ? delivery.body
+    : delivery.awaitingAttempt && approved ? approved.value
+    : boxText({ text, draft: signedDraft(filed, signature) });
   const hasFooter = !!signature && value.endsWith("\n\n" + signature);
   const artwork = hasFooter && supportsArt && meta.format !== "html" ? cardArtwork(signature) : null;
   const message = artwork ? value.slice(0, -signature.length - 2) : value;
@@ -299,7 +303,6 @@ function Decision({ review: r, original, closeout, onChanged, onOpenTask, onSent
     ? { pet: artwork.pet, look: artwork.look, tone: artwork.tone, footer: signature } : null;
   // The sent marker can arrive before FinalText. Keep the approved preview
   // until the receipt supplies its own text, and never sign a receipt anew.
-  const [approvedPreview, setApprovedPreview] = useState(null);
   const rememberPreview = () => setApprovedPreview(signatureArt ? { rid, value, message, artwork } : null);
   const ccNow = useAttempt ? deliveryCc(filedDelivery) : cc ?? deliveryCc(r);
   const bccNow = useAttempt ? deliveryBcc(filedDelivery) : bcc ?? deliveryBcc(r);
@@ -604,7 +607,6 @@ function Decision({ review: r, original, closeout, onChanged, onOpenTask, onSent
   const changeTexts = (done && receiptOf(r)?.texts) || proposal?.texts || [];
   const versions = versionsOf(r);
   const vBox = proposal && versions.length && (changeTexts.find((t) => versions.some((v) => v.text.trim() === String(t.now ?? "").trim())) || changeTexts[changeTexts.length - 1]);
-  const approved = approvedPreview?.rid === rid ? approvedPreview : null;
   const sentText = approved?.value ?? (WENT.includes(r.Status) ? "" : value);
   const sp = wentNow ? { ...sentCardOf(r, sentText), ...went } : null;
   if (sp && r.FinalText != null) sp.text = r.FinalText;

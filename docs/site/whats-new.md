@@ -2,6 +2,11 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.43 - 2026-12-30
+
+- An answer that names no task is to the question it was written under, and a briefing says each thing on its own line
+- Words for "the agent" with no task named go to the one before him, and the opening says when there is news
+
 ## 0.5.1.42 - 2026-12-30
 
 - MetaChat reads as one page: every card on one edge, a Trust a card too, and news says what it found

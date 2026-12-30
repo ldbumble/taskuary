@@ -2,6 +2,11 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.45 - 2026-12-30
+
+- A signature stands inside the email's box, and MetaChat's panel is a picture
+- A signature's "Taskuary" links to its site
+
 ## 0.5.1.44 - 2026-12-30
 
 - MetaChat's buttons are the regular page's own: same look, same words, same hints

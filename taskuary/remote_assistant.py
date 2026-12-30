@@ -1204,6 +1204,7 @@ def respond(store, channel: str, chat: str, question: str, connector_id: int, po
                                            f'Tap one: {", ".join(_tg_buttons(store, chat) or offered)}.', connector_id, choices=offered)
                 return
             act = acts.get(question) if picked else None
+            if picked and coordinating(store): speaks_here(store, channel, chat, connector_id)          # ...a tap is talking here, as words are
             # a pick that IS words (Try again): the same line goes to the model again, as if typed
             if act and act.get('t') == 'ask': question, picked, act = str(act.get('text') or question), False, None
             # ...a pick takes no file: said before the choices are spent, nothing dropped unsaid
@@ -1334,8 +1335,11 @@ def respond(store, channel: str, chat: str, question: str, connector_id: int, po
                 return
             if not picked and coordinating(store):
                 from . import general, metachat, metawalk
-                forget_offered(store, channel, chat); speaks_here(store, channel, chat, connector_id)
-                send(store, channel, chat, coordinated(store, lambda: metachat.turn(store, general.new_line_id(), question, images, at=metawalk.state(store)['focus'])), connector_id)
+                speaks_here(store, channel, chat, connector_id); went = {}
+                said = coordinated(store, lambda: went.update(metachat.turn(store, general.new_line_id(), question, images, at=metawalk.state(store)['focus'], cancel=cancel)))
+                if cancel is not None and cancel.is_set(): return          # ...a pick came in behind it and answers instead: its choices stand
+                forget_offered(store, channel, chat)
+                send(store, channel, chat, said, connector_id)
                 return
             out = concierge.say(store, question, key=concierge.current_key(store, tid) or None, actor='owner', cancel=cancel, images=images or None, asked=asked)
             if cancel is not None and cancel.is_set(): return          # a pick came in behind it and answers instead
@@ -1466,7 +1470,9 @@ def _tell_answer(store, item: dict, words: str, actor: str, files=None) -> str:
     tid, target = int(item.get('tid') or 0), item.get('target') or None
     try: out = general.to_agent(store, tid, words, actor, frm='owner', request='open', target=target, files=files or None, wait=False) if tid else dict(workerstate.NO_REQUEST)
     except ValueError as e: return stuck(store, str(e), _anyway(store, tid, words, files))
-    if workerstate.accepted(out): return _with_it(store, tid, who, words, out)
+    if workerstate.accepted(out):
+        got = _with_it(store, tid, who, words, out)
+        return _next_said(store, _CHOICES_BLOCK.sub('', got).strip()) if coordinating(store) else got
     return stuck(store, f'Not sent to {who}: {out.get("why") or "it is not asking any more"}.'.replace('..', '.'), _anyway(store, tid, words, files))
 
 
@@ -1514,11 +1520,14 @@ def coordinated(store, act, lead: str = '') -> str:
     said = [lead] + [_line_went(store, r) if r['role'] == 'user' else str(r.get('text') or '') for r in new if r is not card and r['role'] != 'shown']
     said = '\n\n'.join(unlinked(x) for x in said if x)
     if card: return chatformat.BREAK.join(x for x in (said, _brought(store, card)) if x)
-    return turn_text({'say': said or 'Nothing else needs you right now.', 'item': None}, store=store, extra=_on_from_here(store))
+    # ...ALL CLEAR ONLY WHERE IT IS: nothing brought up is not nothing waiting
+    n = len(metachat.waiting(store)[0]) if not said else 0
+    return turn_text({'say': said or (f"{plural(n, 'thing')} still {'waits' if n == 1 else 'wait'} for you. Say what you want to see, or press Next." if n else 'Nothing else needs you right now.'), 'item': None}, store=store, extra=_on_from_here(store))
 def _opens(store, again: bool) -> str:
     "Walk me through it, sent here from the desk: this chat's conversation goes on where it stood (`again`), or begins anew."
     from . import metachat, metawalk
-    if again and (at := metawalk.state(store)['focus']) and (r := next((r for r in metachat.talk(store)[0] if r['id'] == at and not r.get('came')), None)): return _brought(store, r)
+    # ...still his to decide: one settled on another channel since is over, and is never asked again
+    if again and (at := metawalk.standing(store)) and (r := next((r for r in metachat.talk(store)[0] if r['id'] == at), None)): return _brought(store, r)
     if not again: metawalk.fresh(store)
     return coordinated(store, lambda: metawalk.advance(store) if again and metawalk.going(store) else metawalk.begin(store))
 def speaks_here(store, channel: str, chat: str, connector_id):
@@ -1539,7 +1548,7 @@ def _line_went(store, r: dict) -> str:
     on = f"{task_ref(r['tid'])} {r.get('title') or ''}".strip() if r.get('tid') else ''
     if r['state'] in ('has', 'waiting', 'unsure', 'stopped'): return f'Passed on to the agent on {on}.' + (f' {PROMISE_LINE}' if promise(store, r['tid']) else '')
     if r['state'] == 'trust': return f'Kept for the agent on {on}, until you trust who wrote it.'
-    return f"That was not sent{f' to {on}' if on else ''}. {r.get('why') or ''}".strip()
+    return f"{f'That was not sent to {on}.' if on else 'I could not answer that.'} {r.get('why') or ''} Say it again to try once more.".replace('  ', ' ')
 def _brought(store, r: dict) -> str:
     "One thing it brought up: its words, then that card with its choices - or, of several, each by its name and one tap away."
     from . import chatformat, concierge, funnel, railwalk
@@ -1552,7 +1561,8 @@ def _brought(store, r: dict) -> str:
         return turn_text({'say': '\n'.join(x for x in (why, '', *lines) if x is not None).strip(), 'item': None}, store=store, extra=do + _on_from_here(store))
     if w := r.get('week'):
         why = '\n'.join(x for x in (why, f"{w.get('messages_in', 0)} messages in, {w.get('tasks_closed', 0)} tasks closed, {w.get('reports_run', 0)} reports run, {w.get('ai_tokens', 0):,} AI tokens in the last 7 days.") if x)
-    key = f"task:{r['d']['tid']}" if r.get('d') else (r.get('item') or (many[0] if many else {})).get('key')
+    # ...the decision it spoke of, never another that waits on the same task
+    key = (f"review:{r['d']['rids'][0]}" if r['d'].get('rids') else f"task:{r['d']['tid']}") if r.get('d') else (r.get('item') or (many[0] if many else {})).get('key')
     item = (funnel.next_item(store, key) or funnel.item_for_key(store, key)) if key else None
     if not item: return turn_text({'say': why or 'That one was settled meanwhile.', 'item': None}, store=store, extra=_on_from_here(store))
     st = railwalk.state(store); railwalk._put(st, item, railwalk._rows(store)); railwalk._write(store, st)          # ...the card his next tap is about
@@ -1561,7 +1571,7 @@ def _brought(store, r: dict) -> str:
 def _next_said(store, lead: str = '') -> str:
     "His Next here: off what stands before him, settled by nothing, and on to what it says next."
     from . import metawalk
-    return coordinated(store, lambda: (metawalk.move(store, metawalk.state(store)['focus']), metawalk.advance(store)), lead)
+    return coordinated(store, lambda: (metawalk.move(store, metawalk.state(store)['focus']), metawalk.advance(store) if metawalk.going(store) else metawalk.begin(store)), lead)
 
 
 def _settled_the_table(prop: dict, item: dict | None) -> bool:
@@ -2543,6 +2553,7 @@ def press_card(store, rid: int, verb: str, words: str = None, shown: str = None)
     got = card.press(store, int(rid), verb, words)
     if not got['ok']: return stuck(store, got['did'])
     said = got['did'] or 'Done.'
+    if coordinating(store): return _next_said(store, said)          # ...his yes is done, and the conversation goes on
     tid = rv.get('TaskId')
     extra = ([(f'Open TQ-{int(tid):04d}', {'t': 'open', 'key': f'task:{int(tid)}'})] if tid else []) + [(_next_word(), {'t': 'next'})]
     return turn_text({'say': said, 'item': None}, store=store, extra=extra)

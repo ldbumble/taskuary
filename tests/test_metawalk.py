@@ -449,7 +449,7 @@ def sweeps(monkeypatch, ns, advice):
     heard = []
     def ai(system, user, *a, **k):
         if pressed(user): got = [r['row'] for r in map(json.loads, (x for x in user.split('\n') if x.startswith('{'))) if r['title'] in {f'Floor job {n}' for n in ns}]; return brings(got, 'Nobody wrote on these in months.' if got else '')
-        if system != metawalk.ADVICE: return '{}'
+        if metawalk.ADVICE not in user: return '{}'
         heard.append(user); rows = [json.loads(x) for x in user.split('\n') if x.startswith('{"row"')]
         said = [(r['row'], advice.get(int(r['task'].split()[-1]))) for r in rows]
         return json.dumps({'tasks': [{'row': n, 'is': a[0], 'why': a[1], 'until': (a + ('',))[2]} for n, a in said if a]})
@@ -517,9 +517,9 @@ def test_the_list_stands_through_a_restart_and_a_visit_and_words_on_a_later_day_
 
 @pytest.mark.parametrize('said', ['no advice', 'too long'])
 def test_with_no_advice_to_give_the_first_of_them_comes_up_by_itself(jobs, monkeypatch, said):
-    s, c, t = jobs; sweeps(monkeypatch, [4, 5], {4: ('over', 'Done.')}); inner = metawalk._asked
+    s, c, t = jobs; sweeps(monkeypatch, [4, 5], {4: ('over', 'Done.')}); inner = metawalk._reads
     if said == 'too long': monkeypatch.setattr(metawalk, 'WHOLE', 10)
-    else: monkeypatch.setattr(metawalk, '_asked', lambda store, how, *a, **k: {} if how == metawalk.ADVICE else inner(store, how, *a, **k))
+    else: monkeypatch.setattr(metawalk, '_reads', lambda *a, **k: {})
     go(c, 'begin'); assert on(c)['item']['tid'] == t[4] and 'why' not in on(c)
 
 
@@ -568,17 +568,17 @@ def test_asked_in_his_words_his_old_tasks_come_up_together_and_what_he_was_on_co
     s, c, t = jobs; monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None); go(c, 'begin'); was = on(c)
     heard = []
     def ai(system, user, *a, **k):
-        heard.append(system)
-        if system == metawalk.ADVICE: return json.dumps({'tasks': [{'row': n, 'is': 'over', 'why': 'The job is done.'} for n in (1, 2)]})
+        heard.append(user)
+        if metawalk.ADVICE in user: return json.dumps({'tasks': [{'row': n, 'is': 'over', 'why': 'The job is done.'} for n in (1, 2)]})
         return brings([r['row'] for r in map(json.loads, (x for x in user.split('\n') if x.startswith('{'))) if r['title'] in ('Floor job 4', 'Floor job 5')], 'Untouched for weeks.')
     metachat.turn(s, 'l1', 'can we clear out the stale ones', at=was['id'], llm=ai); f = on(c)
-    assert [x['tid'] for x in f['sweep']] == [t[4], t[5]] and [h == metawalk.ADVICE for h in heard] == [False, True] and all(s.get_task(i)['Status'] == 'open' for i in t)
+    assert [x['tid'] for x in f['sweep']] == [t[4], t[5]] and [metawalk.ADVICE in h for h in heard] == [False, True] and all(s.get_task(i)['Status'] == 'open' for i in t)
     go(c, 'move', f['id']); assert on(c)['item']['tid'] == was['item']['tid']
 
 
 def test_told_to_clear_old_ones_out_it_brings_their_list_and_puts_none_down(jobs, monkeypatch):
     s, c, t = jobs; go(c, 'begin'); refs = [metachat.task_ref(t[n]) for n in (4, 5)]
-    def ai(system, user, *a, **k): return json.dumps({'tasks': [{'row': n, 'is': 'over', 'why': 'Old.'} for n in (1, 2)]}) if system == metawalk.ADVICE else 'I would clear these two.\nCALL: ' + json.dumps({'kind': 'pipe.remove', 'params': {'select': {'keys': refs}}})
+    def ai(system, user, *a, **k): return json.dumps({'tasks': [{'row': n, 'is': 'over', 'why': 'Old.'} for n in (1, 2)]}) if metawalk.ADVICE in user else 'I would clear these two.\nCALL: ' + json.dumps({'kind': 'pipe.remove', 'params': {'select': {'keys': refs}}})
     metachat.turn(s, 'l1', 'half of this is ancient, clear it out', llm=ai)
     assert [x['tid'] for x in on(c)['sweep']] == [t[4], t[5]] and on(c)['why'] == 'I would clear these two.' and all(s.get_task(i)['Status'] == 'open' for i in t)
 
@@ -615,18 +615,18 @@ def test_a_model_that_does_not_answer_in_time_holds_nothing_up(jobs, monkeypatch
 def test_one_step_waits_on_its_models_no_longer_than_one_limit(jobs, monkeypatch):
     s, c, t = jobs; monkeypatch.setattr(metawalk, 'ANSWER_IN', 3.); gate, asked = threading.Event(), []
     def ai(system, user, **kw):
-        asked.append(system)
+        asked.append(user)
         if pressed(user): time.sleep(2.); return brings([1, 2], 'Both are old.')
         gate.wait(20); return '{}'
     monkeypatch.setattr(concierge, 'brain', lambda *a, **k: ai); metawalk._start(s)
     with metawalk.railwalk.seated(metachat.SEAT), metawalk.one_step(): at = time.monotonic(); metawalk._choose(s)
-    took = time.monotonic() - at; gate.set(); assert [a == metawalk.ADVICE for a in asked] == [False, True] and took < 4.5
+    took = time.monotonic() - at; gate.set(); assert [metawalk.ADVICE in a for a in asked] == [False, True] and took < 4.5
 
 
 def test_what_was_interrupted_twice_comes_back_each_in_its_turn(busy, monkeypatch):
     s, c, t = busy; monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None); a = email(s, c, t[6], 'gail@northwind.example', '10:00'); go(c, 'begin'); go(c, 'move', on(c)['id']); assert 'news' in on(c)
     def ai(system, user, *x, **k):
-        if system == metawalk.ADVICE: return json.dumps({'tasks': [{'row': n, 'is': 'over', 'why': 'Done.'} for n in (1, 2)]})
+        if metawalk.ADVICE in user: return json.dumps({'tasks': [{'row': n, 'is': 'over', 'why': 'Done.'} for n in (1, 2)]})
         return brings([r['row'] for r in map(json.loads, (x for x in user.split('\n') if x.startswith('{'))) if r['title'] in ('Floor job 4', 'Floor job 5')], 'Untouched.')
     metachat.turn(s, 'old', 'the stale ones', llm=ai); f = on(c); assert 'sweep' in f; c.post('/api/metachat/focus', json={'do': 'word', 'id': f['id'], 'word': {str(t[4]): {'is': 'wanted'}}})
     go(c, 'show', read(c)['decisions'][0]['id']); go(c, 'move', on(c)['id']); assert on(c)['word'][str(t[4])]['is'] == 'wanted'
@@ -786,7 +786,7 @@ def test_whom_he_copied_in_himself_is_part_of_where_it_goes(w, monkeypatch):
 
 def test_what_was_said_of_three_old_tasks_is_not_said_of_the_two_that_could_be_read(jobs, monkeypatch):
     s, c, t = jobs; real = metawalk._words; monkeypatch.setattr(metawalk, '_words', lambda st, tid: None if tid == t[2] else real(st, tid))
-    def ai(system, user, **k): return json.dumps({'tasks': [{'row': n, 'is': 'over', 'why': 'Done.'} for n in (1, 2)]}) if system == metawalk.ADVICE else brings([1, 2, 3], 'The third needs attention.')
+    def ai(system, user, *a, **k): return json.dumps({'tasks': [{'row': n, 'is': 'over', 'why': 'Done.'} for n in (1, 2)]}) if metawalk.ADVICE in user else brings([1, 2, 3], 'The third needs attention.')
     monkeypatch.setattr(concierge, 'brain', lambda *a, **k: ai); go(c, 'begin'); assert len(on(c)['sweep']) == 2 and not on(c).get('why')
 
 
@@ -824,14 +824,14 @@ def test_a_read_that_failed_says_so_and_his_card_stays_to_press_again(busy, monk
 def test_an_old_task_somebody_wrote_on_meanwhile_is_not_on_the_list_he_asked_for(jobs, monkeypatch):
     s, c, t = jobs; go(c, 'begin'); late = []
     def ai(system, user, **k):
-        if system != metawalk.ADVICE: return brings([1, 2, 3], 'All three are old.')
+        if metawalk.ADVICE not in user: return brings([1, 2, 3], 'All three are old.')
         late.append(s.add_comment(t[0], 'gail', 'We need this after all.', 'user')); return json.dumps({'tasks': [{'row': n, 'is': 'over', 'why': 'Done.'} for n in (1, 2, 3)]})
     metachat.turn(s, 'old', 'the old ones', llm=ai); assert late; f = on(c); assert t[0] not in [x['tid'] for x in f['sweep']] and len(f['sweep']) == 2 and not f.get('why')
 
 
 def test_a_list_he_comes_back_to_leaves_out_what_was_written_on_since(jobs, monkeypatch):
     s, c, t = jobs; go(c, 'begin'); r = email(s, c, task(s, 'Offsite'), 'erin@northwind.example', '09:00')
-    def ai(system, user, **k): return json.dumps({'tasks': [{'row': n, 'is': 'over', 'why': 'Done.'} for n in (1, 2, 3)]}) if system == metawalk.ADVICE else brings([r['row'] for r in shown(user) if str(r['title']).startswith('Floor job')][:3], 'All three are old.')
+    def ai(system, user, *a, **k): return json.dumps({'tasks': [{'row': n, 'is': 'over', 'why': 'Done.'} for n in (1, 2, 3)]}) if metawalk.ADVICE in user else brings([r['row'] for r in shown(user) if str(r['title']).startswith('Floor job')][:3], 'All three are old.')
     metachat.turn(s, 'old', 'the old ones', llm=ai); assert len(on(c)['sweep']) == 3 and on(c)['why']; monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None)
     c.post('/api/metachat/focus', json={'do': 'show', 'id': read(c)['decisions'][0]['id']}); s.add_comment(t[0], 'gail', 'We need this after all.', 'user')
     go(c, 'move', on(c)['id']); f = on(c); assert t[0] not in [x['tid'] for x in f['sweep']] and len(f['sweep']) == 2 and not f.get('why')
@@ -848,7 +848,7 @@ def test_what_was_said_of_two_is_not_said_of_the_one_that_is_left(w, monkeypatch
 def test_a_typed_next_has_one_limit_with_what_it_brings(jobs, monkeypatch):
     s, c, t = jobs; monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None); go(c, 'begin'); monkeypatch.setattr(metawalk, 'ANSWER_IN', 1.); gate = threading.Event()
     def ai(system, user, *a, **k):
-        if not pressed(user) and system != metawalk.ADVICE: time.sleep(.7); return brings(other(user, on(c)), 'Next.')
+        if not pressed(user) and metawalk.ADVICE not in user: time.sleep(.7); return brings(other(user, on(c)), 'Next.')
         gate.wait(20); return ''
     monkeypatch.setattr(concierge, 'brain', lambda *a, **k: ai); at = time.monotonic(); metachat.turn(s, 'l1', 'next', at=on(c)['id'], llm=ai); took = time.monotonic() - at; gate.set(); assert took < 1.6
 

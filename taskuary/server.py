@@ -8118,6 +8118,7 @@ def metachat_focus(body: MetaFocusBody):
 def metachat_press(lid: str, body: MetaPressBody):
     "His press under a line of his: to task `tid`, read `again`, or let go."
     from . import metachat
+    _talks_here()
     if not metachat.press(store, lid, body.tid, body.again): raise HTTPException(409, 'That line was moved on already.')
     return {'ok': True}
 

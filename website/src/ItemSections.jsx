@@ -129,7 +129,7 @@ export default function ItemSections({ kind, label, title, aside, sections: all,
     : all.filter((s) => !(s.key === "agent" && !s.body));
   useEffect(() => { setOpen(about); setHand(null); }, [itemKey, about]);
   // ...the box's words and files are the item's, wherever the box stands - a new item starts them empty
-  const words = useWords(""), pics = usePromptImages({ files: true }), draft = { words, pics };
+  const words = useWords(""), pics = usePromptImages(), draft = { words, pics };
   useEffect(() => { words.set(""); pics.clear(); }, [itemKey]);   // eslint-disable-line react-hooks/exhaustive-deps
   const fadeMemo = useRef(null); fadeMemo.current = sectionFade(fadeMemo.current, open, itemKey, about);
   const fades = fadeMemo.current.moved;

@@ -10,7 +10,7 @@ WhatsApp and Telegram connection cards link to it.
 
 - **The Assistant from your phone** — your private Assistant chat on each channel: which chat it is
   (or the steps to pick one), whether it listens any time or only during a walk, the morning line,
-  and **Walk me through them in WhatsApp** (or Telegram) to hand the walk over from the desktop.
+  and **Walk me through them in WhatsApp** (or Telegram, or Teams) to hand the walk over from the desktop.
 - **Agent channels** — shown only with **Developer mode** on: every chat bound to a coding agent,
   what it talks to, its repository and its people, with **Unbind**, and **Add a channel**
   ([below](#agent-channels-a-chat-into-one-coding-agent)).
@@ -28,7 +28,7 @@ pick the chat and whether it may listen.
 4. Choose **Whenever I message it** for phone-first use. **Only during a walkthrough** accepts messages until you end the handoff. After 30 minutes of inactivity by default, the conversation goes idle. You can still type **/resume** on your phone. **After the first handoff** keeps listening after you return to the desktop. **Off** stops Assistant replies while keeping the chat selected.
 5. On WhatsApp or Telegram, **Send test message** sends a greeting to the selected chat. Check for it on your phone. The computer running Taskuary must stay awake and online.
 
-The Assistant then offers **Walk me through them in WhatsApp** (or Telegram) for each chat set up
+The Assistant then offers **Walk me through them in WhatsApp**: one button, which asks which chat where you have several set up
 this way — on its own page and on Phone & chats. **Which chat the Assistant offers** in the same section picks one — WhatsApp, Telegram,
 or both.
 

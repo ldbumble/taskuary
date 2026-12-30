@@ -178,8 +178,9 @@ def of_seat(name: str) -> str: return name if (s := seat()) == SEAT else f'{name
 def here() -> bool:
     "Is this turn the coordinator's: in its tab, or a line of his to it from a phone."
     from . import railwalk
-    return railwalk.seat() == SEAT or bool(_OP.get())
+    return railwalk.seat() == SEAT or bool(_OP.get()) or _SPEAKS.get()
 _TURN, _BOOT = threading.Lock(), general.new_line_id()
+_SPEAKS = contextvars.ContextVar('metachat_speaks', default=False)       # ...or its own turn at a press of his (metawalk._speaks), on a phone as on the tab
 _OP = contextvars.ContextVar('metachat_line', default=None)       # the row being read
 _FOR = contextvars.ContextVar('metachat_for', default=None)       # ...and whom its model says his words are for: [a task's id] or ['new', kind]
 
@@ -194,7 +195,7 @@ def _move(store, op, status: str, tid: int = None, **p) -> dict | None:
     store._poke('task-changed', task_id=_dock(store)); return store.get_operation(op['OpId'])
 
 
-def turn(store, lid: str, text: str, files=(), to: int = None, target: str = None, llm=None, at: str = None) -> dict:
+def turn(store, lid: str, text: str, files=(), to: int = None, target: str = None, llm=None, at: str = None, cancel=None) -> dict:
     """His line, under the page's name for it (`lid`): the same line under it again is answered with what came of it, and does nothing. `to`: the task whose
     card he pressed an answer on, `target` the one question it answers. `at`: what stood on his table as he said it. -> its state (_became)."""
     from . import concierge
@@ -207,20 +208,20 @@ def turn(store, lid: str, text: str, files=(), to: int = None, target: str = Non
             return _became(store, op)
         store.add_operation({'OpId': lid, 'Kind': 'agent.line', 'TargetKind': of_seat(LINE), 'ParamsJson': json.dumps({**said, 'boot': _BOOT}), 'Actor': 'owner', 'Version': 1, 'Status': 'running'})
         concierge.record(store, _dock(store), 'user', said['text'], files=said['files'], line=lid)
-    return _go(store, store.get_operation(lid), llm)
+    return _go(store, store.get_operation(lid), llm, cancel)
 
 
-def _go(store, op, llm=None) -> dict:
+def _go(store, op, llm=None, cancel=None) -> dict:
     from . import metawalk
     p = _params(op); to = p['to'] or addressed(p['text'])
     if to and not p.get('made'): _send(store, op, int(to))          # ...whom it is for is said: that is never a move on
     else:
         # ...one limit for all his line asks of models; a file is the Assistant's to look at, whose words are read without it here
-        with metawalk.one_step(): _read(store, op, llm)
+        with metawalk.one_step(): _read(store, op, llm, cancel)
     return _became(store, store.get_operation(op['OpId']))
 
 
-def _read(store, op, llm):
+def _read(store, op, llm, cancel=None):
     """The coordinator's turn on it - the one reader of his line (the owner, 2026-12-30: "one coordinator"): it answers, passes his words on, starts work, or names what comes up next (metawalk.named).
     An offer it made (offer) moved the row on already, and stands."""
     from . import concierge, metawalk, railwalk, say
@@ -228,7 +229,8 @@ def _read(store, op, llm):
     try:
         if p.get('made'): _start(store, op, ''); _move(store, op, 'done'); return          # ...it is that task already, whatever a model would read in it now
         _whole(p)
-        with _TURN, railwalk.seated(seat()): concierge.say(store, p['text'] or 'What is this?', key=metawalk.table(store, p['at']), llm=llm, images=p['files'] or None, line=op['OpId'], trace=saying())
+        with _TURN, railwalk.seated(seat()): concierge.say(store, p['text'] or 'What is this?', key=metawalk.table(store, p['at']), llm=llm, images=p['files'] or None, line=op['OpId'], trace=saying(), cancel=cancel)
+        if cancel is not None and cancel.is_set(): _move(store, op, 'cancelled'); return          # ...he tapped a choice meanwhile: that is his answer, and nothing comes up over it
         # ...once its turn is over, with none of that turn's locks held
         if len(hand) > 2 and not metawalk.bring(store, hand, llm) and hand[3]: concierge.record(store, _dock(store), 'assistant', hand[3])
         if to and to[0] == 'new': _start(store, op, to[1]); metawalk.go_on(store, p['at'], llm)

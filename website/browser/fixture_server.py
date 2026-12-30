@@ -936,7 +936,7 @@ async def run() -> None:
         def picks(system, user, *a, **k):
             if how["model"] == "slow": time.sleep(15)
             rows = [r for r in map(json.loads, (x for x in user.split("\n") if x.startswith("{"))) if "row" in r]
-            if system == metawalk.ADVICE:
+            if metawalk.ADVICE in user:
                 return json.dumps({"tasks": [{"row": r["row"], "is": ("over", "wanted", "later")[r["row"] % 3], "until": "2027-02-01", "why": "Nobody has written on it since."} for r in rows]})
             old, press = [r["row"] for r in rows if str(r.get("title")).startswith("Order") and "waits_for_their_press" not in r], [r for r in rows if "waits_for_their_press" in r]
             news = [r["row"] for r in rows if r.get("section") in ("FYI", "Reports", "Advisor")]

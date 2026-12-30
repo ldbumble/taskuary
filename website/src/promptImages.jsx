@@ -2,18 +2,18 @@
 // writes to an agent - the New box, the chat line, Continue: paste, drop, or the paperclip. Each image is saved by the server
 // (/api/prompt-image, the waitroom's bytes-as-body contract) and the prompt carries its PATH - a CLI agent reads a picture from a
 // file, and the assistant's own model is handed the picture itself (server.prompt_images).
-// ...AND ANY FILE, where the box asks for them (`files`; the owner, 2026-11-05: "does drop in the prompt box attach it in all prompt boxes?"):
+// ...AND ANY FILE ( the owner, 2026-11-05: "does drop in the prompt box attach it in all prompt boxes?"):
 // a PDF, a sheet, a log goes to /api/prompt-file under its own name, the same 12 MB cap, and is drawn as a chip with that name
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Box, IconButton, Popover, Tooltip } from "@mui/material";
 import AttachFileIcon from "@mui/icons-material/AttachFile";
 import CloseIcon from "@mui/icons-material/Close";
 import api from "./api";
+import { label } from "./buttons.js";
 import { pastedFiles } from "./promptPaste.js";
 
 export const IMAGE_TYPES = /^image\/(png|jpeg|gif|webp)$/;
 export const MAX_IMAGES = 8;
-export const IMAGE_ACCEPT = "image/png,image/jpeg,image/gif,image/webp";
 
 // one file to the server: a picture through the image road (its type check), anything else through the file road; { path, name, image }
 // ...IN A MINUTE OR TWO, or it says so (the owner, 2026-11-16: a paste's "Attaching..." never resolved and nothing was attached): an upload
@@ -27,7 +27,9 @@ export async function savePromptFile(f) {
   return { path: data.path, name: f.name || (image ? "pasted image" : "file"), image };
 }
 
-export function usePromptImages({ files: anyFile = false } = {}) {
+// ...EVERY BOX TAKES ANY FILE (the owner, 2026-12-30: "i attached doc or file on the prompt box hit upload and the doc was not attached"): some boxes took
+// pictures alone, and a document picked or dropped there was let go of without a word
+export function usePromptImages() {
   const [imgs, setImgs] = useState([]);                 // [{ path, url, name, image }]
   // ...EACH FILE IS ITS CHIP FROM THE PICK (the owner, 2026-11-18: pressing the paperclip again and again made the box jump): an upload drew
   // "uploading…" in the row, then took it away for the chip - the words stepped right twice per file, and on a phone the chips' line grew in two
@@ -36,9 +38,8 @@ export function usePromptImages({ files: anyFile = false } = {}) {
   const [err, setErr] = useState("");
   const held = useRef({ imgs: 0, pending: 0 }), dropped = useRef(new Set()), seq = useRef(0);
   held.current = { imgs: imgs.length, pending: pending.length };
-  const takes = useCallback((f) => anyFile || IMAGE_TYPES.test(f.type), [anyFile]);
   const add = useCallback(async (files) => {
-    const list = [...(files || [])].filter(takes);
+    const list = [...(files || [])];
     if (!list.length) return false;
     const room = Math.max(0, MAX_IMAGES - held.current.imgs - held.current.pending), go = list.slice(0, room);
     const left = list.length - go.length;
@@ -59,10 +60,10 @@ export function usePromptImages({ files: anyFile = false } = {}) {
       const off = new Set(mine.slice(i).map((p) => p.key));
       setPending((cur) => cur.filter((p) => !off.has(p.key)));
       setErr(e?.response?.data?.detail || (e?.code === "ECONNABORTED" ? "the upload took too long - try it again"
-        : anyFile ? "the file did not upload - try it again" : "the image did not upload - try it again"));
+        : "the file did not upload - try it again"));
     }
     return true;
-  }, [takes, anyFile]);
+  }, []);
   // a chip's x: a file that is up, by its path - or one still uploading, by its key, which then never lands
   const remove = useCallback((path) => {
     setImgs((cur) => cur.filter((i) => i.path !== path));
@@ -71,17 +72,17 @@ export function usePromptImages({ files: anyFile = false } = {}) {
   // ...`cleared` counts the clears: a press held for files that a clear then took away is not made (useSendWhenUp)
   const [cleared, setCleared] = useState(0);
   const clear = useCallback(() => { setImgs([]); setErr(""); setCleared((n) => n + 1); setPending((cur) => { cur.forEach((p) => dropped.current.add(p.key)); return []; }); }, []);
-  // a paste that carries an image (or, with `files`, any file) and no words is that file; anything else pastes as it always did (promptPaste)
+  // a paste that carries a file and no words is that file; anything else pastes as it always did (promptPaste)
   const onPaste = useCallback((e) => {
-    const files = pastedFiles(e.clipboardData, takes);
+    const files = pastedFiles(e.clipboardData, () => true);
     if (files.length) { e.preventDefault(); add(files); }
-  }, [add, takes]);
+  }, [add]);
   const onDrop = useCallback((e) => {
-    const files = [...(e.dataTransfer?.files || [])].filter(takes);
+    const files = [...(e.dataTransfer?.files || [])];
     if (files.length) { e.preventDefault(); add(files); }
-  }, [add, takes]);
+  }, [add]);
   const onDragOver = useCallback((e) => { if ([...(e.dataTransfer?.types || [])].includes("Files")) e.preventDefault(); }, []);
-  return { imgs, pending, paths: imgs.map((i) => i.path), busy: pending.length > 0, cleared, err, add, put: (more) => setImgs((cur) => [...cur, ...more]), remove, clear, files: anyFile, drop: { onPaste, onDrop, onDragOver } };
+  return { imgs, pending, paths: imgs.map((i) => i.path), busy: pending.length > 0, cleared, err, add, put: (more) => setImgs((cur) => [...cur, ...more]), remove, clear, drop: { onPaste, onDrop, onDragOver } };
 }
 
 // SEND WAITS FOR ITS FILES (2026-11-18): Enter pressed while a picked file was still uploading sent the words without it - the file then
@@ -103,14 +104,14 @@ export function useSendWhenUp(pics, send) {
 
 // the paperclip: opens the file picker - images only, or any file where the box takes them
 export function AttachImage({ pics, size = 18, sx }) {
-  const input = useRef(null), what = pics.files ? "a file" : "an image";
+  const input = useRef(null);
   return (
     <>
-      <Tooltip title={pics.busy ? "Uploading…" : `Attach ${what} - or paste or drop one here`}>
-        <span><IconButton size="small" aria-label={`Attach ${what}`} disabled={pics.busy} onClick={() => input.current?.click()}
+      <Tooltip title={pics.busy ? "Uploading…" : "Attach a file - or paste or drop one here"}>
+        <span><IconButton size="small" aria-label={label("attach")} disabled={pics.busy} onClick={() => input.current?.click()}
           sx={{ width: 34, height: 34, p: 0, color: "var(--tq-secondary, #6e685f)", ...sx }}><AttachFileIcon sx={{ fontSize: size }} /></IconButton></span>
       </Tooltip>
-      <input ref={input} hidden type="file" accept={pics.files ? undefined : IMAGE_ACCEPT} multiple
+      <input ref={input} hidden type="file" multiple
         onChange={(e) => { pics.add(e.target.files); e.target.value = ""; }} />
     </>
   );

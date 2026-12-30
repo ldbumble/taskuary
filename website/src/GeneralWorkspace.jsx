@@ -1168,7 +1168,7 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   const [connectorId, setConnectorId] = useState(() => String(pickFor(data)?.id || ""));
   const [model, setModel] = useState(() => { const p = pickFor(data); return p ? data?.session?.model || p.model || "" : ""; });
   // ...ITS FILES TAKE THE ONE ATTACH ROAD (promptImages.usePromptImages): paperclip, paste and drop alike, any file, on the box
-  const pics = usePromptImages({ files: true });
+  const pics = usePromptImages();
   const skills = useSkillNames();          // ...his skills by name: the agent's words and rows link them (skillLinks.js)
   const [error, setError] = useState("");
   const [ownPrompt, setOwnPrompt] = useState(null);

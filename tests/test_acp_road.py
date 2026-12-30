@@ -1821,3 +1821,10 @@ def test_one_with_no_read_only_mode_to_run_in_is_never_opened_in_another():
     with pytest.raises(acp.ACPStartError), mock.patch.object(agents, '_resolve_cmd', return_value=[FAKE[0]]): agents.acp_launch(profile(bare=True))
 def test_its_words_are_heard_as_they_are_written():
     out, ev = run(profile(**BARE), env=_codex()); words = [d for k, _n, d in ev if k == 'words']; assert words and words[0] == 'Looking.'
+def test_it_has_no_shell_and_half_a_call_is_never_shown():
+    with mock.patch.object(agents, '_resolve_cmd', return_value=[FAKE[0]]): cfg = json.loads(agents.acp_launch(profile(**BARE))['env']['CODEX_CONFIG'])
+    assert cfg['features.shell_tool'] is False and cfg['features.unified_exec'] is False
+    assert agents.spoken('Gail first. CALL: {"kind": "ne') == 'Gail first.' and agents.spoken('Call her at noon.') == 'Call her at noon.'
+def test_a_picture_goes_by_the_command_line_which_can_show_it():
+    with mock.patch.object(agents, 'run_acp', side_effect=AssertionError('no picture goes there')), mock.patch.object(agents, '_resolve_cmd', side_effect=FileNotFoundError('codex')):
+        with pytest.raises(FileNotFoundError): agents.run_cli(profile(**BARE), 'go', lambda *a: None, images=[('image/png', 'aGk=')])

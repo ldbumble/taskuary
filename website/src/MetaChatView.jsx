@@ -243,7 +243,7 @@ export default function MetaChatView({ onOpenTask, active = true }) {
   const talk = data?.talk || [], waits = data?.decisions || [], walk = data?.walk || {}, away = data?.elsewhere || null, table = talk.find((r) => r.id === walk.focus && !r.came) || null;
   const [clock, setClock] = useState(() => Date.now()); useEffect(() => { setClock(Date.now()); const t = setInterval(() => setClock(Date.now()), 30000); return () => clearInterval(t); }, [data]);
   // WHAT IT SAYS, AS IT IS WRITTEN (live.WORDS): drawn in the turn at work until the read brings the whole of it
-  const [saying, setSaying] = useState(""), at_work = !!data?.busy || !!step; useEffect(() => onLive("words", (ev) => ev.text && setSaying(ev.text)), []); useEffect(() => { if (!at_work) setSaying(""); }, [at_work]);
+  const [saying, setSaying] = useState(""), at_work = !!data?.busy || !!step; useEffect(() => onLive("words", (ev) => ev.text && setSaying(ev.text)), []); useEffect(() => { setSaying(""); }, [at_work, talk.findLast?.((r) => r.role === "user")?.id]);          // ...never the words of the turn before
   const agents = agentsOf(data), place = useRef({ press: { current: false } }).current, pick = useRef({}), tried = useRef("");
   // HIS WALK IS THE SERVER'S (metawalk): each step is asked of it, and what stands on his table is the read's - in every tab, and after a restart
   const go1 = useCallback(async (what, id = null, more = {}) => { const mine = { what, id, ...(more.said ? { said: more.said, line_id: more.line_id = lineName() } : {}) }; setStep(mine); setStuck(""); if (["show", "begin", "move", "settle"].includes(what)) place.press.current = true;
@@ -253,7 +253,7 @@ export default function MetaChatView({ onOpenTask, active = true }) {
   const show = useCallback((d, said) => { go1("show", d.id, { said }); }, [go1]);
   // ...said to the server beside his steps, and heard by the read its write brings
   const tell = useCallback((id, what, more) => api.post("/api/metachat/focus", { do: what, id, ...more }, { timeout: 0 }).then(() => true, () => false), []);
-  const pics = usePromptImages({ files: true }), files = useRef([]); files.current = pics.imgs.map(({ path, name, image }) => ({ path, name, image }));
+  const pics = usePromptImages(), files = useRef([]); files.current = pics.imgs.map(({ path, name, image }) => ({ path, name, image }));
   const holds = !!typed || pics.imgs.length > 0 || pics.busy;
   // THE NEXT THING COMES BY ITSELF once his press is through with the one before it - never over words he is typing, and once a read, so a rail with nothing to bring is not asked again
   // ONE CHANNEL AT A TIME: while he talks to it on his phone this page only shows what was said here, till he brings it back

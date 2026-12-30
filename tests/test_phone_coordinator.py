@@ -59,3 +59,32 @@ def test_resumed_from_the_desk_it_goes_on_where_that_chat_stood_and_restarted_it
     def ai(system, user, *x, **k): asked.append(user); return brings(of(user, 'Offsite agenda'), 'Gail waits on this.')
     says('hi', ai); ra.start_handoff(s, 'whatsapp', mode='resume'); assert 'Gail waits on this.' in sent[-1] and len(asked) == 1, 'no model is asked to say it again'
     ra.start_handoff(s, 'whatsapp', mode='restart'); assert len(asked) == 2 and 'OWNER: hi' not in asked[1] and 'THEY: hi' not in asked[1]
+
+
+# ── what the review of 2026-12-30 found ───────────────────────────────────────
+def test_a_press_on_the_phone_is_told_how_it_works_by_the_same_file(phone):
+    s, c, sent, says = phone; a = task(s, 'Offsite agenda'); email(s, c, a, 'gail@northwind.example', '09:00'); s.save_doc('agentsmeta', 'You speak like a captain.', 'owner'); heard = []
+    says('hi', lambda system, *x, **k: heard.append(system) or 'Hello.'); says('/next', lambda system, *x, **k: heard.append(system) or 'More.')
+    assert len(heard) == 2 and all('You speak like a captain.' in x for x in heard)
+def test_a_tap_that_comes_while_it_thinks_is_the_answer_and_its_words_are_not_sent(phone):
+    import threading
+    s, c, sent, says = phone; task(s, 'Offsite agenda'); stop = threading.Event()
+    assert says('what is left?', lambda *x, **k: stop.set() or 'An old answer.', cancel=stop) == ''
+def test_resume_never_asks_again_what_was_settled_on_the_other_channel(phone):
+    s, c, sent, says = phone; a = task(s, 'Offsite agenda'); r = email(s, c, a, 'gail@northwind.example', '09:00')
+    says('hi', lambda system, user, *x, **k: brings(of(user, 'Offsite agenda'), 'Gail waits on this.')); s.decide_review(r, 'rejected', None, 'owner'); says('ok', lambda *x, **k: 'Nothing new since.')
+    ra.start_handoff(s, 'whatsapp', mode='resume'); assert 'Gail waits on this.' not in sent[-1]
+def test_an_ai_that_fails_is_said_and_never_an_all_clear(phone):
+    s, c, sent, says = phone; a = task(s, 'Offsite agenda'); email(s, c, a, 'gail@northwind.example', '09:00')
+    def down(*x, **k): raise RuntimeError('the model is down')
+    out = says('what is left?', down); assert out.strip() and 'Nothing else needs you' not in out
+def test_his_press_on_a_line_in_the_tab_waits_too_while_he_is_on_the_phone(phone):
+    s, c, sent, says = phone; says('hi', lambda *x, **k: 'Hello.'); assert c.post('/api/metachat/line/l1', json={'again': True}).status_code == 409
+def test_after_his_press_on_a_card_it_goes_on_talking(phone):
+    s, c, sent, says = phone; a, b = task(s, 'Offsite agenda'), task(s, 'Venue'); r = email(s, c, a, 'gail@northwind.example', '09:00'); email(s, c, b, 'erin@northwind.example', '10:00')
+    says('hi', lambda system, user, *x, **k: brings(of(user, 'Offsite agenda'), 'Gail waits.'))
+    import pytest as _p
+    with _p.MonkeyPatch.context() as m, railwalk.seated(f'whatsapp:{CHAT}'), concierge.delivering(concierge.PHONE):
+        m.setattr(concierge, 'brain', lambda *a, **k: lambda system, user, *x, **kw: brings(of(user, 'Venue'), 'Next, Erin on the venue.'))
+        out = ra.press_card(s, r, 'reject')
+    assert 'Next, Erin on the venue.' in out

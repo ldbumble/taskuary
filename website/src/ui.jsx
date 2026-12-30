@@ -52,6 +52,7 @@ import CloseIcon from "@mui/icons-material/Close";
 import { openAppLink } from "./appLinks.js";
 import { place, placeName } from "./words.js";
 import ConnectAi from "./ConnectAi.jsx";
+import { AttachImage, AttachRow, fileChips, fileState, usePromptImages } from "./promptImages.jsx";
 import { Logo, hasLogo } from "./logos.jsx";
 import PublishedPages, { isPublished } from "./PublishedPages.jsx";
 import { choice, label as btnLabel } from "./buttons.js";   // buttons.json's words; theme.jsx owns `label`
@@ -1005,49 +1006,6 @@ export const scoreBar = (v) => (
 // Compact filter pill row used across views.
 // Segmented control: one contained housing, obviously interactive; the active segment
 // fills with its muted color pair {bg, fg, bd} (indigo default), the rest stay quiet.
-// Screenshots on a prompt box, wherever there is one. A pty carries text only, so the image
-// goes to disk when you send and the NOTE names the file - a coding CLI reads images from a
-// path (Claude Code's Read does), which is how it gets to see what you pasted. Shared, because
-// "paste a screenshot" that works in one prompt box and silently does nothing in the next is
-// the bug: the Wall's queue had it, the New task dialog did not.
-export const usePromptImages = () => {
-  const [imgs, setImgs] = React.useState([]);
-  const add = (files) => setImgs((s) => [...s, ...[...(files || [])].filter((f) => f && /^image\//.test(f.type))
-    .map((f) => ({ id: Math.random().toString(36).slice(2), file: f, url: URL.createObjectURL(f) }))]);
-  const onPaste = (e) => {
-    const files = [...(e.clipboardData?.items || [])].filter((i) => i.kind === "file" && /^image\//.test(i.type)).map((i) => i.getAsFile()).filter(Boolean);
-    if (!files.length) return;
-    e.preventDefault(); add(files);
-  };
-  const drop = (id) => setImgs((s) => { const g = s.find((x) => x.id === id); if (g) URL.revokeObjectURL(g.url); return s.filter((x) => x.id !== id); });
-  const clear = () => setImgs((s) => { s.forEach((x) => URL.revokeObjectURL(x.url)); return []; });
-  // needs a task to hang them on, so this runs after the task exists; returns the sentence
-  // that names the saved files, to be joined onto the prompt the agent is seeded with.
-  const upload = async (taskId) => {
-    const paths = [];
-    for (const im of imgs) paths.push((await api.post(`/api/tasks/${taskId}/waitroom/image`, im.file, { headers: { "Content-Type": im.file.type } })).data.path);
-    if (!paths.length) return "";
-    return `${paths.length === 1 ? "Pasted image - open it with your image/Read tool:" : "Pasted images - open them with your image/Read tool:"} ${paths.map((x) => `"${x}"`).join(" ")}`;
-  };
-  return { imgs, add, onPaste, drop, clear, upload };
-};
-
-// The pasted screenshots, as a strip of thumbnails under the box they were pasted into.
-export const PromptThumbs = ({ imgs, onDrop, h = 40, note = true }) => !imgs.length ? null : (
-  <Box sx={{ display: "flex", gap: 0.75, flexWrap: "wrap", alignItems: "center", mt: 0.5 }}>
-    {imgs.map((im) => (
-      <Box key={im.id} sx={{ position: "relative" }}>
-        <Box component="img" src={im.url} alt="" sx={{ height: h, borderRadius: 0.75, border: "1px solid var(--tq-edge-brass, #ddd2b9)", display: "block" }} />
-        <Box component="button" type="button" onClick={() => onDrop(im.id)} aria-label="Remove this image" sx={{ position: "absolute", top: -5, right: -5, width: 14, height: 14, borderRadius: 99,
-          bgcolor: "#6b5f45", color: "#fff", fontSize: 9, lineHeight: "14px", textAlign: "center", cursor: "pointer", border: 0, p: 0 }}>×</Box>
-      </Box>
-    ))}
-    {note && <Typography variant="caption" sx={{ color: "var(--tq-secondary, #6b5f45)", fontSize: 11 }}>
-      {imgs.length === 1 ? "goes with the prompt, as a file the agent opens" : `${imgs.length} images go with the prompt`}
-    </Typography>}
-  </Box>
-);
-
 // THE WAITING ROOM, as a box you can type into from anywhere a task shows. What you think of
 // while the agent works goes in here and is typed into its session as one batch the moment it
 // stops - never mid-turn, never on top of a question it is waiting on you to answer. The same
@@ -1061,7 +1019,7 @@ export const TellAgent = ({ taskId, taskRef, compact = false, onQueued }) => {
   const [fail, setFail] = React.useState("");
   const failed = (s) => { setFail(s); setTimeout(() => setFail(""), 8000); };
   const [many, setMany] = React.useState(false);      // paste a list: one prompt per line, queued in order
-  const { imgs, onPaste, drop: dropImg, clear: dropImgs, upload: uploadImgs } = usePromptImages();
+  const pics = usePromptImages();          // ...any file, by the one road every box has: picked, pasted or dropped
   const [showQ, setShowQ] = React.useState(false);    // Wall badge peeks at the queue, then folds itself away
   const peekTimer = React.useRef(null);
   const load = React.useCallback(async () => {
@@ -1074,21 +1032,20 @@ export const TellAgent = ({ taskId, taskRef, compact = false, onQueued }) => {
   const sending = React.useRef(false);
   const [busy, setBusy] = React.useState(false);
   const queue = async () => {
-    if (sending.current || (!text.trim() && !imgs.length)) return;
-    if (many && imgs.length) {
-      failed("Switch to one note to send images with your text, or remove the images to queue a list.");
+    if (sending.current || pics.busy || (!text.trim() && !pics.imgs.length)) return;
+    if (many && pics.imgs.length) {
+      failed("Switch to one note to send files with your text, or remove the files to queue a list.");
       return;
     }
     sending.current = true;
     setBusy(true);
     setFail("");
     try {
-      const ref = await uploadImgs(taskId);
-      const body = [text.trim(), ref].filter(Boolean).join(" ");
+      const body = text.trim();
       const { data } = many
         ? await api.post(`/api/tasks/${taskId}/waitroom/bulk`, { text: body })
-        : await api.post(`/api/tasks/${taskId}/waitroom`, { text: body });
-      dropImgs(); setText(""); setMany(false);
+        : await api.post(`/api/tasks/${taskId}/waitroom`, { text: body, files: pics.paths });
+      pics.clear(); setText(""); setMany(false);
       if (many) { setFlash(`${data.queued} prompts queued — they drip in one per stop`); setTimeout(() => setFlash(""), 5000); load(); onQueued?.(data); return; }
       setFlash(data.delivered ? (data.state === "restarted" ? "session reopened with it" : "typed in — the agent was parked") : data.state === "failed" ? `did not go in: ${data.why}` : "queued — goes in when the agent stops");
       setTimeout(() => setFlash(""), 4000);
@@ -1109,20 +1066,21 @@ export const TellAgent = ({ taskId, taskRef, compact = false, onQueued }) => {
   // compact has no room for a header line, so the placeholder carries the state instead
   const straight = ["asking", "parked", "no_session"].includes(wait.state), verb = straight && !many ? "Send" : "Queue";
   const ph = many ? "One prompt per line — twenty is fine. Bullets and numbers are stripped; they drip in one per stop, in this order."
-    : !compact ? "Anything you think of while it works — queued, typed in when it stops. Enter to queue, Shift+Enter for a new line. Paste a screenshot to send it along."
+    : !compact ? "Anything you think of while it works — queued, typed in when it stops. Enter to queue, Shift+Enter for a new line. Attach, paste or drop a file to send it along."
     : wait.state === "asking" ? "It is asking — answer here and it goes straight in"
-    : wait.state === "parked" ? "Tell the agent — goes straight in. Enter to send, paste a screenshot to attach it"
+    : wait.state === "parked" ? "Tell the agent — goes straight in. Enter to send, paste a file to attach it"
     : wait.state === "no_session" ? "Tell the agent — reopens a session with this as the ask"
-    : "Tell the agent — queued, typed in when it stops. Enter to send, paste a screenshot to attach it";
+    : "Tell the agent — queued, typed in when it stops. Enter to send, paste a file to attach it";
   const input = (
     <TextField fullWidth multiline minRows={many ? 6 : 1} maxRows={many ? 14 : (compact ? 1 : 5)} size="small" value={text}
       disabled={busy} placeholder={compact && flash ? flash : ph}
-      onChange={(e) => setText(e.target.value)} onPaste={onPaste}
+      onChange={(e) => setText(e.target.value)} onPaste={pics.drop.onPaste}
       onKeyDown={(e) => { if (!many && e.key === "Enter" && !e.shiftKey) { e.preventDefault(); queue(); } }}
       sx={{ bgcolor: "var(--tq-panel, #fffdfb)", "& .MuiInputBase-input": { fontSize: compact ? 11.5 : 12.5 },
         ...(compact ? { "& .MuiInputBase-root": { py: "3px", px: 1 } } : {}) }} />
   );
-  const thumbs = <PromptThumbs imgs={imgs} onDrop={dropImg} h={compact ? 28 : 40} />;
+  const thumbs = <Box sx={{ display: "flex", alignItems: "center", minWidth: 0 }}><AttachImage pics={pics} size={compact ? 15 : 17} sx={{ width: 26, height: 26 }} />
+    <AttachRow sx={{ flex: 1, minWidth: 0 }}>{fileChips(pics)}</AttachRow>{fileState(pics)}</Box>;
   const queueRows = pending.map((w, i) => (
         <Box key={w.WId} sx={{ display: "flex", gap: 0.75, alignItems: "baseline" }}>
           <Typography variant="caption" sx={{ ...mono, color: "var(--tq-secondary, #6b5f45)", fontSize: 11, flexShrink: 0 }}>{i + 1}.</Typography>
@@ -1180,17 +1138,9 @@ export const TellAgent = ({ taskId, taskRef, compact = false, onQueued }) => {
             )}
           </Box>
           {input}
-          {imgs.length > 0 && (
-            <Tooltip title={`${plural(imgs.length, "image")} attached — click to remove`}>
-              <Box component="button" onClick={dropImgs}
-                sx={{ ...mono, height: 24, px: 0.6, borderRadius: 1, border: "1px solid var(--tq-edge-brass, #ddd2b9)",
-                  bgcolor: "var(--tq-panel, #fffdfb)", color: "var(--tq-secondary, #6b5f45)", cursor: "pointer", fontSize: 11, whiteSpace: "nowrap" }}>
-                ▧ {imgs.length} ×
-              </Box>
-            </Tooltip>
-          )}
+          {thumbs}
           <MicButton size={15} sx={{ color: "var(--tq-secondary, #6b5f45)", p: 0.25 }} onText={(t) => setText((s) => (s.trim() ? `${s.trimEnd()} ${t}` : t))} />
-          <Button size="small" variant="contained" disableElevation onClick={queue} disabled={busy || (!text.trim() && !imgs.length)}
+          <Button size="small" variant="contained" disableElevation onClick={queue} disabled={busy || pics.busy || (!text.trim() && !pics.imgs.length)}
             sx={{ color: "#fff", bgcolor: "#8a7a5c", "&:hover": { bgcolor: "#6b5f45" }, minWidth: 0, px: 1, py: 0.2, fontSize: 11, lineHeight: 1.4, whiteSpace: "nowrap" }}>{verb}</Button>
           </Box>
         </Box>
@@ -1213,7 +1163,7 @@ export const TellAgent = ({ taskId, taskRef, compact = false, onQueued }) => {
       <Box sx={{ display: "flex", gap: 1 }}>
         {input}
         <MicButton sx={{ alignSelf: "flex-end", color: "var(--tq-secondary, #6b5f45)" }} onText={(t) => setText((s) => (s.trim() ? `${s.trimEnd()} ${t}` : t))} />
-        <Button size="small" variant="contained" disableElevation onClick={queue} disabled={busy || (!text.trim() && !imgs.length)}
+        <Button size="small" variant="contained" disableElevation onClick={queue} disabled={busy || pics.busy || (!text.trim() && !pics.imgs.length)}
           sx={{ alignSelf: "flex-end", color: "#fff", bgcolor: "#8a7a5c", "&:hover": { bgcolor: "#6b5f45" }, whiteSpace: "nowrap" }}>
           {many ? `Queue ${lines || ""} prompt${lines === 1 ? "" : "s"}` : verb}</Button>
       </Box>

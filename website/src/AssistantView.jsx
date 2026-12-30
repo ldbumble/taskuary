@@ -40,7 +40,7 @@ import { covers, mine, wroteBy } from "./liveSeq.js";
 import { adviceShown, stripWord } from "./advice.js";
 import { Md, looksMd } from "./md.jsx";
 import { chatMd, refParts, refNumber } from "./mdText.js";
-import { ChannelIcon, TaskuaryMark, fmtTime12 } from "./ui.jsx";
+import { TaskuaryMark, fmtTime12 } from "./ui.jsx";
 import { ASSISTANT_NAME } from "./kinds.js";
 // TASKUARY'S MARK IN THE CHAT (the owner, 2026-09-28: "the taskuary logo is blue and very obvious ... you can change the
 // taskuary logo ... at least how it shows in the assistant"): its six-point star drawn in Taskuary's sage, outlined like
@@ -69,6 +69,7 @@ import { AgentAsk } from "./RunForm.jsx";
 import CloseNote from "./CloseNote.jsx";
 import { startsItems } from "./ItemSections.jsx";
 import { handToItem } from "./itemHand.js";
+import PhoneDoor from "./PhoneDoor.jsx";
 import { afterCancel, afterConfirm, afterExecute, holdsProposal, notStarted, proposalSay } from "./proposalCard.js";
 import { AGENT_VERBS, nothingNext, LEVEL_META, LEVEL_ROLE, arrivals, isUrgent, asPressed, withOpened, filtered, stillLeaving, bandsOf, canAdvance as canWalkOn, cardFor, currentItemFromPile, displayRevision, drawOrder, fillCaps, followsItem, foldsAs, inOrder, interactiveCardIndex, drawnKey, tableCardIndex, keysOf, liveBrowseId, pastView, lastActIndex, chipsOf, receiptChips, CAPPED, FLOOR, FOOT_PX, levelLabel, nextMarkerKey, backMarkerKey, tabStop, trimCaps, ROW_PX, railBook, refreshCurrentPresentation, refreshPilePresentation, rowMeta, itemVerbs, tableItemOf, settledHistory, sinceOpener, tableDrawn, walkOf, walkPlace } from "./funnelPile.js";
 import { FYI_PAGE, ageHover, subLine, answersTo, awayFromClear, closedElsewhere, coveredByReload, fyiHasRoom, fyiTail, heldSince, latestLine, pileRows, pinOf, rowKeys, sameRow } from "./funnelPile.js";
@@ -2810,15 +2811,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
         <button type="button" className="tq-chip" onClick={() => onNavigate?.("Reports")}
           title="Your reports and routines - run one now, or see what each found">Run a report or routine</button>
         {/* Only offer chats the owner has already configured. Pairing lives in Phone & chats. */}
-        {(state?.doorways || []).map((d) => {
-          const active = state.handoff?.channel === d.channel && state.handoff.chat === d.chat;
-          return <button key={d.channel} type="button" className="tq-chip tq-chip-chat" disabled={busy || !canAdvance}
-            onClick={() => handOver(d, active ? "resume" : "desktop")}
-            title={active ? "Send the saved card to your phone again" : "Start in your private chat. The desktop stays available."}>
-            <ChannelIcon channel={d.channel.replace(/_bot$/, "")} sx={{ fontSize: 14 }} />
-            {active ? `Resume on ${d.label}` : `Walk me through them in ${d.label}`}
-          </button>;
-        })}
+        <PhoneDoor doors={state?.doorways || []} handoff={state?.handoff} disabled={busy || !canAdvance} onGo={handOver} />
       </div>
     </div></div>
   );

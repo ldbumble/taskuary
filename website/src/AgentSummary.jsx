@@ -4,7 +4,7 @@ import AttachFileIcon from "@mui/icons-material/AttachFile";
 import SendIcon from "@mui/icons-material/ArrowUpward";
 import { BOX_ATTACH } from "./questionsCard.js";
 import { MicButton } from "./ui.jsx";
-import { AttachRow, IMAGE_ACCEPT, INLINE_CHIPS, fileChips, fileState, useSendWhenUp } from "./promptImages.jsx";
+import { AttachRow, INLINE_CHIPS, fileChips, fileState, useSendWhenUp } from "./promptImages.jsx";
 import { SuggestChips, useSuggest, useWordsOf } from "./SuggestChips.jsx";
 import { GrowBox } from "./growBox.jsx";
 
@@ -19,7 +19,7 @@ import { GrowBox } from "./growBox.jsx";
 // Esc hides it. Picking only edits his words; Enter sends the box, its tokens in `picks.list` for the door that sends it (usePicks; a door
 // without it is offered words alone)
 // `door`: this is the chat's box - a question answered with a file opens its paperclip from the question's card (questionsCard.BOX_ATTACH)
-export function OneBox({ root = "form", rootProps = {}, onFiles, accept, attachBusy = false, attachTitle = "Attach a file - or paste or drop one here",
+export function OneBox({ root = "form", rootProps = {}, onFiles, attachBusy = false, attachTitle = "Attach a file - or paste or drop one here",
   chips = null, input, onMic, extra = null, send, words = null, suggest = null, door = false }) {
   const Root = root, pick = useRef(null), sg = useSuggest(words, { ...suggest, on: !!suggest });
   useEffect(() => { if (!door) return undefined; const f = () => pick.current?.click(); window.addEventListener(BOX_ATTACH, f); return () => window.removeEventListener(BOX_ATTACH, f); }, [door]);
@@ -31,7 +31,7 @@ export function OneBox({ root = "form", rootProps = {}, onFiles, accept, attachB
     <Tooltip title={attachBusy ? "Uploading…" : attachTitle}><span>
       <IconButton size="small" className="tq-aui-attach" data-tq-box-attach="" aria-label={attachTitle.replace(/ - .*/, "")} disabled={attachBusy} onClick={() => pick.current?.click()}
         sx={{ width: 30, height: 30, p: 0, color: "var(--tq-secondary, #6e685f)" }}><AttachFileIcon sx={{ fontSize: 18 }} /></IconButton></span></Tooltip>
-    <input ref={pick} hidden type="file" multiple accept={accept} onChange={(e) => { onFiles([...(e.target.files || [])]); e.target.value = ""; }} />
+    <input ref={pick} hidden type="file" multiple onChange={(e) => { onFiles([...(e.target.files || [])]); e.target.value = ""; }} />
     {/* ...what goes with the words, in one line inside the box, left of them: the item it came from first, then the files (AttachRow) */}
     {chips && <AttachRow className="tq-aui-attachments" fit sx={INLINE_CHIPS}>{chips}</AttachRow>}
     {input}
@@ -57,7 +57,7 @@ export function PromptBox({ words, pics, busy = false, onSend = null, placeholde
   const empty = (t) => (needWords && !t.trim()) || (!emptyOk && !(t.trim() || pics.imgs.length || pics.busy)), any = !!(chips || pics.imgs.length || pics.busy || pics.err);
   const { go, waiting } = useSendWhenUp(pics, () => onSend?.()), spin = busy || waiting;
   return <OneBox rootProps={{ "data-tq-prompt-box": "", onSubmit: (e) => { e.preventDefault(); go(); }, ...pics.drop, style: { flexShrink: 0, minWidth: 0 } }}
-    onFiles={pics.add} accept={pics.files ? undefined : IMAGE_ACCEPT} attachBusy={pics.busy} attachTitle={`Attach ${pics.files ? "a file" : "an image"} - or paste or drop one here`}
+    onFiles={pics.add} attachBusy={pics.busy}
     chips={any ? <>{chips}{fileChips(pics, cannot)}{fileState(pics)}</> : null}
     input={<Words words={words} className="tq-aui-input" ref={inputRef} {...boxAttrs} disabled={busy} autoFocus={autoFocus}
       onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent?.isComposing) { e.preventDefault(); go(); } }}

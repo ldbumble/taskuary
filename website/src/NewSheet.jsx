@@ -225,7 +225,7 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
   const [cc, setCc] = useState([]);
   const [hasAbout, setHasAbout] = useState(false);
   const aboutRef = useRef(null);
-  const pics = usePromptImages({ files: true });          // ...a pasted, dropped or picked file of any kind, as every box takes (2026-11-16)
+  const pics = usePromptImages();          // ...a pasted, dropped or picked file of any kind, as every box takes (2026-11-16)
   // agent
   // NOTHING THAT MUST BE PICKED (the owner, TQ-1397: "you ask the agent what you need and it should do it ... never, ever be stuck on a repo
   // thing"): no agent or repository picker - a live session opens in its task's own folder and picks its repository itself (repochoice.block).

@@ -1520,6 +1520,8 @@ def _toml_value(v: str):
     except Exception: return v                                                   # a bare word: codex reads it as a string too
 
 
+# ...and A CONVERSATION WITH NO HANDS HAS NO SHELL TO ASK WITH: read-only still runs commands that read
+BARE_CODEX = {'features.shell_tool': False, 'features.unified_exec': False}
 def codex_acp_config(args: list) -> dict:
     """codex exec's argv -> CODEX_CONFIG, which the codex-acp adapter hands Codex as the session's config: every `-c key=value`
     (Taskuary's MCP server with its headers named by env var, the owner's send tools disabled - agenttools.codex_args,
@@ -1636,6 +1638,7 @@ def acp_launch(profile: dict) -> dict:
     elif family == 'codex':
         # ...ChatGPT's apps and plugins are closed in the config.toml its app-server starts on (harness.OWNER_KEYS), not here: this is one session's
         cfg = codex_acp_config(args)
+        if bare: cfg.update(BARE_CODEX)
         env['CODEX_CONFIG'] = json.dumps(cfg)
         system = codex_instructions(profile, args)      # ...its instructions on session/new's own channel, never in one env value (Windows: 32,767)
         # ...AND ITS WRITABLE ROOTS ARE THE SESSION'S OWN FOLDERS (the egress walk, 2026-11-29): codex-acp sends each turn its mode's sandbox
@@ -2195,7 +2198,7 @@ def run_cli(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
     if _acp_road(profile):
         bare = lambda sid: run_acp(profile, prompt, trace, resume=sid, cancel=cancel, extra_env=extra_env, store=store)
         # ...the Assistant's own, held open: gone, it is said to a fresh one (its turn carries the conversation in it), and where it cannot open, the command line below answers
-        if profile.get('bare'):
+        if profile.get('bare') and not images:          # ...a picture is a file on the command line's own option
             try:
                 try: return bare(resume)
                 except Gone: return bare(None)
@@ -2460,7 +2463,7 @@ def run_cli(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
 
 # where the words for the owner stop: the machine lines a turn ends on (concierge.parse_call, parse_options, recover's PICK), a code
 # fence, a card marker, bare JSON - and a last line that may yet become one of them ("CAL" is held until it is not "CALL:")
-_MACHINE = re.compile(r'(?:^|\n)[ \t]*(?:CALL|OPTIONS|PICK)[ \t]*:|```|<!--|(?:^|\n)[ \t]*\{', re.I)
+_MACHINE = re.compile(r'\bCALL[ \t]*:|(?:^|\n)[ \t]*(?:OPTIONS|PICK)[ \t]*:|```|<!--|(?:^|\n)[ \t]*\{', re.I)
 _MARKS = ('call:', 'options:', 'pick:')
 
 

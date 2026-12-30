@@ -79,8 +79,9 @@ def navigate(store, nav, item):
                             extra=[('Resume walkthrough', {'t': 'phone_nav', 'nav': 'resume'}),
                                    ('Menu', {'t': 'phone_nav', 'nav': 'menu'})])
     key = (item or {}).get('key')
+    if nav == 'resume' and ra.coordinating(store): return ra._opens(store, True)          # ...where this chat stood
     if nav == 'next':
-        return ra.run_act(store, {'t': 'next'}, item) if key else dashboard(store)
+        return ra.run_act(store, {'t': 'next'}, item) if key or ra.coordinating(store) else dashboard(store)
     if nav == 'back':
         out = railwalk.back(store, from_key=key)
         if not out.get('item'): return dashboard(store)

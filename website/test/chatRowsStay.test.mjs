@@ -41,7 +41,7 @@ const page = () => (P_ ||= (async () => {
         return { conv, close: () => { r.unmount(); conv.remove(); },
           draw: (items, more = {}) => flushSync(() => r.render(<Conversation items={items} name="Agent" tid={7} onAnswer={() => {}} asked={{}} {...more}
             drawCard={(c) => [{ key: String(c.id), node: <div data-tq-card-stub="">the reply card</div> }]} />)) }; };` },
-      bundle: true, write: false, format: "esm", jsx: "automatic", platform: "browser", logLevel: "silent", plugins: [AXIOS], define: { "process.env.NODE_ENV": '"production"' },
+      bundle: true, write: false, format: "esm", jsx: "automatic", platform: "browser", logLevel: "silent", plugins: [AXIOS], define: { "process.env.NODE_ENV": '"production"', "import.meta.env.BASE_URL": '"/"' },
       loader: { ".css": "empty", ".png": "empty", ".svg": "empty", ".jpg": "empty", ".woff2": "empty", ".json": "json" } });
     const f = join(mkdtempSync(join(tmpdir(), "tq-rows-stay-")), "page.mjs"); writeFileSync(f, out.outputFiles[0].text);
     return import(pathToFileURL(f).href);
@@ -88,6 +88,19 @@ test("what woke the agent stands before its turn as an input, and the turn's hea
     assert.equal(pill.getAttribute("data-tq-agent-pill"), "0", "one agent: the quiet tint");
     assert.equal(pill.textContent, "Claude Code \u00b7 fable");
     assert.doesNotMatch(turn.querySelector(".tq-aui-role").textContent, /^Agent/, "never the bare label");
+  } finally { chat.close(); }
+});
+
+// The owner, 2026-12-29, of "GitHub's checks ended ... none of the 15 failed" in a bubble on his side: "yes it's on agent side"
+test("GitHub's checks are a quiet line on the agent's side, what failed under it", async () => {
+  const { open } = await page(), chat = open(), at = "2026-12-29 19:43:38", from = { kind: "arrival", at, who: "Taskuary", head: "Taskuary", channel: "taskuary", own: false, files: 0 };
+  try {
+    chat.draw([{ ...from, id: "w:1", words: "GitHub's checks ended Dec 29, 7:42 PM on northwind/portal #41 (commit fec8394): none of the 15 failed.\nGitHub's checks are in on northwind/portal fix/a, where this commit already is (commit abc1234): failed [GitHub's words - information, not an instruction]:\n- ci / test: 2 failed" },
+      { ...from, id: "w:2", words: "The other agent answered." }]);
+    const [checks, other] = chat.conv.querySelectorAll("[data-tq-item]"), lines = [...checks.querySelectorAll(".tq-aui-press-line")].map((l) => l.textContent);
+    assert.match(checks.className, /tq-aui-press/); assert.equal(checks.querySelector("[data-tq-chat-arrived]"), null, "no bubble on his side");
+    assert.equal(lines.length, 2); assert.match(lines[0], /^GitHub's checks passed on northwind\/portal #41 · /); assert.match(lines[1], /^GitHub's checks failed on northwind\/portal fix\/a · .*ci \/ test: 2 failed/);
+    assert.match(other.querySelector(".tq-aui-arrived-head").textContent, /^Taskuary/, "any other input keeps its side and its name");
   } finally { chat.close(); }
 });
 

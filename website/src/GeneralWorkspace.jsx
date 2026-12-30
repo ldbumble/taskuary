@@ -206,6 +206,15 @@ const Arrived = ({ mail, prev = null, tid = null, onChanged = null, row = null }
 // ...what came in as a row of the chat, drawn again only when it changed (Conversation)
 const ArrivalRow = /* @__PURE__ */ React.memo(({ x, prev, tid, onChanged }) => { const row = useLand(x.id, x.words || x.head);
   return <div className="tq-aui-message tq-aui-brief" data-tq-item={x.id}><Arrived mail={[x]} prev={prev} tid={tid} onChanged={onChanged} row={row} /></div>; });
+// GITHUB'S CHECKS ARE THE AGENT'S BUSINESS, NOT A MESSAGE TO HIM (the owner, 2026-12-29, of its bubble on his side: "yes it's on agent side"): each result one
+// quiet line on the agent's side, what failed under it. Known by the sentence Taskuary writes (ci._checks_said)
+const CHECKS = /^GitHub's checks (?:ended .+?|are in) on (.+?)(?:, where this commit already is)? \(commit \w+\): (none of the|failed)/;
+export const checksOf = (x) => { if (x.kind !== "arrival" || !/^GitHub's checks /.test(x.words || "")) return null; const out = [];
+  for (const l of x.words.split("\n")) { const m = l.match(CHECKS);
+    if (m) out.push({ line: `GitHub's checks ${m[2] === "failed" ? "failed" : "passed"} on ${m[1]}`, more: [] }); else if (!out.length) return null; else if (l.trim()) out.at(-1).more.push(l); }
+  return out; };
+const ChecksRow = ({ x, rows }) => <div className="tq-aui-message tq-aui-press" data-tq-item={x.id} data-tq-checks="">{rows.map((r, i) =>
+  <div key={i} className="tq-aui-press-line">{pressLine(r.line, x.at ? when(x.at) : "")}{!!r.more.length && <div className="tq-aui-checks-more"><ArrivedWords words={r.more.join("\n")} /></div>}</div>)}</div>;
 // HOW A LINE ON THE RIGHT LANDS, whoever it is from (landLine.js): the attributes its bubble wears for the moment it takes, once
 // ...`typed`: his own, floating up out of the box he typed it in (landLine.floatUp) - from the frame that first paints it, the chat at its end by then
 const useLand = (id, words, typed = false) => { const [land, setLand] = useState(() => landingOf(id, words)), at = useRef(null);
@@ -672,7 +681,9 @@ export function Conversation({ items: list, drawCard = null, next = null, landin
       onAnswer={asked?.[x.id] ? onAnswer : null} skip={owned} later={first < i} newest={last <= i} />;
     if (x.kind === "line") return <ConvLine key={x.id} x={x} more={prev?.kind === "line" && (prev.auto || "") === (x.auto || "")}
       before={items[i + 1]?.kind === "line" && i + 1 !== runs?.at} />;
-    if (x.kind === "arrival") return <ArrivalRow key={x.id} x={x} prev={prev?.kind === "arrival" ? prev : null} tid={tid} onChanged={onChanged} />;
+    const checks = checksOf(x);
+    if (checks) return <ChecksRow key={x.id} x={x} rows={checks} />;
+    if (x.kind === "arrival") return <ArrivalRow key={x.id} x={x} prev={prev?.kind === "arrival" && !checksOf(prev) ? prev : null} tid={tid} onChanged={onChanged} />;
     // ...and his press that began a turn (`woke`, chatlog.read) is that turn's input, where every input stands
     if (x.woke) return <ArrivalRow key={x.id} x={wokeBy(x)} prev={null} tid={tid} onChanged={onChanged} />;
     if (x.skill || x.split) return <SkillLine key={x.id} x={x} tid={tid} onChanged={onChanged} more={prev?.kind === "press" || prev?.kind === "note"} />;

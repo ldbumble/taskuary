@@ -429,6 +429,22 @@ class CiLoopTests(unittest.TestCase):
                 if looked: s.audit('task', tid, 'host_cli_ran', 'taskuary', 'system', {'command': looked, 'rc': 0})
                 self.assertEqual(bool(self.check(s, tid, at=at)[1]), told)
 
+    def test_checks_it_waits_for_are_its_own_to_watch_while_it_works_and_told_once_it_rests_unless_it_saw_them(self):
+        """The owner, 2026-12-29: "let the agent itself monitor it no?" - its turn was polling GitHub, and Taskuary said the same into it. A look at another
+        pull request, or one begun before these ended, is no look at the result: it is told, or the task stands with nobody the wiser."""
+        from taskuary import general
+        from datetime import datetime, timedelta, timezone
+        end = time.time() - 20; at = datetime.fromtimestamp(end, timezone.utc).isoformat()
+        for looked, began, told in ((None, 0, True), ('gh pr checks 7 -R o/r', end + 5, False), ('gh pr checks 7 -R o/r', end - 1, True), ('gh pr checks 7 --repo o/r --watch', end - 60, False),
+                                    ('gh pr checks 7 -R o/other', end + 5, True), ('gh pr checks 9 -R o/r', end + 5, True), ('gh run view 123', end + 5, True), ('gh pr merge 7', end + 5, True)):
+            with self.subTest(looked=looked, began=began - end):
+                s = armed(MemoryStore()); tid = self._task_with_pr(s)
+                self.check(s, tid, state='pending', pending=2, failed=[])
+                with mock.patch.object(general, 'working', return_value=True): self.assertIsNone(self.check(s, tid, at=at)[1], 'said into a turn at work')
+                if looked: s.audit('task', tid, 'host_cli_ran', 'taskuary', 'system', {'command': looked, 'rc': 0, 'began': began})
+                self.assertEqual(bool(self.check(s, tid, at=at)[1]), told)
+                self.assertIsNone(self.check(s, tid, at=at)[1], 'once')
+
     def test_a_failure_from_long_ago_is_no_news_the_first_time_it_is_read(self):
         s = armed(MemoryStore()); tid = self._task_with_pr(s)
         self.assertIsNone(self.check(s, tid, at='2026-01-02T03:04:05Z')[1])

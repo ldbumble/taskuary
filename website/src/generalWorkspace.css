@@ -272,6 +272,7 @@
 .tq-aui-closed { margin: 10px 16px 4px; color: var(--tq-success, #6f8a6e); font-size: 12.5px; }
 /* an owner's press on the task (Remind me, Change, a hand-off): an event in the stream, never a bubble that reads as typed */
 .tq-aui-press > * { grid-column: 1 / -1; }
+.tq-aui-checks-more { display: flex; flex-direction: column; margin-top: 2px; }
 .tq-aui-press-line { margin: 2px 16px 10px; color: var(--tq-muted, #6e685f); font-size: 12px; }
 /* ...the turn a press let go on drawn under the same head (chatStream.continues) */
 .tq-aui-chat .tq-aui-agent-more { margin-top: -8px; }

@@ -14,7 +14,7 @@ import TravelExploreIcon from "@mui/icons-material/TravelExplore";
 import TuneIcon from "@mui/icons-material/Tune";
 import { openAppLink } from "./appLinks.js";
 import { SIDE_NAV } from "./sideNav.js";
-import { Box, Typography, Tabs, Tab, IconButton } from "@mui/material";
+import { Box, Typography, Tabs, Tab, IconButton, useMediaQuery } from "@mui/material";
 import { BORDER, DIM, FAINT, INK, PANEL, ROLES } from "./theme.jsx";
 import { nothingMatches } from "./searchHits.js";
 import { Empty } from "./ui.jsx";
@@ -45,7 +45,7 @@ const FADE = 56, edges = (el) => { const left = el.scrollLeft, right = el.scroll
 // The frame every area draws through. sections: [{key, label, n}]; cards: [{key, title, sub, badge, icon, onOpen}];
 // detail: the view's own element for the one open card, or null. `openLabel` names the open card for the assistant. `lands`: the detail brings
 // a place inside it into view itself (a search hit's setting, appLinks.focusPlace) - the frame moves nothing, so the press is one move
-export function BrowseFrame({ title, area = "", summary, sections = [], section, onSection, note, cards = [], detail = null,
+export function BrowseFrame({ title, area = "", summary, sections: allSections = [], section, onSection, note, cards = [], detail = null,
   openLabel = "", openKey = null, search = null, tools = null, onOpenCard, live = true, empty = null, query = "", plain = "", searched = "", onReopen = null, wide = false, noneAction = null,
   onePage = false, lands = false }) {
   // ONE WAY TO SAY A PAGE'S BOX FOUND NOTHING (verify, 2026-10-20): a page that forgot to pass its own line said "Nothing here." under
@@ -54,7 +54,7 @@ export function BrowseFrame({ title, area = "", summary, sections = [], section,
   // ...and a page with nothing opened on it still says WHERE the owner is: a question typed over the Connections wall went to the
   // assistant with no context at all, and "which AI agent tool do I need for this thing to work" was answered about the app in
   // general (the owner, 2026-10-01: "the open field should be the top of query ... that is current context")
-  const sectionLabel = sections.find((s) => s.key === section)?.label || "";
+  const sectionLabel = allSections.find((s) => s.key === section)?.label || "";
   const where = `the ${title} page${sectionLabel ? `, ${sectionLabel} section` : ""} - nothing opened on it yet`;
   useEffect(() => { if (live) onOpenCard?.(detail ? openLabel : where); }, [live, detail, openLabel, where, onOpenCard]);
   // a card opened, or a section picked, is brought into view - the conversation above it does not move
@@ -70,12 +70,14 @@ export function BrowseFrame({ title, area = "", summary, sections = [], section,
   useEffect(() => { if (live && section != null && !landsAt.current) root.current?.scrollIntoView({ block: "start", behavior: "smooth" }); }, [live, section]);
   // ...the lit chip stands in the middle of a row that slides: at once when the page or the whole picker comes up, moved there when it is pressed.
   // Only the row moves, never the page
-  const chips = useRef(null), many = sections.length > MANY, lit = useRef(null);
+  // Phones already have a scrollable section row. Limit only the wrapped desktop catalogue.
+  const phone = useMediaQuery("(max-width:599.95px)");
   const [expanded, setExpanded] = React.useState(false);
-  const compact = area === "connections" && many && !folded;
-  const visibleSections = compact && !expanded
-    ? sections.filter((s, i) => i < 4 || s.key === section)
-    : sections;
+  const compact = !phone && area === "connections" && allSections.length > MANY && !folded;
+  const sections = compact && !expanded
+    ? allSections.filter((s, i) => i < 4 || s.key === section)
+    : allSections;
+  const chips = useRef(null), many = sections.length > MANY, lit = useRef(null);
   useLayoutEffect(() => {
     const box = chips.current;
     const place = (behavior) => {
@@ -100,8 +102,8 @@ export function BrowseFrame({ title, area = "", summary, sections = [], section,
       {/* 1. sections */}
       <Box sx={{ border: `1px solid ${BORDER}`, borderRadius: "12px", bgcolor: PANEL, px: 2, py: 1.75 }}>
         <Box sx={{ display: "flex", alignItems: "baseline", gap: 1.25, flexWrap: "wrap" }}>
-          <Typography sx={{ fontSize: 15, fontWeight: 600, color: INK }}>{title}</Typography>
-          {!!summary && <Typography sx={{ fontSize: 12, color: DIM }}>{summary}</Typography>}
+          <Typography component="h2" sx={{ fontSize: 15, fontWeight: 600, color: INK }}>{title}</Typography>
+          {!folded && !!summary && <Typography sx={{ fontSize: 12, color: DIM }}>{summary}</Typography>}
         </Box>
         {/* ...A CARD OPEN COLLAPSES THE PICKER (the design walk, 2026-11-20: an open connection card sat under all 21 chips): the box, the page's
             own tools and the other sections step aside, and the lit chip alone stays - pressed, it is the list again */}
@@ -113,10 +115,10 @@ export function BrowseFrame({ title, area = "", summary, sections = [], section,
         {!!sections.length && (
           // ...the shelves (each with its count) and the presses that make a new one (none) each a group that wraps as one: "+ New skill"
           // stood alone on a line of its own under the other three (the walk, 2026-11-21)
-          <Box ref={chips} onScroll={many ? (e) => edges(e.currentTarget) : undefined} data-tq-browse-chips={many && !folded ? "slides" : ""} sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 1.5, ...(many && !folded && !compact ? slideSx : {}) }}>
+          <Box ref={chips} onScroll={many ? (e) => edges(e.currentTarget) : undefined} data-tq-browse-chips={many && !folded ? "slides" : ""} sx={{ display: "flex", flexWrap: "wrap", gap: 1, mt: 1.5, ...(many && !folded ? slideSx : {}) }}>
             {/* ...and a group with nothing in it is not drawn: empty, it still took its gap - Settings' chips stood 8px off the page's edge */}
-            {[true, false].filter((shelf) => visibleSections.some((s) => (!folded || s.key === section) && (s.n != null) === shelf)).map((shelf) => <Box key={String(shelf)} data-tq-browse-group={shelf ? "shelves" : "new"} sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
-              {visibleSections.filter((s) => (!folded || s.key === section) && (s.n != null) === shelf).map((s) => (
+            {[true, false].filter((shelf) => sections.some((s) => (!folded || s.key === section) && (s.n != null) === shelf)).map((shelf) => <Box key={String(shelf)} data-tq-browse-group={shelf ? "shelves" : "new"} sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+              {sections.filter((s) => (!folded || s.key === section) && (s.n != null) === shelf).map((s) => (
                 <Box key={s.key} component="button" type="button" data-tq-browse-chip={s.key} aria-pressed={section === s.key}
                   onClick={() => onSection(s.key)} sx={{ ...chipSx(section === s.key),
                     ...(!shelf && area === "reports" ? { borderRadius: 1, fontWeight: 600, color: section === s.key ? "#fff" : INK } : {}) }}>
@@ -126,7 +128,7 @@ export function BrowseFrame({ title, area = "", summary, sections = [], section,
             </Box>)}
             {compact && <Box component="button" type="button" aria-expanded={expanded}
               onClick={() => setExpanded((value) => !value)} sx={{ ...chipSx(false), fontWeight: 600 }}>
-              {expanded ? "Show fewer" : `All categories (${sections.length})`}
+              {expanded ? "Show fewer" : `All categories (${allSections.length})`}
             </Box>}
           </Box>
         )}
@@ -156,7 +158,7 @@ export function BrowseFrame({ title, area = "", summary, sections = [], section,
                   "&:hover": c.onOpen ? { borderColor: "var(--tq-border, #b9c3cb)" } : {} }}>
                 {c.icon}
                 <Box sx={{ minWidth: 0, flex: 1 }}>
-                  <Typography sx={{ fontSize: 13, fontWeight: 600, color: INK, lineHeight: "20px" }} noWrap>{c.title}</Typography>
+                  <Typography sx={{ fontSize: 13, fontWeight: 600, color: INK, lineHeight: "20px", overflowWrap: "anywhere" }}>{c.title}</Typography>
                   {!!c.sub && <Typography sx={{ fontSize: 11.5, color: DIM, lineHeight: 1.45, display: "-webkit-box", WebkitLineClamp: 2,
                     WebkitBoxOrient: "vertical", overflow: "hidden" }}>{c.sub}</Typography>}
                   {/* what it stands at, a line each: the name on the left, the value on the right edge - every card's values in one column to run an eye down */}

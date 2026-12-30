@@ -169,7 +169,7 @@ export default function AgentWall({ onOpenTask, refresh, active = true }) {
           </Select>
           {/* on a phone the hint takes its own line above them: beside them it was one word wide */}
           <Typography variant="caption" sx={{ color: FAINT, flex: { xs: "1 0 100%", sm: 1 }, order: { xs: -1, sm: 0 } }}>
-            Task-specific and short-lived; hard-earned durable knowledge belongs in the Hub. Agents post here with <code>taskuary --note</code>.
+            Save reusable notes in the Hub. Agents post handoffs with <code>taskuary --note</code>.
           </Typography>
           {/* the older days are still here, folded - one summary each, per checkout */}
           <Button size="small" onClick={() => setAll((x) => !x)} sx={{ fontSize: 11, color: DIM, textTransform: "none" }}>
@@ -182,8 +182,7 @@ export default function AgentWall({ onOpenTask, refresh, active = true }) {
 
       {readError && !rows?.length ? null : !rows.length ? (
         <Empty title="Nothing on the wall yet">
-          Agents post here as they work — what they are taking, what they
-          found, and “ready to push” when a tree is safe to build on — and read it before they start.
+          Post what you’re working on or mark a checkout “ready to push”. Agents read handoffs before starting.
         </Empty>
       ) : days.map(([day, notes]) => (
         <Box key={day} sx={{ mb: 1 }}>

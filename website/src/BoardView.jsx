@@ -266,9 +266,6 @@ export default function BoardView({ onOpenTask, active = true }) {
           push the page sideways */}
       <Box sx={{ display: "flex", alignItems: "center", mb: 1.25, gap: 1.5, flexWrap: "wrap" }}>
         <Typography sx={{ color: INK, fontWeight: 600, fontSize: 15, flex: "1 1 auto" }}>Agent board</Typography>
-        {view === "notes" && <Typography variant="caption" sx={{ color: FAINT, fontSize: 11 }}>
-          Short-lived task and checkout coordination — agents read it before starting; hard-earned reusable discoveries belong in the Hub.
-        </Typography>}
         {view === "floor" && <Typography variant="caption" sx={{ color: FAINT, fontSize: 11 }}>
           One desk per agent that can run at once — an empty desk is capacity you are not using.
         </Typography>}
@@ -351,7 +348,7 @@ export default function BoardView({ onOpenTask, active = true }) {
                 minHeight: { xs: cards.length ? 200 : 0, md: "calc(100vh - 190px)" }, alignSelf: "stretch" }}>
               {/* the mark and the count on the title's FIRST line: a title that wraps ("stopped and saved · agent stopped" on a laptop) dropped
                   both to the middle of two lines, out of line with the columns beside it (the 2026-10-27 sweep) */}
-              <Box sx={{ display: "flex", alignItems: "flex-start", gap: 0.6, px: 0.4, pb: 0.85 }}>
+              <Box sx={{ display: "flex", alignItems: "flex-start", gap: 0.6, px: 0.4, pb: cards.length ? 0.85 : 0 }}>
                 <Box sx={{ mt: "2px", flexShrink: 0, color: col.ink }}><StateGlyph mark={col.mark} size={14} /></Box>
                 <Typography variant="body2" sx={{ color: INK, fontWeight: 600, flex: 1, fontSize: 12, lineHeight: 1.5 }}>{title}</Typography>
                 <Chip size="small" label={cards.length} sx={{ height: 18, fontSize: SMALL, bgcolor: PANEL,
@@ -360,7 +357,6 @@ export default function BoardView({ onOpenTask, active = true }) {
               {col.key === "agentdone" && <Typography variant="caption" sx={{ display: "block", color: FAINT, fontSize: SMALL, px: 0.4, mb: 0.85, lineHeight: 1.3 }}>
                 Finished today, or a reply it drafted waiting for your yes — search finds older finished work.
               </Typography>}
-              {!cards.length && <Empty>Nothing here.</Empty>}
               {cards.map((t) => {
                 // a chat session reports its agent as the literal string "assistant" - the name of
                 // the thing that helps you run Taskuary, not of the agent working this task

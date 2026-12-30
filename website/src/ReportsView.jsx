@@ -650,7 +650,7 @@ export default function ReportsView({ onOpenTask = null, browse = null, browseSt
     return browse({
       title: "Reports", wide: true,
       // ...in one short line, as every page: how many there are is on the chips under it, and a longer one pushed the box down a line
-      summary: "what runs for you, and your skills",
+      summary: "",
       // DASHBOARDS BESIDE REPORTS (the owner, 2026-10-23): Reports, Dashboards, Workflows, Skills - and the + New chips in that order
       sections: [{ key: "reports", label: "Reports", n: reportSources.length },
         { key: "dashboards", label: placeName("dashboards").split(" → ").pop(), n: dashboardSources.length },

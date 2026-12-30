@@ -327,7 +327,7 @@
 .tq-day-wait button:focus-visible { outline: 2px solid var(--tq-link, #55697a); outline-offset: 2px; border-radius: 4px; }
 .tq-open-head, .tq-open-title { display: flex; align-items: center; gap: 8px; }
 .tq-open-head { flex-wrap: wrap; min-height: 26px; margin-bottom: 6px; }
-.tq-open-head .tq-open-title { font-size: 14px; font-weight: 600; color: var(--tq-text, #262521); }
+.tq-open-head .tq-open-title { min-height: 32px; font-size: 14px; font-weight: 600; color: var(--tq-text, #262521); }
 .tq-open-title b, .tq-open-head .tq-urgent { padding: 1px 8px; border-radius: 10px; font-size: 12px; line-height: 18px;
   font-variant-numeric: tabular-nums; background: color-mix(in srgb, currentColor 7%, transparent); }
 .tq-open-head .tq-urgent { color: var(--tq-danger, #8a3646); font-weight: 500; }

@@ -320,6 +320,13 @@ test("more than his screen holds is folded, the longest first and no more than t
   const page = (await mount())(() => {}), { el } = page; t.after(() => { page.close(); fresh(); }); await until(() => $(el, "[data-tq-meta-news]")); assert.deepEqual([...el.querySelectorAll("[data-tq-meta-line-of]")].map((x) => x.getAttribute("data-tq-meta-line-of")), ["a", "b", "c"]);
 });
 
+test("a choice the server had not heard yet comes with the list drawn again under an answer", { timeout: 60000 }, async (t) => {
+  sessionStorage.setItem("tq-meta-chose:l0", JSON.stringify({ 1: { is: "wanted", until: "", was: [{ is: "over", until: "" }] } }));
+  fresh(); world.decisions = []; world.status = {}; world.posts = []; world.talk = null; world.rev += 1; world.walk = { on: true, focus: "l9" };
+  world.shown = [{ id: "l9", role: "shown", was: "l0", sweep: [{ tid: 1, ref: "TQ-0001", title: "Order a scanner", is: "over", why: "" }] }];
+  const open = await mount(), page = open(() => {}), { el } = page; t.after(() => { page.close(); fresh(); });
+  assert.equal((await until(() => $(el, "[data-tq-meta-sweep] select"))).value, "wanted"); assert.equal(sessionStorage.getItem("tq-meta-chose:l0"), null);
+});
 test("what he chose on the list is kept as he chooses it, through a card that comes over it and a page opened anew, and another tab's choice is seen", { timeout: 60000 }, async (t) => {
   fresh(); world.decisions = [d(1, "Offsite agenda")]; world.status = {}; world.talk = null; world.rev += 1; world.walk = { on: true, focus: "l1" };
   world.shown = [{ id: "l1", role: "shown", sweep: [{ tid: 1, ref: "TQ-0001", title: "Order a scanner", is: "over", why: "" }, { tid: 2, ref: "TQ-0002", title: "Site map", is: "over", why: "" }] }];

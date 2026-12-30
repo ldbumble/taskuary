@@ -134,7 +134,7 @@ def _put(store, st, got, rows, note='', why=''):
         if x.get('id'):          # ...what he was on comes again at the foot, with what he chose on it: nothing takes him back up his conversation
             p = {k: v for k, v in metachat._params(store.get_operation(x['id'])).items() if k not in ('came', 'after', 'since', 'shape')}
             if 'sweep' in p and len(now := _same(store, p)) < len(p['sweep']): p.update(sweep=now, why='')
-            _came(store, x['id'], did='below'); st['focus'] = _add(store, p); return
+            _came(store, x['id'], did='below'); st['focus'] = _add(store, {**p, 'was': x['id']}); return
     if what == 'd':
         p, why = {'d': x, 'drawn': _drawn(store, x)}, why or _background(store, x)
     elif what == 's': p = x
@@ -307,7 +307,7 @@ def fresh(store):
     from . import clipool, concierge
     with _GO, railwalk.seated(metachat.SEAT), railwalk._LOCK, store.one_write():
         if any(metachat._became(store, op)['state'] == 'running' for op in store._rows("SELECT * FROM operation WHERE TargetKind=? AND Status='running'", (metachat.LINE,))): raise LookupError('An answer is still being written. Press it again when it is done.')
-        store._exec("UPDATE operation SET TargetKind=TargetKind||'.past' WHERE TargetKind=? OR TargetKind=? AND Status IN ('done','cancelled')", (SHOWN, metachat.LINE))
+        store._exec("UPDATE operation SET TargetKind=TargetKind||'.past' WHERE TargetKind=? OR TargetKind=? AND (Status='cancelled' OR Status='done' AND NOT " + metachat.NOT_IN + ')', (SHOWN, metachat.LINE))
         dock = general.dock_of(store); general.retire_dock(store); store.set_setting(KEY, '{}', 'metachat'); railwalk._write(store, railwalk._blank())
         if store._one('SELECT 1 AS x FROM operation WHERE TargetKind=?', (metachat.LINE,)): metachat._dock(store)          # ...what stays stands in the new one from its first read
     if dock: clipool.close(f"{concierge.LIVE_KEY}:{dock['TaskId']}"); store._poke('task-changed', task_id=dock['TaskId'])
@@ -351,7 +351,7 @@ def _afresh(store, st, waits, f, why=''):
         if d := next((d for d in waits if d['id'] == f['d']['id']), None): _put(store, st, ('d', d), (), why=why or _why(store, f))
     elif 'item' not in f: _put(store, st, ('s' if 'sweep' in f else 'n', f), ())
     elif mine := _mine(rows := railwalk._rows(store), f):
-        _came(store, f['id'], did='below'); _put(store, st, ('i', railwalk.as_item(store, mine)), rows, 'new' if _moved(store, mine, f) else '', why or f.get('why') or '')
+        new = _moved(store, mine, f); _came(store, f['id'], did='below'); _put(store, st, ('i', railwalk.as_item(store, mine)), rows, 'new' if new else '', why or ('' if new else f.get('why') or ''))          # ...what was advised before it changed is no advice on it now
     # ...what was said since it first came up is still what his next line may answer (asks)
     if st['focus'] != was: op = store.get_operation(st['focus']); store.update_operation(st['focus'], {'ParamsJson': json.dumps({**metachat._params(op), 'since': f.get('since', f.get('after') or 0)})})
 @_moving
@@ -497,6 +497,7 @@ def move(store, fid: str | None, done=False, typed=False) -> dict:
 def _move(store, st, waits, fid, done, typed):
     f = _row(store, st['focus'])
     if (f and f['id']) != fid: return {}
+    if f and not done: st['on'] = True          # ...Next is the next one, on something he asked for by name as on what the walk brought
     out, rows = {}, railwalk._rows(store)                          # ...the rail is built before the write, never under it
     if f and 'd' in f and not _over(store, f, waits): st['passed'].setdefault(f['d']['id'], 1); _came(store, fid, did='waits')
     elif f and 'sweep' in f and not f.get('came'): _keep(st, f['sweep'], f.get('word', {})); _came(store, fid, did='kept')
@@ -595,7 +596,7 @@ def shown(store, op) -> dict:
     p = metachat._params(op)
     if 'sweep' in p: p['sweep'] = [{k: v for k, v in x.items() if k not in ('mark', 'stands', 'heard')} for x in p['sweep']]
     if p.get('why'): p['why'] = _why(store, p)
-    return {'id': op['OpId'], 'role': 'shown', 'at': op['CreatedAt'], **{k: p[k] for k in ('d', 'item', 'news', 'day', 'sweep', 'word', 'turn', 'note', 'why', 'came') if k in p}}
+    return {'id': op['OpId'], 'role': 'shown', 'at': op['CreatedAt'], **{k: p[k] for k in ('d', 'item', 'news', 'day', 'sweep', 'word', 'turn', 'note', 'why', 'came', 'was') if k in p}}
 def seen(store, waits, rows) -> dict:
     """Where the walk stands, for the page: `ready` is that something can come up now, `left` that nothing is but he left some open. `rows`: the inbox that read
     holds - never one built for it."""

@@ -1652,7 +1652,8 @@ def _paged(store, tid: int, item: dict | None, kind: str, p: dict, text: str, ac
         if (on := str(p.get('ref') or p.get('on') or '').strip()) and routes():
             it = funnel.item_for_key(store, key) if (key := _resolve_named(store, on, None)) and key != '?' else None
             if not it or not (it.get('tid') or it.get('mid')): raise CallMiss(f'Nothing is named {on}. Nothing was opened.')
-            return _page(store, tid, item, f"#task={int(it['tid'])}" if it.get('tid') else f"#msg={int(it['mid'])}", f"Opened {it.get('title') or on}.")
+            msg = key.split(':', 1)[1] if key.startswith('msg:') else '' if it.get('tid') else it['mid']          # ...a message named is that message, its task's or not
+            return _page(store, tid, item, f'#msg={int(msg)}' if msg else f"#task={int(it['tid'])}", f"Opened {it.get('title') or on}.")
         href, said = page_href(p.get('page'), p.get('query'))
         if not routes(): raise CallMiss(f'{said} is on the desk - a phone has no page to bring up. Nothing was opened.')
         return _page(store, tid, item, href, f'Opened {said}.')

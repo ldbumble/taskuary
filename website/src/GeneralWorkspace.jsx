@@ -753,16 +753,18 @@ export function AssistantThread({ task, onAsked, onStop, selectionRef, attachmen
   useMemo(() => waitedFor(look, task.TaskId, (merged.pending || []).filter((x) => x.kind === "line").map((x) => x.id)), [merged, task.TaskId]);      // ...before its rows are drawn: which of his lines land
   useMemo(() => list && cameIn(look, task.TaskId, merged.items.filter((x) => !x.own && (["line", "arrival"].includes(x.kind) || x.woke)).map((x) => x.id)), [merged, task.TaskId]);      // ...and what came in while he has it open
   useEffect(() => { if (list?.items) noteChat(task?.TaskId, list.items); }, [list, task?.TaskId]);      // ...its cards' reviews, for the task (chatRows)
+  const hadIt = useRef(new Set());
   // ...let go of a line he sent only once the server's copy carries its words (chatStream.withMine `said`): placed before it is filed, it has none
   useEffect(() => { if (!list) return; const known = new Set([...list.items, ...list.pending].filter((x) => x.kind !== "line" || String(x.text || "").trim() || (x.files || []).length).map((x) => x.id));
-    setMine((m) => (m.some((l) => known.has(l.id) && !l.err) ? m.filter((l) => !known.has(l.id) || l.err) : m)); }, [list]);
+    // ...and a failed one the server had after all goes with that server's copy (MetaChat's New chat puts it away): it was said, whatever its send answered
+    const gone = (l) => (l.err ? hadIt.current.has(l.id) && !known.has(l.id) : known.has(l.id)); setMine((m) => (m.some(gone) ? m.filter((l) => !gone(l)) : m)); known.forEach((id) => hadIt.current.add(id)); }, [list]);
   // ...A LINE THAT NEVER WENT IS NEVER LOST WITH THIS CHAT: he opened another task before its send failed, or left it standing failed here - his words
   // go back in this task's box (unsent.putBack), unless the server has them after all
   const mineNow = useRef(mine); mineNow.current = mine;
   const checkingSend = useRef(new Set());  // wait for the server read before restoring a failed send
   const backIn = useRef(new Set());       // ...once each: he can leave while the read after its failure is still out
   const boxAgain = (l) => { const c = chatOf(task.TaskId);
-    if (!l.text || backIn.current.has(l.id) || [...(c?.items || []), ...(c?.pending || []), ...(listNow.current?.items || []), ...(listNow.current?.pending || [])].some((x) => x.id === l.id)) return;
+    if (!l.text || backIn.current.has(l.id) || hadIt.current.has(l.id) || [...(c?.items || []), ...(c?.pending || []), ...(listNow.current?.items || []), ...(listNow.current?.pending || [])].some((x) => x.id === l.id)) return;
     backIn.current.add(l.id); putBack(task.TaskId, l.said || l.text); };
   // ...as the chat closes, or the page does: a reload takes nothing down first
   useEffect(() => { const back = (e) => !e?.persisted && mineNow.current.filter((l) => l.err && !checkingSend.current.has(l.id) && !backIn.current.has(l.id)).forEach(boxAgain); window.addEventListener("pagehide", back); return () => { window.removeEventListener("pagehide", back); back(); }; }, []);   // eslint-disable-line react-hooks/exhaustive-deps

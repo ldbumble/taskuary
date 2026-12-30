@@ -409,6 +409,7 @@ def _row(store, op) -> dict:
     return {'id': op['OpId'], 'line': op['OpId'], 'role': 'user', 'at': op['CreatedAt'], **{k: v for k, v in _params(op).items() if k in ('text', 'files')}, **_became(store, op)}
 
 
+NOT_IN = "EXISTS (SELECT 1 FROM chatlog c WHERE c.TaskId=TargetId AND c.Key=json_extract(ParamsJson,'$.line') AND json_extract(c.Body,'$.err')<>'')"          # ...given to a task, and not taken there: still his to move
 SHOWN = 60
 def talk(store, since: float = 0) -> tuple:
     """His conversation here, oldest first: his lines, each its own row with what came of it, the Assistant's words, and what was brought up to him - from `since`,
@@ -423,7 +424,7 @@ def talk(store, since: float = 0) -> tuple:
     said, shown = [c for c in said if _epoch(c['at']) >= start], [(metawalk.shown(store, op), _params(op).get('after') or 0) for op in brought if _epoch(op['CreatedAt']) >= start or op['OpId'] == on]
     names = [c['line'] for c in said if c.get('line')]
     ops = {op['OpId']: op for op in store._rows(f"""SELECT * FROM operation WHERE TargetKind=? AND (Status IN ('running','proposed','error') OR OpId IN ({','.join('?' * len(names))})
-        OR EXISTS (SELECT 1 FROM chatlog c WHERE c.TaskId=TargetId AND c.Key=json_extract(ParamsJson,'$.line') AND json_extract(c.Body,'$.err')<>''))""", (LINE, *names))}
+        OR {NOT_IN})""", (LINE, *names))}
     # ...whose answer each is: kept with the line it was said for as that line is over, and until then the one being read
     whose, read = {cid: op['OpId'] for op in ops.values() for cid in _params(op).get('said') or []}, next((n for n in names if n in ops and ops[n]['Status'] == 'running'), None)
     out = [_row(store, ops.pop(c['line'])) if c.get('line') in ops else {**({'for': f} if c['role'] == 'assistant' and (f := whose.get(c['id']) or read) else {}), 'id': f"c{c['id']}", 'role': c['role'], 'text': c['text'], 'at': c['at']} for c in said]

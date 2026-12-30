@@ -147,11 +147,12 @@ function News({ r, active, focus, at, move, onReopen, onOpenTask }) {
 // ...what he chooses is kept with the list as he chooses it (metawalk.word), one after another; until that is read back, what he chose here is what stands, in this tab opened anew too (chose).
 // His press goes once his choices are there: it does what stood before him, or nothing
 function Sweep({ r, focus, at, move, onWord, onSettle, onReopen, onOpenTask }) {
-  const { box, head } = useBrought(focus, at), [mine, setMine] = useState(() => chose(r.id)), [goes, setGoes] = useState(false), sent = useRef(Promise.resolve()), word = adviceOf(r, mine), set = (tid, w) => { setMine((x) => { const { was = [], ...at } = x[tid] || word[tid]; return { ...x, [tid]: { ...at, ...w, was: [...was, at] } }; }); }, is = move && !r.came;
+  const { box, head } = useBrought(focus, at), [mine, setMine] = useState(() => ({ ...(r.was && chose(r.was)), ...chose(r.id) })), [goes, setGoes] = useState(false), sent = useRef(Promise.resolve()), word = adviceOf(r, mine), set = (tid, w) => { setMine((x) => { const { was = [], ...at } = x[tid] || word[tid]; return { ...x, [tid]: { ...at, ...w, was: [...was, at] } }; }); }, is = move && !r.came;
   const save = async () => { const ok = await onWord(r, mine); if (ok) setMine((x) => Object.fromEntries(Object.entries(x).filter(([tid, w]) => mine[tid] !== w))); return ok; };          // ...heard and read back, what the list says stands: his, or one chosen since in another tab
   useEffect(() => { if (r.came || !Object.keys(mine).length) return undefined;
     let t = 0, n = 0; const go = () => { sent.current = sent.current.then(async () => { if (t !== null && !await save() && t !== null) t = setTimeout(go, retryIn(++n)); }); };
     go(); return () => { clearTimeout(t); t = null; }; }, [mine, !!r.came]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (r.was) keepChose(r.was, {}); }, [r.was]);          // ...drawn again under an answer, with what he had chosen on it and the server had not yet
   useEffect(() => { keepChose(r.id, r.came ? {} : mine); }, [r.id, mine, !!r.came]);   // eslint-disable-line react-hooks/exhaustive-deps
   // ...ALL HE CHOSE HERE IS THERE FIRST, the choices made while an earlier one was still on its way with it: his press waits for this
   const last = () => (Object.keys(mine).length ? (sent.current = sent.current.then(save)) : sent.current);

@@ -4,7 +4,7 @@ import itertools, json, threading, time
 import pytest
 from fastapi.testclient import TestClient
 
-from taskuary import channels, concierge, funnel, general, metachat, metawalk, origin, server, terminal, workerstate
+from taskuary import channels, concierge, funnel, general, metachat, metawalk, origin, railwalk, server, terminal, workerstate
 import walkworld
 from taskuary.testing import Factory
 from test_walk_table import world   # noqa: F401
@@ -929,3 +929,30 @@ def test_asked_to_be_taken_through_it_he_is_from_the_top_with_a_card_and_not_tol
     talk = read(c)['talk']; i = next(n for n, x in enumerate(talk) if x.get('line') == 'l1')
     assert [x['role'] for x in talk[i:]] == ['user', 'shown'] and on(c)['id'] == talk[-1]['id'] != was['id'] and read(c)['walk']['on']
     assert s.get_review(r)['Status'] == 'pending' and s.get_task(tid)['Status'] == 'open'
+
+
+def test_new_chat_keeps_words_a_task_never_took(w):
+    "Given to a task's agent and not gone in: it is still his to send again, so New chat leaves it standing - and puts away one that did go in."
+    from taskuary import chatlog
+    s, c = w; tid = task(s, 'Offsite agenda')
+    for lid, err in (('lost', 'The agent did not start.'), ('went', '')):
+        chatlog.put(s, tid, 'line', f'x{lid}', {'text': 'Book the room', 'err': err})
+        s.add_operation({'OpId': lid, 'Kind': 'agent.line', 'TargetKind': metachat.LINE, 'TargetId': tid, 'ParamsJson': json.dumps({'text': 'Book the room', 'files': [], 'to': None, 'target': None, 'at': None, 'boot': metachat._BOOT, 'line': f'x{lid}'}), 'Actor': 'owner', 'Version': 1, 'Status': 'done'})
+    metachat._dock(s); assert [(r['id'], r['state']) for r in go(c, 'fresh')['talk']] == [('lost', 'failed')]
+
+
+def test_a_mail_asked_for_by_name_is_that_mail_and_next_goes_on_from_it(w):
+    "Its task waits on an approval: the mail he named comes up, not the approval. And Next on it is the next thing, though he never pressed Walk."
+    s, c = w; tid = task(s, 'Offsite agenda'); mid = mail(s, 'Offsite agenda', 'c-offsite', tid); r = email(s, c, tid, 'gail@northwind.example', '09:00'); metachat._dock(s)
+    with railwalk.seated(metachat.SEAT): concierge._paged(s, metachat._dock(s), None, 'page.open', {'ref': f'm{mid}'}, '', 'owner')
+    got = on(c); assert 'd' not in got and got['item']['tid'] == tid, got
+    assert not read(c)['walk']['on']; go(c, 'move', got['id']); go(c, 'on'); assert on(c)['d']['rids'] == [r]
+
+
+def test_what_was_advised_before_it_changed_is_not_said_of_it_now(w):
+    "Drawn again under an answer: with its advice while it is as it was, and without once somebody wrote on it."
+    s, c = w; tid = task(s, 'Site map'); mail(s, 'Site map', 'c-map', tid)
+    assert metawalk.bring_up(s, tid=tid, why='I would close it.'); first = on(c)
+    metawalk.again(s, first['id']); same = on(c); assert same['id'] != first['id'] and 'I would close it.' in same['why']
+    mail(s, 'Site map', 'c-map', tid, when='2026-12-27 09:00:00', body='Please keep it open.'); funnel.invalidate()
+    metawalk.again(s, same['id']); now = on(c); assert now['id'] != same['id'] and now['note'] == 'new' and not now.get('why')

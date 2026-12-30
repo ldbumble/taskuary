@@ -2155,7 +2155,7 @@ def test_every_road_names_every_connection_and_tool_in_one_short_list_and_what_i
         assert set(ts) == WHOLE, (road, sorted(ts))
         for n in ('show', 'propose', 'ask_owner'): assert ts[n]['inputSchema'] == webtools.portable(agenttools.TOOLS[n][2]), (road, n)
         lines = ts['find_tools']['inputSchema']['properties']['query']['description'].split('\n')
-        rest = next(x for x in lines if x.startswith("Taskuary's other tools: ")).split(': ', 1)[1].split(', ')
+        rest = next(x for x in lines if x.startswith("Other tools: ")).split(': ', 1)[1].split(', ')
         assert {'calendar', 'person', 'browser', 'sign_form'} <= set(rest) and not WHOLE & set(rest) and 'run_system' not in rest, road
         assert ('web_search' in rest) is (road == 'card harness'), road               # ...the web through the card, for its harness CLI alone
         assert ('use_repo' in rest) is (road == 'cli coding'), road
@@ -2512,7 +2512,7 @@ def test_every_tool_failing_or_late_says_a_read_as_a_read_and_a_write_as_a_write
     READ, WRITE = ('could not be read', 'changed nothing'), ('do not call it again', 'still running')
     for n, a in calls:
         want = not systemtools.writes(a.get('type') or n) if a or n not in agenttools.TOOLS else n in (
-            'web_search', 'run_system') or agenttools.TOOLS[n][0] == 'read'
+            'web_search', 'api_docs', 'run_system') or agenttools.TOOLS[n][0] == 'read'
         assert agenttools.reads(n, a) is want, (n, a)
         said = agenttools.failed(n, RuntimeError('the service went away'), a) + '\n' + agenttools.late(n, a, 1)
         yes, no = (READ, WRITE) if want else (WRITE, READ)

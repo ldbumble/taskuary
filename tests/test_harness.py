@@ -613,7 +613,7 @@ def test_every_act_that_raises_a_card_is_offered_on_every_road(monkeypatch):
     acts, lines = {'propose', 'ask_owner', 'show'}, {'hand_over', 'browser'}     # ...and the view AGENTS.md names
     assert acts <= set(agenttools.CORE)
     road = {t['name']: t['inputSchema'] for t in agenttools.listing()}
-    assert acts <= set(road) and all(n in road['find_tools']['properties']['query']['description'].split("Taskuary's other tools: ")[1].split(', ') for n in lines)
+    assert acts <= set(road) and all(n in road['find_tools']['properties']['query']['description'].split("Other tools: ")[1].split(', ') for n in lines)
     monkeypatch.setattr(agenttools, 'browsing', lambda store, tid: True)                    # ...and whole where the task has the browser
     assert acts | lines <= {t['name'] for t in agenttools.listing()}
 

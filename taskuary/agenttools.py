@@ -61,9 +61,9 @@ TOOLS = {
     'read_chat_history': ('read', "Search live Microsoft Teams work or school chats and watched Slack, Discord, Google Chat, Matrix, "
                                   "Mattermost and Rocket.Chat rooms. Read-only. Filter by connector_id, sender (sometimes a user ID), "
                                   "subject (room or chat title), query words and inclusive YYYY-MM-DD dates. To continue pass page alone, "
-                                  "even after an empty page. For historical Teams meeting or call transcripts use transcript=list "
+                                  "even after an empty page. Past Teams meeting transcripts: transcript=list "
                                   "with since/until (max 31 days), then transcript=<returned ID> with the same dates and connector_id. "
-                                  "Requires Teams Inbound > Finished meetings. Use offset to continue the text.",
+                                  "Requires Teams Inbound > Finished meetings. offset reads on.",
                           _S({'connector_id': _INT, 'query': _STR, 'sender': _STR, 'subject': _STR, 'since': _STR, 'until': _STR,
                               'page': _STR, 'limit': _INT, 'transcript': _STR, 'offset': _INT}), ('GET', '/api/agent/messages')),
     # ...AND THE MAILBOX ITSELF (the owner, 2026-12-02, to "one mailbox read tool (any folder, any date range) for every agent": "Yes") - the
@@ -145,7 +145,7 @@ TOOLS = {
                             "what comes back. Read-only. `queries`: several searches at once - they run together, one answer for all.",
                    _S({'query': _STR, 'queries': {'type': 'array', 'items': _STR}}, ()), ('GET', '/api/search')),
     'api_docs': ('reach', "Read the official API docs of a connected system - its page's links and words - to find a call its listed tools do not name: "
-                          "the call then runs with that connection's _read (GET) or _write (POST, PUT, PATCH, DELETE). `url`: another page of those docs. Read-only.",
+                          "the call then runs with that connection's _read (GET) or _write (POST, PUT, PATCH, DELETE). `url`: another page of those docs.",
                  _S({'system': _STR, 'query': _STR, 'url': _STR, 'from': _INT}, ('system',)), ('GET', '/api/connectors')),
     'run_system': ('reach', "Read one of the owner's systems (list_systems): {type, connector_id, ...its fields}; its rows come back. A "
                            "write - a send, post, save, pay or order - is not run here: it is raised as a card for his press.",
@@ -594,7 +594,7 @@ def roster(store=None, tid=None, skip=()) -> str:
     Taskuary's tools not listed whole, by name - the same for the whole session (listing)."""
     rest = ', '.join(n for n in TOOLS if n not in CORE and n not in skip and n != 'run_system')
     return '\n'.join(["a tool's or service's name, `select:a,b` for several, or words for the job",
-                      *([connected_now(store, tid)] if store is not None and 'run_system' not in skip else []), f"Taskuary's other tools: {rest}"])
+                      *([connected_now(store, tid)] if store is not None and 'run_system' not in skip else []), f"Other tools: {rest}"])
 def shape(a, deep: int = 3):
     """A CALL'S ARGUMENTS BY THEIR SHAPE, for the server's log (walk 23, 2026-11-25: "two versions" became one card and what the agent had
     passed was in no log - the re-walk found that road's calls come in at this door, as every road's do): every key it gave, a number or a

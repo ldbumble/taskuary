@@ -60,3 +60,4 @@ evals/runs/
 
 # Gateway deployment files belong in the private operator workspace.
 /tools/gateway_health/
+/website/.previous-assets/

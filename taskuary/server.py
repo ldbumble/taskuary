@@ -1331,17 +1331,27 @@ class _HashedAssets(StaticFiles):
         from starlette.datastructures import Headers
         if scope.get('method') != 'GET' or 'gzip' not in Headers(scope=scope).get('accept-encoding', ''): return r
         import gzip, os
-        st = os.stat(r.path); key = (str(r.path), st.st_mtime_ns, st.st_size)
+        st = r.stat_result
+        key = (str(r.path), st.st_mtime_ns, st.st_size)
         body = self._gz.get(key)
         if body is None:
-            raw = await asyncio.to_thread(Path(r.path).read_bytes)
+            try:
+                raw = await asyncio.to_thread(Path(r.path).read_bytes)
+            except FileNotFoundError:
+                # A build retired this chunk between StaticFiles' lookup and the read.
+                # Repeat the safe lookup, which also checks the previous build.
+                return await super().get_response(path, scope)
             body = await asyncio.to_thread(gzip.compress, raw, 6, mtime=0)
             self._gz[key] = body
         keep = {k: r.headers[k] for k in ('cache-control', 'etag', 'last-modified') if k in r.headers}
         return Response(body, media_type=r.media_type, headers={**keep, 'Vary': 'Accept-Encoding', 'Content-Encoding': 'gzip'})
 
 
-app.mount('/assets', _HashedAssets(directory=str(_assets), check_dir=False), name='assets')
+_static_assets = _HashedAssets(directory=str(_assets), check_dir=False)
+_website = _web_root.parent.parent / 'website'
+if (_website / 'vite.config.js').is_file():
+    _static_assets.all_directories.append(str(_website / '.previous-assets'))
+app.mount('/assets', _static_assets, name='assets')
 # ...and the walk's shots of each tab. NOT under /assets: those are vite's hashed build output, and
 # these are files the repo ships and the page names by a fixed path (walk.STOPS holds `/walk/x.png`),
 # so mounting /assets never covered them. It was missing for a whole branch - the files were on disk,

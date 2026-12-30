@@ -77,6 +77,68 @@ test("read: every answer on the one page, and one press keeps it all", async () 
   assert.equal(p.sent.at(-1), "saved");
 });
 
+test("agent credit is opt-in, editable and saved once with the confirmed signature", async () => {
+  const p = await open(DONE);
+  const click = (label) => Page.act(async () => [...p.box.querySelectorAll("button,[role=button]")].find((b) => b.textContent.trim() === label).click());
+  const field = p.box.querySelector("#tq-you-signature");
+  await click("Create an agent signature");
+  await click("Echo");
+  assert.match(p.box.querySelector("[data-tq-signature-preview]").textContent, /Drafted with Echo/);
+  assert.equal(p.box.querySelector('[data-agent-editor] a'), null);
+  assert.match(p.box.querySelector('[data-agent-editor] table').textContent, /Drafted with Echo/);
+  await click("Cancel");
+  assert.equal(field.value, YOU.signature);
+  await click("Create an agent signature");
+  await click("Use signature");
+  assert.equal(field.value, YOU.signature + "\nDrafted with Pip, my Taskuary AI assistant");
+  await click("Edit agent signature");
+  await click("Agent first");
+  await click("Fig");
+  await click("Use signature");
+  assert.equal(field.value, "Prepared by Fig · Taskuary AI assistant\n" + YOU.signature);
+  await p.press();
+  assert.equal(p.sent.find(([u]) => u === "about")[1].signature, field.value);
+});
+
+test("an agent alone is a usable signature with no blank lines or duplicate credits", async () => {
+  const p = await open({ ...DONE, name: "", role: "", org: "", signature: "" });
+  const click = (label) => Page.act(async () => [...p.box.querySelectorAll("button,[role=button]")].find((b) => b.textContent.trim() === label).click());
+  await click("Create an agent signature");
+  await click("Miso");
+  await click("Use signature");
+  const field = p.box.querySelector("#tq-you-signature");
+  assert.equal(field.value, "Drafted with Miso, my Taskuary AI assistant");
+  assert.ok(p.box.querySelector("[data-saved-animation] img"));
+  assert.match(p.box.querySelector("[data-saved-animation]").textContent, /Miso/);
+  await click("Edit agent signature");
+  await click("Agent first");
+  await click("Use signature");
+  assert.equal(field.value, "Prepared by Miso · Taskuary AI assistant");
+  const reopened = await open({ ...DONE, signature: field.value });
+  assert.match(reopened.box.querySelector("[data-saved-animation]").textContent, /Miso/);
+});
+
+test("personal details appear in both previews and survive applying and reopening", async () => {
+  const p = await open({ ...DONE, signature: "" });
+  const click = (label) => Page.act(async () => [...p.box.querySelectorAll("button,[role=button]")].find((b) => b.textContent.trim() === label).click());
+  await click("Create an agent signature");
+  const input = label => p.box.querySelector(`[data-agent-editor] input[aria-label="${label}"]`);
+  const values = { "Your name": "Avery Smith", "Job title": "Designer", Company: "Studio", Email: "a@example.com", Phone: "555 111 2345", Website: "example.com" };
+  for (const [label, value] of Object.entries(values)) await p.type(input(label), value);
+  const plain = p.box.querySelector("[data-tq-signature-preview]");
+  assert.ok(plain.hidden);
+  for (const value of Object.values(values)) {
+    assert.ok(plain.textContent.includes(value));
+    assert.ok(p.box.querySelector("[data-agent-editor] table").textContent.includes(value));
+  }
+  await click("Plain text");
+  assert.equal(plain.hidden, false);
+  await click("Use signature");
+  assert.equal(p.box.querySelector("#tq-you-signature").value, plain.textContent);
+  await click("Edit agent signature");
+  for (const [label, value] of Object.entries(values)) assert.equal(input(label).value, value);
+});
+
 test("leaving and confirming both send a deliberately emptied draft", async () => {
   const p = await open(DONE);
   await Page.act(async () => p.box.querySelector('[aria-label="Edit: How you write"]').click());

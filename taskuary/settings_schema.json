@@ -167,8 +167,8 @@
       "group": "Replies",
       "label": "Email signature",
       "type": "signature",
-      "desc": "The block that goes under every email Taskuary writes for you - exactly this, once. Read it from your sent mail, then fix anything.",
-      "help": "Saved here, it is the only signature on an email: the AI is told not to sign, any sign-off it writes anyway is taken off, and this block goes under the text exactly as you see it. Chat messages (Teams, Slack, WhatsApp) never get it.\n\nRead it from my sent mail finds the closing lines most of your sent mail shares - quoted history is cut first. Blank: the sign-off you taught it, else your name. With several mailboxes, each can have its own - blank uses this one."
+      "desc": "Choose how your agents sign email drafts. Keep your usual sign-off or give your assistant credit.",
+      "help": "Read your sign-off from sent mail or create a plain-text signature with your agent's name. Each mailbox can have its own signature. Check the full draft before sending. You can change or remove any line."
     },
     "post_signature": {
       "group": "Replies",
@@ -181,8 +181,8 @@
       "group": "Replies",
       "label": "Sign every email",
       "type": "switch",
-      "desc": "Every email Taskuary prepares ends with the signature above, once - drafts, replies you type, forwards. Chat messages never get it.",
-      "help": "On: the signature above (or the one saved for the mailbox it goes from) is in the reply box when it opens, so you see what will go, and it is checked once more as the email leaves - a draft that already ends with it is not signed twice. Off: no signature is added anywhere; what is in the box is what goes."
+      "desc": "Give your agents your saved signature when they draft emails.",
+      "help": "Turn this off to stop sharing your saved email signature with the drafting agent. Existing drafts stay as written. Taskuary sends the text you approve without adding a signature afterward."
     },
     "reply_channels": {
       "group": "Replies",

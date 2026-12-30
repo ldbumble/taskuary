@@ -5,6 +5,17 @@ import assert from "node:assert/strict";
 import { MOVES, ROUND, THINGS, VERB_MOVE, agentSaid, call, cameTo, count, freshRun, freshScore, leave, letWait, lineOf, loadScore, movesFor, nextRound, nextThing, roundOver, roundSays, saveScore, scoreNow,
   shareText, thingsAt, visitorsOf, withHeld } from "../src/assistantGame.js";
 import { localDay } from "../src/dates.js";
+import { browseLine } from "../src/assistantGame.js";
+
+test("browsing visitors wraps without changing the round or the task at the desk", () => {
+  const run = freshRun(), line = lineOf(visitorsOf(["a","b","c"].map((key) => on(key))), run);
+  assert.equal(browseLine(line, null, -1), "c");
+  assert.equal(browseLine(line, null, 1), "b");
+  assert.equal(browseLine(line, "c", 1), "a");
+  assert.equal(browseLine([], null, 1), null);
+  assert.deepEqual(run, freshRun());
+  assert.deepEqual(line.map(v => v.key), ["a","b","c"]);
+});
 
 const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
 const on = (key, more = {}) => ({ key, kind: "todo", lane: "yours", order_band: 2, title: key, since: "2026-09-20 09:00:00", ...more });
@@ -122,7 +133,7 @@ test("the copied result is counts, never a name or a subject", () => {
 test("no key sends: the game's keys press its row of buttons and let one wait, and Send is the draft's own", () => {
   const card = src("gameItem.jsx"), keys = card.slice(card.indexOf('const f = (e) =>'), card.indexOf('window.addEventListener("keydown"'));
   assert.doesNotMatch(keys, /approve|"sent"|decide/);
-  assert.match(card, /if \(asleep \|\| went\) return undefined;/, "W over 'Is that everything?' sent them to the back and the reply was never counted");
+  assert.match(card, /if \(asleep \|\| went \|\| locked\) return undefined;/, "W over 'Is that everything?' sent them to the back and the reply was never counted");
   assert.match(card, /showLead = !review/, "the keys are live while a draft is on the card");
 });
 
@@ -145,7 +156,9 @@ test("a press that failed is never stamped: its card stays, with its way on", ()
 });
 
 test("the game kept behind another page hears no key", () => {
-  assert.match(src("AssistantGame.jsx"), /asleep=\{n > 0 \|\| !active\}/, "1 on the Board closed a task in the hidden game");
+  const game = src("AssistantGame.jsx");
+  assert.match(game, /asleep=\{n > 0 \|\| !active \|\| !!target/, "the hidden game and a card behind a visitor selection ignore shortcuts");
+  assert.match(game, /const browsing = active && !stamp && !over && !office && !locked/);
 });
 
 test("a reply that went asks once whether the task is done: sending closes nothing by itself", () => {

@@ -329,6 +329,29 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(c.get('/assets/no-such-file.js').status_code, 404)
         self.assertIn('no-store', c.get('/').headers['cache-control'])                   # the page that names them never caches
 
+    def test_hashed_assets_retired_during_gzip_read(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as root:
+            current, previous = Path(root, 'current'), Path(root, 'previous')
+            current.mkdir()
+            previous.mkdir()
+            chunk = current / 'Bolt-12345678.js'
+            chunk.write_bytes(b'export default 1')
+            read = Path.read_bytes
+
+            def retire(path):
+                if path == chunk:
+                    chunk.rename(previous / chunk.name)
+                return read(path)
+
+            with mock.patch.object(server._static_assets, 'all_directories', [str(current), str(previous)]), \
+                    mock.patch.object(Path, 'read_bytes', retire):
+                response = c.get('/assets/' + chunk.name, headers={'Accept-Encoding': 'gzip'})
+                self.assertFalse(chunk.exists())
+                self.assertEqual(response.content, b'export default 1')
+                self.assertEqual(c.get('/assets/' + chunk.name).content, response.content)
+
     def test_the_page_loads_no_picture_from_another_site(self):
         """Agent notes, reports and chat render as markdown, and `![](https://x.example/?d=<data>)` in
         any of them was a request carrying that data out the moment the owner opened the card. No

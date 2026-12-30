@@ -2,7 +2,7 @@
 // theirs along the wall. It draws what it is handed and decides nothing: `people` in their order, `seats` the agents really at work, `things` what
 // this player has earned, `act` the last press ({ id, move, key }) - whoever it was about leaves with it. Where 3D cannot run
 // AssistantGame draws the card alone, and that is the whole game still.
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 
@@ -23,9 +23,12 @@ export const SHOWN = LINE.length;
 
 const ease = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
 
-export default function GameScene({ people = [], seats = [], things = [], act = null, dark = false, active = true, right = 0, onPick }) {
+export default function GameScene({ people: queue = [], selected, seats = [], things = [], act = null, dark = false, active = true, right = 0, onPick }) {
+  // Keep the desk occupied and page the waiting spots for longer queues.
+  const page = Math.max(0, Math.floor((queue.findIndex((p) => p.key === selected) - 1) / (SHOWN - 1)));
+  const people = useMemo(() => page ? [queue[0], ...queue.slice(1 + page * (SHOWN - 1))] : queue, [page, queue]);
   const hostRef = useRef(null), tags = useRef(new Map()), api = useRef(null), props = useRef({});
-  props.current = { people, active, right, onPick };
+  props.current = { people, active, right, onPick, selected };
   useEffect(() => { api.current?.people(people); }, [people]);
   useEffect(() => { api.current?.seats(seats); }, [seats]);
   useEffect(() => { api.current?.things(things); }, [things]);
@@ -208,6 +211,10 @@ export default function GameScene({ people = [], seats = [], things = [], act = 
 
     // ── the line itself ───────────────────────────────────────────────────────────────────────────
     const figures = new Map();   // key -> who stands there: { f, holder, path, walk, leave }
+    const marker = put(room, geo("cursor", () => new THREE.RingGeometry(0.42, 0.49, 48)),
+      own("cursor", new THREE.MeshBasicMaterial({ color: C.hand, side: THREE.DoubleSide })), 0, 0.08, 0);
+    marker.rotation.x = -Math.PI / 2;
+    marker.castShadow = false;
     let papers = [], moving = 0, lastDraw = 0;
     const wake = () => { moving = performance.now() + 700; };
     const drop = (key, fig) => { room.remove(fig.holder); figures.delete(key); };
@@ -283,6 +290,7 @@ export default function GameScene({ people = [], seats = [], things = [], act = 
       if (t > moving && t - lastDraw < 60) return;               // nothing is walking: a quiet room is drawn a few times a second
       lastDraw = t;
       const dt = Math.min(clock.getDelta(), 0.08), s = t / 1000;
+      marker.visible = false;
       for (const [key, fig] of [...figures]) {
         const { holder, f } = fig, p = holder.position, to = fig.path[0], gone = fig.leave ? (t - fig.leave.at) / 1000 : 0, glad = fig.leave?.glad && gone < 0.38;
         let walking = false;
@@ -303,10 +311,16 @@ export default function GameScene({ people = [], seats = [], things = [], act = 
         const front = fig.at === 0 && !fig.leave && !walking;
         f.arms.forEach((a, i) => { a.rotation.x = walking ? Math.sin(k + (1 - i) * Math.PI) * 0.45 : i ? (front ? -0.95 + Math.sin(s * 1.5) * 0.04 : -0.35) : glad ? -2.7 : 0; });
         f.head.rotation.y = walking ? 0 : Math.sin(s * 0.55 + fig.seed) * (front ? 0.06 : 0.28);
-        const lit = over === key && !fig.leave ? 1.06 : 1; holder.scale.setScalar(holder.scale.x + (lit - holder.scale.x) * Math.min(1, dt * 14));
+        const picked = props.current.selected === key && !fig.leave;
+        if (picked) {
+          marker.visible = true;
+          marker.position.set(p.x, 0.08, p.z);
+          if (!walking && !still) f.arms[0].rotation.x = -2.6 + Math.sin(s * 7) * 0.3;
+        }
+        const lit = (picked || over === key) && !fig.leave ? 1.06 : 1; holder.scale.setScalar(holder.scale.x + (lit - holder.scale.x) * Math.min(1, dt * 14));
         if (walking || glad || Math.abs(turn) > 0.02) wake();
       }
-      for (const [key, node] of tags.current) { const fig = figures.get(key), show = fig && !fig.leave; node.style.opacity = show ? (fig.at === 0 || over === key ? 1 : 0) : 0; if (!show) continue;
+      for (const [key, node] of tags.current) { const fig = figures.get(key), show = fig && !fig.leave; node.style.opacity = show ? ((props.current.selected ? props.current.selected === key : fig.at === 0 || over === key) ? 1 : 0) : 0; if (!show) continue;
         v.set(fig.holder.position.x, 2.18, fig.holder.position.z).project(camera); node.style.transform = `translate(-50%, -100%) translate(${(v.x * 0.5 + 0.5) * host.clientWidth}px, ${(0.5 - v.y * 0.5) * host.clientHeight}px)`; }
       papers = papers.filter((p) => { const k = ease((t - p.at) / p.ms), was = p.m.position.clone(); p.m.position.lerpVectors(p.from, p.to, k).y += Math.sin(k * Math.PI) * p.up;
         if (p.ms > 1000) { v.copy(p.m.position).multiplyScalar(2).sub(was); p.m.lookAt(v); p.m.scale.setScalar(1.25 - k * 0.6); } wake(); if (k < 1) return true; room.remove(p.m); p.then?.(); return false; });

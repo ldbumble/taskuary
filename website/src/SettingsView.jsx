@@ -43,6 +43,7 @@ import AboutYou from "./AboutYou.jsx";
 import UpdateCard from "./UpdateCard.jsx";
 import SystemUpdateAltIcon from "@mui/icons-material/SystemUpdateAlt";
 import api from "./api";
+import AgentSignature from "./AgentSignature.jsx";
 import { useSaveNote } from "./SaveNote.jsx";
 import { PANEL2, BORDER, DIM, FAINT, INK, ACCENT2, card, label, mono, ACTION_COLORS } from "./theme.jsx";
 import { ChannelIcon, Empty, useAgents } from "./ui.jsx";
@@ -117,34 +118,46 @@ function SignatureSetting({ value, save }) {
     .then(() => setBoxes((bs) => (bs || []).map((b) => (b.address === address ? { ...b, signature } : b))))
     .catch(() => setNote(`Couldn't save the one for ${address}.`));
   return (
-    <Box data-tq-signature="" sx={{ display: "flex", flexDirection: "column", gap: 1, width: "100%", maxWidth: 460 }}>
-      {offer && !text.trim() && (
-        <Box data-tq-signature-offer="" sx={{ border: `1px solid ${BORDER}`, borderRadius: 1.5, bgcolor: "var(--tq-panel, #fff)", px: 1.5, py: 1 }}>
-          <Typography sx={{ fontSize: 12, color: DIM, mb: 0.5 }}>Your sent mail ends with this - is it your signature?</Typography>
-          <Typography sx={{ fontSize: 12.5, color: INK, whiteSpace: "pre-line" }}>{offer}</Typography>
-          <Box sx={{ display: "flex", gap: 1, mt: 1 }}>
-            <Button size="small" variant="contained" disableElevation onClick={() => { setText(offer); save(offer); setOffer(""); }}>Use this</Button>
-            <Button size="small" onClick={() => setOffer("")}>Not this</Button>
+    <Box data-tq-signature="" sx={{ display: "grid", alignItems: "center", columnGap: 2, rowGap: 1.25,
+      gridTemplateColumns: "minmax(0, 1fr) auto", containerType: "inline-size",
+      "&:has([data-saved-animation])": { gridTemplateColumns: "repeat(2, minmax(0, 1fr))" },
+      "& > *": { "@container (max-width: 850px)": { gridColumn: "1 / -1" } },
+      "&:has([data-agent-editor]) > :not([data-agent-editor])": { display: "none" },
+      "& > [data-agent-editor]": { gridColumn: "1 / -1" } }}>
+      <Box sx={{ display: "flex", flexDirection: "column", gap: 1.25, minWidth: 0 }}>
+        {offer && !text.trim() && (
+          <Box data-tq-signature-offer="" sx={{ border: `1px solid ${BORDER}`, borderRadius: 1.5, bgcolor: "var(--tq-panel, #fff)", px: 1.5, py: 1 }}>
+            <Typography sx={{ fontSize: 12, color: DIM, mb: 0.5 }}>Your sent mail ends with this - is it your signature?</Typography>
+            <Typography sx={{ fontSize: 12.5, color: INK, whiteSpace: "pre-line" }}>{offer}</Typography>
+            <Box sx={{ display: "flex", gap: 1, mt: 1 }}>
+              <Button size="small" variant="contained" disableElevation onClick={() => { setText(offer); save(offer); setOffer(""); }}>Use this</Button>
+              <Button size="small" onClick={() => setOffer("")}>Not this</Button>
+            </Box>
           </Box>
+        )}
+        <TextField multiline minRows={2} size="small" value={text} onChange={(e) => setText(e.target.value)}
+          sx={{ bgcolor: "var(--tq-panel, #fff)" }} label="Default signature · plain text" placeholder="Enter your name and sign-off"
+          InputLabelProps={{ shrink: true }} inputProps={{ style: { fontSize: 13 }, "aria-label": "Email signature" }}
+          onBlur={() => text !== value && save(text.trim())} />
+        {!text.trim() && !!acct.accounts.length && (
+          <Box component="details" data-tq-account-signature="" sx={{ fontSize: 12, color: DIM, "& summary": { cursor: "pointer" } }}>
+            <summary>Signatures found in sent mail</summary>
+            {acct.accounts.map((account) => <Box key={account.address} sx={{ mt: 1, whiteSpace: "pre-line", overflowWrap: "anywhere" }}>
+              <strong>{account.address}</strong>{"\n"}{account.signature}
+            </Box>)}
+          </Box>
+        )}
+      </Box>
+      <AgentSignature value={text} disabled={busy} onUse={(v) => { setText(v); save(v); setNote(""); }}>
+        <Button size="small" variant="outlined" disabled={busy} onClick={read}>{busy ? "Reading…" : "Read from sent mail"}</Button>
+      </AgentSignature>
+      {note && <Typography role="status" sx={{ gridColumn: "1 / -1", fontSize: 12, color: DIM }}>{note}</Typography>}
+      {!!boxes?.length && <Box component="details" sx={{ gridColumn: "1 / -1", fontSize: 13, color: DIM, "& summary": { cursor: "pointer" } }}>
+        <summary>Mailbox signatures{boxes.some((b) => b.signature) && ` (${boxes.filter((b) => b.signature).length} custom)`}</summary>
+        <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))", gap: 1.5, mt: 1.5 }}>
+          {boxes.map((b) => <MailboxSignature key={b.address} box={b} save={saveBox} />)}
         </Box>
-      )}
-      <TextField multiline minRows={3} value={text} onChange={(e) => setText(e.target.value)} sx={{ bgcolor: "var(--tq-panel, #fff)" }}
-        label={boxes?.length > 1 ? "Default - for any mailbox without its own" : undefined}
-        inputProps={{ style: { fontSize: 12.5 }, "aria-label": "Email signature" }} onBlur={() => text !== value && save(text.trim())} />
-      <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
-        <Button size="small" variant="outlined" disabled={busy} onClick={read}>{busy ? "Reading…" : "Read it from my sent mail"}</Button>
-        {note && <Typography sx={{ fontSize: 12, color: DIM }}>{note}</Typography>}
-      </Box>
-      {(boxes || []).map((b) => <MailboxSignature key={b.address} box={b} save={saveBox} />)}
-      <Box sx={{ border: `1px solid ${BORDER}`, borderRadius: 1.5, bgcolor: "var(--tq-panel, #fff)", px: 1.5, py: 1, fontSize: 12.5, whiteSpace: "pre-line", color: INK }}>
-        {"Hi Erin,\n\nThanks - that's done.\n\n"}{text.trim() || acct.accounts[0]?.signature
-          || <span style={{ color: DIM }}>(no signature - the sign-off you taught it, else your name)</span>}
-      </Box>
-      {!text.trim() && !!acct.accounts.length && (
-        <Typography data-tq-account-signature="" sx={{ fontSize: 12, color: DIM }}>
-          Nothing typed here, so each email uses the signature its own mailbox’s sent mail ends with{acct.accounts.length > 1 ? ` (above: ${acct.accounts[0].address}'s)` : ""}.
-        </Typography>
-      )}
+      </Box>}
     </Box>
   );
 }
@@ -804,10 +817,11 @@ function SettingsPages({ q, setQ, onNavigate, onJump, onSections, docSel, setDoc
     const asked = only?.knob === s.Name;
     return (
       <Box key={s.Name} data-tq-knob={s.Name} {...(asked ? { "data-tq-asked": "" } : {})}
-        sx={{ display: "flex", alignItems: { xs: "stretch", sm: "center" }, flexDirection: { xs: "column", sm: "row" },
+        sx={{ display: "flex", alignItems: m.type === "signature" ? "stretch" : { xs: "stretch", sm: "center" },
+        flexDirection: m.type === "signature" ? "column" : { xs: "column", sm: "row" },
         // ...ITS FRAME INSIDE IT (the owner, 2026-12-07: "weird fit" - an outline 4px out ran past the column, its words flush at the frame's
         // edge): every row keeps the same padding whether it is framed or not, and the frame is drawn on its inside edge - nothing moves for it
-        gap: { xs: 1, sm: 3 }, py: 2.5, px: 1.5, borderRadius: 1, borderBottom: `1px solid ${BORDER}`, ...(asked ? { boxShadow: "inset 0 0 0 2px var(--tq-success, #6f8a6e)" } : {}) }}>
+        gap: m.type === "signature" ? 1.5 : { xs: 1, sm: 3 }, py: 2.5, px: 1.5, borderRadius: 1, borderBottom: `1px solid ${BORDER}`, ...(asked ? { boxShadow: "inset 0 0 0 2px var(--tq-success, #6f8a6e)" } : {}) }}>
         <Box sx={{ flex: 1, minWidth: 0, cursor: m.help ? "pointer" : "default" }}
           onClick={() => m.help && setHelp({ title: m.label, body: m.help })}>
           {/* the line every description was missing: what shipped, and whether this is still it. Quiet on purpose - it is a fact you

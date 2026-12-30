@@ -491,3 +491,17 @@ def test_a_sign_in_found_again_makes_the_start_queued_on_it_due_and_no_agent_is_
             for t in [t for t in threading.enumerate() if t.name == 'cli-recheck-codex']: t.join(5)
         assert json.loads(s.get_setting(agents.CLI_TESTS))['codex'] is True and s.get_dispatch(tid)['NextAt'] <= now() and not to.called
     assert 'pressed' not in general.SETUP_FACT
+
+def test_mail_sorting_thinks_little_when_the_quick_model_its_card_names_is_gone(real):
+    """2026-12-30: a HIPAA AI card kept the name of a quick model its gateway no longer lists. Its own model sorted the mail instead, with the low effort
+    dropped beside the name: 2,200 tokens written a mail for 900, and one in six cut short and paid for again."""
+    for light, want in (('gem-old', 'gem-hydrogen@low'), ('', 'gem-hydrogen@low'), ('gem-flash', 'gem-flash@low')):
+        s, cfg, cid = _home((), connector='hipaa_ai', settings={'ai_route_mode': 'fixed'})
+        c = s.get_connector(cid); s.set_setting('triage_ai', f'connector:{cid}', 'owner')
+        s.save_connector({'ConnectorId': cid, 'Active': 1, 'Secret': 'k', 'ConfigJson': json.dumps({**json.loads(c.get('ConfigJson') or '{}'), 'base_url': 'https://gw.example',
+                          'model': 'gem-hydrogen', 'light_model': light})}, 'owner')
+        made = []
+        with mock.patch.object(config, 'load', lambda: cfg), mock.patch.object(llm, 'listed', lambda st, i, m: m != 'gem-old'), \
+             mock.patch.object(llm, 'make_llm', side_effect=lambda t, conf, key: made.append(conf['model']) or (lambda *a, **k: '{}')):
+            llm.build_llm(s, job='triage')
+        assert made[0] == want, (light, made)

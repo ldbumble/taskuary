@@ -225,7 +225,7 @@ class OneRoadTests(unittest.TestCase):
         "The Runs line said the agents' quick level (the card's model, low effort) while every mail was sorted on the quick box."
         from taskuary import brainroute
         s, cid = self._card({'model': 'qm-core-4', 'light_model': 'qm-swift-3'})
-        for listed, want in ((['qm-core-4', 'qm-swift-3'], 'qm-swift-3'), (['qm-core-4'], 'qm-core-4')):
+        for listed, want in ((['qm-core-4', 'qm-swift-3'], 'qm-swift-3'), (['qm-core-4'], 'qm-core-4@low')):
             llm._models_cache.clear()
             with mock.patch('taskuary.llm.list_models', return_value=listed):
                 llm.refresh_models(s, cid)

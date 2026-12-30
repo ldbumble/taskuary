@@ -4247,14 +4247,15 @@ const ROLE_META = {
 };
 
 // The GitHub DECISIONS live on the GitHub card: is GitHub the issue tracker for tasks (agents
-// open/update issues as the team expects) and may agents push/deploy on their own. These were
-// buried in Settings as global switches, which read as Taskuary behavior instead of what they
-// are - how this team uses this connector. Either can be on without the other.
+// open/update issues as the team expects). They were buried in Settings as global switches, which
+// read as Taskuary behavior instead of what they are - how this team uses this connector.
+// The push switch is read by no gate: the repository's Authority decides (shellgate.trusted,
+// scopes.CODE_HOST, presspolicy), so its words say that instead of promising what Off never did.
 const GITHUB_PERMS = [
   ["use_as_tracker", "GitHub is the issue tracker",
    "On: your team runs on GitHub issues, so agents open and update them for the work they do. Off (default): Taskuary is the tracker - the task is the record - and agents never create issues or tracker items unless a task's ask explicitly says to."],
   ["agents_push", "Agents may push / deploy",
-   "On: agents push and deploy as the work needs. Off (default): commits stay local for your review - you push - and only a task whose ask explicitly says to push may. Force-pushes and archived repositories stay forbidden either way."],
+   "This switch has no effect. Check the connected repository's Authority under More roles. With Read and write or Full authority (the default), agents can push to the default branch, comment and open pull requests without asking. With lower Authority, a regular push to a working branch on its own origin can still go ahead. Merges, releases and force-pushes require approval."],
 ];
 
 // REPLIES ON THIS CARD (the owner, 2026-11-08: "do replying back new source as well"): a reply you Send on a task this card filed goes
@@ -4304,9 +4305,9 @@ const GithubPerms = ({ conn, reload }) => {
         </Box>
       ))}
       <Typography variant="caption" sx={{ color: FAINT, display: "block", mt: 1 }}>
-        Both land in the instruction every agent session is seeded with, and in the SOUL.md line
-        describing this connection. A task whose ask explicitly says "open an issue" or "push"
-        may always do so, whatever these say.
+        The issue tracker switch is part of what every agent session is told, and of the SOUL.md line
+        describing this connection. A task whose ask explicitly says "open an issue" may always do
+        so, whatever the switch says.
       </Typography>
     </Box>
   );

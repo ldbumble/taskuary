@@ -393,14 +393,14 @@
         "direct"
       ],
       "desc": "A draft pull request, or the commits pushed straight onto the default branch.",
-      "help": "pr (default) = a DRAFT pull request from the task's branch; it merges only when you approve its merge on the task (Merge), or when you merge it on GitHub yourself. direct = the commits already in the checkout are pushed straight onto the default branch — no PR, no review ceremony, which is usually what you want on your own repository.\n\nDirect mode is deliberately narrow: it pushes commits that ALREADY EXIST. A dirty checkout is refused rather than committed for you (Taskuary will not write a commit message over work nobody has read), nothing ahead of the remote is simply 'nothing to do', and a rejected push is reported for you to pull and rebase — it never force-pushes.\n\nEither way 'Agents may push / deploy' on the GitHub card is what allows anything to leave the machine at all, and CI watching follows the work to wherever it landed."
+      "help": "pr (default) = a DRAFT pull request from the task's branch; it merges only when you approve its merge on the task (Merge), or when you merge it on GitHub yourself. direct = the commits already in the checkout are pushed straight onto the default branch — no PR, no review ceremony, which is usually what you want on your own repository.\n\nDirect mode is deliberately narrow: it pushes commits that ALREADY EXIST. A dirty checkout is refused rather than committed for you (Taskuary will not write a commit message over work nobody has read), nothing ahead of the remote is simply 'nothing to do', and a rejected push is reported for you to pull and rebase — it never force-pushes.\n\nThe GitHub card's push switch has no effect. The connected repository's Authority governs what an agent can push without approval. CI watching follows the work to wherever it landed."
     },
     "proposals_enabled": {
       "group": "Coding agent",
       "label": "Agents may propose actions",
       "type": "switch",
       "desc": "An agent can ASK to open a PR, comment publicly, close an issue or run a tool — each waits for your approval.",
-      "help": "High-impact actions come off the auto-approve road entirely. Instead of doing them, the agent writes a typed proposal in its transcript (TASKUARY-PROPOSE {\"action\": \"open_pr\", …}); when the session wraps up, each valid one becomes a pending review saying what it wants and why. Approving RUNS it; rejecting does nothing.\n\nEvery proposal is re-validated at execution, so approving never grants a permission you have switched off — an open_pr proposal still needs 'Agents may push / deploy', a public comment still needs the GitHub card's reply switch. Malformed or unpermitted proposals are refused and recorded on the task rather than dropped silently."
+      "help": "High-impact actions come off the auto-approve road entirely. Instead of doing them, the agent writes a typed proposal in its transcript (TASKUARY-PROPOSE {\"action\": \"open_pr\", …}); when the session wraps up, each valid one becomes a pending review saying what it wants and why. Approving RUNS it; rejecting does nothing.\n\nTaskuary validates each proposal again before running it. Malformed or unpermitted proposals are refused and recorded on the task."
     },
     "waitroom_drip": {
       "group": "Coding agent",

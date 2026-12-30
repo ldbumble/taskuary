@@ -142,6 +142,9 @@ TOOLS = {
     'web_search': ('reach', "Search the web - through this task's AI card's own search, else a connected search service - and read "
                             "what comes back. Read-only. `queries`: several searches at once - they run together, one answer for all.",
                    _S({'query': _STR, 'queries': {'type': 'array', 'items': _STR}}, ()), ('GET', '/api/search')),
+    'api_docs': ('reach', "Read the official API docs of a connected system - its page's links and words - to find a call its listed tools do not name: "
+                          "the call then runs with that connection's _read (GET) or _write (POST, PUT, PATCH, DELETE). `url`: another page of those docs. Read-only.",
+                 _S({'system': _STR, 'query': _STR, 'url': _STR, 'from': _INT}, ('system',)), ('GET', '/api/connectors')),
     'run_system': ('reach', "Read one of the owner's systems (list_systems): {type, connector_id, ...its fields}; its rows come back. A "
                            "write - a send, post, save, pay or order - is not run here: it is raised as a card for his press.",
                    {'type': 'object', 'properties': {'type': _STR, 'connector_id': _INT}, 'required': ['type'],
@@ -2194,6 +2197,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         try: return _out(guides.read(a.get('topic')))
         except ValueError: return answer(not_done=f"there is no how-to {echo(a.get('topic'), 40)!r}", next=f'guide takes one of: {guides.index()}')
     if name == 'find_tools': return find(store, tid, a.get('query'), skip)
+    if name == 'api_docs': return _out(__import__('taskuary.webtools', fromlist=['api_docs']).api_docs(a), fence_it=True)
     if name == 'web_search':
         from . import harness, webtools
         # ...SEVERAL SEARCHES IN ONE CALL RUN TOGETHER (the walk, 2026-11-22: a price check was minutes on the HIPAA road - each search its own

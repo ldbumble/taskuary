@@ -268,18 +268,64 @@ class OnlyTheWritesARowLists(unittest.TestCase):
             self.assertEqual(write.call_args.kwargs['params'], {'locationId': 'loc1'})
             self.assertEqual(write.call_args.kwargs['headers']['Version'], 'v4')
 
-    def test_another_method_or_path_is_refused_before_anything_leaves(self):
+    def test_what_is_no_write_of_the_card_is_refused_before_anything_leaves(self):
         with mock.patch.object(apiwrites.requests, 'request') as w:
             for t in apiwrites.types():
-                (meth, pat), cfg = apireads.table()[t]['writes'][0], V.get(t, {}).get('cfg', {})
-                path = apiwrites._said(pat).replace('<id>', 'x1')
-                for m, p in (('PATCH' if meth == 'DELETE' else 'DELETE', path), (meth, path + '/../other'), (meth, '/not-a-write')):
+                s, cfg = apireads.table()[t], V.get(t, {}).get('cfg', {})
+                meth, path = (s['writes'][0][0], apiwrites._said(s['writes'][0][1]).replace('<id>', 'x1')) if s.get('writes') else ('POST', '/things')
+                bad = [('GET', path), (meth, path + '/../other'), (meth, 'https://elsewhere.example/x'), (meth, '//elsewhere.example/x')]
+                if not apiwrites.opened(s): bad += [('PATCH' if meth == 'DELETE' else 'DELETE', path), (meth, '/not-a-write')]
+                for m, p in bad:
                     with self.subTest(t=t, m=m, p=p), self.assertRaises(ValueError): apiwrites.runner(t)({'api_key': 'k', **cfg, 'method': m, 'path': p, 'body': {}})
                 with self.subTest(t=t), self.assertRaisesRegex(RuntimeError, 'needs the path to write'): apiwrites.runner(t)({'api_key': 'k', **cfg})
         self.assertFalse(w.called)
-        self.assertNotIn('centralreach', apiwrites.types())          # health information: its card reads, and nothing writes there
-        self.assertNotIn('euka', apiwrites.types())                  # Euka's REST API has no writes; its MCP server's are its own card's
 
+    def test_a_card_that_promises_to_read_only_writes_nothing(self):
+        "Health records, banks and brokers: their cards say they only read, and a sign-in granted reading alone has nothing to write with."
+        for t in ('centralreach', 'epic', 'cerner', 'pointclickcare', 'plaid', 'schwab', 'ibkr', 'tradier', 'euka', 'google_drive', 'powerbi'):
+            self.assertNotIn(t, apiwrites.types()); self.assertNotIn(f'{t}_write', reports.REGISTRY)
+        for t, s in apireads.table().items():
+            if any(w in str(s.get('desc')).lower() for w in ('read-only', 'reads only', 'read only')): self.assertFalse(apiwrites.opened(s), t)
+
+    def test_any_other_call_of_its_api_is_his_press(self):
+        """The owner, 2026-12-30: an agent was told to use GoHighLevel's website for what the vendor's API does. A call no row lists goes to the card's
+        own host with its key, and always waits: nobody has said whom it reaches."""
+        from taskuary import yolo
+        ask = {'type': 'pipedrive_write', 'method': 'POST', 'path': '/deals', 'body': {'title': 'Ledger renewal'}}
+        self.assertTrue(apiwrites.unlisted(ask)); self.assertTrue(yolo.review_tool(ask)); self.assertTrue(yolo.destroys({**ask, 'method': 'DELETE', 'path': '/deals/7'}))
+        listed = {'type': 'clockify_write', 'method': 'POST', 'path': '/workspaces/w1/projects', 'body': {'name': 'Ledger'}}
+        self.assertFalse(apiwrites.unlisted(listed)); self.assertFalse(yolo.review_tool(listed)); self.assertTrue(yolo.review_tool({**listed, 'path': '/workspaces/w1/users'}))
+        with mock.patch.object(apiwrites.requests, 'request', return_value=resp({'id': 9})) as w:
+            apiwrites.runner('clockify')({'api_key': 'ck-key', 'method': 'POST', 'path': '/workspaces/w1/tags', 'body': {'name': 'Audit'}})
+            self.assertEqual(w.call_args.args, ('POST', 'https://api.clockify.me/api/v1/workspaces/w1/tags')); self.assertEqual(w.call_args.kwargs['headers']['X-Api-Key'], 'ck-key')
+
+
+class TheVendorsDocsAreRead(unittest.TestCase):
+    PAGE = ('<nav><a class=m href=/docs/deals/list>List deals</a><a href="/docs/deals/create">Create a deal</a><a href="https://elsewhere.example/x">Elsewhere</a></nav>'
+            '<main><h1>Deals</h1><p>' + 'POST /deals creates a deal in the account. ' * 12 + '</p></main>')
+    def read(self, code=200, **a):
+        from taskuary import webguard, webtools
+        r = mock.Mock(status_code=code); r.raw.read = lambda n, decode_content=True: self.PAGE.encode()
+        with mock.patch.object(webguard, 'get', return_value=r) as g: return webtools.api_docs(a), g
+    def test_a_page_is_its_links_and_its_words_with_what_was_asked_first(self):
+        out, g = self.read(system='pipedrive_write', query='create a deal')
+        self.assertEqual(g.call_args.args[0], apireads.table()['pipedrive']['docs'])
+        self.assertIn('POST /deals creates a deal', out); self.assertNotIn('elsewhere.example', out)
+        self.assertLess(out.index('Create a deal'), out.index('List deals'))
+    def test_a_page_asked_for_is_its_own_words_first_never_the_sites_menu_again(self):
+        out, _ = self.read(system='pipedrive', url='https://developers.pipedrive.com/docs/deals/create')
+        page = out[out.index('PAGE'):out.index('LINKS')]
+        self.assertIn('POST /deals creates a deal', page); self.assertNotIn('List deals', page)
+    def test_only_the_vendors_own_site_is_read_and_a_page_that_fails_says_the_way_on(self):
+        for bad in ({'system': 'pipedrive', 'url': 'https://elsewhere.example/docs'}, {'system': 'mssql'}, {}):
+            with self.assertRaises(ValueError): self.read(**bad)
+        with self.assertRaisesRegex(ValueError, '(?s)answered 403.*browser tool'): self.read(403, system='pipedrive')
+    def test_a_refused_call_names_the_docs_before_the_website(self):
+        from taskuary.connectorops import by_site
+        said = by_site('gohighlevel'); self.assertLess(said.index('api_docs'), said.index('browser')); self.assertNotIn('api_docs', by_site('mssql'))
+
+
+class TheKeyStaysHome(unittest.TestCase):
     def test_a_tool_call_cannot_name_the_host_its_key_goes_to(self):
         "Shopify keeps its address as `shop`: a tool call naming its own shop sent the card's token to the caller's host."
         for rt in ('shopify_read', 'shopify_write'):

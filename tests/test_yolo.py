@@ -304,7 +304,7 @@ class Yolo(unittest.TestCase):
             with self.subTest(t=t, **p): self.assertFalse(goes(t, **p))
         # ...and its ordinary work still goes: nobody is spoken to and nothing is paid
         for t, p in (('mssql', {'query': 'UPDATE t SET a=1 WHERE id=2'}), ('jira_move', {'item': 'OPS-1'}), ('aws', {'service': 's3', 'operation': 'PutObject'}),
-                     ('notion_write', {'path': '/v1/pages'}), ('github_close', {'repo': 'org/app', 'number': 4}), ('jira_close', {'item': 'OPS-1'})):
+                     ('notion_write', {'path': '/pages'}), ('github_close', {'repo': 'org/app', 'number': 4}), ('jira_close', {'item': 'OPS-1'})):
             with self.subTest(t=t, **p): self.assertTrue(goes(t, **p))
         linked = lambda **p: yolo.goes(self.s, {'Kind': 'action', 'Status': 'pending', 'TaskId': self.tid, 'DraftText': json.dumps({'action': 'close_issue', **p})})
         self.assertTrue(linked()); self.assertFalse(linked(body='Fixed in 2.1')); self.assertFalse(linked(text='Fixed in 2.1'))
@@ -402,7 +402,7 @@ class SameApproval(unittest.TestCase):
             cid = self.s.save_connector({'Type': kind, 'Name': kind, 'Active': 1, 'ConfigJson': '{}'}, 'owner')
             self.assertEqual(yolo.repeat_key(self.s, self.tid, {'action': 'run_tool', 'type': f'{kind}_call', 'connector_id': cid, 'endpoint': 'x'}), '')
         cid = self.s.get_connector_by_type('gohighlevel')['ConnectorId']; self.s.save_connector({'ConnectorId': cid, 'Active': 1}, 'owner')
-        self.assertTrue(yolo.repeat_key(self.s, self.tid, {'action': 'run_tool', 'type': 'gohighlevel_write', 'connector_id': cid}))
+        self.assertTrue(yolo.repeat_key(self.s, self.tid, {'action': 'run_tool', 'type': 'gohighlevel_write', 'connector_id': cid, 'path': '/opportunities/pipelines'}))
 
     def test_regular_task_reuses_a_manual_approval_only_for_the_same_connector_action(self):
         from taskuary import card, proposals, reports, presspolicy
@@ -532,12 +532,12 @@ class SameApproval(unittest.TestCase):
         from taskuary import gate
         cid = self.s.get_connector_by_type('gohighlevel')['ConnectorId']; self.s.save_connector({'ConnectorId': cid, 'Active': 1}, 'owner')
         k = lambda **p: gate.like_key(self.s, self.tid, {'action': 'run_tool', 'type': 'gohighlevel_write', 'connector_id': cid, 'method': 'PUT', **p})
-        self.assertEqual(k(path='/opportunities/1'), [f'like|tool|{cid}|gohighlevel_write']); self.assertEqual(k(path='/opportunities/1'), k(path='/opportunities/2'))
+        self.assertEqual(k(path='/opportunities/pipelines/1'), [f'like|tool|{cid}|gohighlevel_write']); self.assertEqual(k(path='/opportunities/pipelines/1'), k(path='/opportunities/pipelines/2'))
         for p in ({'method': 'DELETE'}, {'flow_run': 7}, {'connector_id': 0}, {'type': 'mssql', 'query': 'DELETE FROM x WHERE id=1'}, {'type': 'textline_write'}, {'type': 'jira_comment'}):
             self.assertEqual(k(**p), [], p)
         self.assertEqual(k(type='winrm'), [f'like|tool|{cid}|winrm'], 'work on that computer is one kind of thing; the look says whether the next step is it')
         card = lambda n: self.s.get_review(self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': json.dumps(
-            {'action': 'run_tool', 'type': 'gohighlevel_write', 'connector_id': cid, 'method': 'PUT', 'path': f'/opportunities/{n}'})}, 'agent'))
+            {'action': 'run_tool', 'type': 'gohighlevel_write', 'connector_id': cid, 'method': 'PUT', 'path': f'/opportunities/pipelines/{n}'})}, 'agent'))
         first = card(1); self.assertFalse(yolo.like_before(self.s, first), 'the first is his press')
         gate.remember(self.s, self.tid, gate.like_yes(self.s, self.tid, json.loads(first['DraftText']), first['ReviewId']))
         self.assertTrue(yolo.like_before(self.s, card(2)))

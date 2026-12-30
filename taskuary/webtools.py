@@ -383,6 +383,46 @@ def _results_only(page: str) -> str:
     return chr(10).join([*head, *body[at:]]).strip()
 
 
+# THE VENDOR'S OWN API DOCS (the owner, 2026-12-30): what a connection's API can do is written on its vendor's site, and the agent read only the few paths
+# Taskuary had typed. One page as its words and its links - the docs' own menu is how a reader finds the next - on the vendor's site alone: the
+# request carries an address and nothing of the task, so a HIPAA profile reads it too.
+DOC_LINKS, PAGE_LINKS = 5000, 1500           # the menu on the page asked for first; after that the page is what was wanted, its links under it
+_A = re.compile(r'(?is)<a\b[^>]*?\bhref\s*=\s*(?:"([^"#]+)|\'([^\'#]+)|([^\s"\'#>]+))[^>]*>(.*?)</a>')      # ...unquoted too: a minified docs page
+_site_of = lambda u: '.'.join((__import__('urllib.parse', fromlist=['x']).urlsplit(u).hostname or '').split('.')[-2:])
+def api_docs(a: dict) -> str:
+    "The docs page of connection type `system`'s API (`url`: another page of that site): the links on it, those with `query`'s words first, then its text."
+    from html import unescape
+    from urllib.parse import urljoin
+    from . import apireads, attachtext, webguard
+    from .channels import _clean
+    t = str(a.get('system') or '').strip().lower()
+    t = next((t[:-len(x)] for x in ('_read', '_write') if t.endswith(x)), t)
+    row = apireads.table().get(t)
+    if not row: raise ValueError(f'{t or "no system"} has no API docs kept here - `system` is one of the connection types whose tools end in _read')
+    u = _url(a.get('url') or row['docs'])
+    if _site_of(u) not in {_site_of(row['docs']), _site_of(str(row.get('base') or ''))}: raise ValueError(f"{u} is not on {row['title']}'s own docs site ({row['docs']})")
+    lost = lambda why: ValueError(refusal(f"{u} was not read: {why}", f"open it with the browser tool, or web_search where you have it; {row['title']}'s docs start at {row['docs']}"))
+    try: r = webguard.get(u, timeout=20, stream=True, headers={'User-Agent': 'Taskuary (reading API docs)'})
+    except Exception as e: raise lost(f'the site did not answer ({type(e).__name__})') from None
+    try:
+        if r.status_code >= 300: raise lost(f'the site answered {r.status_code}')
+        html = (r.raw.read(attachtext.READ_BYTES, decode_content=True) or b'').decode('utf-8', 'replace')
+    finally: r.close()
+    links, want = {}, [w for w in re.findall(r'[a-z0-9]+', str(a.get('query') or '').lower()) if len(w) > 2]
+    for *hrefs, said in _A.findall(html):
+        to, words = urljoin(u, unescape(''.join(hrefs))), ' '.join(unescape(re.sub(r'<[^>]+>', ' ', said)).split())
+        if words and to != u and to.startswith('http') and _site_of(to) == _site_of(u): links.setdefault(to, words[:80])
+    listed = sorted(links.items(), key=lambda l: -sum(w in f'{l[1]} {l[0]}'.lower() for w in want))
+    menu = '\n'.join(f'- {w}: {to}' for to, w in listed)
+    most = PAGE_LINKS if a.get('url') else DOC_LINKS
+    if len(menu) > most: menu = menu[:menu.rfind('\n', 0, most)] + f'\n(... {len(listed):,} links in all - name what you look for in `query` to see those first)'
+    # ...the page's own part of it where it says which that is: a docs site prints its whole menu on every page, and each read paid for it again
+    own = max(re.findall(r'(?is)<(?:main|article)\b[^>]*>(.*?)</(?:main|article)>', html), key=len, default='')
+    text = next((x for x in (_clean(own, every=False).strip() if own else '', _clean(html, every=False).strip()) if len(x) > 200), '')
+    page, links_ = f'PAGE\n{text}' if text else 'This page draws itself with a script and holds no words to read: open it with the browser tool.', f'LINKS\n{menu}' if menu else ''
+    return _part('\n\n'.join(x for x in (f"{row['title']} API docs - {u}", *((page, links_) if a.get('url') else (links_, page))) if x), a)
+
+
 def fetch(store, a: dict) -> str:
     "A page or document as text, by the road a linked document takes (linkdocs): its own charset, a sheet as its rows, a Google or SharePoint file through its card."
     from . import linkdocs

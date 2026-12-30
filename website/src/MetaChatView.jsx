@@ -26,6 +26,7 @@ import { useNewest } from "./newest.js";
 import { latest } from "./singleFlight.js";
 import { usePromptImages } from "./promptImages.jsx";
 import PickList from "./PickList.jsx";
+import { MovedPast } from "./PassedCard.jsx";
 import { ALERT_INK, DIM, FAINT, INK } from "./theme.jsx";
 import { Agents } from "./MetaAgents.jsx";
 import "./metaThreads.css";
@@ -285,7 +286,8 @@ export default function MetaChatView({ onOpenTask, active = true }) {
   const under = table && talk.at(-1)?.id !== table.id && !step && !data?.busy && !said.length;
   const moves = (r) => (r.id === table?.id ? { below: !!under, busy: !!going || step?.id === r.id, go: (done, said) => { const unseen = place.unseen?.[r.id]?.(); return go1("move", r.id, { said, ...(done ? { done } : {}), ...(unseen?.length ? { unseen } : {}) }); } } : null);
   const back = () => { const e = document.querySelector(`[data-tq-metachat] [data-tq-item="${CSS.escape(table.id)}"]`); e?.scrollIntoView({ block: "start" }); e?.querySelector("[data-tq-meta-why]")?.focus({ preventScroll: true }); };
-  const draw = (x) => (x.earlier ? <Box component="button" type="button" data-tq-meta-earlier="" onClick={earlier} sx={{ ...link, fontSize: 12.5, justifySelf: "center" }}>Show earlier</Box>
+  // ...greyed where it stands while he talks elsewhere, as a card moved past is: one place acts at a time, and nothing here is hidden
+  const draw = (x) => (x.earlier ? row(x) : <MovedPast on={!!away}>{row(x)}</MovedPast>), row = (x) => (x.earlier ? <Box component="button" type="button" data-tq-meta-earlier="" onClick={earlier} sx={{ ...link, fontSize: 12.5, justifySelf: "center" }}>Show earlier</Box>
         : x.under ? <Under r={x.under} busy={!!going} onPress={press} />
         : x.again ? <>{x.again.why && <p className="tq-mt-words">{x.again.why}</p>}<p className="tq-mt-words tq-mt-past" data-tq-meta-up-again={x.again.d?.id || x.again.id}>{titleOf(x.again)} came up again further down.</p></>
         : x.shown.news && !x.shown.news.length ? <Says r={x.shown} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} />
@@ -298,15 +300,15 @@ export default function MetaChatView({ onOpenTask, active = true }) {
   const head = headline(data || {}, late), walks = away ? <div data-tq-meta-away=""><p className="tq-mt-words">You are talking on {away.label}.</p><button type="button" className="tq-chip primary" title={hint("walk_here")} disabled={!!going} onClick={home}>{label("walk_here")}</button></div> : begins && !step && <button type="button" className="tq-chip primary" title={hint("walk")} data-tq-meta-begin="" onClick={() => go1(walk.on && walk.ready ? "on" : "begin", null, { said: label("walk") })}>{label("walk")}</button>;
   return <Box data-tq-metachat="" className="tq-mt" sx={{ mx: { xs: -1.5, md: -1.75 }, my: { xs: -1.5, md: -2.25 } }}>
     <h1 className="tq-mt-sr" aria-live="polite" data-tq-meta-head="">{!data ? (late ? head.rest : "Reading what is waiting…") : [head.needs, head.rest].filter(Boolean).join(" ")}</h1>
-    <div className="tq-mt-chat" data-tq-meta-history="" {...pics.drop}>
+    <div className="tq-mt-chat" data-tq-meta-history="" {...(away ? {} : pics.drop)}>
     {/* ...the regular page's New chat, its icon and its word: this one is put away and he starts at the top - nothing is closed and nothing marked read */}
-    {!!data && (talk.length > 0 || walk.on) && <Tooltip title="New chat"><span className="tq-mt-new"><IconButton size="small" aria-label="New chat" data-tq-meta-new="" disabled={!!going || !!step || !!data.busy} onClick={async () => { if (!await go1("fresh")) return; about.current.clear(); if (holds) began(stood.current = {}); }}><EditNoteIcon sx={{ fontSize: 19, color: DIM }} /></IconButton></span></Tooltip>}
+    {!!data && (talk.length > 0 || walk.on) && <Tooltip title="New chat"><span className="tq-mt-new"><IconButton size="small" aria-label="New chat" data-tq-meta-new="" disabled={!!away || !!going || !!step || !!data.busy} onClick={async () => { if (!await go1("fresh")) return; about.current.clear(); if (holds) began(stood.current = {}); }}><EditNoteIcon sx={{ fontSize: 19, color: DIM }} /></IconButton></span></Tooltip>}
     <AssistantThread task={HERE} chat list={list} reloadList={go} start={start} drawRow={draw} onTyped={setTyped} selectionRef={pick} attachmentsRef={files} pics={pics} onAttach={pics.add}
       onClearAttachments={(paths) => (paths == null ? pics.clear() : [paths].flat().forEach(pics.remove))}
-      placeholder={table?.d?.kind === "question" ? "Answer, or say next to come back to it" : "Ask, or say what you want done"}
+      off={!!away} placeholder={away ? `You are talking on ${away.label}` : table?.d?.kind === "question" ? "Answer, or say next to come back to it" : "Ask, or say what you want done"}
       reading={!steps && <Hello head={head} first={firstOf(waits)} more={(data?.on_you || waits.length) - firstOf(waits).length} old={late || missed} works={agents.work.length} begin={walks} />}
       cards={<>
-        {under && <Standing r={table} move={{ ...moves(table), below: false }} onGo={back} />}
+        {under && <MovedPast on={!!away}><Standing r={table} move={{ ...moves(table), below: false }} onGo={back} /></MovedPast>}
         {walks && talk.length > 0 && <div className="tq-mt-start">{head.needs && !table && !away && <p className="tq-mt-words">{head.needs}</p>}{walks}</div>}
         {walk.on && !table && !walk.ready && !waits.length && !step && !missed && !late && <Typography data-tq-meta-end="" sx={{ fontSize: 13.5, color: DIM, mb: 3 }}>{walk.left ? "That is everything new. What you left open is still in your inbox." : "That is everything for now."}</Typography>}</>}
       noAi={(missed || late || lag && rest || stuck) && <div className="tq-mt-end">

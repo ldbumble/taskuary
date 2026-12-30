@@ -1211,19 +1211,21 @@ def respond(store, channel: str, chat: str, question: str, connector_id: int, po
             except ValueError: offered = []
             # A NUMBER TELEGRAM NEVER SHOWED is not acted on silently (A18): it says what the choices are, under them. An agent asking on
             # the table may want a number for an answer - there it is words, as typed
-            if not pending_task and channel == 'telegram' and not picked and bare_number(question) and offered and (item or {}).get('kind') != 'agent':
-                send(store, channel, chat, f'"{question.strip()}" is not one of the choices here - the buttons have no numbers on Telegram. '
-                                           f'Tap one: {", ".join(_tg_buttons(store, chat) or offered)}.', connector_id, choices=offered)
+            # ...and on any channel a number that is none of them is no word to a conversation he has elsewhere: it stays there
+            if (not pending_task and (channel == 'telegram' or coordinating(store) and not is_here(store, channel, chat)) and not picked and bare_number(question) and offered
+                    and (item or {}).get('kind') != 'agent'):
+                send(store, channel, chat, f'"{question.strip()}" is not one of the choices here - ' + (f'pick 1 to {len(offered)}.' if channel == 'whatsapp' else
+                                           f'the buttons have no numbers on {LABELS[channel]}. Tap one: {", ".join(_tg_buttons(store, chat) or offered)}.'), connector_id, choices=offered)
                 return
             act = acts.get(question) if picked else None
-            if act and not images and coordinating(store): speaks_here(store, channel, chat, connector_id)          # ...a tap is talking here, as words are
             # a pick that IS words (Try again): the same line goes to the model again, as if typed
             if act and act.get('t') == 'ask': question, picked, act = str(act.get('text') or question), False, None
             # ...a pick takes no file: said before the choices are spent, nothing dropped unsaid
-            if act and act.get('t') == 'answer' and images:
+            if act and images:
                 from .workerstate import PICK_ONLY
-                send(store, channel, chat, f"Not sent: {PICK_ONLY['why']}.", connector_id, choices=offered)
+                send(store, channel, chat, f"Not sent: {PICK_ONLY['why']}." if act.get('t') == 'answer' else 'Nothing was done: a choice takes no file. Pick it alone, or say what the file is for.', connector_id, choices=offered)
                 return
+            if act and coordinating(store): speaks_here(store, channel, chat, connector_id)          # ...a tap that is good is talking here, as words are
             # ...spent by a PICK now; words spend it only when their answer goes out - a tap made while the model is
             # still thinking about typed words must find its list (PickJumpsTheQueueTests)
             if picked: forget_offered(store, channel, chat)
@@ -1559,8 +1561,9 @@ def _opens(store, again: bool) -> str:
     return coordinated(store, lambda: metawalk.advance(store) if again and metawalk.going(store) else metawalk.begin(store))
 def speaks_here(store, channel: str, chat: str, connector_id):
     "ONE CHANNEL AT A TIME (the owner, 2026-12-30: \"WE should not allow both. eihter whatsapp/teams or metachat tab\"): he wrote here, so the coordinator is here, and the tab says so."
-    if (h := handoff(store)) and h['channel'] == channel and h.get('chat') == chat: return
+    if is_here(store, channel, chat): return
     store.set_setting(HANDOFF_KEY, json.dumps({'channel': channel, 'chat': chat, 'connector_id': connector_id, 'at': _now()}), 'owner'); store.set_setting(HANDED_KEY, '', 'owner')
+def is_here(store, channel: str, chat: str) -> bool: return bool((h := handoff(store)) and h['channel'] == channel and h.get('chat') == chat)
 def elsewhere(store) -> dict | None:
     "The chat he talks to the coordinator in now, where that is not the MetaChat tab."
     h = handoff(store)

@@ -331,6 +331,16 @@ test("more than his screen holds is folded, the longest first and no more than t
   Object.defineProperty(P, "offsetHeight", { configurable: true, get() { return 25 * this.querySelectorAll("[data-tq-meta-line-of]").length; } }); Object.defineProperty(P, "clientHeight", { configurable: true, get: () => 100 }); t.after(() => { Object.defineProperty(P, "offsetHeight", was); delete P.clientHeight; });
   world.shown = [{ id: "n1", role: "shown", news: [say("a", "Reports"), say("b", "Reports"), ...[1, 2, 3, 4, 5].map((n) => say(`f${n}`, "FYI")), say("c", "Advisor")] }];
   const page = (await mount())(() => {}), { el } = page; t.after(() => { page.close(); fresh(); }); await until(() => $(el, "[data-tq-meta-news]")); assert.deepEqual([...el.querySelectorAll("[data-tq-meta-line-of]")].map((x) => x.getAttribute("data-tq-meta-line-of")), ["a", "b", "c"]);
+  // ...and his Next is no word on the lines he never opened: they are named to the server, until he opens them
+  world.walk = { on: true, focus: "n1" }; push("task-changed"); fire(await until(() => $(el, "[data-tq-meta-move]")), "click"); await until(() => world.steps.length);
+  assert.deepEqual(world.steps[0], ["move", "n1", { unseen: ["f1", "f2", "f3", "f4", "f5"] }]);
+  world.walk = { on: true, focus: "n1" }; world.shown = world.shown.filter((x) => x.role === "shown").map(({ came, ...x }) => x); push("task-changed"); await until(() => $(el, "[data-tq-meta-move]") && !$(el, "[data-tq-meta-move]").disabled);
+  fire($(el, '[data-tq-meta-under-of="FYI"]'), "click"); await until(() => $(el, '[data-tq-meta-line-of="f1"]')); const n = world.steps.length; fire($(el, "[data-tq-meta-move]"), "click"); await until(() => world.steps.length > n); assert.deepEqual(world.steps[n], ["move", "n1"]);
+});
+test("a line that stands for several mails names each", { timeout: 60000 }, async (t) => {
+  fresh(); world.decisions = []; world.status = {}; world.talk = null; world.rev += 1;
+  world.shown = [{ id: "n1", role: "shown", news: [{ key: "a", kind: "fyi", under: "FYI", mid: 2, who: "Paula Vance", title: "Rota for May, corrected", thread_items: [{ key: "msg:1", mid: 1, who: "Erin Blake", title: "Rota for May" }] }] }];
+  const page = (await mount())(() => {}), { el } = page; t.after(() => { page.close(); fresh(); }); assert.equal((await until(() => $(el, '[data-tq-meta-with="msg:1"]'))).textContent, "Erin Blake: Rota for May");
 });
 
 test("a choice the server had not heard yet comes with the list drawn again under an answer", { timeout: 60000 }, async (t) => {
@@ -448,7 +458,11 @@ test("while he talks to it on his phone the tab asks for nothing and says where,
   world.decisions = [d(1, "Offsite agenda")]; world.posts = []; world.elsewhere = { channel: "whatsapp", label: "WhatsApp" };
   fresh(); const page = (await mount())(() => {}), { el } = page; t.after(() => { page.close(); world.elsewhere = null; });
   const away = await until(() => $(el, "[data-tq-meta-away]")); assert.match(away.textContent, /You are talking on WhatsApp/); assert.equal($(el, "[data-tq-meta-begin]"), null);
-  world.elsewhere = null; world.rev += 1; fire(away.querySelector("button"), "click");
+  // ...what was brought up here stands greyed, nothing in it to press, and so does the box; nothing is hidden
+  put({ d: world.decisions[0], why: "Gail needs it today." }); world.walk.on = true; push("task-changed"); const next = await until(() => $(el, "[data-tq-meta-move]")), off = next.closest("fieldset");
+  assert.ok(off?.disabled && off.contains($(el, '[data-tq-meta-decision="rv1"]')) && next.matches(":disabled"), "greyed where it stands"); assert.ok($(el, "[data-tq-box-off][inert] .tq-aui-input")); assert.ok($(el, "[data-tq-meta-new]").disabled);
+  next.click(); await sleep(60); assert.equal(world.steps.length, 0); assert.ok(!$(el, "[data-tq-meta-away] button").matches(":disabled"));
+  world.elsewhere = null; world.walk = { on: false, focus: null }; world.rev += 1; fire($(el, "[data-tq-meta-away] button"), "click");
   await until(() => $(el, "[data-tq-meta-begin]")); assert.ok(world.posts.some(([u]) => /handoff\/end/.test(u))); assert.ok(!world.posts.some(([u]) => /metachat\/(turn|focus)/.test(u)));
 });
 

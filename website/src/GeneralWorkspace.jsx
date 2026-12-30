@@ -739,7 +739,7 @@ const PendingStrip = ({ items, now = false, later = "", onRetry = null, onDrop =
 export function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, onClearAttachments, onAttach, pics = null,
   prompt, onPromptUsed, onAnswering, name = "Taskuary", asking, answers = null, onAnswer, acts = [], onDraftDecided,
   chat = false, reading = null, came = null, noAi = null, closedLine = "", road = null, cards = null, landing = null, drawCard = null, queued = null,  trustOnRow = false, trustQuiet = false, onHold = null, idle = "", onTrusted, hint = "", placeholder = "",
-  empty = "", list = null, reloadList = null, start = null, switchAi = null, drawRow = null, onTyped = null }) {
+  empty = "", list = null, reloadList = null, start = null, switchAi = null, drawRow = null, onTyped = null, off = false }) {
   // A TASK'S CHAT DRAWS THE SERVER'S LIST (Conversation) - whatever agent works it; this holds the box, what it sent, and the view's end
   const turnName = React.useContext(AgentNameCtx);
   // ...and the turn his Trust started, under it from the press (trustTask.withPressedStart) until this list has its own at work
@@ -1107,7 +1107,8 @@ export function AssistantThread({ task, onAsked, onStop, selectionRef, attachmen
             {/* THE ONE BOX (AgentSummary.OneBox): paperclip, chips, words, mic, Send - the same component as every other box, assistant-ui's
                 composer its root and input. Its files inside it, the one attachment look in one line (the owner, 2026-11-05), and WHERE IT CAME
                 FROM a chip at its left (2026-11-06) - a press opens it. A turn at work stops on the x of its own head, never in the box */}
-            <div className="tq-box-seat"><OneBox root={ComposerPrimitive.Root} rootProps={{ onSubmit: (e) => { e.preventDefault(); sendBox(); } }} onFiles={onAttach} door
+            {/* ...`off`: greyed and taking nothing, where he speaks to this conversation from another place */}
+            <div className="tq-box-seat" {...(off ? { inert: "", "data-tq-box-off": "" } : {})}><OneBox root={ComposerPrimitive.Root} rootProps={{ onSubmit: (e) => { e.preventDefault(); sendBox(); } }} onFiles={onAttach} door
               chips={attachmentsRef.current.length || pics?.busy || pics?.err || came || chipsWaiting.length ? <>
                 {came && ((w) => <AttachChip data-tq-came-chip="" {...(w ? { "data-tq-pending-ids": w.ids.join(" ") } : {})} name={w ? w.label : came.label}
                   title={came.title || came.label} icon={came.icon || false} onClick={came.onOpen} {...(w ? previewProps(w) : {})} />)(chipsWaiting.find((c) => c.came))}

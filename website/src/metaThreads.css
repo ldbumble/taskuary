@@ -7,6 +7,7 @@
 .tq-mt-chat .tq-aui-viewport { --tq-vp-top: 24px; padding-inline: var(--mid); } .tq-mt-chat .tq-aui-footer { padding: 10px var(--mid) 14px; }
 .tq-mt-chat .tq-conv:has(> .tq-mt-hello) { flex: 1; display: flex; flex-direction: column; } .tq-mt-chat .tq-sheet:has(.tq-mt-hello) { flex: 1; }
 .tq-mt-chat .tq-aui-own { margin-bottom: 26px; } .tq-mt-start { margin: 4px 0 24px; } .tq-mt-start .tq-mt-words { margin-bottom: 10px; }
+.tq-mt-chat .tq-box-seat[inert] { opacity: .6; filter: grayscale(1); }
 .tq-mt-hello { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
 .tq-mt-hello h2 { margin: 0; font: 600 28px/1.2 'Space Grotesk', 'IBM Plex Sans', sans-serif; letter-spacing: -.01em; text-wrap: balance; } .tq-mt-hello p { margin: 8px 0 0; font-size: 15px; color: var(--tq-muted, #6e685f); text-wrap: balance; }
 .tq-mt-end { display: flex; gap: 14px; align-items: baseline; font-size: 13px; color: var(--tq-muted, #6e685f); }

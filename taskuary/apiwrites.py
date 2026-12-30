@@ -150,9 +150,9 @@ def call(t: str, cfg: dict, key: str, method: str, path: str, body=None, params:
     if body is not None: kw['data' if s.get('write_as') == 'form' else 'json'] = body
     r = apireads.sent(s, requests.request, m, apireads.url_of(t, cfg, path, base), write=True, **kw)
     if t == 'gohighlevel' and r.status_code == 403 and 'WORKFLOW_API_NOT_ENABLED_FOR_LOCATION' in r.text:
-        raise RuntimeError('HighLevel has not enabled the workflow API for this sub-account. Signing in again will not enable it.')
+        raise apireads.no(r, 'HighLevel has not enabled the workflow API for this sub-account. Signing in again will not enable it.')
     if t == 'make' and bare.endswith('/run') and (r.status_code == 408 or r.status_code >= 500):
-        raise RuntimeError(f'Make answered {r.status_code} before the run ended - it may still be running: read {bare[:-4]}/logs before it is run again')
+        raise apireads.no(r, f'Make answered {r.status_code} before the run ended - it may still be running: read {bare[:-4]}/logs before it is run again')
     if r.status_code >= 300 or apireads.refused(s, r): raise apireads.answered(s, apireads.auth_of(s, cfg), r, s.get('write_scope') or 'write access')
     try: j = r.json()
     except ValueError: return r.text

@@ -289,28 +289,30 @@ def shared_signin(url) -> bool:
     "Is `url` on a sign-in site a read card shares with other services (its `via`), with no address of its own to say which it signs in to?"
     from . import connectorcatalog as cat
     return '?' not in str(url or '') and any(_on(url, (c.get('reads') or {}).get('via') or ()) for c in cat.cards())
-def connected_tools(store, tid, url) -> str:
-    """Suggest tools in this task's profile. A name match never grants access or selects a credential."""
-    from . import connectorcatalog as cat, docsync, connectorops, signin
+def serves(kind: str, url, place: dict = None) -> bool:
+    "Is `url` (an address, or a service's name) connector type `kind`'s own - by its name, its hosts, or where a card of it points (`place`)."
+    from . import connectorcatalog as cat, connectorops, signin
     value = str(url or '').strip().lower()
-    if not value: return ''
+    if not value: return False
     host = _site(value if '://' in value else 'https://' + value)
     domain = signin.registrable(host).split('.')[0] if host and '.' in host else ''
-    matches = []
-    for c, tools in docsync.tool_cards(store, tid):
-        if cat.signed_out(c): continue
-        spec = cat.by_type(c['Type']) or {}
-        # A custom instance can have a domain unrelated to the product name.
-        place = docsync.place(c['Type'], docsync._cfg(c))
-        hosts = connectorops.hosts(c['Type'])
-        for key in ('host', 'server', 'url', 'base_url', 'instance_url', 'domain'):
-            if address := place.get(key):
-                if h := _site(address if '://' in address else 'https://' + address): hosts.add(h)
-        names = {str(n).lower() for n in (c['Type'], spec.get('title'), *spec.get('aliases', ())) if n}
-        if not (value in names or _on(value, hosts) or
-                (len(domain) >= 3 and any(domain == re.sub('[^a-z0-9]', '', n) for n in names))):
-            continue
-        matches.append(f"{spec.get('title') or c['Type']} (connector_id {c['ConnectorId']}): {', '.join(tools)}")
+    spec, hosts = cat.by_type(kind) or {}, connectorops.hosts(kind)
+    # A custom instance can have a domain unrelated to the product name.
+    for key in ('host', 'server', 'url', 'base_url', 'instance_url', 'domain'):
+        if address := (place or {}).get(key):
+            if h := _site(address if '://' in address else 'https://' + address): hosts.add(h)
+    names = {str(n).lower() for n in (kind, spec.get('title'), *spec.get('aliases', ())) if n}
+    return value in names or _on(value, hosts) or len(domain) >= 3 and any(domain == re.sub('[^a-z0-9]', '', n) for n in names)
+def serving(store, tid, url) -> list:
+    "[(card, its tools)] of task `tid`'s signed-in connections that serve `url`."
+    from . import connectorcatalog as cat, docsync
+    return [(c, tools) for c, tools in docsync.tool_cards(store, tid)
+            if not cat.signed_out(c) and serves(c['Type'], url, docsync.place(c['Type'], docsync._cfg(c)))] if str(url or '').strip() else []
+def connected_tools(store, tid, url) -> str:
+    """Suggest tools in this task's profile. A name match never grants access or selects a credential."""
+    from . import connectorcatalog as cat
+    matches = [f"{(cat.by_type(c['Type']) or {}).get('title') or c['Type']} (connector_id {c['ConnectorId']}): {', '.join(tools)}"
+               for c, tools in serving(store, tid, url)]
     if not matches: return ''
     return ('Use the available connection first: ' + '; '.join(matches) +
             '. Search find_tools by operation before using the browser or looking for email codes. Only if the browser is required, '

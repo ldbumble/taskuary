@@ -2,6 +2,11 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.46 - 2026-12-30
+
+- MetaChat leads a conversation, and five faults of the day are fixed
+- Walk me through my tasks stands only where nothing is up, and the voice choice is held by tests
+
 ## 0.5.1.45 - 2026-12-30
 
 - A signature stands inside the email's box, and MetaChat's panel is a picture

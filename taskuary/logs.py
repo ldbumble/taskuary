@@ -2,7 +2,7 @@
 ~/.taskuary/taskuary.log - so 'it crashed / nothing happened' is always diagnosable
 after the fact. Every API request, report run, connector test and ingest logs here.
 """
-import faulthandler, logging, os, sys, tempfile, threading
+import _thread, faulthandler, logging, os, sys, tempfile, threading
 from datetime import datetime
 from pathlib import Path
 from loguru import logger
@@ -78,7 +78,7 @@ def arm(home) -> None:
         f = open(p, 'w', encoding='utf-8')
         f.write(f"pid {os.getpid()}, started {datetime.now():%Y-%m-%d %H:%M:%S}, Python {sys.version.split()[0]} at {sys.executable}\n"); f.flush()
         _RUN[:] = [f, p, faulthandler.is_enabled()]; faulthandler.enable(file=f, all_threads=True)
-        stop = threading.Event(); _BEATS.append(stop); threading.Thread(target=_beat, args=(f, stop), daemon=True, name='freeze-watch').start()
+        stop = threading.Event(); _BEATS.append(stop); _thread.start_new_thread(_beat, (f, stop))          # ...not one of the app's own workers: its start-up counts those
     except OSError as e: logger.debug(f'the run marker was not written - {e}')
 
 

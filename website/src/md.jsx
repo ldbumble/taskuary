@@ -85,7 +85,8 @@ const A = ({ href, children }) => {
         else if (page) { e.preventDefault(); openAppLink(page); }
         else if (web) { e.preventDefault(); setErr(""); setSaved("opening in the task's browser…"); browse(String(href).trim()).then(() => setSaved(""), (x) => { setSaved(""); setErr(x.message); }); }
         else if (pdf) { e.preventDefault(); setView((v) => !v); }
-        else if (file) { e.preventDefault(); setErr(""); setSaved(""); saveFile({ url: raw }).then(setSaved, (x) => setErr(x.message)); }
+        else if (file) { e.preventDefault(); setErr(""); setSaved(""); // ...in a browser its own download took it, and said nothing beside a link that stays as it was: "nothing opened" (the eleventh new user, 2026-12-31)
+          saveFile({ url: raw }).then((x) => setSaved(x || "in your browser's downloads"), (x) => setErr(x.message)); }
       }}>
       {children}
     </a>

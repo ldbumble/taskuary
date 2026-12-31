@@ -42,7 +42,7 @@ def tg_test(store, c) -> str:
     it is a LISTENING marker only, never an admit-everything: a bot is public, and anyone
     who finds it can message it. Chats announce themselves in getUpdates and are registered
     OFF under Sources with their chat id; only the ones the owner flips on become work."""
-    if not c.get('Secret'): raise RuntimeError('no bot token saved - paste the token @BotFather gave you under Credentials')
+    if not c.get('Secret'): raise RuntimeError('no bot token saved - paste the token @BotFather gave you under Sign-in')
     me = tg(c['Secret'], 'getMe')
     # the bot's handle is part of who the owner is on Telegram (About you reads it back)
     if me.get('username'): store.merge_connector_config(c['ConnectorId'], {'bot_username': me['username']})

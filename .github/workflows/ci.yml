@@ -225,6 +225,23 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: rule-checks, path: website/rule-checks.json, retention-days: 7 }
 
+  card-motion:
+    # EVERY ROW OF A CONNECTION'S CARD OPENS AND CLOSES (the owner, 2026-12-31: "Is there a way to make sure that every animation is like opens and closes correctly?"):
+    # fifteen kinds of card, each row pressed open and shut with the page read on every frame (website/browser/card-motion.mjs; --all there does the whole catalogue)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with: { node-version: "22" }
+      - run: pip install -e .[dev]
+      - run: npm ci
+        working-directory: website
+      - run: node browser/card-motion.mjs
+        working-directory: website
+
   docker:
     if: inputs.release_candidate || startsWith(github.event.head_commit.message, 'Release ') || github.event_name != 'push'
     # proves the image builds, serves the UI, persists across restart, and the

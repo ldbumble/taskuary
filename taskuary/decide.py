@@ -82,7 +82,7 @@ def ask(key: str, state: str, questions: dict, timeout: int = 20, kind: str = 't
     p = provider(kind)
     if not p: raise RuntimeError(f'{kind!r} is not a decision model')
     who = p.get('maker') or kind
-    if not key: raise RuntimeError(f'no {who} API key saved - paste one under Credentials')
+    if not key: raise RuntimeError(f'no {who} API key saved - paste one under Sign-in')
     # Every OTHER hosted call in the app is scrubbed at one seam - llm.build_llm wraps the brain it
     # returns (_Scrubbed). This road does not go through it, so it scrubs at its own door: a report
     # that came back carrying a password must not post one to a third party just because the thing

@@ -19,6 +19,7 @@ import { publishFirstRun, readFirstRun } from "./firstRunState.js";
 import { BORDER, DIM, FAINT, INK, PANEL, RISE } from "./theme.jsx";
 import { Choices } from "./ui.jsx";
 import { ChannelDetail, ConnCard, OpenCard, connCardOf } from "./ConnectorsView.jsx";
+import { LAND } from "./CardRows.jsx";
 import { CliLogin, useCliSetup } from "./cliSetup.jsx";
 import { focusOf } from "./firstRunFocus.js";
 import FirstRunAbout from "./FirstRunAbout.jsx";
@@ -101,7 +102,7 @@ function Light({ root, card, canvas, still = false, onShown }) {
 // THE SHELF'S GRID FITS ITS OWN WIDTH, NOT THE WINDOW'S (the owner, 2026-11-03: "the cards are laid out really weird. fix it depending on the
 // screen size"): as many ~240px columns as the shelf holds (three in setup's column, one on a phone), every row as tall as the tallest card
 const SetupGrid = ({ children }) => (
-  <Box data-tq-setup-grid="" sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gridAutoRows: "1fr", gap: 1.5 }}>{children}</Box>
+  <Box data-tq-setup-grid="" sx={{ ...LAND, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gridAutoRows: "1fr", gap: 1.5 }}>{children}</Box>
 );
 
 // a shelf's cards in the grid: the first five and More where `more` names it, else all of them
@@ -714,11 +715,11 @@ ${fix.detail || ""}`, screen: "Setup",
   const named = canvas ? shown.label : litCard ? litCard.title : [...fixRow, ...navShown.map((m) => ({ id: `setup:${m.id}`, ...VERB[m.id] }))].find((v) => v.id === litId)?.label;
   // ...one at work, or waiting on his browser, says so itself: the shelf's "pick its card" stood over it
   const wrong = !!(cardSays.bad || err || problem);
-  if (canvas && open && !shown.label && !wrong && !doneOf(st, q)) line = cardSays.busy ? "" : `Follow the steps on ${conn.Name} below.`;
+  if (canvas && open && !shown.label && !wrong && !doneOf(st, q)) line = cardSays.busy ? "" : `Connect ${conn.Name} below.`;
   // an open setup says what to do on it; any line that does not name the lit control yet ends by naming it
   // ...a card's full setup is read from its top: its lit button is below what the screen shows, so the line names no button there
   if (!busy && !cardSays.busy && !wrong && !fix && !aiErr && canvas && open && conn && shown.label)
-    line = !open.simple ? `Follow the steps on ${conn.Name} below.` : shown.off ? `Fill in ${conn.Name} below, then press ${shown.label}.` : `Press ${shown.label} on ${conn.Name} below.`;
+    line = !open.simple ? `Connect ${conn.Name} below.` : shown.off ? `Fill in ${conn.Name} below, then press ${shown.label}.` : `Press ${shown.label} on ${conn.Name} below.`;
   else if (line && named && !line.includes(named) && !wrong && !(open && !open.simple))
     line = `${line} ${litCard ? `Pick ${named}.` : `Press ${named}.`}`;
   // ...a sign-in that stopped is that, never the check's three instructions in red (the owner's new machine, 2026-12-30)

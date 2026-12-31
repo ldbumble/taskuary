@@ -123,7 +123,7 @@ def github_discover(store, c: dict, actor='owner') -> dict:
     """A PAT is ALL the config: authenticate, list reachable repos, add each as a source
     (they become the Board's repo choices) and write the repo map into SOUL.md."""
     tok = c.get('Secret')
-    if not tok: raise RuntimeError('no PAT saved yet - paste one under Credentials')
+    if not tok: raise RuntimeError('no PAT saved yet - paste one under Sign-in')
     u = requests.get('https://api.github.com/user', headers=gh_headers(tok), timeout=20)
     u.raise_for_status()
     # who the PAT is: kept on the card so About you can say it without another API call
@@ -184,18 +184,28 @@ def _slack(tok, method, post=False, **params):
 ACTOR_DISCOVER = 'connector-test'
 
 
-from .say import plain_failure      # ONE ROAD FOR A FAILURE'S WORDS (say.py): a card's Test, the bell, the evening report
+from .say import TROUBLE, failure, plain_failure      # ONE ROAD FOR A FAILURE'S WORDS (say.py): a card's Test, the bell, the evening report
 
 def plain_error_text(raw, signin: bool = False) -> str:
     """A stored LastError (kept raw for problems.lapsed) in the words a fresh Test failure gets - '' for none."""
     return plain_failure(RuntimeError(raw), signin) if raw else ''
 
+def _ms_signin(c: dict) -> bool:
+    from .msauth import is_user
+    try: return c.get('Type') in ('outlook', 'teams') and is_user(_cfg(c))
+    except ValueError: return False
+
 def card_error(c: dict) -> str:
     """A card's last error in words - the one road the card, the bell and the evening report read it by."""
-    from .msauth import is_user
-    try: signin = c.get('Type') in ('outlook', 'teams') and is_user(_cfg(c))
-    except ValueError: signin = False
-    return plain_error_text(c.get('LastError'), signin)
+    return plain_error_text(c.get('LastError'), _ms_signin(c))
+
+def card_trouble(c: dict, st: str = '') -> dict | None:
+    """What stands in this card's way, for the note at its top: {kind, title, line} - None when nothing does. `st` is its state
+    (connectorcatalog.state): a sign-in the system turned down is 'signin' whatever words its refusal came in."""
+    if not c.get('LastError') and st != 'signed_out': return None
+    kind, line = failure(RuntimeError(str(c.get('LastError') or '')), _ms_signin(c)) if c.get('LastError') else ('signin', '')
+    if st == 'signed_out' and kind in ('key', 'other', 'signin'): kind = 'signin'
+    return {'kind': kind, 'title': TROUBLE[kind], 'line': line}
 
 class DraftStore:
     """The store as a card's Test sees it while the values on screen are not saved yet (2026-10-30, the owner: "a connection's Test can
@@ -289,7 +299,7 @@ def test_connector(store, cid: int, draft: dict | None = None) -> dict:
                       + (f" · {d['unreachable']} removed (this token cannot see them)" if d.get('unreachable') else '')
                       + ' · repo map written to SOUL.md')
         elif c['Type'] == 'slack':
-            if not c.get('Secret'): raise RuntimeError('no bot token saved - paste an xoxb- token under Credentials')
+            if not c.get('Secret'): raise RuntimeError('no bot token saved - paste an xoxb- token under Sign-in')
             a = _slack(c['Secret'], 'auth.test')
             detail = f"authenticated as {a.get('user')} in {a.get('team')}"
             # its own workspace, kept: its members are known like Teams' own organisation (slack_own_team)
@@ -553,7 +563,7 @@ def test_connector(store, cid: int, draft: dict | None = None) -> dict:
         from . import deps
         e = deps.missing(e, c.get('Name') or c['Type']) or e        # a missing package said as one, whichever card's import met it
         store.touch_connector(cid, str(e))
-        out = {'ok': False, 'ms': int((time.time() - t0) * 1000), 'detail': plain_failure(e)}
+        out = {'ok': False, 'ms': int((time.time() - t0) * 1000), 'detail': (said := failure(e))[1], 'kind': said[0], 'title': TROUBLE[said[0]]}
         # a failure the owner fixes in the OS (macOS privacy consent) carries the structured
         # half too - which pane, which host - so the card can offer the button, not a paragraph
         if getattr(e, 'setup', None): out['setup'] = e.setup

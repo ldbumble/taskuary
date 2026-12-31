@@ -157,7 +157,7 @@ class DeviceFlowTests(unittest.TestCase):
         self.assertEqual([x for x in on if 'Transcript' not in x[1]['scope']], [(url, ask('outlook')), (url, ask('teams'))])      # ...and is still, byte for byte
         self.assertEqual([x for x in on if 'Transcript' in x[1]['scope']], [(url, {**ask('teams'), 'scope': f'offline_access {meetings.SCOPES}'})])
         poll(refuse=True); err = s.get_connector(ids['teams'])['LastError']
-        self.assertIn('approval link under Inbound', err); self.assertFalse(msauth.lapsed(err))
+        self.assertIn('approval link under What becomes work', err); self.assertFalse(msauth.lapsed(err))
         for sc in ('Transcript', 'OnlineMeetings'): self.assertNotIn(sc, msauth.SCOPES + msauth.TEAMS_SCOPES + msauth.TEAMS_CHAT + msauth.BASE_SCOPES)
 
     def test_two_polls_sharing_a_refresh_token_mint_once(self):

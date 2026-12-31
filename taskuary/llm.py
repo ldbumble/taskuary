@@ -1778,7 +1778,7 @@ def make_llm(t, cfg: dict, key: str):
     if effort: cfg = {**cfg, 'model': m}
     if t not in EFFORT_TAKERS: effort = ''
     if t == 'chatgpt': return _chatgpt_llm(cfg, key)
-    if not key and t != 'ollama': raise RuntimeError('no API key saved - paste one under Credentials')
+    if not key and t != 'ollama': raise RuntimeError('no API key saved - paste one under Sign-in')
     if t == 'anthropic':
         import anthropic
         cli = anthropic.Anthropic(api_key=key)

@@ -96,7 +96,7 @@ def meeting(id, title, start, end=None, people=(), link=None, **kw) -> dict:
 # learn.microsoft.com: onlinemeeting-list-transcripts, calltranscript-get, onlinemeeting-get. The calendar says which meetings ended, the join
 # link finds the online meeting (/me with a sign-in, /users/{id} with a company app), and its transcripts are read one by one.
 SCOPES = 'Calendars.Read OnlineMeetings.Read OnlineMeetingTranscript.Read.All'
-APPROVE = "your Microsoft 365 admin approves reading meeting transcripts once, with the approval link under Inbound on the Teams card"
+APPROVE = "your Microsoft 365 admin approves reading meeting transcripts once, with the approval link under What becomes work on the Teams card"
 TRANSCRIPTS_OFF = ('your organisation has transcript access for apps switched off - a Teams admin turns it on in the Teams admin center: '
                    'Meetings, Meeting settings, Transcript API access, Microsoft Graph access')
 NO_POLICY = ('the company app has no application access policy - a Teams admin grants it one with New-CsApplicationAccessPolicy and '

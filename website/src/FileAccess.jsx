@@ -4,7 +4,7 @@
 import React, { useState } from "react";
 import { Box, Checkbox, FormControlLabel, Typography } from "@mui/material";
 import api from "./api";
-import { BORDER, DIM, INK, PANEL2 } from "./theme.jsx";
+import { DIM, INK } from "./theme.jsx";
 
 export const ALLOW_FILES = "Allow saving files";
 export const MS_FILES_HINT = "Signs in again asking Microsoft for one more permission, Files.ReadWrite, so Share can save a result to a Taskuary folder in your OneDrive. Off: Taskuary never asks for it.";
@@ -31,7 +31,7 @@ export function GoogleFiles({ conn, cfg, reload }) {
     catch (e) { setErr(e?.response?.data?.detail || "Google could not be asked - try again."); }
   };
   return (
-    <Box data-tq-google-files="" sx={{ mb: 2, p: 1.25, border: `1px solid ${BORDER}`, borderRadius: 2, bgcolor: PANEL2, display: "flex", flexDirection: "column", gap: 0.5 }}>
+    <Box data-tq-google-files="" sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
       <AllowFiles checked={cfg.allow_files} onChange={flip} disabled={!can}
         hint={can ? G_FILES_HINT : "Needs the Google sign-in first - Sign in with Google, above"} />
       {went && <Typography variant="caption" sx={{ color: DIM }}>Finish in the Google tab, then come back - this card reads it again.

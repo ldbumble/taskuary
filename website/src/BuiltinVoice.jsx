@@ -1,9 +1,17 @@
 import React, { useEffect, useState } from "react";
 import { Alert, Box, Button, MenuItem, TextField, Typography } from "@mui/material";
+import MicNoneIcon from "@mui/icons-material/MicNone";
+import { CardHead, CardRows, useRows } from "./CardRows.jsx";
+import { DIM } from "./theme.jsx";
 import { Crumb, MicButton, useVoiceReady } from "./ui.jsx";
 import { browserRecogniser } from "./dictation.js";
 import { chooseVoice, voiceChoice } from "./voiceChoice.js";
 import api from "./api";
+
+function TestMic({ onActive, onInterim, ...props }) {
+  useEffect(() => () => { onActive(false); onInterim(""); }, [onActive, onInterim]);
+  return <MicButton {...props} onActive={onActive} onInterim={onInterim} />;
+}
 
 export default function BuiltinVoice({ onBack }) {
   const voice = useVoiceReady();
@@ -26,32 +34,41 @@ export default function BuiltinVoice({ onBack }) {
     try { chooseVoice(value); setChoice(value); setError(""); }
     catch { setError("This window could not save the microphone choice. Allow site storage and try again."); }
   };
-  return <Box sx={{ p: 3, maxWidth: 720 }} data-tq-builtin-voice>
-    <Crumb onBack={onBack} label="Windows / browser voice" />
-    <Typography variant="h6" sx={{ my: 2 }}>Built-in dictation</Typography>
-    <Typography sx={{ mb: 2 }}>Use Windows voice typing (the bar Win+H opens, typing into the box) or this browser's speech service for live microphone dictation. No API key or additional voice provider is needed. Windows and browser speech may send audio to their own online services. This choice applies to microphone buttons in this browser or Taskuary window; voice-note files keep their existing transcription settings.</Typography>
-    <Typography sx={{ mb: 2 }}>
-      Windows: {!voice ? "checking" : voice.builtin ? "voice typing (Win+H) on this computer" : "unavailable here"}.
-      {" "}Browser: {browser ? "API available; test below to check its service" : "unavailable in this window; try an Edge or Chrome tab"}.
-    </Typography>
-    <TextField select fullWidth label="Microphone provider" value={choice} disabled={active || !voice}
-      onChange={(e) => select(e.target.value)}>
-      <MenuItem value="auto">Automatic</MenuItem>
-      <MenuItem value="windows" disabled={!voice?.builtin}>Windows speech recognition</MenuItem>
-      <MenuItem value="browser" disabled={!browser}>Browser speech recognition</MenuItem>
-    </TextField>
-    <Typography sx={{ my: 2 }}>Selecting Windows or Browser uses only that service, even if a voice AI card is connected. Automatic uses a connected voice card first, then Windows voice typing on this computer, then this browser's speech.</Typography>
-    {error && <Alert severity="error">{error}</Alert>}
-    <Button onClick={check} disabled={active || checking || !voice}>{checking ? "Checking availability…" : "Check availability again"}</Button>
-    {choice === "auto" ? <Alert severity="info">Choose Windows or Browser above to test built-in dictation.</Alert> : <>
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1, my: 2 }}>
-        <MicButton key={choice} onText={(line) => setText((old) => old ? `${old} ${line}` : line)}
-          onInterim={setInterim} onActive={setActive} />
-        <Typography>Press the mic, speak a sentence, then press stop. Test words stay here.</Typography>
-      </Box>
-      <TextField fullWidth multiline minRows={3} label="Microphone test" value={text} onChange={(e) => setText(e.target.value)} />
-      {interim && <Typography sx={{ mt: 1 }}>{interim}</Typography>}
-    </>}
-    <Typography sx={{ mt: 2 }}>If Windows cannot listen, check Windows Settings → Privacy &amp; security → Speech (Online speech recognition) and Microphone (desktop app access). In a browser, allow microphone access for this page.</Typography>
+  const at = useRows("pick"), name = { auto: "Automatic", windows: "Windows", browser: "This browser" }[choice];
+  const found = !voice ? null : [voice.builtin && "Windows voice typing", browser && "this browser's speech"].filter(Boolean);
+  return <Box sx={{ maxWidth: 760, mx: "auto" }} data-tq-builtin-voice>
+    <Crumb section="Connections" onBack={onBack} />
+    <CardRows at={at} head={<CardHead logo={<Box sx={{ width: 30, height: 30, borderRadius: 2, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", bgcolor: "var(--tq-inset, #e9e3d8)", color: DIM }}><MicNoneIcon sx={{ fontSize: 17 }} /></Box>}
+      name="Windows / browser voice" dot={found?.length ? "var(--tq-success, #47654a)" : "var(--tq-muted, #cfc7b8)"}
+      state={!found ? "Checking what is here…" : found.length ? `Here: ${found.join(" and ")}` : "Neither is here. Try an Edge or Chrome tab"}
+      desc="Dictation with no key and no other provider: Windows voice typing (the bar Win+H opens, typing into the box) or this browser's own speech service. Both may send audio to their own online services." />}
+      rows={[
+        { id: "pick", label: "What listens", value: name, body: <>
+          <TextField select size="small" label="Microphone provider" value={choice} disabled={active || !voice} onChange={(e) => select(e.target.value)} sx={{ width: 320, maxWidth: "100%", mt: 0.75 }}>
+            <MenuItem value="auto">Automatic</MenuItem>
+            <MenuItem value="windows" disabled={!voice?.builtin}>Windows speech recognition</MenuItem>
+            <MenuItem value="browser" disabled={!browser}>Browser speech recognition</MenuItem>
+          </TextField>
+          <Typography sx={{ color: DIM, fontSize: 13, lineHeight: 1.5, mt: 1, maxWidth: 560 }}>{choice === "auto"
+            ? "Your connected voice card first, then Windows voice typing on this computer, then this browser's speech."
+            : "Only this one listens, even with a voice card connected."}</Typography>
+          <Typography sx={{ color: DIM, fontSize: 13, lineHeight: 1.5, mt: 0.75, maxWidth: 560 }}>For the microphone buttons in this window. Voice notes keep their own settings.</Typography>
+          {error && <Alert severity="error" sx={{ mt: 1.5 }}>{error}</Alert>}
+        </> },
+        { id: "try", label: "Try it", body: choice === "auto"
+          ? <Typography sx={{ color: DIM, fontSize: 13, lineHeight: 1.5 }}>Pick Windows or Browser above to try it here.</Typography>
+          : <>
+            <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1.25 }}>
+              <TestMic key={choice} onText={(line) => setText((old) => old ? `${old} ${line}` : line)} onInterim={setInterim} onActive={setActive} />
+              <Typography sx={{ color: DIM, fontSize: 13 }}>Press the mic, say a sentence, then press stop. The words stay here.</Typography>
+            </Box>
+            <TextField fullWidth multiline minRows={3} label="Microphone test" value={text} onChange={(e) => setText(e.target.value)} />
+            {interim && <Typography sx={{ mt: 1, color: DIM, fontSize: 13 }}>{interim}</Typography>}
+          </> },
+        { id: "help", label: "If it can't hear you", body: <>
+          <Typography sx={{ color: DIM, fontSize: 13, lineHeight: 1.5, maxWidth: 600, mb: 1.25 }}>In Windows Settings, under Privacy &amp; security, turn on Speech (Online speech recognition) and Microphone (desktop app access). In a browser, allow the microphone for this page.</Typography>
+          <Button size="small" variant="outlined" onClick={check} disabled={active || checking || !voice}>{checking ? "Checking…" : "Check again"}</Button>
+        </> },
+      ]} />
   </Box>;
 }

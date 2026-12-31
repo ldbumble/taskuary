@@ -916,8 +916,9 @@ export function AssistantThread({ task, onAsked, onStop, selectionRef, attachmen
     // ...his wheel up lets go of the bottom at once (chatStream.wheelLetsGo)
     const touch = () => { mine(); pressAt.current = -Infinity; if (g.yield()) was = v.scrollTop; };
     const wheel = (e) => { touch(); if (wheelLetsGo(v, e)) stick.current = false; };
-    const place = () => { v.scrollTop = openAt(v, el, key); stick.current = atChatBottom(v); was = v.scrollTop; foot.current = footOf(v, Infinity); last.current = lastRow(el);
-      const r = openRow(el, key); opened = r ? at(r) : null; };
+    const place = () => { const first = listNow.current?.startAtBeginning;
+      v.scrollTop = openAt(v, el, key, first); stick.current = atChatBottom(v); was = v.scrollTop; foot.current = footOf(v, Infinity); last.current = lastRow(el);
+      const r = openRow(el, key, first); opened = r ? at(r) : null; };
     const on = () => { const by = v.scrollTop - held; stick.current = heldAtEnd(stick.current, { view: v, was, own: performance.now() - used < 1500 }); was = v.scrollTop; foot.current = footOf(v, foot.current);
       // ...rows drawn and the chat not placed round them yet (`fresh`): what he was reading is first put where his own scroll alone carries it
       // (`held`: where the view stood when the mark was last true - the chat's own scroll to keep it is none of his), and only then is the row

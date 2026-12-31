@@ -208,7 +208,9 @@ product: fix the code, never the test.
    the words he approved; a turn that ends without that, its run stopped or not, reads not confirmed with Check, which hands its agent the read and never a
    second Post (the owner's written OK, 2026-12-13: "press post should say posting and then check if it went then status should be posted"; 2026-12-15, of the label kept with a shimmer: "that rule was not about words but about the backend process that it should only run once"). A failed execution stays on
    its card, with the way past it. His no is told to the agent as his own. His one press on a letter that says it
-   moves the task moves it, then sends; his no moves nothing (the owner, 2026-11-27: "yes do all 10").
+   moves the task moves it, then sends; his no moves nothing (the owner, 2026-11-27: "yes do all 10"). In MetaChat, typed or spoken,
+   his words are that press for an email he was shown there, as it stands: sent, or put down (the owner, 2026-12-31: "yes on send that
+   one espeically with voice yes"; "forget that email yes it should mean ignore"). Nothing else is pressed by words.
 3. **Wake.** An action card the agent raised holds it at that call until he settles it - pressed, dismissed or
    passed by (the owner, 2026-12-01: "for action cards or approval cards it can hold up writing until
    that's clear then move on") - by his line, or by a message somebody else writes on the task: either sets the card aside

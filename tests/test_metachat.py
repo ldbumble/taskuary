@@ -757,6 +757,65 @@ def test_a_refusal_is_the_models_to_answer_and_never_a_line_of_ours(w, kind):
     assert said(c)[-1] == ('assistant', 'I could not do that one.')
 
 
+def waits(s, c, tid):
+    "An email that waits, brought up before him; -> its review."
+    from taskuary import metawalk
+    rid = email(s, c, tid, 'gail@northwind.example', '09:00'); assert metawalk.bring_up(s, tid=tid, why='Gail waits for the agenda.'); return rid
+@pytest.fixture
+def pressed(monkeypatch):
+    "The card's own press, its mailbox connected: what was pressed, and nothing leaves."
+    from taskuary import card
+    got = []; monkeypatch.setattr(card, 'presses', lambda *a, **k: ('approve', 'reject'))
+    monkeypatch.setattr(card, 'press', lambda store, rid, verb, *a, **k: (got.append((rid, verb)), {'ok': True, 'did': 'Sent to Gail.' if verb == 'approve' else 'Dismissed.', 'out': {}})[1]); return got
+
+
+@pytest.mark.parametrize('kind, verb', [('approve', 'approve'), ('not_ours', 'reject')])
+def test_the_email_he_was_shown_is_sent_or_put_down_at_his_word(w, pressed, kind, verb):
+    "The owner, 2026-12-31: 'yes on send that one espeically with voice'; 'forget that email ... should mean ignore'. What the line means is the model's to read."
+    s, c = w; tid = task(s, 'Offsite'); rid = waits(s, c, tid); told = []; ai = brain(does(kind, on=metachat.task_ref(tid)), 'Done.')
+    metachat.turn(s, 'l1', 'that one, as we said', llm=lambda system, user, **kw: told.append(user) or ai(system, user, **kw))
+    assert pressed == [(rid, verb)] and 'Done.' in [r.get('text') for r in read(c)['talk']] and ('Sent to Gail.' if verb == 'approve' else 'Dismissed.') in told[1]
+    metachat.turn(s, 'l2', 'and that', llm=brain(does(kind), 'Done.'), at=read(c)['walk']['focus']); assert pressed[1:] == [(rid, verb)], 'one that names nothing is what stands before him'
+
+
+def test_an_email_he_was_not_shown_or_that_changed_since_is_never_sent_by_word(w, pressed):
+    s, c = w; tid = task(s, 'Offsite'); rid = email(s, c, tid, 'gail@northwind.example', '09:00'); ref = metachat.task_ref(tid)
+    for n in range(2):
+        told = []; ai = brain(does('approve', on=ref), 'Here it is first.')
+        metachat.turn(s, f'l{n}', 'send it', llm=lambda system, user, **kw: told.append(user) or ai(system, user, **kw)); assert not pressed and 'have not been shown that email as it stands now' in told[1]
+        from taskuary import metawalk
+        if not n: metawalk.bring_up(s, tid=tid, why='x'); s._exec("UPDATE review SET DraftText=DraftText||' PS' WHERE ReviewId=?", (rid,))
+
+
+def test_no_word_of_his_presses_what_is_no_email(w, pressed):
+    "A payment, a merge or a command said yes to is still its own button's."
+    s, c = w; tid = task(s, 'Pay Payworth'); rid = s.add_review({'TaskId': tid, 'Kind': 'action', 'Status': 'pending', 'DraftText': 'pay'})
+    from taskuary import metawalk
+    metawalk.bring_up(s, tid=tid, why='x'); metachat.turn(s, 'l1', 'yes do it', llm=brain(does('approve', on=metachat.task_ref(tid)), 'That one is yours to press.')); assert not pressed
+
+
+def test_an_agent_he_set_going_here_is_spoken_of_when_it_is_back_and_once(w):
+    "Told 'it is under way', he was never told it was done; it had been, within the minute."
+    from taskuary import metawalk
+    s, c = w; tid = task(s, 'Badges'); metachat.turn(s, 'l1', 'badges for both', llm=brain(call(tid, 'x'))); heard = []
+    def ai(system, user, **kw): heard.append(user); return 'The badges are ordered.'
+    assert metawalk.returned(s, tid, ai) and 'BACK JUST NOW' in heard[0] and 'Badges' in heard[0] and 'The badges are ordered.' in json.dumps(read(c)['talk'])
+    assert not metawalk.returned(s, tid, ai) and len(heard) == 1, 'once for his words'
+    other = task(s, 'Nothing of his here'); assert not metawalk.returned(s, other, ai)
+
+
+def test_an_agent_that_is_back_never_speaks_over_what_waits_before_him(w):
+    from taskuary import metawalk
+    s, c = w; tid, on = task(s, 'Badges'), task(s, 'Offsite'); metachat.turn(s, 'l1', 'badges for both', llm=brain(call(tid, 'x'))); waits(s, c, on); n = len(read(c)['talk'])
+    assert not metawalk.returned(s, tid, lambda *a, **k: pytest.fail('asked')) and len(read(c)['talk']) == n
+
+
+def test_the_coordinator_reads_an_agents_whole_chat(w):
+    s, c = w; tid = task(s, 'Offsite'); from taskuary import lookout
+    with mock.patch.object(lookout, 'transcript', return_value='OWNER: book it\nAGENT: Booked the hall for the 4th.'): got = concierge.read_op(s, 'task.read', {'ref': metachat.task_ref(tid)})
+    assert 'Booked the hall for the 4th.' in got and 'its agent: not working now' in got and concierge.read_chars('task.read') > len(got)
+
+
 def test_a_decision_of_nothing_is_only_what_it_said(w):
     s, c = w; metachat.turn(s, 'l1', 'thanks', llm=brain('Any time.\nDECIDE: ' + json.dumps({'verb': 'none'}))); assert said(c)[-1] == ('assistant', 'Any time.')
 

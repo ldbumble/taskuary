@@ -3066,9 +3066,10 @@ def know(store, q: str) -> str:
 
 
 # what a look-up's answer may run to in the turn: pipe.read holds a whole rail section and cuts itself, saying what it left out
+TASK_CHAT = 20000        # the newest of a task's own chat that task.read carries
 def read_chars(kind: str) -> int:
     from .lookups import RAIL_READ_CHARS
-    return RAIL_READ_CHARS + 600 if kind == 'pipe.read' else 6000
+    return RAIL_READ_CHARS + 600 if kind == 'pipe.read' else TASK_CHAT + 6000 if kind == 'task.read' else 6000
 
 
 def look_rounds(store, item: dict | None, call: dict | None, ask, rounds: int = READ_ROUNDS, may=None, on_read=None) -> tuple:
@@ -3200,6 +3201,10 @@ def read_op(store, kind: str, params: dict) -> str:
                        f"{_cut(msg.get('Subject') or '', 120)} - {_cut(msg.get('BodyText') or '', 400)}")
         for c in (store.list_comments(tid) or [])[-8:]:
             out.append(f"  {c.get('Actor')} ({c.get('ActorType')}) {str(c.get('CreatedAt') or '')[:16]}: {_cut(c.get('Body') or '', 500)}")
+        # ...AND ITS WHOLE CHAT, its agent's words, calls and cards in order (the owner, 2026-12-31: it "should be able to see the status/full transcript of all the sub agents")
+        from . import general, lookout
+        out.append(f"its agent: {'working now' if general.working(store, tid) else 'not working now'}")
+        if chat := lookout.transcript(store, tid, TASK_CHAT): out.append(f'its chat, oldest first:{NEWLINE}{chat}')
         return NEWLINE.join(out)
     # THE APP, INDEXED (search.places): the candidates and the link each opens - the model links the one that fits
     if kind == 'app.find':

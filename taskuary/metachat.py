@@ -440,6 +440,28 @@ def buttons_of(store, tid: int) -> list:
 def _aloud(store, tid: int) -> str: return f". Its buttons: {', '.join(names)}" if (names := buttons_of(store, tid)) else ''
 
 
+PRESSES = {'approve': 'approve', 'not_ours': 'reject'}          # ...the decisions that are his own press on an email, said: "send that one", "forget that email"
+def _by_word(store, kind: str, on: dict | None, before: int | None):
+    """HIS WORDS PRESS THE EMAIL HE WAS SHOWN (the owner, 2026-12-31: "yes on send that one espeically with voice", and "forget that email ... should mean ignore"). What he means
+    is the coordinator's to read; the press is the card's own (card.press). Held in code, as mail it read may be a stranger's: only on a line he typed, only an email, and a Send
+    only as this conversation drew it to him - changed since, it is shown again. None where no email waits: what else a decision does is its own button's."""
+    from . import concierge, metawalk
+    op, tid = _OP.get(), int((on or {}).get('tid') or 0) or (before if not on else 0)
+    d = next((d for d in decisions_of(store, tid) if d['kind'] == APPROVAL and len(d['rids']) == 1), None) if op and _params(op)['text'] and tid else None
+    if not d or next(iter(card.his(store, tid)))['kind'] != card.SEND: return None
+    rid = d['rids'][0]; rv = store.get_review(rid) or {}
+    if kind == 'approve':
+        if 'approve' not in card.presses(store, rv): return None
+        if not metawalk.drew(store, d): raise concierge.CallMiss(f'{d["ref"]}: they have not been shown that email as it stands now, so it was not sent. `next` with its row shows it')
+    got = card.press(store, rid, PRESSES[kind])
+    if not got['ok']: raise concierge.CallMiss(f'{d["ref"]}: {got["did"]}')
+    store.audit('review', rid, 'by_word', 'owner', detail={'line': _params(op)['text'][:500], 'press': kind})
+    what = got['did'] or ('Sent.' if kind == 'approve' else 'Dismissed.')
+    if (b := _BRIEF.get()) is not None: b.setdefault('did', []).append(f'the email on "{d["title"]}": {what}')
+    return Done(f'{d["ref"]} "{d["title"]}": {what}')
+def decisions_of(store, tid: int) -> list: return _decisions(store, t) if (t := store.get_task(int(tid))) else []
+
+
 def gate(store, kind: str, p: dict, said: str = '') -> dict | None:
     """The one door of what its model asks for, a tool or a decision: None where the desk's own road shows it, else what he is answered with. What is his press, or names
     nothing, goes back to the model as a miss (concierge.CallMiss): it is the one who talks with him, and says what is so or asks for the right thing."""
@@ -455,6 +477,7 @@ def gate(store, kind: str, p: dict, said: str = '') -> dict | None:
     # ...an answer that names no task is to the question he wrote under: its tool says so
     if kind in ('agent.answer', 'answer_agent') and not on and not _handle(p) and (q := metawalk.question(store, _params(op)['at'])): return _is_for(store, q['tid'], q['target'])
     before = metawalk.before(store, _params(op)['at'])
+    if kind in PRESSES and (on or not _handle(p)) and (got := _by_word(store, kind, on, before)): return got
     if kind == 'task.defer': return _put_off(store, (on or {}).get('tid'), p.get('until'))
     if kind == 'task.create_from_text' and str(p.get('kind') or '') in ('task', 'todo') and p.get('until'): return _reminds(store, p)
     # ...a line that names no task is not taken for one about whatever stood there: "whatever, just what matters" went to a supplier's letter as a change to it

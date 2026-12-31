@@ -205,6 +205,10 @@ def _drawn(store, d) -> str:
     rs = [r for i in d['rids'] if (r := store.get_review(i))]
     does = origin.trust_covers(store, d['tid']) if d['sort'] == 'trust' else {}; grants = [(does.get('hold') or {}).get('seen'), does.get('people'), does.get('starts')]          # ...a Trust: whom it covers and what it starts, as they are by now
     return hashlib.sha1(json.dumps([grants, *([verdicts.draft_revision(store, r), _goes(store, r), r.get('Reason')] for r in rs)], default=str).encode()).hexdigest()[:12]
+def drew(store, d) -> bool:
+    "Was he shown the decision `d` in this conversation as its press would do it now."
+    got = store._one("SELECT ParamsJson FROM operation WHERE TargetKind=? AND json_extract(ParamsJson,'$.d.id')=? ORDER BY rowid DESC LIMIT 1", (metachat.of_seat(SHOWN), d['id']))
+    return bool(got) and json.loads(got['ParamsJson']).get('drawn') == _drawn(store, d)
 def _why(store, p) -> str:
     "What he was told of it, while it is of what stands there: another draft or another way for it to go since, and its card says the rest itself."
     # ...a press changes the card too, and what he was told of it as he pressed is not said again in other words
@@ -309,17 +313,17 @@ def _table(store, waits, mine) -> str:
 def _keyed(mine, drawn) -> list:
     of = lambda f: {x: v for x, v in f.items() if x not in ('you_brought_it_up_already', 'stands_before_them_now')}
     return [(k, (of(f), drawn[k]) if k in drawn else of(f), r) for k, f, r in mine]
-def _choose(store, llm=None) -> dict:
+def _choose(store, llm=None, back='') -> dict:
     "What comes up next, and what he is told of it, by the coordinator, shown everything as it stands: {keys, why}, or {sweep, why} for several tasks to settle together. {} where nothing can."
     st, waits, rows = state(store), _waits(store), railwalk._rows(store)
     if not _free(store, st, waits) or _back(store, st, waits): return {}
     mine, drawn = _has(store, st, waits, rows)
     if not mine: return {}
-    what, was = _table(store, waits, mine), _so_far(store); sig = metachat.seat(), what, [k for k, *_ in mine], st['kept'], was, drawn
+    what, was = _table(store, waits, mine), _so_far(store); sig = metachat.seat(), back, what, [k for k, *_ in mine], st['kept'], was, drawn
     with metachat.one_at_a_time('asking'):
         had = _SAID.get(metachat.seat())
         if not had or had[0] is not store or had[1] != sig:
-            had = _SAID[metachat.seat()] = store, sig, _named(store, st, _keyed(mine, drawn), _speaks(store, f'{_now()}\n{what}\n\nYOUR CONVERSATION SO FAR:\n{was}\n\nIt is your turn to speak.', llm), llm)
+            had = _SAID[metachat.seat()] = store, sig, _named(store, st, _keyed(mine, drawn), _speaks(store, f'{_now()}\n{what}\n\nYOUR CONVERSATION SO FAR:\n{was}\n\n{back}It is your turn to speak.', llm), llm)
         return had[2]
 def _now() -> str: return f'NOW: {datetime.now():%A %Y-%m-%d %H:%M:%S}'
 def _named(store, st, mine, got, llm) -> dict:
@@ -416,13 +420,25 @@ def fresh(store):
         dock = general.dock_of(store); general.retire_dock(store); store.set_setting(metachat.of_seat(KEY), '{}', 'metachat'); railwalk._write(store, railwalk._blank())
         if store._one('SELECT 1 AS x FROM operation WHERE TargetKind=?', (metachat.of_seat(metachat.LINE),)): metachat._dock(store)          # ...what stays stands in the new one from its first read
     if dock: clipool.close(f"{concierge.LIVE_KEY}:{dock['TaskId']}"); store._poke('task-changed', task_id=dock['TaskId'])
-def advance(store, llm=None, said=None):
+@_moving
+def _on(store, st, waits): st['on'] = True
+def returned(store, tid: int, llm=None) -> bool:
+    """An agent he set going from this conversation has stopped: the coordinator has a turn and says what it makes of it - "it is being done" was the last he heard, and it was done
+    a minute later (the ninth new user, 2026-12-31). Once for each time his words went to it, and never over what stands before him: its next turn has it among the rest."""
+    kind = metachat.of_seat(metachat.LINE)
+    ops = store._rows("SELECT * FROM operation WHERE TargetKind=? AND Status='done' AND (TargetId=? OR json_extract(ParamsJson,'$.made')=?) AND json_extract(ParamsJson,'$.back') IS NULL", (kind, int(tid), int(tid)))
+    if not ops: return False
+    for op in ops: store.update_operation(op['OpId'], {'ParamsJson': json.dumps({**metachat._params(op), 'back': True})})
+    if standing(store): return False
+    _on(store); advance(store, llm, back=f'BACK JUST NOW: the agent of {task_ref(tid)} "{(store.get_task(tid) or {}).get("Title") or ""}", which they set going here, has stopped.\n\n')
+    return True
+def advance(store, llm=None, said=None, back=''):
     """The next thing, where he is through with the one on his table: asked by his Next (or that word of his), and by nothing else.
     The model is asked with no lock held: what it named is looked at again in the write that brings it up."""
     _pressed(store, said)
     with railwalk.seated(metachat.seat()):
         if not _free(store, state(store), _waits(store)): return
-        with one_step(): pick = _choose(store, llm)
+        with one_step(): pick = _choose(store, llm, back)
     _step(store, pick)
 @_moving
 def _step(store, st, waits, pick):

@@ -565,7 +565,7 @@ READS = {
     'app.find':         ('bring ANYTHING in the app up by words - a setting, a connector card (the catalogue\'s and the owner\'s own, by name), a '
                          'page, a report or workflow, a document: `query`, the words that name it ("sound", "signature", "second outlook"). '
                          'It returns the best candidates with their links: link the one that fits, [its name](its link), and it opens'),
-    'task.read':        'everything on one task - its summary, status, the messages on it, what agents said and did. `ref`: TQ-0401 (or `id`)',
+    'task.read':        'everything on one task - its status, messages, and its agent\'s whole chat. `ref`: TQ-0401 (or `id`)',
     'timeline.search':  ('find messages anywhere in the history, however old - takes the same SELECT fields below, plus `limit`; here '
                          '`contains` matches the subject, the sender AND the body, best match first. Returns m-numbers, refs, senders, '
                          'subjects and dates - the owner\'s own sent mail too, marked "you (sent)": "did I answer it" is a search; '

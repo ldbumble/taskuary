@@ -283,9 +283,41 @@ jobs:
           subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true
 
+  mac:
+    # Taskuary.app for both kinds of Mac, opened once before it is offered. Not signed with an Apple licence yet, so its first open is allowed by hand
+    needs: ci-green
+    if: always() && (needs.ci-green.result == 'success' || github.event_name == 'workflow_dispatch')
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-15, macos-15-intel] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with: { python-version: '3.12' }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: '22' }
+      - run: npm ci && npm run build
+        working-directory: website
+      - run: pip install -e '.[mssql,desktop,build,bundle]'
+      - run: bash tools/mac_dmg.sh
+      - name: It opens from its disk image, and one of it runs
+        run: |
+          hdiutil attach -nobrowse -readonly -mountpoint /tmp/tq dist/Taskuary-Mac-*.dmg
+          ditto /tmp/tq/Taskuary.app /Applications/Taskuary.app; hdiutil detach /tmp/tq
+          open /Applications/Taskuary.app
+          for i in $(seq 60); do curl -sf http://127.0.0.1:7787/api/health && break; sleep 2; done
+          curl -sf http://127.0.0.1:7787/api/health; sleep 20
+          n=$(pgrep -f 'Taskuary.app/Contents/MacOS/Taskuary' | wc -l); echo "$n running"; [ "$n" -lt 8 ]
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: "mac-${{ matrix.os }}", path: dist/*.dmg }
+
   release:
-    needs: [pypi, exe]
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [pypi, exe, mac]
+    # ...a Mac build that failed never holds the Windows release
+    if: always() && needs.pypi.result == 'success' && needs.exe.result == 'success' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     permissions:
       contents: write # Create the release and attach artifacts.
@@ -296,6 +328,8 @@ jobs:
         with: { name: dist, path: dist }
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with: { name: exe, path: dist }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { pattern: 'mac-*', path: dist, merge-multiple: true }
       - name: Attest the release artifacts
         id: provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4

@@ -35,6 +35,7 @@ def file(store, tid: int, sid: str, road: str, reply: str, trace=None, *,
     verdicts.after_turn(store, tid)              # ...his presses queued behind the turn run now (verdicts._queue)
     _checked(store, tid, reply)
     if not (handed or cards): _routine(store, tid, reply)
+    _tells(store, tid)
     return {'end': 'needs_him' if handed or cards else 'done', 'filed': rid, 'cards': cards, 'reply': reply}
 
 
@@ -44,6 +45,17 @@ def _checked(store, tid: int, said: str, failed: bool = False) -> None:
     from . import checkback, spawn, terminal, workflows
     if spawn.closing() or terminal.CLOSING.is_set(): return
     if tid in checkback.marks(store): workflows._spawn(lambda: checkback.settled(store, tid, said, failed))
+
+
+def _tells(store, tid: int) -> None:
+    "The conversation his words to this agent came from hears that it stopped (metawalk.returned) - off this thread, once its turn is off the books."
+    if not store._one("SELECT 1 x FROM operation WHERE TargetKind='metachat.line' AND (TargetId=? OR json_extract(ParamsJson,'$.made')=?) LIMIT 1", (int(tid), int(tid))): return
+    from . import general, metawalk, workflows
+    def go():
+        for _ in range(40):
+            if not general.working(store, tid): return metawalk.returned(store, tid)
+            time.sleep(.25)
+    workflows._spawn(go)
 
 
 def _routine(store, tid: int, said: str, failed: bool = None) -> None:
@@ -74,6 +86,7 @@ def cut(store, tid: int, sid: str, road: str, said: str = '', failed: bool = Fal
     ran_on(store, tid, sid, wire or road)
     verdicts.after_turn(store, tid)
     _checked(store, tid, str(said or ''), True)
+    if failed: _tells(store, tid)
     _routine(store, tid, str(said or ''), failed)
 
 

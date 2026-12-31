@@ -235,7 +235,7 @@ def state(store) -> dict:
 
 def wall() -> dict:
     """THE AGENT SANDBOX IS A STEP OF SETUP (the owner, 2026-12-07: "Sandbox should be part of setup and nothing should work until setup no?"):
-    the wall's one line and its press (sandboxsetup.card) where a wall can be built - {} where none can (Linux: every agent start is refused,
+    the wall's one line and its press (sandboxsetup.card) where a wall can be built - {} where none can (a closed container: every agent start is refused,
     sandbox.NoWall), and the step is not drawn. Done once the wall is up, by the installer's Set up or his press on the step."""
     from . import sandbox
     if not sandbox.on(): return {}
@@ -562,7 +562,7 @@ def strong_to_hard(store, cfg=None) -> dict:
 
 
 def no_cli_here() -> str:
-    "Why no AI CLI can run on this computer at all (Linux: sandbox.NoWall), '' where one can."
+    "Why no AI CLI can run on this computer at all (a closed container: sandbox.NoWall), '' where one can."
     from . import sandbox, spawn
     if sandbox.on(): return ''
     try: spawn.agent_ready(); return ''
@@ -588,6 +588,8 @@ def _walled_off(label: str, e) -> dict:
     from . import sandbox
     if (going := _going()):
         return {'ok': False, 'fix': 'check', 'detail': '', 'why': f"{label} is on this computer, but {going}. Press {buttons.label('try_again')} in a minute."}
+    if sandbox.platform() == 'linux':          # ...nothing of ours can put it up: what he runs is the line, and Set up looks again
+        return {'ok': False, 'fix': 'wall', 'detail': '', 'why': f"{label} is on this computer. One thing first: {e}. Then press {WALL_PRESS}."}
     ask = " - Windows asks for your permission once" if sandbox.platform() == 'win' else ''
     return {'ok': False, 'fix': 'wall', 'detail': '' if str(e) == sandbox.NOT_YET else str(e),
             'why': f"{label} is on this computer. One thing first: it gets its own locked-down account, so it can't reach your passwords. "
@@ -632,7 +634,7 @@ def choose_cli(store, cfg: dict, name: str) -> dict:
                                            'detail': out.get('detail') or '', 'install': k['install'] if k.get('installable') else '', 'wrong': bool(out.get('wrong'))}), 'owner')
         return out
     if (none := no_cli_here()):
-        return failed({'ok': False, 'fix': '', 'detail': none, 'why': f"{label} can't run on Linux yet - pick ChatGPT or an API key instead."})
+        return failed({'ok': False, 'fix': '', 'detail': none, 'why': f"{label} can't run here - pick ChatGPT or an API key instead."})
     if not k['installed']:
         # one that cannot install here says what to pick instead: the installer's own words (npm, WSL2) are the detail, not the line
         if not k.get('installable'):

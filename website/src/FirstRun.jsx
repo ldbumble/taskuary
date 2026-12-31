@@ -511,7 +511,7 @@ function SetupFlow({ onFinish, onChanged, revisit = false, hidden = false }) {
   // the CLIs read as cards the catalogue would draw: the AI's name, its maker's logo, and its state in the same plain words
   // ...in words that say what to do: one that can't install here says what to pick instead, one installed needs its sign-in
   const noInstall = "Can't install on this computer - pick ChatGPT or a key instead";
-  const noRun = "Doesn't run on Linux yet - pick ChatGPT or a key instead";
+  const noRun = "Doesn't run on this computer - pick ChatGPT or a key instead";
   const stateOf = (ai) => (busy === ai.name ? ["on", "Checking it works…"]
     : ai.runs === false ? ["off", noRun]
     : fix?.name === ai.name ? [isNext(fix) ? "off" : "failing", fix.fix === "signin" ? "Needs sign-in" : fix.fix === "install" ? "Not installed - press Install"
@@ -769,7 +769,7 @@ ${fix.detail || ""}`, screen: "Setup",
           ? <Typography role="status" sx={{ fontSize: 14, color: INK }}>This is set up. Your AI can't reach your passwords.</Typography>
           : <>
             {walling ? <Working>Setting it up - if Windows asks for permission, choose Yes. It can take a few minutes.</Working>
-              : <Typography sx={{ fontSize: 14, color: INK }}>{st.wall?.press ? "If Windows asks for your permission, choose Yes." : `${(st.wall?.line || "checking this computer").replace(/^./, (x) => x.toUpperCase())}. There is nothing to press.`}</Typography>}
+              : <Typography sx={{ fontSize: 14, color: INK }}>{st.wall?.press && st.wall.line === "not set up yet" ? "If Windows asks for your permission, choose Yes." : `${(st.wall?.line || "checking this computer").replace(/^./, (x) => x.toUpperCase())}.${st.wall?.press ? " Then press Set up." : " There is nothing to press."}`}</Typography>}
             {/* ...only where there is something to press: one still going on his folders finishes by itself */}
             {(walling || st.wall?.press) && <Button variant="contained" disableElevation disabled={walling} onClick={setUpWall}>{walling ? "Setting up…" : "Set up"}</Button>}
           </>}

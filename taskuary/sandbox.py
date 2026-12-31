@@ -2,25 +2,27 @@
 
 The owner's answers (2026-12-05): an agent reads and writes everything of his it does today - the wall is around his SECRETS and
 TASKUARY'S HOME, not his files. And (2026-12-06): "i want everyone on sandbox and remove the option to work without it" - no agent ever runs
-unwalled. Where the wall cannot be built now (Windows before Set up) the start waits, queued, its why in one line with Set up (WallError);
-where no wall exists (Linux: "for now block linux") an agent start is refused in one line (NoWall), and the rest of the app runs on.
+unwalled. Where the wall cannot be built now (Windows before Set up, Linux before bubblewrap is there) the start waits, queued, its why in one line
+with Set up (WallError); where none can be (a container that allows no user namespaces) an agent start is refused in one line (NoWall), and the
+rest of the app runs on.
 
-One list, one policy, two walls:
+One list, one policy, three walls:
   - DENIED: Taskuary's home (config.home()) and every credential place on floor._CREDS, plus his keychain, browsers' profiles and mail
     (SECRET_PLACES) - read and write.
   - BACK: the parts of Taskuary's home an agent works in (AGENT_PARTS) - its task folders read+write, its tools and adapters read-only.
   - the agent home (~/.taskuary-agent): its own CLI config, sign-ins, temp - read+write, outside the home so the deny stays one rule.
-macOS builds it as a Seatbelt profile (sandbox_mac), Windows as a low-privilege user with ACLs (sandbox_win).
+macOS builds it as a Seatbelt profile (sandbox_mac), Linux of mounts with bubblewrap (sandbox_linux), Windows as a low-privilege user with
+ACLs (sandbox_win).
 """
-import os, sys, time
+import functools, os, sys, time
 from pathlib import Path
 
 class WallError(OSError):
     "The wall cannot be built now (not set up yet, or broken): the start waits, queued, with why in one line."
 class NoWall(OSError):
-    "No wall exists on this system (Linux): an agent start is refused, said in one line."
+    "No wall can be built on this system: an agent start is refused, said in one line."
 NOT_YET = "the wall agents run in is not set up on this computer yet"
-NO_WALL = "agents don't run on Linux yet: the sandbox Taskuary runs every agent in isn't available here"
+NO_WALL = "agents don't run here: the sandbox Taskuary runs every agent in can't be built in this container or on this system"
 
 # his secrets outside floor._CREDS: what a walled agent never reads, written once here (home-relative; a missing one is skipped)
 SECRET_PLACES = {
@@ -30,6 +32,14 @@ SECRET_PLACES = {
     'win32': ('AppData/Local/Google/Chrome/User Data', 'AppData/Local/Microsoft/Edge/User Data', 'AppData/Roaming/Mozilla/Firefox',
               'AppData/Local/BraveSoftware', 'AppData/Local/Microsoft/Outlook', 'AppData/Roaming/Microsoft/Credentials',
               'AppData/Local/Microsoft/Credentials', 'AppData/Roaming/Microsoft/Protect'),
+    'linux': ('.local/share/keyrings', '.local/share/kwalletd', '.password-store', '.gnupg', '.pki', '.Xauthority',
+              '.config/google-chrome', '.config/google-chrome-beta', '.config/google-chrome-unstable', '.config/chromium', '.config/microsoft-edge',
+              '.config/BraveSoftware', '.config/vivaldi', '.config/opera', '.mozilla', '.config/mozilla', '.librewolf', '.zen',
+              'snap/chromium', 'snap/firefox', 'snap/brave', 'snap/thunderbird', '.var/app/com.google.Chrome', '.var/app/org.chromium.Chromium',
+              '.var/app/com.microsoft.Edge', '.var/app/com.brave.Browser', '.var/app/org.mozilla.firefox', '.var/app/org.mozilla.Thunderbird',
+              '.var/app/org.gnome.Evolution', '.var/app/org.gnome.Geary', '.thunderbird', '.local/share/evolution', '.config/evolution',
+              '.cache/evolution', '.local/share/geary', '.config/geary', '.local/share/akonadi', '.local/share/kmail2', '.local/share/local-mail',
+              '.docker/run', '.docker/desktop', 'Maildir', '/var/mail', '/var/spool/mail'),
 }
 # the parts of Taskuary's home a walled agent still reaches: (name, writable) - each one a thing its process opens at run time:
 # scratch its task folders; harness a card's CODEX_HOME, where Codex keeps its sessions; connectors/node the adapters and the node they run on;
@@ -44,8 +54,22 @@ WALLED_ENV = 'TASKUARY_WALLED'       # set in a walled agent's environment: its 
 def inside() -> bool: return os.environ.get(WALLED_ENV) == '1'
 
 def platform() -> str:
-    "'mac', 'win' or '' - where a wall can be built at all."
-    return 'mac' if sys.platform == 'darwin' else 'win' if os.name == 'nt' else ''
+    "'mac', 'win', 'linux' or '' - where a wall can be built at all."
+    return 'mac' if sys.platform == 'darwin' else 'win' if os.name == 'nt' else 'linux' if sys.platform == 'linux' and not _shut_in() else ''
+
+@functools.lru_cache
+def _shut_in() -> bool:
+    "Is this a Linux container that lets no wall be built in it? Nothing pressed in it changes that, so there is no step to wait on (looked at once)."
+    from . import sandbox_linux as m
+    return m.container() and bool(m.why_not())
+
+def _wall():
+    "The module that builds this system's wall."
+    p = platform()
+    if p == 'mac': from . import sandbox_mac as m
+    elif p == 'linux': from . import sandbox_linux as m
+    else: from . import sandbox_win as m
+    return m
 
 def agent_home() -> Path:
     "The walled agents' own home: CLAUDE_CONFIG_DIR, CODEX_HOME, AGENT_BROWSER_HOME and temp live here (TASKUARY_AGENT_HOME in tests)."
@@ -58,8 +82,9 @@ def on() -> bool:
 def nests() -> bool:
     """Can a CLI's own sandbox run inside the wall? Not on macOS: Seatbelt refuses a second profile under one that denies anything
     (phase 0: sandbox_apply "Operation not permitted" for every Codex command) - there ours is the wall, and the CLI's own goes off
-    (the owner, 2026-12-05: Codex on a Mac stays inside our wall)."""
-    return not (on() and platform() == 'mac')
+    (the owner, 2026-12-05: Codex on a Mac stays inside our wall). Nor on Linux: the wall is closed to a namespace inside it (sandbox_linux._base),
+    so Codex's own bwrap stops at "Creating new namespace failed"."""
+    return not (on() and platform() in ('mac', 'linux'))
 
 def denied() -> list:
     "Every place a walled agent may not read or write, as absolute paths (existing or not - a place made later is walled too)."
@@ -114,7 +139,7 @@ def opening() -> str:
     done, of, at = BUILD['behind_of'] - BUILD['behind'], BUILD['behind_of'], ntpath.basename(str(BUILD.get('at') or '').rstrip('\\/'))
     return f"opening your folders to the agents in the background ({done} of {of}{': ' + at if at else ''}) - you can carry on"
 
-SEEN = {}       # the wall's last look: it starts a process (sandbox_mac) or signs a user in (sandbox_win), so a page reads it kept
+SEEN = {}       # the wall's last look: it starts a process (sandbox_mac, sandbox_linux) or signs a user in (sandbox_win), so a page reads it kept
 
 def why_not(fresh=False):
     """'' where the wall can be built here now, else why not in one line (the card and the held start say it). `fresh` looks again - a
@@ -122,9 +147,7 @@ def why_not(fresh=False):
     p = platform()
     if not p: return NO_WALL
     if not fresh: return SEEN.get('why')
-    if p == 'mac': from . import sandbox_mac as m
-    else: from . import sandbox_win as m
-    SEEN['why'] = w = m.why_not(); return w
+    SEEN['why'] = w = _wall().why_not(); return w
 
 def _under(p, root) -> bool:
     try: return Path(p).resolve().is_relative_to(Path(root).resolve())
@@ -161,11 +184,12 @@ def home_ready() -> list:
 def stands() -> None:
     """What a start asks of the wall before its process runs (popen), asked again before a process started ahead is handed its task
     (agents._acp_spare) - it was walled as it started, and its task starts now: the wall can be built now (NoWall, WallError - while it is
-    still going on his folders too), his settings in the agent home are today's, and on Windows a place made since is walled."""
+    still going on his folders too), his settings in the agent home are today's, and on Windows and Linux a place made since is walled."""
     if not platform(): raise NoWall(NO_WALL)
     if (why := why_not(fresh=True)): raise WallError(why)
     home_ready()
     if platform() == 'win': from . import sandbox_win; sandbox_win.stands(policy())
+    if platform() == 'linux': from . import sandbox_linux; sandbox_linux.mend()
 
 def stamp() -> str:
     "Whose wall a process started now runs behind: one started ahead behind another's (a Set up since made the agents' user again) is never handed out."
@@ -186,9 +210,7 @@ def popen(argv, task=None, **kw):
     t0 = time.monotonic(); must()
     kw['env'] = walled_env(kw.get('env'))
     t1 = time.monotonic(); copied = home_ready(); t2 = time.monotonic()
-    if platform() == 'mac': from . import sandbox_mac as m
-    else: from . import sandbox_win as m
-    p = m.popen(argv, policy(), task=task, **kw)
+    p = (m := _wall()).popen(argv, policy(), task=task, **kw)
     # ...WHERE A SLOW START'S TIME WENT, SAID (the real loop, 2026-12-09: a first start sat 20 s to two minutes here on every AI's road, and
     # the log's slow lines named no cause): the wall looked at, his settings copied, the wall mended and the process started as the agents' user
     if (took := time.monotonic() - t0) >= SLOW:

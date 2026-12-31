@@ -3,6 +3,7 @@ import api from "./api.js";
 import { Attachments, mentionsPicture } from "./Attachments.jsx";
 import { LinkedText, fmtDateTime } from "./ui.jsx";
 import { MailChain } from "./MailText.jsx";
+import { noMailto } from "./mailNote.js";
 import { openIn, remotePicture, wordsOnly } from "./mailLinks.js";
 import "./fyiMail.css";
 
@@ -34,7 +35,7 @@ export function OtherMail({ row, render }) {
   return <details open={open} onToggle={e => setOpen(e.currentTarget.open)}>
     <summary>{row.Direction === "out" ? "You" : row.FromName || row.FromEmail || "Unknown sender"}
       {row.SentAt && <time>{fmtDateTime(row.SentAt)}</time>}
-      <span>{row.Subject}</span>
+      <span>{noMailto(row.Preview) || row.Subject}</span>
     </summary>
     {open && render(row.MessageId)}
   </details>;
@@ -51,7 +52,7 @@ export default function FyiMail({ doc, render, apart = false }) {
   const raw = wordsOnly(mail.BodyText || "").trim();
   const read = wordsOnly(mail.ReadText || raw).trim() || raw;
   const more = mail.MayHaveMore || raw !== read;
-  const content = expanded ? raw : read;
+  const content = noMailto(expanded ? raw : read);
   const toggle = async () => {
     if (!mail.MayHaveMore) { setExpanded(!expanded); return; }
     setBusy(true); setError(false);

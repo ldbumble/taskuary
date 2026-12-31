@@ -4699,7 +4699,22 @@ def get_message(mid: int, fyi: bool = False):
     doc = _mail_document(m)
     if fyi and m.get('Channel') == 'email':
         doc['Thread'] = _mail_thread_headers(m)
+        # ONE EMAIL IS LISTED ONCE (the owner, 2026-12-31: the same two mails stood under "Earlier in this email" and again under "Also in this
+        # conversation"): what is quoted under it and is here as its own mail is that mail; a quote nobody holds stays
+        doc['Chain'] = _quoted_only(doc['Chain'], doc['Thread'])
     return doc
+
+
+def _quoted_only(chain: list, thread: list) -> list:
+    "The quoted mails that are not in `thread` as mails of their own: the same words by the same sender are the same mail."
+    from .triage import split_own
+    flat = lambda s: re.sub(r'\W+|mailto|cid', '', str(s or '').lower())
+    held = [(str(r.get('FromEmail') or '').lower(), flat(b.get('OwnText') or split_own(b.get('BodyText') or '', floor=0)[0]))
+            for r in thread if (b := store.get_message(r['MessageId']))]
+    def here(c):
+        words, who = flat(c['text'])[:120], str(c.get('email') or '').lower()
+        return len(words) >= 12 and any((not who or not e or e == who) and t.startswith(words[:len(t)] if len(t) >= 12 else words) for e, t in held)
+    return [c for c in chain if not here(c)]
 
 
 def _mail_document(m):
@@ -4718,10 +4733,14 @@ def _mail_document(m):
 def _mail_thread_headers(m):
     # Never join unrelated notices by subject. Keep bodies lazy and scope to the original mailbox.
     if not m.get('ConversationId') or not m.get('SourceName'): return []
-    return store._rows("""SELECT MessageId, FromName, FromEmail, Direction, Subject, SentAt FROM message
+    from .triage import split_own
+    # ...`Preview`: its first words, so two mails of one subject are told apart before either is opened
+    first = lambda r: ' '.join((r.pop('OwnText') or split_own(r.pop('Top') or '', floor=0)[0]).split())[:160]
+    rows = store._rows("""SELECT MessageId, FromName, FromEmail, Direction, Subject, SentAt, OwnText, substr(BodyText, 1, 1200) AS Top FROM message
                           WHERE Channel='email' AND SourceName=? AND ConversationId=? AND MessageId<>?
                           ORDER BY SentAt DESC, MessageId DESC""",
                        (m['SourceName'], m['ConversationId'], m['MessageId']))
+    return [{**{k: v for k, v in r.items() if k not in ('OwnText', 'Top')}, 'Preview': first(dict(r))} for r in rows]
 
 
 @app.get('/api/messages/{mid}/full-email')

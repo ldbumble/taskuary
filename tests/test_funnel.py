@@ -113,6 +113,24 @@ class CacheTests(unittest.TestCase):
         self.assertEqual(([p['rev'] for p in after], len(calls), said), (['build 3'] * 3, 3, [live.FEED]))
         self.assertNotIn('stood', after[0])
 
+    def test_the_first_rail_of_a_run_answers_every_read_that_waited_for_it(self):
+        """His start of 2026-12-31: three reads as the app opened took 33, 45 and 48 s - each queued for the lock and built the rail again,
+        while the catch-up kept writing."""
+        s, top, calls, started, release = store(), [1], [], threading.Event(), threading.Event()
+
+        def build(_store, **_kw):
+            calls.append(1); started.set(); release.wait(5)
+            return {'rev': f'build {len(calls)}', 'items': [], 'lanes': [], 'counts': {}}
+
+        funnel.invalidate(); funnel._KNOWN.update(store=None, pile=None)
+        with mock.patch.object(funnel, 'announce', return_value=[]), mock.patch.object(funnel, 'build', side_effect=build), \
+             mock.patch.object(funnel, 'alerts', return_value=[]), mock.patch.object(funnel, '_rail_top', side_effect=lambda _s: top[0]):
+            got = []; ask = lambda: got.append(funnel.pile(s, observed=[], wait=False)['rev'])
+            ts = [threading.Thread(target=ask) for _ in range(4)]
+            ts[0].start(); self.assertTrue(started.wait(2)); [t.start() for t in ts[1:]]
+            time.sleep(.15); top[0] = 2; release.set(); [t.join(5) for t in ts]
+        self.assertEqual((got, len(calls)), (['build 1'] * 4, 1))
+
     def test_a_rail_only_grown_old_is_drawn_at_once_and_built_again_behind_it(self):
         """The first rail of an app opened after half a minute away stood on a whole build, for rows nobody had written to (2026-12-25). Old and
         unwritten it is answered as it stands, said as built when it was, and the build behind it wakes the page; written to, it waits."""

@@ -65,3 +65,19 @@ def test_no_fallback_to_another_account(inbox, monkeypatch):
     with pytest.raises(HTTPException) as exc: server.full_email(mid, None)
     assert exc.value.status_code == 422
     token.assert_not_called()
+
+
+def test_an_email_quoted_under_it_and_here_as_its_own_is_listed_once(inbox):
+    """The owner, 2026-12-31: the same two mails stood under "Earlier in this email" and again under "Also in this conversation"."""
+    add = lambda n, who, body, **k: server.store.add_message({'ExternalId': f'graph:once{n}', 'Channel': 'email', 'SourceName': 'alex@northwind.example', 'ConversationId': 'once', 'Subject': 'Daily cash',
+                                                              'FromEmail': who, 'SentAt': f'2026-12-31 0{n}:00', 'Status': 'filed', 'BodyText': body, **k})
+    ask = 'Hi, one of the team sent this to me. Is it something we should consider?'
+    mine = 'Erin, the daily sheet is already filtered. Could they show me the step they mean?'
+    q = lambda who, day, words: f'\n\nFrom: {who} <{who.split()[0].lower()}@northwind.example>\nSent: Thursday, December 31, 2026 {day}\nSubject: Daily cash\n\n{words}'
+    first, sent = add(1, 'erin@northwind.example', ask), add(2, 'alex@northwind.example', mine + q('Erin Blake', '1:00 AM', ask), Direction='out')
+    last = add(3, 'erin@northwind.example', 'Adding Gail to advise.' + q('Alex Doyle', '2:00 AM', mine) + q('Erin Blake', '1:00 AM', ask)
+               + q('Ray Colton', '12:10 AM', 'Every morning I sort these rows by hand.'))
+    doc = server.get_message(last, fyi=True)
+    assert [(r['MessageId'], r['Preview']) for r in doc['Thread']] == [(sent, mine), (first, ask)]
+    assert [x['from'] for x in doc['Chain']] == ['Ray Colton'], 'the one nobody holds as its own mail stays'
+    assert len(server.get_message(last)['Chain']) == 3, 'the whole email still carries all it quotes'

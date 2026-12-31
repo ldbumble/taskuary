@@ -3,6 +3,7 @@
 // type, no decoration that carries meaning.
 import React from "react";
 import { createTheme } from "@mui/material/styles";
+import { SvgIcon } from "@mui/material";
 import { WORD } from "./lanes.js";
 import { DARK, darkVariables } from "./appPalette.js";
 
@@ -79,6 +80,8 @@ export const ROLES = {
   bad:     { solid: "#7e2d2d", ink: "var(--tq-danger, #7e2d2d)", mark: "var(--tq-danger, #b54a4a)", tint: "var(--tq-tint-red, #f4e7e5)",  bd: "var(--tq-edge-red, #e2c6c2)" },  // failed, rejected
 };
 
+// ...and the red of a filled press, under white words: the shade of bad's own sign, a step deeper under the pointer
+export const RED = { fill: "#b54a4a", deep: "#9c3d3d", words: "#fff" };
 const role = (r, label) => ({ bg: ROLES[r].tint, fg: ROLES[r].ink, label });
 export const ACTION_COLORS = {
   auto: role("handled", "auto-answered"),
@@ -139,7 +142,8 @@ export const TASK_STATUS_COLORS = {
 };
 
 // WHAT STANDS OVER THE PAGE (appTheme.css --tq-lift*): one edge, one shadow by height, one scrim - warm ink, not the old green
-const LIFT_EDGE = "var(--tq-lift-edge, #dcd6cd)", LIFT = "var(--tq-lift, 0 8px 24px rgba(38,37,33,.14))", LIFT_HIGH = "var(--tq-lift-high, 0 24px 60px rgba(38,37,33,.22))",
+export const LIFT_EDGE = "var(--tq-lift-edge, #dcd6cd)", LIFT = "var(--tq-lift, 0 8px 24px rgba(38,37,33,.14))";
+const LIFT_HIGH = "var(--tq-lift-high, 0 24px 60px rgba(38,37,33,.22))",
   LIFT_SIDE = "var(--tq-lift-side, -12px 0 40px rgba(38,37,33,.14))", SCRIM = "var(--tq-scrim, rgba(38,37,33,.32))";
 // ...AND WHAT STANDS ON IT: a card at rest, the picked one of a few, and whatever the pointer is on (appTheme.css)
 export const REST = "var(--tq-rest, 0 1px 2px rgba(38,37,33,.04))", PICKED = "var(--tq-picked, 0 1px 2px rgba(38,37,33,.08))",
@@ -157,6 +161,23 @@ const note = ({ ownerState }) => { const r = ROLES[NOTE_ROLE[ownerState.color ||
     "& .MuiAlert-message": { padding: "8px 0", flex: "1 1 auto", overflowWrap: "anywhere" },
     "& .MuiAlert-action": { height: NOTE_LINE, alignItems: "center", padding: "0 0 0 12px", marginRight: -6 } }; };
 
+// A BOX TO TYPE IN OR PICK FROM (MuiOutlinedInput): Material's own stood in stock gray, near-black under the pointer and a thick line once typed in. One hairline
+// at every state, so nothing moves - warm, a step deeper under the pointer, slate while it is typed in, the app's red where the entry is wrong
+const CONTROL_EDGE = `color-mix(in srgb, ${FAINT} 76%, ${PANEL})`;
+const LINE = ".MuiOutlinedInput-notchedOutline", IDLE = ":not(:where(.Mui-focused, .Mui-error, .Mui-disabled))";
+const box = { root: { [`&:hover${IDLE} ${LINE}`]: { borderColor: FAINT }, "@media (hover: none)": { [`&:hover${IDLE} ${LINE}`]: { borderColor: CONTROL_EDGE } },
+  [`&.Mui-focused ${LINE}`]: { borderWidth: 1 }, [`&.Mui-disabled ${LINE}`]: { borderColor: BORDER } }, notchedOutline: { borderColor: CONTROL_EDGE } };
+
+// A TICK AND A CHOICE (MuiCheckbox, MuiRadio), beside the switch: a soft-cornered box and a ring, one hairline at rest, slate once on, the tick thin and in the
+// page's own colour. Drawn on whole pixels at the small size. The room of a press is Material's own; the keyboard's ring goes round the mark, as the switch's does
+const markOf = (kids) => <SvgIcon>{kids}</SvgIcon>, EMPTY = { fill: "none", stroke: "currentColor", strokeWidth: 1.2 };
+const full = (d) => markOf(<><rect x="3.6" y="3.6" width="16.8" height="16.8" rx="4.8" /><path d={d} fill="none" stroke={PANEL} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></>);
+const TICK = { icon: markOf(<rect x="4.2" y="4.2" width="15.6" height="15.6" rx="4.2" {...EMPTY} />), checkedIcon: full("M8.1 12.3l2.7 2.7 5.1-5.7"), indeterminateIcon: full("M8.3 12h7.4") };
+const CHOICE = { icon: markOf(<circle cx="12" cy="12" r="7.8" {...EMPTY} />), checkedIcon: markOf(<><circle cx="12" cy="12" r="7.8" {...EMPTY} /><circle cx="12" cy="12" r="4.2" /></>) };
+const picked = (round) => ({ color: CONTROL_EDGE,
+  "@media (hover: hover)": { "&:hover:not(:where(.Mui-checked, .MuiCheckbox-indeterminate, .Mui-disabled))": { color: FAINT } },
+  "&.Mui-focusVisible": { outline: "none", "& .MuiSvgIcon-root": { outline: `2px solid ${BRAND.ink}`, outlineOffset: -1, borderRadius: round } } });
+
 export const createAppTheme = (mode = "light") => createTheme({
   palette: {
     mode,
@@ -164,6 +185,8 @@ export const createAppTheme = (mode = "light") => createTheme({
     background: { default: mode === "dark" ? DARK.canvas : "#f6f4f1", paper: mode === "dark" ? DARK.panel : "#fffdfb" },
     primary: { main: mode === "dark" ? DARK.link : ACCENT, contrastText: mode === "dark" ? DARK.canvas : "#fff" },
     secondary: { main: mode === "dark" ? DARK.success : ACCENT2 },
+    // ...what is wrong or takes something away: the app's red, never Material's stock one - its words lighter in the dark, its filled press the same in both
+    error: { main: mode === "dark" ? DARK.danger : RED.fill, dark: RED.deep, contrastText: RED.words },
     text: { primary: mode === "dark" ? DARK.text : "#262521", secondary: mode === "dark" ? DARK.secondary : "#4d4a43" },
     divider: mode === "dark" ? DARK.border : "#e1dcd5",
   },
@@ -215,6 +238,7 @@ export const createAppTheme = (mode = "light") => createTheme({
           whiteSpace: "nowrap", flexShrink: 0 },
         contained: ({ theme, ownerState }) => ({
           boxShadow: "none", "&:hover": { boxShadow: RISE },
+          ...(ownerState.color === "error" ? { backgroundColor: RED.fill } : {}),
           "&.Mui-disabled:is([aria-busy=true], :has(.MuiCircularProgress-root))": {
             backgroundColor: theme.palette[ownerState.color]?.main, color: theme.palette[ownerState.color]?.contrastText,
           },
@@ -224,6 +248,9 @@ export const createAppTheme = (mode = "light") => createTheme({
     MuiChip: { styleOverrides: { root: { fontWeight: 600 } } },
     MuiTextField: { defaultProps: { size: "small" } },
     MuiSelect: { defaultProps: { size: "small" } },
+    MuiOutlinedInput: { styleOverrides: box },
+    MuiCheckbox: { defaultProps: { ...TICK, disableRipple: true }, styleOverrides: { root: picked(6) } },
+    MuiRadio: { defaultProps: { ...CHOICE, disableRipple: true }, styleOverrides: { root: picked("50%") } },
     // a tooltip is a mouse's hint: on a touch screen a tap opened it over the drawer it had just opened, and it stayed (2026-10-19 UI walk)
     // - a finger gets the same words on a long press instead (touchHint.js)
     // ...and it stays on the screen: placed "right" of a full-width row on a phone, it ran 200px off the edge and the page panned. Let it
@@ -283,10 +310,7 @@ export const mono = { fontFamily: "'IBM Plex Mono', 'Cascadia Code', Consolas, m
 // ...and the app's own face, for words to the owner set inside a mono surface (the browser pane's hand-over - design round 5, 2026-11-19)
 export const sans = { fontFamily: "'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif" };
 // Compact modern select styling, shared by the detail-header dropdowns and the hand-off form.
-export const selSx = { fontSize: 12.5, bgcolor: "var(--tq-panel, #fff)", borderRadius: 2,
-  "& .MuiOutlinedInput-notchedOutline": { borderColor: BORDER },
-  "&:hover .MuiOutlinedInput-notchedOutline": { borderColor: "var(--tq-border, #d8cfbe)" },
-  "&.Mui-focused .MuiOutlinedInput-notchedOutline": { borderColor: ACCENT } };
+export const selSx = { fontSize: 12.5, bgcolor: "var(--tq-panel, #fff)", borderRadius: 2 };
 export const card = { bgcolor: PANEL, border: `1px solid ${BORDER}`, borderRadius: 2, p: 1.5,
   boxShadow: REST };
 // Double-border frame: a soft gray mat around a white card (layered, Linear/Arc-style).

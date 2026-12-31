@@ -16,17 +16,17 @@ function Windows-Up {          # its own windows by their program, never by a ti
   $ids = @(Get-Process | Where-Object ProcessName -match '^(TaskuarySetup|_?unins|_iu)').Id
   @($ui::RootElement.FindAll('Children', [Windows.Automation.Condition]::TrueCondition) | Where-Object { $ids -contains $_.Current.ProcessId -and -not $_.Current.IsOffscreen })
 }
-$isButton = New-Object Windows.Automation.PropertyCondition($ui::ControlTypeProperty, [Windows.Automation.ControlType]::Button)
+Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);'
 Clear-Desk; Start-Process $Exe
 $seen, $said = $false, @()
 while ((Get-Date) -lt $end) {
   Start-Sleep 2; Shot
   if ($up = Windows-Up) {
     $seen = $true
-    foreach ($w in $up) { foreach ($b in $w.FindAll('Descendants', $isButton)) {
-      $c = $b.Current; if (-not $c.IsEnabled -or $c.IsOffscreen -or $c.Name.Replace('&', '') -notmatch '^(Next|Install|Finish|Uninstall|Yes|OK)\b') { continue }
+    foreach ($w in $up) { foreach ($b in $w.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition)) {
+      $c = $b.Current; if ($c.ClassName -notmatch 'Button$' -or -not $c.IsEnabled -or $c.IsOffscreen -or $c.Name.Replace('&', '') -notmatch '^(Next|Install|Finish|Uninstall|Yes|OK)\b') { continue }
       $line = "$($w.Current.Name): $($c.Name)"; if ($said -notcontains $line) { $said += $line; "pressed: $line" }
-      Shot; try { $b.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() } catch { "could not press ${line}: $_" }; Start-Sleep 1; break
+      Shot; [void][W.U]::PostMessage([IntPtr]$c.NativeWindowHandle, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 1; break          # BM_CLICK: the installer's buttons have no press of UI Automation's
     } }
   }
   elseif ($seen) { Start-Sleep 4; if (-not (Windows-Up)) { "$Name went through, $n pictures"; exit 0 } }

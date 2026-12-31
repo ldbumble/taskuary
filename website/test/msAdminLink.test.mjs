@@ -12,13 +12,13 @@ test("the card says plainly what AADSTS900971 means, wherever it comes back", ()
   assert.match(cv, /const NO_REPLY = \/AADSTS900971\/;/);
   const msSays = new Function(`const NO_REPLY = /AADSTS900971/; return ${cv.match(/export const msSays = ([\s\S]*?: d;)/)[1].replace(/;$/, "")};`)();
   const said = msSays("invalid_request: AADSTS900971: No reply address provided.");
-  assert.match(said, /approval step/); assert.match(said, /your IT admin approves Taskuary once with the link below/);
+  assert.match(said, /approval step/); assert.match(said, /check the Web redirect URI/);
   assert.equal(msSays("you declined the sign-in"), "you declined the sign-in", "anything else as it was");
   // a sign-in error carrying it draws the link even when the server sent none
   assert.match(cv, /setDetail\(msSays\(data\.detail \|\| "the sign-in did not complete"\)\);/);
   assert.match(cv, /if \(data\.admin_consent_url\) setAdminUrl\(data\.admin_consent_url\); else if \(NO_REPLY\.test\(data\.detail \|\| ""\)\) adminLink\(\);/);
-  // ...and an admin who saw it on an approval link from an older Taskuary is told to use this one
-  assert.ok(box().includes("Your admin saw error AADSTS900971 (\"No reply address provided\")? Their link came from an older Taskuary - send them this one."));
+  assert.ok(box().includes("grant consent in Microsoft Entra"));
+  assert.ok(cv.includes("Open Microsoft admin approval"));
 });
 
 

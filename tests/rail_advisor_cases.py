@@ -277,8 +277,8 @@ def _rule_covered(s):
 
 
 CASES = [
-    # followup: the owner's last word asked them for something, and the silence is a day old or more
-    ('followup', 'asked a vendor 3 days ago, no answer', True, _followup_plus, None),
+    # followup: the owner's last word asked them for something, and never a line: once they are late their thread is its agent's (late_to_agents)
+    ('followup', 'asked a vendor 3 days ago, no answer', False, _followup_plus, None),
     ('followup', 'they answered', False, _followup_answered, None),
     ('followup', 'the last word was to an automated address', False, _followup_noreply, None),
     ('followup', 'asked three hours ago', False, _followup_early, None),

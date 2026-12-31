@@ -219,6 +219,21 @@ class TheNewerShapes(unittest.TestCase):
         from taskuary import net
         net._TOKENS.clear()
 
+    def test_workflow_listing_preserves_location_and_only_retries_missing_routes(self):
+        cfg = {'location_id': 'loc1'}
+        with mock.patch.object(apireads.requests, 'get', side_effect=[resp({}, 404), resp({'workflows': []})]) as get:
+            self.assertEqual(apireads.get('gohighlevel', cfg, 'k', '/workflows'), {'workflows': []})
+            self.assertEqual([c.kwargs['headers']['Version'] for c in get.call_args_list], ['2021-07-28', 'v4'])
+            for c in get.call_args_list: self.assertEqual(c.kwargs['params'], {'locationId': 'loc1'})
+        for code in (401, 403, 429):
+            with mock.patch.object(apireads.requests, 'get', return_value=resp({}, code)) as get:
+                with self.assertRaises(RuntimeError): apireads.get('gohighlevel', cfg, 'k', '/workflows')
+                get.assert_called_once()
+        with mock.patch.object(apireads.requests, 'get', return_value=resp({}, 404)) as get:
+            with self.assertRaisesRegex(RuntimeError, 'workflows.readonly'):
+                apireads.get('gohighlevel', cfg, 'k', '/workflows')
+            self.assertEqual(get.call_count, 2)
+
     def test_gohighlevel_uses_the_cards_subaccount_for_pipeline_and_search_reads(self):
         run = apireads.runner('gohighlevel')
         cfg = {'api_key': 'key-1', 'location_id': 'loc1'}

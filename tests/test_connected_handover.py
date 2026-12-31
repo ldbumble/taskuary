@@ -72,3 +72,14 @@ def test_upload_resolves_task_attachment_before_approval(tmp_path):
         with pytest.raises(ValueError, match='not on this task'):
             webtools._browser(None, 3, 's', 'browser_upload', {'ref': 'e4', 'files': ['attachment 19']})
         assert act.call_count == 1
+
+
+def test_a_fill_replaces_what_a_rich_text_box_held():
+    "2026-12-30: in a box of words the page makes editable the driver put the new words in front of the old and said Done. A plain box is only filled."
+    for value, text, first in (('', 'Old words', [['focus', '@e1'], ['press', 'Control+a'], ['press', 'Delete']]), ('Old words', '', []), ('', '', [])):
+        ran = []
+        def run(sid, args, *a, **k):
+            if args[0] == 'get': return 0, value if args[1] == 'value' else text
+            ran.append(args); return 0, 'Done'
+        with patch.object(bg, '_run', side_effect=run): assert bg.run_act('s', ['fill', '@e1', 'New words'], 60, 'api') == (0, 'Done')
+        assert ran == [*first, ['fill', '@e1', 'New words']]

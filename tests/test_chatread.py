@@ -140,3 +140,37 @@ def test_watched_room_reads(kind, monkeypatch):
     monkeypatch.setattr(devtools if kind == 'discord' else chatservers, method, api)
     assert 'hello' in chatread.read(s, tid, query='hello', connector_id=cid)
     assert 'get' in api.call_args.args
+
+
+def test_teams_historical_transcripts_are_selected_scoped_and_paged(monkeypatch):
+    from datetime import datetime
+    from taskuary import meetings
+    s, tid, cid = world(auth='user', meetings=True)
+    before = s.list_sources()
+    found = Mock(return_value=[meetings.meeting('event', 'Review', datetime(2024, 3, 14, 10), base='/me')])
+    words = Mock(return_value={'files': [('t.vtt', 'a' * 10000 + 'last line')]})
+    monkeypatch.setattr(meetings, 'found_teams', found)
+    monkeypatch.setattr(meetings, 'words_teams', words)
+    args = dict(since='2024-03-14', until='2024-03-14', connector_id=cid)
+    def read(key, offset=0):
+        return agenttools.call(s, tid, 'read_chat_history', dict(args, transcript=key, offset=offset), {})
+    listing = read('list')
+    assert 'Review' in listing and found.call_args.kwargs['source_ids'] == {row['SourceId'] for row in before if row.get('ConnectorId') == cid}
+    key = re.search(r'transcript=([0-9a-f]+)', listing)[1]
+    words.assert_not_called()
+    assert 'offset=10000' in read(key) and 'last line' in read(key, 10000)
+    assert 'No matching' in read('unknown')
+    assert s.list_sources() == before
+    monkeypatch.setattr(workstreams, 'wall', lambda *_: lambda *_: False)
+    assert 'Finished meetings' in read(key)
+    assert words.call_count == 2
+
+
+def test_transcript_reads_respect_finished_meetings_and_bound_dates(monkeypatch):
+    from taskuary import meetings
+    s, tid, cid = world(auth='user')
+    found = Mock()
+    monkeypatch.setattr(meetings, 'found_teams', found)
+    assert 'Finished meetings' in chatread.transcripts(s, tid, 'list')
+    assert '31 days' in chatread.transcripts(s, tid, 'list', since='2020-01-01', until='2021-01-01')
+    found.assert_not_called()

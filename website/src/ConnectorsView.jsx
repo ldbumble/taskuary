@@ -950,6 +950,16 @@ const META = {
       "Test sends a second of silence. Enable to transcribe voice notes and power the mic."],
     agent: ["Check whether a server already answers: GET http://127.0.0.1:8000/v1/models (speaches) and the whisper.cpp / LocalAI ports the owner names. If none, ask which they want and install it yourself (pip install speaches, then start it as a background process); confirm /v1/models lists a model.",
       "Save base_url and model in ConfigJson (no Secret unless the server wants one), Test (POST {base}/api/connectors/{cid}/test{hdr}), turn it on, SETUP DONE."] },
+  tinyasr: { group: "AI — voice", channel: "ai", srcLabel: null,
+    fields: [["language code (default en)", "language"]],
+    secretLabel: null,
+    desc: "Speech to text on this computer, no key and no server. Fast on an ordinary laptop, and the audio never leaves the computer.",
+    howto: ["Press Test. The first one adds two small packages and downloads the model for your language, about 90 MB in all.",
+      "Speak another language? Put its code in the box, such as es, fr or he. One language at a time.",
+      "Names it gets wrong? Add them to the shared voice vocabulary and it listens for them.",
+      "Turn it on, and voice notes and the mic are transcribed here."],
+    agent: ["Leave the language blank for English, else save its code as language in ConfigJson.",
+      "Test (POST {base}/api/connectors/{cid}/test{hdr}) - tell the owner the first one downloads about 90 MB - turn it on, SETUP DONE."] },
   local_whisper: { group: "AI — voice", channel: "ai", srcLabel: null,
     fields: [["model size (default small; base is faster, medium is more accurate)", "model"], ["language code (optional)", "language"],
       ["device (default cpu; cuda with an NVIDIA GPU)", "device"]],
@@ -1079,7 +1089,7 @@ const DATA_META = {
   teams_bot: { title: "Teams assistant bot", types: [], tag: "preview",
     fields: [["Directory (tenant) ID", "tenant_id"], ["Application (client) ID", "client_id"]],
     secretLabel: "Application client secret value",
-    desc: "Talk to Taskuary in a personal Microsoft Teams chat. Only the private chat you choose under Settings → Phone & chats can use it. Requires Teams Socket Mode (preview). Its replies pass through Microsoft.",
+    desc: "Talk to Taskuary in a personal Microsoft Teams chat. Only the private chat you choose under Settings → Phone & chats can use it. Requires Teams Socket Mode (preview). Its replies pass through Microsoft: if they may hold patient information, confirm your Microsoft HIPAA agreement covers this preview.",
     howto: ["Create a new bot in Teams Developer Portal using a single-tenant Entra app. Select Socket Mode for activity delivery.",
       "Add that bot to a Teams app with Personal scope and install it for yourself. Your organization may require admin approval.",
       "Copy the app registration’s tenant and client IDs and create a client secret. Use the secret value.",
@@ -1975,9 +1985,11 @@ export function GatewayDiagnostics({ cfg, setCfg, tick }) {
       Share HIPAA AI diagnostics {tick}
     </Box>
     <Typography variant="body2" sx={{ color: DIM }}>
-      Taskuary adds tool error categories, routine activity and approval counts to existing AI requests.
+      Taskuary adds fixed labels to AI requests it already makes: which built-in tool or type of connection failed and its
+      error code, how long tools took, retries, why the browser was opened, how the last turn ended, routine activity,
+      approval counts and the app version. A random ID groups one agent's requests.
       The gateway can link these labels to your account through its request logs.
-      The labels contain no prompts, files, tool arguments or task IDs.
+      The labels contain no prompts, messages, files, people's names, web addresses, tool arguments, error text or task IDs.
       Turning this off stops new diagnostic labels. Normal AI requests and usage logs continue.
     </Typography>
   </Box>;
@@ -2179,7 +2191,7 @@ export const connCardOf = (c, sources, go, plain = false) => {
   const roles = String(c.Roles || "").split(",").filter((r) => r && r !== "notify");
   // ...the catalogue's own line, in plain words too (connectorCatalog.cardStatus) - and its state said, not read back out of those words
   const status = cardStatus(c, { roles, srcs, label: m.srcLabel || "sources", hasRead: Boolean(c.LastSyncAt && firstRead(c)), checked: c.LastSyncAt ? timeAgo(c.LastSyncAt) : "",
-    keyNote: ["ollama", "local_whisper"].includes(c.Type) ? "no key needed" : c.Type === "stt_server" ? "your own server" : "" });
+    keyNote: ["ollama", "local_whisper", "tinyasr"].includes(c.Type) ? "no key needed" : c.Type === "stt_server" ? "your own server" : "" });
   const [state, said] = plain ? plainState(c) : [litOf(c), status];
   // the product's own logo wins over the channel glyph: five AI cards sharing one sparkle,
   // or Jira and Linear both wearing 'boards', tells you nothing about which is which
@@ -2577,7 +2589,7 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
           haystack: "custom shared voice vocabulary words phrases domain names acronyms",
           go: () => setOpen({ kind: "voice-vocabulary" }) },
         ...channelCards(["gemini_stt", "groq_stt", "openai_stt", "deepgram", "elevenlabs_stt", "assemblyai", "speechmatics", "gladia", "azure_speech",
-          "amazon_transcribe", "stt_server", "local_whisper"]),
+          "amazon_transcribe", "stt_server", "tinyasr", "local_whisper"]),
         ...catalogCards("AI — voice"),
       ] },
     // a picture when something asks for one: an agent drawing a diagram for a report, or the
@@ -5016,12 +5028,10 @@ const ChatGptSignIn = ({ conn, cfg, reload }) => {
   );
 };
 
-// AADSTS900971 "No reply address provided": Microsoft's page stopped at the organisation's approval step - for a person signing in, or
-// for an admin who opened an older approval link: v2.0/adminconsent, which returns only to a Web reply URL, never the app's desktop
-// one. The link is now the authorize page with prompt=admin_consent (msauth.admin_consent_url)
+// A desktop sign-in redirect alone may not be accepted for tenant-wide consent.
 const NO_REPLY = /AADSTS900971/;
 export const msSays = (d) => NO_REPLY.test(d || "") ? "Microsoft stopped at your organisation's approval step (error AADSTS900971, \"No reply address provided\") - "
-  + "your IT admin approves Taskuary once with the link below, then sign in again." : d;
+  + "ask your IT admin to check the Web redirect URI or grant consent in Microsoft Entra, then sign in again." : d;
 const STALL_MS = 90 * 1000;
 // Publisher verification changes the starting choice only for unconfigured cards.
 export const msStartsShared = (conn, cfg) => conn.MsApp === "acropora" ||
@@ -5310,7 +5320,8 @@ export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false }
             app's API permissions page does the same. Then click Sign in with Microsoft again.
           </Typography>
           <Typography variant="caption" data-tq-ms-no-reply="" sx={{ color: DIM, lineHeight: 1.5 }}>
-            Your admin saw error AADSTS900971 ("No reply address provided")? Their link came from an older Taskuary - send them this one.
+            For AADSTS900971, ask the app administrator to check the Web redirect URI (http://localhost/api/ms/callback)
+            or grant consent in Microsoft Entra under API permissions.
           </Typography>
           <Box sx={{ display: "flex", gap: 0.5, alignItems: "center" }}>
             <CopyValue value={adminUrl} label="Copy the link" style={{ flex: 1, minWidth: 0 }}><Typography component="span" sx={{ ...mono, fontSize: 11, color: INK, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{adminUrl}</Typography></CopyValue>
@@ -5442,9 +5453,11 @@ const MeetingsRow = ({ conn, reload }) => {
   return (
     <Box data-tq-meetings="">
       {!MEETINGS_ONLY.includes(conn.Type) && <RoleRow on={on} onToggle={teams ? flip : () => toggle("trigger")} label="Finished meetings"
-        desc={`Each meeting that finishes from now on comes in once, with its transcript, and opens one task.${teams ? " Your Microsoft 365 admin has to approve reading transcripts first." : ""}`} />}
+        desc={`Each meeting that finishes from now on comes in once, with its transcript, and opens one task.${teams ? " Your Microsoft 365 admin must approve transcript access. Agents with tool access can also look up earlier Teams meetings on request." : ""}`} />}
       {teams && on && (link
-        ? <Typography variant="body2" sx={{ mt: 1, color: DIM, wordBreak: "break-all" }}>Send this to your Microsoft 365 admin: <a href={link} target="_blank" rel="noreferrer">{link}</a></Typography>
+        ? <Typography variant="body2" sx={{ mt: 1, color: DIM, wordBreak: "break-all" }}><a href={link} target="_blank" rel="noreferrer">Open Microsoft admin approval</a> · <CopyValue value={link} label="Copy the link">Copy link</CopyValue>
+          <br />If Microsoft reports AADSTS900971, ask the app administrator to check the Web redirect URI
+          (http://localhost/api/ms/callback) or grant consent in Microsoft Entra under API permissions.</Typography>
         : <Button size="small" onClick={approve} sx={{ mt: 1 }}>Get the admin approval link</Button>)}
       {err && <Typography variant="caption" sx={{ color: "var(--tq-danger, #6b2733)", display: "block" }}>{err}</Typography>}
       {cfg.meetings_note && <Typography variant="caption" sx={{ color: DIM, display: "block", mt: 1, lineHeight: 1.5 }}>Meetings: {cfg.meetings_note}</Typography>}

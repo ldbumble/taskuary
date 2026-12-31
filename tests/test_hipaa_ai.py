@@ -214,7 +214,7 @@ class OneRoadTests(unittest.TestCase):
         s, cid = self._card({'model': 'qm-core-4', 'light_model': 'qm-gone-2'})
         seen = []
         def make(t, conf, key): seen.append(conf.get('model')); return lambda *a, **k: 'ok'
-        for listed, want in ((['qm-core-4', 'qm-swift-3'], 'qm-core-4'), (['qm-core-4', 'qm-gone-2'], 'qm-gone-2@low'), ([], 'qm-gone-2@low')):
+        for listed, want in ((['qm-core-4', 'qm-swift-3'], 'qm-core-4@low'), (['qm-core-4', 'qm-gone-2'], 'qm-gone-2@low'), ([], 'qm-gone-2@low')):
             llm._models_cache.clear(); seen.clear()
             with mock.patch('taskuary.llm.list_models', return_value=listed), mock.patch('taskuary.llm.make_llm', side_effect=make):
                 llm.refresh_models(s, cid)             # ...the kept lists' clock read the gateway's list

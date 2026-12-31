@@ -233,8 +233,8 @@ def doorway_state(store) -> list:
         for c in store.connectors_by_type(channel, with_secret=True) or []:
             if not c: continue
             # ...a bot he has not connected is no row here (the owner, 2026-12-18: nothing new on screen until he uses it) - its card under
-            # Connections is the way in - and on a HIPAA AI install there is none at all (assistant_bots.allowed)
-            if channel in assistant_bots.KINDS and not (c.get('Active') and c.get('Secret') and assistant_bots.allowed(store)): continue
+            # Connections is the way in - and on a HIPAA AI install Slack's is not offered at all (assistant_bots.allowed)
+            if channel in assistant_bots.KINDS and not (c.get('Active') and c.get('Secret') and assistant_bots.allowed(store, channel)): continue
             out.append({**assistant_bots.status(store, c), 'channel': channel, 'connectorId': c.get('ConnectorId'),
                         'name': c.get('Name') or channel, 'live': bool(c.get('Active')),
                         'chat': chat_of(c), 'listens': listens(store, c),

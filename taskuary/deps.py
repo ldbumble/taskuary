@@ -41,6 +41,8 @@ OPTIONAL = {
     'openpyxl': 'openpyxl>=3',               # reading .xlsx attachments
     'pypdf': 'pypdf',                        # reading .pdf into the knowledge base
     'faster_whisper': 'faster-whisper>=1.0',  # local speech to text
+    'wasmtime': 'wasmtime>=40',              # TinyASR's library, run sealed (tinyasr.py)
+    'av': 'av>=12',                          # ...and what reads a clip for it
     'winpty': 'pywinpty',                    # the interactive terminal on Windows
     'paramiko': 'paramiko>=2.11',            # the SFTP card (files.py)
     'pymongo': 'pymongo>=4',                 # the MongoDB card (nosql.py)
@@ -147,7 +149,7 @@ def _pip(req: str) -> list:
 # its first use (the owner's live app, 2026-12-08: a press installed pyodbc into another Python and said "the next run has it")
 CARDS = {'mssql': ('pyodbc',), 'aws': ('boto3',), 'sftp': ('paramiko',), 'postgresql': ('sqlalchemy', 'psycopg2'), 'mysql': ('sqlalchemy', 'pymysql'),
          'database': ('sqlalchemy',), 'mongodb': ('pymongo',), 'redis': ('redis',), 'neo4j': ('neo4j',), 'gcp': ('google.auth',),
-         'epic': ('jwt',), 'cerner': ('jwt',),
+         'epic': ('jwt',), 'cerner': ('jwt',), 'tinyasr': ('wasmtime', 'av'),
          'knowledge': lambda c: __import__('taskuary.kbstores', fromlist=['packages']).packages(c)}   # ...what ITS store needs: LanceDB, or nothing
 WAIT = 300              # seconds a card's use waits for its package's install under way
 _FETCHING, FAILED = {}, {}      # package -> its background install's thread (one a run); package -> why its install failed

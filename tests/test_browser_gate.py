@@ -1780,3 +1780,33 @@ def _echo(script) -> bytes:
     z = io.BytesIO()
     with zipfile.ZipFile(z, 'w') as f: f.writestr('__main__.py', Path(script).read_text())
     return (Path(gate.__file__).parent / 'launcher' / 't64.exe').read_bytes() + f'#!"{sys.executable}"\r\n'.encode() + z.getvalue()
+
+
+def test_words_that_answer_a_click_are_marked_in_every_frame_before_the_page_is_read():
+    # a workflow builder, 2026-12-30: a picker drawn as plain words had no ref, so its agent handed the owner a pick a person makes with one press
+    from taskuary import browsergate, browserview, signin, spawn
+    asked, order = [], []
+    class Cdp:
+        session, events = 'page', []
+        def call(self, method, params=None, top=False, timeout=10.0):
+            if method == 'Page.getFrameTree': return {'frameTree': {'frame': {'id': 'top'}, 'childFrames': [{'frame': {'id': 'same'}}]}}
+            if method == 'Target.getTargets': return {'targetInfos': [{'type': 'iframe', 'targetId': 'T1', 'parentFrameId': 'top'},
+                                                                      {'type': 'iframe', 'targetId': 'T2', 'parentFrameId': 'another tab'}, {'type': 'page', 'targetId': 'P'}]}
+            if method == 'Target.attachToTarget': return {'sessionId': params['targetId']}
+            if method == 'Runtime.enable':
+                here = ['top', 'same'] if self.session == 'page' else ['far']
+                self.events += [{'method': 'Runtime.executionContextCreated', 'params': {'context': {'id': f, 'auxData': {'isDefault': own, 'frameId': f}}}}
+                                for f in here for own in (True, False)]
+            if method == 'Runtime.evaluate':
+                asked.append((self.session, params['contextId'], params['expression'].endswith('(true)'))); order.append('mark'); return {'result': {'value': 1}}
+            return {}
+        def drain(self): out = list(self.events); self.events.clear(); return out
+        def close(self): order.append('closed')
+    def output(cmd, wait, **kw): order.append(cmd[-3]); return 0, ''
+    with mock.patch.object(signin, 'connect', lambda sid: Cdp()), mock.patch.object(browserview, 'program', lambda: 'agent-browser'), \
+         mock.patch.object(browserview, '_cli', lambda sid: {}), mock.patch.object(browserview, 'unstick', lambda *a, **k: False), mock.patch.object(spawn, 'output', output):
+        browsergate._run('s-1', ['snapshot', '-i', '-c'], 5, 'look')
+    assert asked == [('page', 'top', False), ('page', 'same', True), ('T1', 'far', True)], 'each frame of this page once, in its own world - never another tab'
+    assert order == ['mark', 'mark', 'mark', 'closed', 'snapshot']
+    # ...a browser that does not answer never costs the agent its read
+    with mock.patch.object(signin, 'connect', side_effect=signin.SignInError('gone')): assert browsergate.pressable('s-1') == 0

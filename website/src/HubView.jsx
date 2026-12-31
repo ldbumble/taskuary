@@ -6,7 +6,7 @@
 // comment so a wrong entry gets corrected instead of becoming folklore.
 //
 // The shape is deliberately a forum and not a document: topics down the side, newest or
-// best-voted in the middle, a thread under each post. A document has an author and goes stale;
+// oldest in the middle, a thread under each post. A document has an author and goes stale;
 // a forum has a reader who can argue with it, which is the only thing that keeps a handbook
 // honest once nobody is being paid to maintain it.
 import React, { useCallback, useEffect, useMemo, useState } from "react";
@@ -19,8 +19,6 @@ import {
 } from "@mui/material";
 import { ButtonBar } from "./ButtonBar.jsx";
 import AddIcon from "@mui/icons-material/Add";
-import ArrowUpwardIcon from "@mui/icons-material/ArrowUpward";
-import ArrowDownwardIcon from "@mui/icons-material/ArrowDownward";
 import RestoreIcon from "@mui/icons-material/Restore";
 import ChatBubbleOutlineIcon from "@mui/icons-material/ChatBubbleOutline";
 import CloseIcon from "@mui/icons-material/Close";
@@ -38,7 +36,7 @@ import { label as btnLabel } from "./buttons.js";
 import { RecentlyDeleted } from "./Removed.jsx";
 import HubPack from "./HubPack.jsx";
 import {
-  ACCENT, ACCENT2, ALERT_INK, BORDER, DIM, FAINT, GRADIENT, INK, PANEL, PANEL2, ROLES, label, mono,
+  ACCENT2, ALERT_INK, BORDER, DIM, FAINT, GRADIENT, INK, PANEL, PANEL2, ROLES, label, mono,
 } from "./theme.jsx";
 import StateGlyph from "./StateGlyph.jsx";
 
@@ -91,14 +89,11 @@ const Post = ({ p, onChanged, onOpenTask, onRemoved, onEdit = null, onOpen = nul
     catch (e) { setErr(`Your comment didn't post — ${plainError(e, "try again.")} It is still in the box.`); }
     setBusy(false);
   };
-  // one vote per voter, forum rules: pressing the arrow you already pressed changes nothing, the
-  // other one flips you. Below zero the entry leaves this list (handbook.vote retires it).
   const act = async (path, failed, then) => {
     setErr("");
     try { await api.post(`/api/hub/${p.LoreId}/${path}`); then?.(); onChanged?.(); }
     catch (e) { setErr(`${failed} — ${plainError(e, "try again.")}`); }
   };
-  const vote = (up) => act(`vote?up=${up}`, "Your vote didn't count");
   // removing takes the post out of this list at once, so the notice lives on the page
   const retire = () => act("retire", "Couldn't remove it", () => onRemoved?.(p));
   const restore = () => act("restore", "Couldn't put it back");
@@ -111,9 +106,7 @@ const Post = ({ p, onChanged, onOpenTask, onRemoved, onEdit = null, onOpen = nul
   const comments = full?.comments || [], revisions = full?.revisions || [];
   const at = full || p, verified = !!at.VerifiedAt;
   const removed = p.Status && p.Status !== "live";
-  const score = p.Score || 0, mine = p.MyVote || 0;
   const commentCount = p.Comments || 0;
-  const voteLabel = score === 1 ? "upvote" : score >= 0 ? "upvotes" : "score";
   // each post's buttons named by the post (the owner, 2026-11-02): to the Assistant ten "remove"s were one, told apart only by a #2
   const named = `“${String(p.Title || "this post").slice(0, 48)}${String(p.Title || "").length > 48 ? "…" : ""}”`;
   return (
@@ -131,7 +124,7 @@ const Post = ({ p, onChanged, onOpenTask, onRemoved, onEdit = null, onOpen = nul
             <Chip size="small" label={k.label} sx={{ height: 18, fontSize: 11,
               bgcolor: ROLES[k.role].tint, color: ROLES[k.role].ink }} />
             <Chip size="small" label={p.Topic} sx={{ height: 18, fontSize: 11, bgcolor: PANEL2, color: DIM }} />
-            {/* whether anybody CHECKED it: agreed with and used are not that (the vote says those) */}
+            {/* whether anybody CHECKED it: agreed with and used are not that */}
             <Chip size="small" data-tq-hub-standing={verified ? "verified" : "observed"} label={verified ? `verified ${ago(at.VerifiedAt)}` : "observed"}
               title={verified ? `checked by ${at.VerifiedBy === "owner" ? "you" : "an agent"} against: ${at.Evidence || ""}` : "a lead: nobody has recorded checking it"}
               sx={{ height: 18, fontSize: 11, bgcolor: verified ? ROLES.done.tint : PANEL2, color: verified ? ROLES.done.ink : FAINT }} />
@@ -170,25 +163,11 @@ const Post = ({ p, onChanged, onOpenTask, onRemoved, onEdit = null, onOpen = nul
               {plural(commentCount, "comment")}
             </Button>
             <Box sx={{ flex: 1 }} />
-            {/* the vote is a quiet control on a reference, not a forum's score column (TQ-1353): it still ranks what agents are handed
-                first, and below zero the entry is gone */}
-            <Box sx={{ display: "flex", alignItems: "center", gap: 0.25 }}>
-              <IconButton size="small" onClick={() => vote(true)} title="holds up — agents are handed this sooner" aria-label={`Vote up ${named}`}
-                sx={{ p: { xs: 0.75, md: 0.2 }, color: mine > 0 ? ACCENT : FAINT, "&:hover": { color: "var(--tq-link, #55697a)" } }}>
-                <ArrowUpwardIcon sx={{ fontSize: { xs: 18, md: 14 } }} />
-              </IconButton>
-              <Typography title={voteLabel} sx={{ ...mono, fontSize: 11, minWidth: 14, textAlign: "center",
-                color: score > 0 ? ACCENT : score < 0 ? ALERT_INK : FAINT }}>{score}</Typography>
-              <IconButton size="small" onClick={() => vote(false)} title="wrong or stale — below zero it is removed" aria-label={`Vote down ${named}`}
-                sx={{ p: { xs: 0.75, md: 0.2 }, color: mine < 0 ? ALERT_INK : FAINT, "&:hover": { color: ALERT_INK } }}>
-                <ArrowDownwardIcon sx={{ fontSize: { xs: 18, md: 14 } }} />
-              </IconButton>
-            </Box>
             {removed ? (
               <Button size="small" onClick={restore} aria-label={`Restore ${named}`} startIcon={<RestoreIcon sx={{ fontSize: 14 }} />}
                 sx={{ fontSize: 11, color: DIM, minWidth: 0 }}
-                title={p.Status === "downvoted" ? "the vote took it off; put it back on the Hub" : "put it back on the Hub"}>
-                {p.Status === "downvoted" ? "Voted off, restore" : "Restore"}
+                title="put it back on the Hub">
+                Restore
               </Button>
             ) : (
               <Button size="small" onClick={retire} aria-label={`Remove ${named}`} sx={{ fontSize: 11, color: FAINT, minWidth: 0 }}
@@ -291,9 +270,9 @@ const About = () => {
 
 // ...and what each empty shelf says, on the tab and on the side-menu's page alike (ui.jsx Empty)
 const nothingYet = (removed, topic) => removed
-  ? { title: "Nothing has been voted off", line: "A post whose score falls below zero lands here, and so does anything you remove. Restore puts it back." }
+  ? { title: "Nothing has been removed", line: "What you or an agent takes off the Hub lands here. Restore puts it back." }
   : topic ? { title: "Nothing in this topic yet", line: "Clear the topic to see every post." }
-  : { title: "Nothing posted yet", line: "People and agents post only hard-earned discoveries or developed company ideas—not routine task output or raw brainstorming. Anyone can comment, upvote what held up, and downvote what did not. An agent searches the Hub when its work needs it." };
+  : { title: "Nothing posted yet", line: "People and agents post only hard-earned discoveries or developed company ideas—not routine task output or raw brainstorming. Anyone can comment. An agent searches the Hub when its work needs it." };
 
 // "everything" reads as a reference by system, not a feed: each system's best few, and a press opens the rest of it
 const SHOWN_PER_SYSTEM = 3;
@@ -399,8 +378,7 @@ export default function HubView({ onOpenTask, browse = null, browseState = {}, o
   const [q, setQ] = useState("");
   const [typed, setTyped] = useState("");
   // This is a forum: open on what the room validated; newest remains one click away.
-  const [sort, setSort] = useState("top");
-  const [removed, setRemoved] = useState(false);   // the shelf the vote (or you) took things off
+  const [removed, setRemoved] = useState(false);   // what was taken off the Hub
   const [newOpen, setNewOpen] = useState(false);
   const [editing, setEditing] = useState(null);     // the page whose words are in the dialog
   // A HUB THAT DID NOT LOAD IS NOT AN EMPTY HUB. Catching into an empty list told the owner nothing
@@ -415,10 +393,10 @@ export default function HubView({ onOpenTask, browse = null, browseState = {}, o
     try {
       // ...the whole Hub when it is read by system, so no system loses its best entries to a newer one elsewhere
       const { data } = await api.get("/api/hub", { params: { topic: askTopic || undefined, q: words || undefined,
-        kind: askKind || undefined, sort, status: removed ? "removed" : "live", limit: grouped ? 200 : undefined } });
+        kind: askKind || undefined, sort: "new", status: removed ? "removed" : "live", limit: grouped ? 200 : undefined } });
       setD(data); setLoadErr("");
     } catch (e) { setLoadErr(plainError(e, "The Hub didn't load just now.")); }
-  }, [askTopic, words, askKind, sort, removed, grouped, browse]);
+  }, [askTopic, words, askKind, removed, grouped, browse]);
   const { say, note } = useSaveNote();
   // a receipt, never an Undo (the owner, 2026-10-19: "no take it back button"): Removed keeps it, and its own button puts it back
   // ...and under Recently deleted (the owner, 2026-11-02), whose list is read again after any press on a post (`bin`)
@@ -454,7 +432,7 @@ export default function HubView({ onOpenTask, browse = null, browseState = {}, o
       detail: one ? <Post key={`open-${one.LoreId}`} p={one} onChanged={changed} onOpenTask={onOpenTask} onRemoved={onRemoved} onEdit={setEditing} defaultOpen /> : null,
       openLabel: one ? `the Hub post "${one.Title}" (${one.Topic || "Hub"})` : "",
       query: q, plain: words, searched: "the Hub", empty: nothingYet(removed, ""),
-      // the tab's own controls: which order, which tag, the shelf the vote took things off, and writing one
+      // the tab's own controls: which tag, what was taken off, and writing one
       // ...each menu NAMED (the assistant audit, 2026-11-02): an unnamed menu is no field to pageView.js, so "sort by newest" asked
       // with the Hub up had nothing on the page to set
       tools: (
@@ -462,16 +440,12 @@ export default function HubView({ onOpenTask, browse = null, browseState = {}, o
           {note}
           {failed && <Box sx={{ flexBasis: "100%" }}>{failed}</Box>}
           {!posts.length && <Box sx={{ flexBasis: "100%" }}>{shelf}</Box>}
-          <Select size="small" value={sort} onChange={(e) => setSort(e.target.value)} SelectDisplayProps={{ "aria-label": "Order" }} sx={{ fontSize: 12, bgcolor: PANEL, height: 32 }}>
-            <MenuItem value="top" sx={{ fontSize: 12.5 }}>Most valuable</MenuItem>
-            <MenuItem value="new" sx={{ fontSize: 12.5 }}>Newest</MenuItem>
-          </Select>
           <Select size="small" value={kind} onChange={(e) => setKind(e.target.value)} displayEmpty SelectDisplayProps={{ "aria-label": "Tag" }} sx={{ fontSize: 12, bgcolor: PANEL, height: 32, minWidth: 120 }}>
             <MenuItem value="" sx={{ fontSize: 12.5 }}>All tags</MenuItem>
             {Object.entries(KINDS).map(([key, value]) => <MenuItem key={key} value={key} sx={{ fontSize: 12.5 }}><KindName kind={value} /></MenuItem>)}
           </Select>
           <Button size="small" onClick={() => setRemoved((v) => !v)} sx={{ fontSize: 11.5, color: removed ? INK : FAINT, minWidth: 0 }}
-            title="what the vote took off, or you did - never deleted">{removed ? "Back to Hub" : "Removed"}</Button>
+            title="what was taken off the Hub - never deleted">{removed ? "Back to Hub" : "Removed"}</Button>
           <HubPack onDone={load} />
           <Box sx={{ flex: 1 }} />
           <Button size="small" variant="contained" disableElevation startIcon={<AddIcon sx={{ fontSize: 16 }} />}
@@ -519,7 +493,7 @@ export default function HubView({ onOpenTask, browse = null, browseState = {}, o
               {removed ? "Removed from Hub" : "Hub"}
             </Typography>
             <Typography variant="caption" sx={{ color: FAINT }}>
-              {!d ? "loading…" : removed ? "voted below zero, or taken off by you — kept here, restorable"
+              {!d ? "loading…" : removed ? "taken off the Hub — kept here, restorable"
                 : `${d.count.posts} posts · ${d.count.topics} topics · ${d.count.comments} comments — hard-earned discoveries and developed ideas, discussed by people and agents`}
             </Typography>
           </Box>
@@ -528,11 +502,6 @@ export default function HubView({ onOpenTask, browse = null, browseState = {}, o
             placeholder="Search Hub…"
             InputProps={{ startAdornment: <SearchIcon sx={{ fontSize: 16, color: FAINT, mr: 0.75 }} /> }}
             sx={{ width: { xs: "100%", sm: 260 }, "& .MuiInputBase-root": { fontSize: 12.5, bgcolor: PANEL } }} />
-          <Select size="small" value={sort} onChange={(e) => setSort(e.target.value)} SelectDisplayProps={{ "aria-label": "Order" }}
-            sx={{ fontSize: 12, bgcolor: PANEL, height: 34 }}>
-            <MenuItem value="top" sx={{ fontSize: 12.5 }}>Most valuable</MenuItem>
-            <MenuItem value="new" sx={{ fontSize: 12.5 }}>Newest</MenuItem>
-          </Select>
           <Select size="small" value={kind} onChange={(e) => setKind(e.target.value)} displayEmpty SelectDisplayProps={{ "aria-label": "Tag" }}
             sx={{ fontSize: 12, bgcolor: PANEL, height: 34, minWidth: 128 }}>
             <MenuItem value="" sx={{ fontSize: 12.5 }}>All tags</MenuItem>
@@ -541,7 +510,7 @@ export default function HubView({ onOpenTask, browse = null, browseState = {}, o
             ))}
           </Select>
           <Button size="small" onClick={() => setRemoved((v) => !v)} sx={{ fontSize: 11.5, color: removed ? INK : FAINT, minWidth: 0 }}
-            title="what the vote took off, or you did - never deleted">{removed ? "Back to Hub" : "Removed"}</Button>
+            title="what was taken off the Hub - never deleted">{removed ? "Back to Hub" : "Removed"}</Button>
           <HubPack onDone={load} />
           <Button size="small" variant="contained" disableElevation startIcon={<AddIcon sx={{ fontSize: 16 }} />}
             onClick={() => setNewOpen(true)} sx={{ color: "#fff", background: GRADIENT, fontSize: 12.5 }}>Write one</Button>

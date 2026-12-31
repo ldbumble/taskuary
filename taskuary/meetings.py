@@ -144,11 +144,12 @@ def _pages(tok, url, **kw):
         url, n = j.get('@odata.nextLink'), n + 1
 
 
-def found_teams(store, c, a, b) -> list:
+def found_teams(store, c, a, b, *, source_ids=None) -> list:
     tok, user = teams_token(store, c)
     bases = ['/me'] if user else []
     if not user:                          # an app reads people it is pointed at: this card's own users, by object id (onlineMeetings takes no address)
         for s in store.list_sources():
+            if source_ids is not None and s['SourceId'] not in source_ids: continue
             if s['Channel'] != 'teams' or '@' not in (s['Address'] or '') or s.get('ConnectorId') not in (None, c['ConnectorId']): continue
             if s['Address'] not in _IDS: _IDS[s['Address']] = _graph(tok, f"/users/{quote(s['Address'])}", params={'$select': 'id'})['id']
             bases.append(f"/users/{_IDS[s['Address']]}")

@@ -8,7 +8,7 @@ export const PAGE_READS = {
   new: ["/api/desktop", "/api/send-targets"],
   reports: ["/api/sources", "/api/report-types", "/api/connectors", "/api/reports/last-runs"],
   connections: ["/api/connectors", "/api/sources", "/api/report-types", "/api/cli/connections"],
-  hub: ["/api/hub?sort=top&status=live&limit=200", "/api/hub/about"],
+  hub: ["/api/hub?sort=new&status=live&limit=200", "/api/hub/about"],
   about: ["/api/whoami", "/api/about/workstreams"],
   board: ["/api/tasks?active=1"],
   settings: ["/api/settings", "/api/ai/defaults"],

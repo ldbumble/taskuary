@@ -2,7 +2,7 @@
 
 Use a private chat to ask a question, review a draft or continue a walkthrough from the desktop. The bots use the same Assistant conversation and approval checks as WhatsApp and Telegram. Your existing workplace inbox connections stay separate.
 
-**The chat you press gets your assistant's access.** Your first private message to the bot shows under **Settings → Phone & chats**; press **Use this chat** beside it. Until you do, nobody is heard, and afterwards only that chat is. Other users, groups and channels are ignored by the bot. On an install whose AI is HIPAA AI the bots are not offered. Workspace administrators may control installation and retention. Messages and displayed task details pass through the chat provider.
+**The chat you press gets your assistant's access.** Your first private message to the bot shows under **Settings → Phone & chats**; press **Use this chat** beside it. Until you do, nobody is heard, and afterwards only that chat is. Other users, groups and channels are ignored by the bot. On an install whose AI is HIPAA AI only the Teams bot is offered, for an organization whose agreement with Microsoft covers it: Teams Socket Mode is a Microsoft preview, so confirm that with them first. Workspace administrators may control installation and retention. Messages and displayed task details pass through the chat provider.
 
 Keep Taskuary running and online. Both integrations open outbound sockets. No public URL is required. This version handles text and buttons. Use the desktop for file transfers and voice input.
 

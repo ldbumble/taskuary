@@ -155,7 +155,7 @@ PURPOSE = {
     'pipe.defer':               ('put a SET away until a day - `select` (below) and `until` (as task.defer takes it): "snooze everything '
                                  'from Gail until Monday" is select sender: Gail. Runs at once and the count is said'),
     'pipe.close':               ('close a SET at once - `select` (below): each task in it is marked done, each notice read. "Close all '
-                                 'the tasks from Priya" is select sender: Priya. Runs at once and the count is said'),
+                                 'the tasks from Priya" is select sender: Priya. Runs at once and the count is said; with older_than_hours the count is shown and waits for their yes'),
     # ROWS THE MODEL CHOSE, each by its own button (bulk.py, the owner 2026-10-28: "dismiss the spam"): `select` with `keys` - the TQ refs
     # and m-numbers pipe.read printed - names a set no field can ("what looks like spam"). Code refuses what a sweep never touches
     'pipe.remove':              (f'{L("not_ours")} for a SET at once - `select` (below; `keys`: the rows you judged, from pipe.read): each mail is filed, each '

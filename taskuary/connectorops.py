@@ -152,7 +152,9 @@ def said(cards):
 def by_site(kind) -> str:
     """The way on where connection `kind` cannot do a step, said by every refusal of one: its website, open to the agent (browsergate.login_route)
     - '' for a system with none (a database). An agent told only what the connection lacks told the owner the vendor could not do it."""
-    return 'its website can do what this connection cannot: the browser tool, with browser_reason' if hosts(kind) or kind in apireads.table() else ''
+    # ...ITS API FIRST (the owner, 2026-12-30: a 404 on one path sent the agent to the website for what the vendor's API does)
+    docs = f"api_docs (system {kind}) shows every call its API has; " if kind in apireads.table() else ''
+    return f'{docs}{"what the API lacks, " if docs else ""}its website can do{"" if docs else " what this connection cannot"}: the browser tool, with browser_reason' if docs or hosts(kind) else ''
 
 
 def hosts(kind):

@@ -137,6 +137,12 @@ export const LOGOS = {
       <path fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" d="M5.5 12h1.2M8.4 9v6M11.2 6.5v11M14 8.5v7M16.8 10.5v3M19 12h-.6" />
     </S>
   ),
+  tinyasr: (p) => (
+    <S {...p}>
+      <rect x="2" y="2" width="20" height="20" rx="5" fill="#4d7c8a" />
+      <path fill="none" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" d="M7 10.8v2.4M10.3 8v8M13.7 9.6v4.8M17 11.2v1.6" />
+    </S>
+  ),
   local_whisper: (p) => (
     <S {...p}>
       <rect x="2" y="2" width="20" height="20" rx="5" fill="#6f8a6e" />

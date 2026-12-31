@@ -130,6 +130,8 @@ def rpc(store, tid: int, t: str, m, run) -> dict | None:
         except Exception as e: return said(str(getattr(e, 'detail', None) or e), True)              # ...the door's refusal, in its own words
     r = json.loads(r.body) if hasattr(r, 'body') else r
     if not isinstance(r, dict): return said(str(r))
+    from . import gatewayhealth
+    if not r.get('queued'): gatewayhealth.safe(gatewayhealth.system, tid, c['Type'], r.get('ok') is False, getattr(r, 'cause', None))
     if r.get('ok') is False: return said(str(r.get('error') or 'it failed'), True)
     return said(str(r['output']) if 'output' in r else str(r.get('says') or json.dumps(r)))
 

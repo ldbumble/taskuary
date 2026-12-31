@@ -295,6 +295,36 @@ def _open_promises(store, before: str = '9999') -> list:
     return out
 
 
+def _task_of_ask(store, r: dict, inbound: dict, actor: str) -> int:
+    "The task the thread of his sent message `r` is on, made from the other side's last word where it has none."
+    from . import ingest
+    if tid := r.get('TaskId') or inbound.get('TaskId'): return tid
+    tid = ingest.task_from_message(store, inbound['MessageId'], actor, 'general')
+    store.sent_onto_task(r['MessageId'], tid, f"your sent mail - what {task_ref(tid)} follows up on")
+    return tid
+
+
+def late_to_agents(store, say: list, stamp: str) -> list:
+    """NOBODY'S SILENCE IS A NOTE TELLING HIM TO CHASE (the owner, 2026-12-30, of "Send a short chase if the access still shows as not granted" with
+    nothing drafted and no agent on it: "what is this garbage??"): a person late by their own day is work, the thread's agent's, by the check-back
+    road - it looks whether it still matters and raises what is his to press; a task he closed stays out of sight unless it does. One not late
+    yet, or away, is nothing to say. -> the lines left to say; one that could not be handed over stays one."""
+    from . import checkback, funnel
+    out = []
+    for s in say:
+        a = s.get('action') or {}
+        if s.get('kind') != 'followup' or a.get('type') != 'followup': out.append(s); continue
+        lane, _, quiet, _ = funnel.slipped_followup(store, a)
+        if lane != 'forgotten': continue
+        try:
+            tid = _task_of_ask(store, store.get_message(a['ask_mid']), store.get_message(a['mid']), 'assistant')
+            checkback.set_check(store, tid, 'in 1 minute', f"{s.get('who') or a['who_email']} has not answered what the owner asked on {a['asked_at'][:10]}, {plural(quiet, 'day')} ago", 'assistant', 'silence')
+        except Exception as e: logger.warning(f"assistant: a silence was not handed to its agent - {e}"); out.append(s); continue
+        i = store.upsert_idea(s | {'action': a | {'tid': tid, 'why': s.get('why') or ''}}, stamp)
+        store.set_idea_status(i['IdeaId'], 'done', 'assistant')
+    return out
+
+
 def follow_up_on(store, ask_mid: int, actor: str = 'owner') -> dict:
     """HIS PRESS ON A FOLLOW-UP LINE (the owner, 2026-11-26: "information without action is not worth much"): the thread his sent message
     `ask_mid` waits on goes to its task's agent as his own line, by the one road his words take (general.to_agent - a closed task opens
@@ -305,11 +335,8 @@ def follow_up_on(store, ask_mid: int, actor: str = 'owner') -> dict:
     if not r.get('ConversationId') or not (r.get('Status') == 'context' or r.get('Direction') == 'out'): raise LookupError('that is not a message you sent')
     inbound = _other_side(store, r['ConversationId'])
     if not inbound: raise LookupError('nobody wrote on that thread, so there is nobody to follow up with')
-    from . import general, ingest
-    tid = r.get('TaskId') or inbound.get('TaskId')
-    if not tid:
-        tid = ingest.task_from_message(store, inbound['MessageId'], actor, 'general')
-        store.sent_onto_task(r['MessageId'], tid, f"your sent mail - what {task_ref(tid)} follows up on")
+    from . import general
+    tid = _task_of_ask(store, r, inbound, actor)
     who, subj = inbound.get('FromName') or inbound.get('FromEmail') or 'them', _short(inbound.get('Subject'), 60)
     said = f"Follow up with {who}" + (f' on "{subj}"' if subj else '')
     general.to_agent(store, tid, said, actor, frm='owner', wait=False, built=True)
@@ -2044,6 +2071,7 @@ def _run(store, llm, instruction, watch_source_ids, watch_sources, systems_only=
         if len(own) > room: logger.info(f"assistant: {len(own) - room} of its own ideas held - the day's room is {room}")
         say = [s for s in say if id(s) not in own[room:]]
     stamp = now.strftime('%Y-%m-%d %H:%M:%S')
+    if not own_post: say = late_to_agents(store, say, stamp)
     # the report's routing card reads the lines BEFORE they post; a judge that fails leaves the run
     # unjudged, and an unjudged run reaches the owner (reports.decide's rule)
     d = _judged(judge, say) if say and judge else None

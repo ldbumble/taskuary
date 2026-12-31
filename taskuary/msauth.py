@@ -116,20 +116,12 @@ ADMIN_REDIRECT, ADMIN_STATE = f'http://localhost{REDIRECT_PATH}', 'admin-consent
 
 
 def admin_consent_url(cfg: dict, scope: str = SCOPES) -> str:
-    """The link the user forwards to their Microsoft 365 admin. One click + Accept grants the
-    delegated scopes for the whole organisation - a consent grant on the company's own app, the same as
-    Grant admin consent on its API permissions page.
-    NOT v2.0/adminconsent: that endpoint returns only to a Web-platform reply URL, and Taskuary's one redirect is on the
-    "Mobile and desktop" platform, so Microsoft stopped there with AADSTS900971 "No reply address provided" for a customer's
-    admin even with the registered URI. The authorize endpoint takes a public client's redirect as it is; prompt=admin_consent
-    puts the organisation-wide consent screen in front of the admin. It comes back with a code and ADMIN_STATE, which the
-    callback reads as approved and never redeems - the verifier behind its PKCE challenge is thrown away here, so nobody can.
-    On the machine Taskuary runs on, /api/ms/callback says Approved (admin_return); anywhere else the page does not load, and
-    the approval stands all the same."""
-    t = tenant(cfg); t = 'organizations' if t == 'common' else t     # personal accounts have no admin
-    return f'{AUTH}/{t}/oauth2/v2.0/authorize?' + urlencode({
-        'client_id': _need_client(cfg), 'response_type': 'code', 'redirect_uri': ADMIN_REDIRECT, 'response_mode': 'query', 'scope': scope,
-        'state': ADMIN_STATE, 'prompt': 'admin_consent', 'code_challenge': _challenge(secrets.token_urlsafe(48)), 'code_challenge_method': 'S256'})
+    """Request tenant consent separately from the desktop authorization-code flow."""
+    t = tenant(cfg)
+    if t.lower() in ('common', 'consumers'): t = 'organizations'
+    return f'{AUTH}/{t}/v2.0/adminconsent?' + urlencode({
+        'client_id': _need_client(cfg), 'redirect_uri': ADMIN_REDIRECT,
+        'scope': ' '.join(dict.fromkeys(scope.split())), 'state': ADMIN_STATE})
 
 
 def admin_return(consented: str = None, error: str = None, desc: str = '', code: str = None) -> tuple:
@@ -143,8 +135,9 @@ def admin_return(consented: str = None, error: str = None, desc: str = '', code:
                                        '(Global, Cloud Application or Application Administrator). Sign in as one and press Accept.')
     if error == 'access_denied' and not _policy(d) or 'AADSTS65004' in d:
         return False, 'Not approved', 'The approval was cancelled, so nothing changed. Open the link again and press Accept to approve Taskuary.'
-    if 'AADSTS900971' in d: return False, 'Not approved', ('Microsoft did not accept where this link returns to - it was made by an older '
-                                                           'Taskuary. Get a fresh link from the Outlook or Teams card and open that one.')
+    if 'AADSTS900971' in d or 'AADSTS50011' in d:
+        return False, 'Not approved', (f'Ask the app administrator to check the registered Web redirect URI {ADMIN_REDIRECT} '
+                                       'or grant the required permissions in Microsoft Entra under API permissions.')
     return False, 'Not approved', f'Microsoft did not record the approval: {(desc or error or "no reason given")[:300]}'
 
 

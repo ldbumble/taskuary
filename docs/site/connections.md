@@ -131,13 +131,20 @@ Conditional Access policy.
 
 **What Microsoft's errors mean:**
 
-- **"Need admin approval"**, **AADSTS65001**, **AADSTS90094**, **AADSTS900971** ("No reply address
-  provided"), **AADSTS50105** (the app is limited to people IT assigned) or **AADSTS53003** (a
-  Conditional Access policy): admin consent has not been granted yet. After a minute and a half
-  the card says so and shows an approval link. Your IT admin opens it once, signs in and clicks
-  Accept - the same as *Grant admin consent* on the app's API permissions page. After Accept their
-  browser goes to `http://localhost/api/ms/callback`: if the page says it can't connect, that is
-  expected - the approval is done. Then press Sign in with Microsoft again.
+- **Need admin approval**, **AADSTS65001** or **AADSTS90094**. Get a fresh approval link
+  from the connector. A Microsoft 365 admin should review the requested permissions and accept
+  them if appropriate. Then try signing in again.
+- **AADSTS900971** or **No reply address provided**. See the admin instructions below.
+- **AADSTS50105** or **AADSTS53003**. Ask IT to check app assignment or Conditional Access.
+
+**Teams meeting transcripts**
+
+Open **Teams → Inbound → Finished meetings** and choose **Get the admin approval link**.
+Discard older links that Microsoft rejects with an invalid prompt error. New meetings sync
+automatically from the time you turn this on. For an earlier scheduled meeting, ask the agent
+to list Teams meetings over a date range of up to 31 days and read the matching transcript.
+This requires an accessible Teams source with the tool role. A lookup leaves the sync date
+unchanged. Microsoft must have a transcript and allow the connected account to read it.
 
 **If an older card has no app**, choose a registration and sign in again. Existing messages stay in Taskuary.
 
@@ -163,10 +170,13 @@ Conditional Access policy.
 - **No device-code flow by default.** Sign-in is the authorization-code flow with PKCE in the
   system browser, so a Conditional Access policy that blocks device-code authentication does not
   block Taskuary. Only a user who chooses *Sign in with a code instead* uses the device-code flow.
-- **The approval link** is Microsoft's standard sign-in page (`/oauth2/v2.0/authorize`) for your
-  app with `prompt=admin_consent`, returning to `http://localhost/api/ms/callback`: on the computer
-  Taskuary runs on it shows *Approved*; anywhere else the page does not load, and the approval
-  stands all the same. Nothing is signed in by it - the code it brings back is never used.
+- **The approval link** uses Microsoft's [admin consent endpoint](https://learn.microsoft.com/en-us/entra/identity-platform/v2-admin-consent).
+  If Microsoft rejects the reply address before approval, verify the app registration. For a
+  desktop-only registration, keep the desktop redirect and grant consent directly in Microsoft
+  Entra under **App registrations → API permissions**. For a signed-in Teams account, verify
+  the delegated Graph permissions `Calendars.Read`, `OnlineMeetings.Read` and
+  `OnlineMeetingTranscript.Read.All`. Review the full permission list before granting consent.
+  A localhost redirect may be unreachable after approval. Verify the grant in Entra before retrying.
 :::
 
 Taskuary reads your **Sent** folder as well as your inbox. That is what makes "has this been
@@ -690,8 +700,8 @@ agent runs on and as your triage brain is normal and cheap, and it is the light 
 A card under **AI · voice** turns speech into text: a voice note that arrives (a WhatsApp voice
 message) and the microphone beside each box. Groq (Whisper), OpenAI transcription, Google Gemini
 transcription, Deepgram and ElevenLabs Scribe take a key; **Any Whisper server** points at one you
-run; **Local Whisper** runs on this computer with no key, and the audio never leaves it
-(`pip install taskuary[voice]`). **Amazon Transcribe** runs on your own AWS account: each clip goes
+run. Two run on this computer with no key, and the audio never leaves it: **TinyASR**, a small fast
+model for each language, and **Local Whisper** (`pip install taskuary[voice]`). **Amazon Transcribe** runs on your own AWS account: each clip goes
 to the S3 bucket named on the card, a job transcribes it, and the clip and its transcript are both
 deleted once read. With no voice card a voice note still lands, filed with a line
 saying it was not transcribed and why, its audio attached so one click transcribes it later.

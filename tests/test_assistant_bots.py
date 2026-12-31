@@ -93,8 +93,8 @@ def test_a_tap_or_a_command_pairs_nothing(bot):
     assert not bots.seen(s, c)
 
 
-def test_no_bot_row_until_it_is_connected_and_none_on_hipaa_ai():
-    "E and D: an unused bot is no row under Phone & chats; where HIPAA AI is his engine the bots are not offered, listed or run at all."
+def test_no_bot_row_until_it_is_connected_and_only_teams_beside_hipaa_ai():
+    "E and D: an unused bot is no row under Phone & chats; where HIPAA AI is his engine Slack's is not offered, listed or run, and Teams' is."
     s = MemoryStore()
     assert not [r for r in ra.doorway_state(s) if r['channel'] in bots.KINDS]
     assert ra.walk_options(s)[ra.WALK_KEY]['Options'] == ['both', 'whatsapp', 'telegram']
@@ -104,12 +104,17 @@ def test_no_bot_row_until_it_is_connected_and_none_on_hipaa_ai():
     assert ra.walk_options(s)[ra.WALK_KEY]['Options'] == ['both', 'whatsapp', 'telegram', 'slack_bot']
     assert {c['Type'] for c in bots.cards(s, s.list_connectors())} >= set(bots.KINDS)
     s.save_connector(dict(ConnectorId=s.get_connector_by_type('hipaa_ai')['ConnectorId'], Active=1, Secret='code'), 'owner')
-    assert not bots.allowed(s)
     assert not [r for r in ra.doorway_state(s) if r['channel'] in bots.KINDS]
-    assert not {c['Type'] for c in bots.cards(s, s.list_connectors())} & set(bots.KINDS)
+    assert {c['Type'] for c in bots.cards(s, s.list_connectors())} & set(bots.KINDS) == {'teams_bot'}
     with patch.object(bots, '_Listener') as listener:
         bots.reconcile(s, s.list_connectors())
         listener.assert_not_called()
+    s.save_connector(dict(ConnectorId=s.get_connector_by_type('teams_bot')['ConnectorId'], Active=1, Secret='value',
+                          ConfigJson=json.dumps(dict(tenant_id=guid(1), client_id=guid(2)))), 'owner')
+    assert [r['channel'] for r in ra.doorway_state(s) if r['channel'] in bots.KINDS] == ['teams_bot']
+    with patch.object(bots, '_Listener') as listener, patch.object(bots, '_workers', {}):
+        bots.reconcile(s, s.list_connectors())
+        assert {x.args[1]['Type'] for x in listener.call_args_list} == {'teams_bot'}
 
 
 def test_private_inbound_only(bot):

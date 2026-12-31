@@ -467,7 +467,7 @@ def test_empty_gateway_reply_reuses_operation_with_a_new_attempt(monkeypatch):
     assert ask('system', 'question') == 'done'
     assert len(sent) == 2
     assert sent[0]['x-litellm-trace-id'] == sent[1]['x-litellm-trace-id']
-    assert sent[1]['x-litellm-tags'].endswith('tq.attempt.2,tq.reason.empty')
+    assert ',tq.attempt.2,tq.reason.empty,tq.version.' in sent[1]['x-litellm-tags']
 
 
 def test_every_try_of_a_call_is_kept_by_its_gateways_id_on_its_routes_task(monkeypatch):

@@ -86,6 +86,28 @@ class Teams(Case):
 
 
 class TeamsTests(Teams):
+    def test_agent_reads_an_older_transcript_without_importing_or_moving_the_sync_window(self):
+        from taskuary import agenttools
+        import re
+        cid = self.teams(meetings_from=str(NOW))
+        self.s.save_source({'Channel': 'teams', 'Address': 'alex@northwind.example', 'ConnectorId': cid, 'Active': 1}, 't')
+        tid = self.s.create_task({'Title': 'Review last call', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
+        def read(key):
+            return agenttools.call(self.s, tid, 'read_chat_history', {'connector_id': cid, 'transcript': key}, {})
+        web = Web(graph())
+        with mock.patch.object(channels, 'graph_token', return_value='TOK') as token, mock.patch.object(meetings, 'requests', web):
+            listing = read('list')
+            self.assertIn('Q3 planning', listing)
+            self.assertFalse(web.asked('/content'))
+            key = re.search(r'transcript=([0-9a-f]+)', listing)[1]
+            self.assertIn('Q3 ledger', read(key))
+            self.assertEqual(token.call_args.kwargs['scope'], meetings.SCOPES)
+            web.routes['/content'] = R({'error': {'message': 'missing permission'}}, 403)
+            self.assertIn('admin', read(key))
+        self.assertEqual(self.rows(), [])
+        self.assertEqual(json.loads(self.s.get_connector(cid)['ConfigJson'])['meetings_from'], str(NOW))
+
+
     def test_a_finished_meeting_is_one_task_with_its_transcript_readable_by_its_agent(self):
         cid = self.teams(); web = self.sync(graph())
         m, = self.rows(); t = self.s.get_task(m['TaskId'])

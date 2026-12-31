@@ -679,7 +679,7 @@ ${fix.detail || ""}`, screen: "Setup",
       ? (found.length ? `${found.map((a) => a.title).join(" and ")} ${found.length > 1 ? "are" : "is"} already on this computer - pick ${found.length > 1 ? "the one you use" : "it if you use it"}, or any other` : "Pick the one you use or pay for")
       : litCard.state === "on" ? `${litCard.title} is connected here - pick ${litCard.title} to make it your AI`
       : litCard.state === "failing" ? `${litCard.title} didn't work last time - pick ${litCard.title} to try again, or pick another`
-      : `Pick its card - ${litCard.title} if that is the one you pay for`}. It reads what comes in, to sort it. Taskuary checks it works before you go on.`
+      : `Pick its card - ${litCard.title} if that is the one you pay for`}. It reads what comes in, so Taskuary checks it first.`
       : `Your AI is ${st.brain?.name || "set"} - it sorts what comes in and answers you in the chat. Pick another here to switch, or press ${VERB.next.label}.`),
     // a brain failing on the real mail is said on every step past the AI, with Change AI in the row - "no need to wait" over mail
     // that was not being sorted at all was the opposite of true (the Advisor audit, 2026-10-15)

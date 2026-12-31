@@ -120,6 +120,15 @@ class ChooseAiTests(unittest.TestCase):
         with mock.patch.object(firstrun, 'wall', return_value={'walled': False, 'line': 'x', 'press': '', 'building': True}):
             self.assertEqual(firstrun.state(self.s)['fix']['fix'], 'check')
 
+    def test_a_plan_used_up_says_when_it_is_back_and_is_no_fault(self):
+        from datetime import datetime, timedelta
+        back = datetime.now() + timedelta(days=2)
+        with detect(), mock.patch.object(agents, 'run_cli', side_effect=agents.RateLimited('codex has reached its usage limit', {'resetsAt': int(back.timestamp())})):
+            out = firstrun.choose_cli(self.s, self.cfg, 'codex')
+        self.assertEqual((out['ok'], out['fix']), (False, 'limit')); self.assertIn("allowance is used up", out['why']); self.assertIn(back.strftime('%A'), out['why'])
+        with detect(), mock.patch.object(agents, 'run_cli', side_effect=agents.RateLimited('Usage limit reached')):
+            self.assertNotIn('back at', firstrun.choose_cli(self.s, self.cfg, 'codex')['why'], 'no time said, none made up')
+
     def test_a_wall_that_refuses_the_test_itself_is_the_sandbox_too(self):
         from taskuary import sandbox
         with detect(), mock.patch.object(agents, 'run_cli', side_effect=sandbox.WallError('the wall could not be checked')):
@@ -350,6 +359,14 @@ class KeyAndMailTests(unittest.TestCase):
         with mock.patch('taskuary.channels.test_connector', return_value={'ok': False, 'detail': said}):
             out = firstrun.connect_mail(s, 'imap', 'alex@northwind.example', 'pw', 'imap.northwind.invalid')
         self.assertNotIn('..', out['why']); self.assertEqual(out['why'].count('Check'), 1, out['why'])
+
+    def test_an_address_in_the_mail_servers_box_is_said_as_that_and_a_guessed_server_is_named(self):
+        """It was tried as a server and came back as a wrong password (2026-12-31)."""
+        s = MemoryStore()
+        with mock.patch('taskuary.channels.test_connector') as tried: out = firstrun.connect_mail(s, 'imap', 'alex@northwind.example', 'pw', 'alex@northwind.example')
+        tried.assert_not_called(); self.assertFalse(out['ok']); self.assertNotIn('password', out['why']); self.assertIn('imap.northwind.example', out['why'])
+        with mock.patch('taskuary.channels.test_connector', return_value={'ok': False, 'detail': 'no such server'}): out = firstrun.connect_mail(s, 'imap', 'alex@northwind.example', 'pw')
+        self.assertIn('tried imap.northwind.example', out['why'])
 
     def test_any_ai_card_with_its_own_fields_can_be_the_brain(self):
         """More AI shows every Connections AI card; one with an endpoint (Azure) saves its fields with the key."""

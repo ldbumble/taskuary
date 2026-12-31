@@ -9,11 +9,16 @@ export const requiredDone = (st) => !!st?.ready;
 // THREE STEPS, AND NOTHING ELSE IN THE STRIP (the owner, 2026-12-24, on the three-step start: the AI, one source, "Is this you?"): eight rows read as
 // eight things to do when five of them were optional. The agent sandbox joins them only while it has to be set up here; the optional ones are on Setup
 // complete (EXTRAS)
-export const stepsOf = (st, shown = "") => {
-  const rows = (st?.rail || []).filter((r) => ORDER.includes(r.key) && (r.key !== "wall" || !r.done));
+// ...and THE SANDBOX IS ONE OF THEM ONLY WHERE THERE IS A PRESS FOR IT (2026-12-31): one the installer set up, or one Taskuary is still looking at, is nothing
+// to do. `kept`: it was his to do when setup opened, so done it stays, ticked - a step that went as it was finished redrew the strip on the last page
+export const wallToDo = (st) => !!rowOf(st, "wall") && !doneOf(st, "wall") && (!("walled" in (st.wall || {})) || !!st.wall.press);
+export const stepsOf = (st, shown = "", kept = false) => {
+  const rows = (st?.rail || []).filter((r) => ORDER.includes(r.key) && (r.key !== "wall" || kept || shown === "wall" || wallToDo(st)));
   const at = shown || rows.find((r) => !r.done && r.open)?.key || "";
-  return rows.map((r) => ({ ...r, current: r.key === at, disabled: !r.open }));
+  return rows.map((r) => ({ ...r, label: NAMES[r.key] || r.label, current: r.key === at, disabled: !r.open }));
 };
+// what a step is called on the screen where the server's own name for it says nothing to a newcomer (sandboxsetup.STEP, which the rest of the app reads)
+export const NAMES = { wall: "Keep your passwords safe" };
 
 // ONE STEP ON THE CANVAS, BACK AND NEXT ALWAYS (the owner, 2026-10-15: "always have next/back button if possible and move to next
 // step once one is complete"): setup's steps in order, then Setup complete (`done`), and off it what is optional - Developer mode, Connect GitHub and
@@ -23,7 +28,7 @@ export const ORDER = ["ai", "mail", "about", "wall"];
 export const EXTRAS = ["dev", "github", "other"];
 const inRail = (st, v) => !st?.rail || !!rowOf(st, v);
 const due = (st, v) => inRail(st, v) && (v !== "wall" || !doneOf(st, "wall"));
-export const nextOf = (v, st = null) => ORDER.slice(ORDER.indexOf(v) + 1).find((k) => (st ? due(st, k) : k !== "wall")) || "done";
+export const nextOf = (v, st = null) => EXTRAS.includes(v) ? "done" : ORDER.slice(ORDER.indexOf(v) + 1).find((k) => (st ? due(st, k) : k !== "wall")) || "done";
 // ...and BACK NEVER LANDS ON A LOCKED STEP (the 2026-10-19 UI walk): with the server's state it steps over what is not open yet
 export const prevOf = (v, st = null) => {
   if (EXTRAS.includes(v) && requiredDone(st)) return "done";
@@ -42,11 +47,12 @@ export const openAt = (st, reopened = false) => {
 export const doneOf = (st, v) => !!st && (rowOf(st, v)?.done ?? true);
 // whether a step can be opened yet: the email after a working AI, his answers after the email; the AI and what is optional always
 export const reachable = (st, v) => rowOf(st, v)?.open ?? true;
-// [{id, disabled, why}] for the row: Back from any step but the first, and Next once the step is done; on Setup complete and off it, Back alone
+// [{id, disabled, why}] for the row: Back from any step but the first, and Next once the step is done - off Setup complete, where nothing has to be done, at
+// once; on Setup complete Back alone, its way on being the page's own big button
 export const navMoves = (st, view) => {
   if (!st || !view) return [];
   const back = view === ORDER[0] ? { id: "back", disabled: true, why: "This is the first step" } : { id: "back" };
-  return view === "done" || EXTRAS.includes(view) ? [back] : [back, { id: "next", disabled: !doneOf(st, view), why: rowOf(st, view)?.need || "" }];
+  return view === "done" ? [back] : EXTRAS.includes(view) ? [back, { id: "next" }] : [back, { id: "next", disabled: !doneOf(st, view), why: rowOf(st, view)?.need || "" }];
 };
 // THE STEP'S CARD IS THE LIT MOVE (the owner, 2026-10-19: the Advisor lights the REAL control - the card itself - never a button of its
 // own on the row): of the cards the shelf shows, one failing first (its fix is on it), then one already connected here, then - for the

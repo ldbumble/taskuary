@@ -1,12 +1,12 @@
 // SETUP MODE'S RAIL (the owner, 2026-10-15: "it should be a distinct setup mode vs regular operations mode"): while setting up, the
 // steps are what is done and what is next - not the mail. A step pressed takes the canvas back to it (FirstRun listens for tq-setup-go).
 // Read from the first run's own state, again whenever a step moves (tq-setup-changed).
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Box, Typography } from "@mui/material";
 import CheckIcon from "@mui/icons-material/Check";
 import { onFirstRun, readFirstRun } from "./firstRunState.js";
 import { DIM, FAINT, INK } from "./theme.jsx";
-import { stepsOf } from "./setupSteps.js";
+import { stepsOf, wallToDo } from "./setupSteps.js";
 
 export default function SetupSteps() {
   const [st, setSt] = useState(null), [shown, setShown] = useState(() => window.__tqSetupShown || "");
@@ -26,12 +26,14 @@ export default function SetupSteps() {
   const go = (key) => window.dispatchEvent(new CustomEvent("tq-setup-go", { detail: key }));
   // A STRIP ACROSS THE SETUP SCREEN'S TOP, not a column beside it (the owner, 2026-11-03: "the welcome screen should take up the entire screen"):
   // each step a bar - done, here, still to come - its name and where it stands under it; on a phone the bars alone, and the step you are on in words
-  const rows = stepsOf(st, shown), at = rows.findIndex((r) => r.current);
+  const kept = useRef(false); kept.current ||= wallToDo(st);
+  const rows = stepsOf(st, shown, kept.current), at = rows.findIndex((r) => r.current);
   const tone = (r) => (r.done ? "#47654a" : r.current ? INK : "#e2ddd3");
   return (
     <Box component="nav" aria-label="Setup steps" data-tq-setup-steps="" sx={{ flexShrink: 0, mb: 1.25, px: { xs: 0.5, sm: 0 } }}>
       {at >= 0 && <Typography sx={{ display: { xs: "block", sm: "none" }, fontSize: 12.5, color: DIM, mb: 0.75 }} data-tq-setup-at="">
         Step {at + 1} of {rows.length} · <b style={{ color: INK }}>{rows[at].label}</b></Typography>}
+      {at < 0 && rows.length > 0 && rows.every((r) => r.done) && <Typography sx={{ display: { xs: "block", sm: "none" }, fontSize: 12.5, color: DIM, mb: 0.75 }}>All {rows.length} steps done</Typography>}
       <Box sx={{ display: "grid", gridTemplateColumns: `repeat(${rows.length || 1}, minmax(0, 1fr))`, gap: { xs: 0.5, sm: 1.25 } }}>
         {rows.map((r, i) => (
           <Box key={r.key} component="button" type="button" onClick={() => go(r.key)} data-tq-setup-step={r.key} disabled={!!r.disabled}
@@ -43,7 +45,8 @@ export default function SetupSteps() {
             <Box sx={{ display: { xs: "none", sm: "block" }, minWidth: 0 }}>
               <Typography noWrap className="tq-step-name" sx={{ fontSize: 12.5, fontWeight: r.current ? 700 : 600, color: r.done || r.current ? INK : DIM }}>
                 {r.done && <CheckIcon sx={{ fontSize: 13, color: "var(--tq-success, #47654a)", mr: 0.4, verticalAlign: "-2px" }} />}{r.label}</Typography>
-              {r.sub && <Typography noWrap sx={{ fontSize: 11, color: FAINT }} title={r.sub}>{r.sub}</Typography>}
+              {/* its line keeps its place empty: the first step done would push the whole page down */}
+              <Typography noWrap sx={{ fontSize: 11, color: FAINT, minHeight: "1.5em" }} title={r.sub || undefined}>{r.sub}</Typography>
             </Box>
           </Box>
         ))}

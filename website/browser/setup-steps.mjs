@@ -12,11 +12,11 @@ await mkdir(OUT, { recursive: true });
 const h = await startHarness({ fresh: true }), said = [], sizes = {};
 const RAIL = [["ai", "Your AI"], ["mail", "Your main source"], ["about", "Is this you?"], ["wall", "Agent sandbox"]];
 // ...the rail's own second line (firstrun.rail)
-const SUB = (key, j, i) => (j < i ? { ai: "Claude", mail: "connected", about: "saved" }[key] || "set up" : j === i ? "" : "waits - the step before it first");
+const SUB = (key, j, i) => (j < i ? { ai: "Claude", mail: "connected", about: "saved" }[key] || "set up" : "");
 const AT = { ai: "ai", email: "mail", reading: "about", done: "done" };
 // a first run as firstrun.state tells it, moved to a step: what is before it done, what is after it waiting
 const at = (base, step, more = {}) => {
-  const on = AT[step], i = on === "done" ? 9 : RAIL.findIndex(([k]) => k === on), wall = { walled: step === "done", press: true, line: "not set up yet" };
+  const on = AT[step], i = on === "done" ? 9 : RAIL.findIndex(([k]) => k === on), wall = step === "done" ? { walled: true, press: "", line: "set up" } : { walled: false, press: "Set up", line: "not set up yet" };
   return { ...base, step, checking: false, fix: null, ai_error: "", mail_error: "", dismissed: false, first_time: true, about_done: step === "done", ready: step === "done", wall,
     brain: step === "ai" ? { ready: false, name: "", pick: "" } : { ready: true, name: "Claude", pick: "cli:claude" }, ais: base.ais.map((a) => ({ ...a, runs: true, installed: a.name === "claude", install: a.name })),
     rail: RAIL.map(([key, label], j) => ({ key, label, done: j < i, open: j <= i, need: "", sub: SUB(key, j, i) })), frontier: on === "done" ? "other" : on,
@@ -61,7 +61,7 @@ const newPage = async (width, dark) => {
 };
 const open = async (page) => { await page.goto(h.ui, { waitUntil: "domcontentloaded" }); await page.waitForSelector("[data-tq-firstrun], [data-tq-setup-done]", { timeout: 60000 }); await sleep(700); };
 const pressOn = async (page, words, root = "body") => {
-  const el = await page.waitForFunction((w, r) => [...document.querySelectorAll(`${r} button, ${r} [role=button], ${r} a`)].find((b) => b.innerText.trim() === w && !b.disabled), { timeout: 8000 }, words, root);
+  const el = await page.waitForFunction((w, r) => [...document.querySelectorAll(`${r} button, ${r} [role=button], ${r} a`)].find((b) => b.innerText.trim().split("\n")[0] === w && !b.disabled), { timeout: 8000 }, words, root);
   await el.asElement().click(); await sleep(350);
 };
 const card = async (page, title) => {
@@ -83,8 +83,9 @@ const signedIn = (c) => (c.Type === "outlook" ? { ...outlook(c), HasSecret: true
   State: { state: "connected", line: "Connected" } } : c);
 // a mailbox signed in and nothing in it: the server keeps the step on the mail. A CLI that ended without signing in: its pane says so, and the check after it fails
 const HELD = "Signed in as alex@northwind.example, but Microsoft shows no email in it. Sign in with the account you send from - or sign in with this one again if it is the right one.";
-const SIGN_IN = { ...FIX.claude, fix: "signin", why: "Claude is on this computer but not signed in." }, STOPPED = { "/api/cli/setup/s1/progress": { alive: false, ready: false, link: false, failed: false } };
+const SIGN_IN = { ...FIX.claude, fix: "signin", why: "Claude is installed but needs you to sign in once. Press Sign in to Claude - Taskuary checks it by itself when you're done." }, STOPPED = { "/api/cli/setup/s1/progress": { alive: false, ready: false, link: false, failed: false } };
 const STOP = { "/api/cli/setup": { body: { sid: "s1", taskId: null } }, "/first-run/ai": { after: 600, body: () => ({ ...state, ok: false, why: "Claude is not signed in. Press Sign in, finish in your browser, then come back and check it." }) } };
+const WALL_LEFT = { about_done: true, frontier: "wall", rail: RAIL.map(([key, label], j) => ({ key, label, done: j < 3, open: true, need: "", sub: j < 3 ? "saved" : "not set up yet" })) };
 const SHOTS = {
   "ai-1-nothing-picked": { step: "ai" },
   "ai-2-all-shown": { step: "ai", go: async (p) => { await (await p.$("[data-tq-shelf-more]")).click(); await sleep(300); } },
@@ -93,28 +94,32 @@ const SHOTS = {
   "ai-5-key-failed": { step: "ai", answer: { "/first-run/key": { body: { ok: false, why: REFUSED } } }, go: async (p) => { await card(p, "Anthropic API"); await p.type("[data-tq-setup-scope] input[type=password]", "made-up-key"); await pressOn(p, "Connect"); } },
   "ai-6-tool-checking": { step: "ai", answer: { "/first-run/ai": "wait" }, go: (p) => card(p, "Claude") },
   "ai-7-tool-needs-sign-in": { step: "ai", more: { fix: SIGN_IN } },
-  "ai-8-tool-not-answering": { step: "ai", more: { fix: { ...FIX.claude, fix: "retry", why: "Claude is signed in but did not answer the test.", detail: "Error: usage limit reached" } } },
-  "ai-9-tool-to-update": { step: "ai", more: { fix: { ...FIX.claude, fix: "update", install: "claude", why: "Claude is signed in but too old to answer.", detail: "Error: please update" } } },
-  "ai-10-tool-to-install": { step: "ai", more: { fix: { name: "codex", title: "Codex", fix: "install", why: "Codex is not on this computer yet." } } },
-  "ai-11-needs-sandbox": { step: "ai", more: { fix: { ...FIX.claude, fix: "wall", why: "Claude needs the agent sandbox first." } } },
+  "ai-8-tool-not-answering": { step: "ai", more: { fix: { ...FIX.claude, fix: "limit", why: "Claude works, but your plan's allowance is used up for now. It is back at 3:00 PM. Try again later, or pick another AI." } } },
+  "ai-9-tool-to-update": { step: "ai", more: { fix: { ...FIX.claude, fix: "update", install: "claude", why: "Claude is signed in, but it didn't answer the test. What it said is below - press Update Claude, or Try again.", detail: "Error: please update" } } },
+  "ai-10-tool-to-install": { step: "ai", more: { fix: { name: "codex", title: "Codex", fix: "install", why: "Codex isn't on this computer yet. Press Install Codex - it takes about a minute." } } },
+  "ai-11-needs-sandbox": { step: "ai", more: { fix: { ...FIX.claude, fix: "wall", why: "Claude is on this computer. One thing first: it gets its own locked-down account, so it can't reach your passwords. Press Set up - Windows asks for your permission once." } } },
   "ai-12-chatgpt-signing-in": { step: "ai", answer: { "/chatgpt/signin": { body: { flow: "f1", url: "https://sign-in.example/" } }, "/chatgpt/poll": { body: { status: "pending" } } }, go: (p) => card(p, "ChatGPT") },
   "ai-13-chatgpt-failed": { step: "ai", answer: { "/chatgpt/signin": { status: 500, body: { detail: "The sign-in page did not open." } } }, go: (p) => card(p, "ChatGPT") },
   "ai-14-passed": { step: "reading", go: async (p) => { await (await p.$('[data-tq-setup-step="ai"]')).click(); await sleep(500); } },
   "ai-15-sign-in-stopped": { step: "ai", more: { fix: SIGN_IN }, gets: STOPPED, answer: STOP, go: async (p) => { await pressOn(p, "Sign in to Claude"); await sleep(2500); } },
   "mail-1-nothing-picked": { step: "email" },
-  "mail-2-outlook-own-app": { step: "email", conns: outlook, go: (p) => card(p, "Outlook mail") },
+  "mail-2-outlook-picked": { step: "email", conns: outlook, go: (p) => card(p, "Outlook mail") },
+  "mail-2b-outlook-own-app": { step: "email", conns: outlook, go: async (p) => { await card(p, "Outlook mail"); await pressOn(p, "Use your own app"); } },
   "mail-3-outlook-taskuarys-app": { step: "email", conns: outlook, go: async (p) => { await card(p, "Outlook mail"); await pressOn(p, "Use Taskuary’s app"); } },
   "mail-4-outlook-signing-in": { step: "email", conns: outlook, answer: { "/ms/signin": { body: { flow: "m1", mode: "browser", url: "https://sign-in.example/" } }, "/ms/poll": { body: { status: "pending" } } },
     go: async (p) => { await card(p, "Outlook mail"); await pressOn(p, "Use Taskuary’s app"); await pressOn(p, "Sign in with Microsoft"); } },
   "mail-5-outlook-with-a-code": { step: "email", conns: outlook, answer: { "/ms/signin": { body: { flow: "m1", mode: "code", user_code: "ABCD-1234", verification_uri: "https://microsoft.com/devicelogin", interval: 5 } }, "/ms/poll": { body: { status: "pending" } } },
     go: async (p) => { await card(p, "Outlook mail"); await pressOn(p, "Use Taskuary’s app"); await pressOn(p, "Sign in with a code instead"); } },
-  "mail-6-outlook-failed": { step: "email", conns: outlook, answer: { "/ms/signin": { status: 400, body: { detail: "Microsoft did not accept that app." } } },
+  "mail-6-outlook-company-blocks-it": { step: "email", conns: outlook, answer: { "/ms/signin": { body: { flow: "m1", mode: "browser", url: "https://sign-in.example/" } }, "/ms/poll": { body: { status: "error", admin_consent_url: "https://sign-in.example/adminconsent?client_id=made-up",
+    detail: 'your company asked for an admin\'s approval ("Need admin approval") - your IT admin approves Taskuary once with the approval link below, then sign in again' } } },
+    go: async (p) => { await card(p, "Outlook mail"); await pressOn(p, "Use Taskuary’s app"); await pressOn(p, "Sign in with Microsoft"); await sleep(3000); } },
+  "mail-6b-outlook-refused": { step: "email", conns: outlook, answer: { "/ms/signin": { status: 409, body: { detail: "AADSTS90999: The request was refused. Trace ID: made-up" } } }, gets: { "/ms/adminlink": { url: "https://sign-in.example/adminconsent?client_id=made-up" } },
     go: async (p) => { await card(p, "Outlook mail"); await pressOn(p, "Use Taskuary’s app"); await pressOn(p, "Sign in with Microsoft"); } },
   "mail-7-outlook-signed-in": { step: "reading", conns: signedIn,
     go: async (p) => { await (await p.$('[data-tq-setup-step="mail"]')).click(); await sleep(500); await card(p, "Outlook mail"); } },
   "mail-8-imap": { step: "email", go: (p) => card(p, "Any mailbox") },
-  "mail-9-imap-failed": { step: "email", answer: { "/first-run/mail": { body: { ok: false, why: "The mail server refused that password." } } }, go: async (p) => { await card(p, "Any mailbox");
-    const boxes = await p.$$("[data-tq-setup-scope] input"); for (const b of boxes) await b.type("alex@northwind.example"); await pressOn(p, "Connect"); } },
+  "mail-9-imap-failed": { step: "email", answer: { "/first-run/mail": { body: { ok: false, why: "Couldn't sign in to alex@northwind.example: the server turned that password down. Check the address and the password, and the server name - your IT team can tell you the mail server and port." } } }, go: async (p) => { await card(p, "Any mailbox");
+    const boxes = await p.$$("[data-tq-setup-scope] input"); await boxes[0].type("alex@northwind.example"); await boxes[1].type("made-up"); await pressOn(p, "Connect"); } },
   "mail-10-gmail": { step: "email", go: (p) => card(p, "Gmail") },
   "mail-11-chat": { step: "email", go: async (p) => { const m = await p.$("[data-tq-shelf-more]"); if (m) { await m.click(); await sleep(300); } await card(p, "Slack"); } },
   "mail-12-held-mailbox-empty": { step: "email", more: { mail_error: HELD }, conns: signedIn, go: () => sleep(400) },
@@ -123,7 +128,10 @@ const SHOTS = {
     go: async (p) => { await card(p, "Outlook mail"); await pressOn(p, "Use Taskuary’s app"); await pressOn(p, "Sign in with Microsoft"); await sleep(4000); } },
   "about-1-being-read": { step: "reading", about: { ...ABOUT, name: "", role: "", org: "", signature: "", systems: [], reading: { state: "running" }, drafts: {} } },
   "about-2-ready": { step: "reading" },
-  "wall-1-to-set-up": { step: "reading", more: { about_done: true, frontier: "wall", rail: RAIL.map(([key, label], j) => ({ key, label, done: j < 3, open: true, need: "", sub: j < 3 ? "saved" : "not set up yet" })) } },
+  "wall-1-to-set-up": { step: "reading", more: WALL_LEFT },
+  "wall-2-said-no": { step: "reading", more: WALL_LEFT, answer: { "/setup/wall": { body: { error: "the permission Windows asked for was not given" } } }, go: (p) => pressOn(p, "Set up") },
+  "wall-3-still-going": { step: "reading", more: { ...WALL_LEFT, wall: { walled: false, press: "", building: true, line: "Taskuary is still locking your folders away from your AI (3 of 9 done)" } } },
+  "done-after-the-sandbox": { step: "reading", more: WALL_LEFT, answer: { "/setup/wall": { then: () => { state = at(base, "done"); }, body: { walled: true } } }, go: async (p) => { await pressOn(p, "Set up"); await sleep(2500); } },
   "done": { step: "done", go: () => sleep(5200) },
   "dev": { step: "done", go: async (p) => { await (await p.waitForSelector('[data-tq-setup-more="dev"]')).click(); await sleep(500); } },
   // the same Outlook choice on its Connections card

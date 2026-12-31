@@ -477,10 +477,27 @@ def gate(store, kind: str, p: dict, said: str = '') -> dict | None:
     return _shown(store, kind, p, on, _params(op)['text'])
 
 
+FIX = 'MetaChat asked for this to be put right before you see it: '
+def _put_right(store, p: dict) -> str:
+    """A draft it sees is wrong goes back to the agent that wrote it, before he is asked to press it (the owner, 2026-12-31: "it should tell agent fix it not do it itself").
+    By the road his own words take, saying whose they are. Once until he writes on the task himself: two that disagree never pass one draft back and forth unseen. Never one he is changing."""
+    from . import ingest
+    on = _named(store, 'redraft', p); tid = int((on or {}).get('tid') or 0); say_ = str(p.get('text') or '').strip()
+    if not tid or not _on_card(store, tid): return 'no draft waits there. Nothing was done'
+    if not say_: return 'it needs `text`: what is wrong with the draft. Nothing was done'
+    if ingest.stays_his(store, tid): return 'they are changing that draft themselves, so it stays as it is. Nothing was done'
+    last = store._one("SELECT json_extract(Body,'$.text') t FROM chatlog WHERE TaskId=? AND Kind='line' ORDER BY Id DESC LIMIT 1", (tid,))
+    if str((last or {}).get('t') or '').startswith(FIX): return 'its agent was asked to put it right already and this is what it wrote. Nothing was done; what is still wrong is theirs to hear'
+    try: general.to_agent(store, tid, FIX + say_[:2000], 'metachat', frm='owner', wait=False, built=True, forward=_on_card(store, tid))
+    except Exception as e: logger.warning(f'metachat: a draft on task {tid} was not sent back - {e}'); return 'it did not reach its agent. Nothing was done'
+    return f'{task_ref(tid)}: its agent is putting that draft right now. The one that waited is set aside, and the new one waits for them once it is written'
+
+
 def carry(store, kind: str, p: dict) -> tuple:
     """New work he asked for and its answer left unbegun, asked for by the coordinator in a turn of its own: heard at the same door, and his line's to do (done_beside).
-    Only that: a letter he has ready is not written again, nor his words passed to another agent, with no line of his that says so. -> what is told back to it, and what is to be done. Thrown away, "I'll get Paula's email ready" had newsletters come up under it and nobody writing. Called on a context of its own."""
+    ...and a draft it sees is wrong (_put_right). Only those: his words are never passed to an agent with no line of his that says so. -> what is told back to it, and what is to be done. Thrown away, "I'll get Paula's email ready" had newsletters come up under it and nobody writing. Called on a context of its own."""
     from . import concierge
+    if kind == 'redraft': return _put_right(store, p), None
     op = store._one("SELECT * FROM operation WHERE TargetKind=? AND Kind='agent.line' AND Status='done' AND json_extract(ParamsJson,'$.deed') IS NULL ORDER BY CreatedAt DESC, rowid DESC LIMIT 1", (of_seat(LINE),))
     if not op or kind not in (*STARTS, 'task.create_from_text'): return f'{kind} is done on a line of theirs, and this turn answers none. Nothing was done', None
     _OP.set(op); _FOR.set(deeds := [])

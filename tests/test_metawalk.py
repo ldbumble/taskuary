@@ -4,7 +4,7 @@ import itertools, json, re, threading, time
 import pytest
 from fastapi.testclient import TestClient
 
-from taskuary import channels, concierge, funnel, general, metachat, metawalk, origin, railwalk, server, terminal, workerstate
+from taskuary import channels, concierge, funnel, general, ingest, metachat, metawalk, origin, railwalk, server, terminal, workerstate
 import walkworld
 from taskuary.testing import Factory
 from test_walk_table import world   # noqa: F401
@@ -706,11 +706,24 @@ def test_what_is_done_on_a_line_of_his_is_not_done_where_he_said_none(w, monkeyp
     assert 'Nothing was done' in heard[1] and on(c)['why'] == 'Erin asks for a day.' and not s._rows("SELECT TaskId FROM task WHERE Title='Tidy the shed'")
 
 
-def test_a_letter_he_has_ready_is_not_written_again_with_no_word_of_his(w, monkeypatch):
+def test_a_draft_it_sees_is_wrong_goes_back_to_its_agent_once(w, monkeypatch):
+    "The owner, 2026-12-31: it should tell the agent to fix it, not do it itself. Shown wrong with a live Send, he was told in words not to press it."
     s, c = w; tid = task(s, 'Floor training'); r = email(s, c, tid, 'erin@northwind.example', '09:00'); metachat.turn(s, 'l1', 'morning', llm=lambda *a, **k: 'Good morning.'); heard = []
-    said = ['CALL: ' + json.dumps({'kind': 'redraft', 'params': {'ref': metachat.task_ref(tid), 'text': 'Warmer.'}}), brings([1], 'I would make it warmer. Shall I?')]
+    call = 'CALL: ' + json.dumps({'kind': 'redraft', 'params': {'ref': metachat.task_ref(tid), 'text': 'It says Friday; the training is on Tuesday.'}}); said = [call, brings([], 'Its date was wrong, so it is being put right.')]; sent = []
+    monkeypatch.setattr(general, 'to_agent', lambda st, t, text, actor, **k: sent.append((t, text, k)))
     monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda system, user, *x, **y: (heard.append(user), said.pop(0))[1]); go(c, 'begin')
-    assert 'Nothing was done' in heard[1] and s.get_review(r)['Status'] == 'pending' and not s.get_operation('l1-2') and on(c)['why'] == 'I would make it warmer. Shall I?'
+    (t, text, k), = sent; assert t == tid and text == metachat.FIX + 'It says Friday; the training is on Tuesday.' and k['forward'] and 'is putting that draft right now' in heard[1]
+    # ...and once: what its agent wrote after it is shown, never passed back and forth unseen
+    monkeypatch.setattr(ingest, 'stays_his', lambda *a: False)
+    monkeypatch.setattr(s, '_one', (lambda real: lambda q, a=(): {'t': text} if "json_extract(Body,'$.text') t FROM chatlog" in q else real(q, a))(s._one))
+    assert 'asked to put it right already' in metachat._put_right(s, {'ref': metachat.task_ref(tid), 'text': 'Again.'}) and len(sent) == 1
+
+
+def test_a_draft_he_is_changing_is_never_sent_back(w, monkeypatch):
+    from taskuary import ingest
+    s, c = w; tid = task(s, 'Floor training'); email(s, c, tid, 'erin@northwind.example', '09:00'); sent = []
+    monkeypatch.setattr(general, 'to_agent', lambda *a, **k: sent.append(a)); monkeypatch.setattr(ingest, 'stays_his', lambda st, t: t == tid)
+    assert 'changing that draft themselves' in metachat._put_right(s, {'ref': metachat.task_ref(tid), 'text': 'Warmer.'}) and not sent
 
 
 def test_where_nothing_is_chosen_what_waits_for_him_comes_before_what_only_informs_him(w, monkeypatch):

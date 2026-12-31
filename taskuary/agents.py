@@ -572,6 +572,7 @@ def _said_err(err: str) -> str:
 
 
 _DENIED = re.compile(r'access is denied|winerror 5|permission denied|operation not permitted', re.I)
+def _refused(said) -> str: return next((l.strip() for l in str(said or '').splitlines() if _DENIED.search(l)), str(said or '').strip())
 _NO_HOME = re.compile(r'could not find home directory|finding codex home|HOME.{0,20}not set', re.I)
 
 
@@ -584,8 +585,15 @@ def no_home_msg(name: str) -> str:
             'explicitly for that account, then sign in once with `codex login`.')
 
 
+class NotStarted(RuntimeError):
+    "The CLI was refused as it started, so nothing it would have said (a sign-in, a bill) is known. `line` is the refusal itself."
+    def __init__(self, msg: str, line: str = ''): super().__init__(msg); self.line = line
+
+
 def denied_msg(name: str, path: str, why: str) -> str:
     where = f' ({path})' if path else ''
+    # ...the line that refuses, not the first one: Node prints its own source above it (2026-12-30: `"node:fs:2801 const stats = binding.lstat("`)
+    why = _refused(why)
     return (f'Windows would not start {name}{where}: "{str(why).strip()[:120]}". The CLI never ran, so '
             f'this is not a sign-in or billing problem. Usual causes, in order: {name} came from the '
             'Microsoft Store and its app-execution alias does not work for this account (install the '
@@ -2427,7 +2435,7 @@ def run_cli(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
         if f := failure_of(name, said, cmd[0] if cmd else '', resume, [*raw, err], err, card=profile.get('card')): raise f
         # a refusal to START, not a failed run: the CLI produced no output of its own and the
         # only thing on stderr is the refusal
-        if _DENIED.search(hay) and not raw: raise RuntimeError(denied_msg(name, cmd[0] if cmd else '', said))
+        if _DENIED.search(hay) and not raw: raise NotStarted(denied_msg(name, cmd[0] if cmd else '', hay), _refused(hay))
         if _NO_HOME.search(hay): raise RuntimeError(no_home_msg(_cli_name(name) or name))
         if timed.is_set(): raise TimedOut(f'{name} exit {p.returncode}: {why}', streamed_sid or (final or {}).get('session_id'))
         # ...A LIMIT THE TURN REACHED (claude's error_max_turns) is said in the one sentence for it on every road (clipool.ended_early), as the kept

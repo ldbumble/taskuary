@@ -659,6 +659,10 @@ def choose_cli(store, cfg: dict, name: str) -> dict:
             return failed({'ok': False, 'fix': 'install' if k.get('installable') else 'retry', 'detail': why[:400],
                 'why': f"{label} is on this computer but doesn't start - {say.plain(why, 'any').rstrip('.')}."
                        + (f' Press Install {label} to put it in again, or pick another AI.' if k.get('installable') else ' Pick another AI.')})
+        # ...and one that starts for him and is refused in the agents' own account said the same untrue thing (a new machine, 2026-12-30)
+        if isinstance(e, agents.NotStarted):
+            return failed({'ok': False, 'fix': 'retry', 'detail': e.line[:400],
+                'why': f"{label} is on this computer, but Windows stopped it as it started. Press {buttons.label('try_again')}, or pick another AI."})
         if clisetup.signed_in(name):
             # signed in and still failing: the sign-in is not what is wrong, so it is never the move (clisetup.STATUS)
             return failed({'ok': False, 'fix': 'update' if k.get('installable') else 'retry',

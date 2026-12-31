@@ -93,6 +93,15 @@ class ChooseAiTests(unittest.TestCase):
         self.assertNotIn('sign in', out['why'].lower()); self.assertIn("doesn't start", out['why']); self.assertIn('untrusted mount point', out['why'])
         self.assertNotIn('WinError', out['why'])
 
+    def test_one_refused_in_the_agents_own_account_is_never_sent_to_sign_in(self):
+        """A new machine, 2026-12-30: Codex started for its owner and was refused in the agents' account (EPERM on AppData), so the look at whether
+        it starts passed, and the card said "installed but needs you to sign in once" over a sign-in that died the same way."""
+        node = "node:fs:2801\n  const stats = binding.lstat(base, true);\nError: EPERM: operation not permitted, lstat 'C:\\Users\\alex\\AppData'"
+        e = agents.NotStarted(agents.denied_msg('codex', '', node), agents._refused(node))
+        with detect(), mock.patch.object(agents, 'run_cli', side_effect=e): out = firstrun.choose_cli(self.s, self.cfg, 'codex')
+        self.assertEqual((out['ok'], out['fix']), (False, 'retry')); self.assertNotIn('sign in', out['why'].lower())
+        self.assertIn('Windows stopped it as it started', out['why']); self.assertTrue(out['detail'].startswith('Error: EPERM'))
+
     def test_with_no_sandbox_yet_the_card_offers_the_sandbox_and_never_a_sign_in(self):
         """A clean machine whose sandbox was not set up (the installer's admin prompt declined, or no installer): the test was refused by the
         wall, the card read "installed but needs you to sign in once", and Sign in was refused the same way - nobody could get past it."""

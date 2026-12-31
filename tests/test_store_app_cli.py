@@ -65,6 +65,10 @@ class SayingWhatHappenedTests(unittest.TestCase):
         self.assertIn('Microsoft Store', said)
         self.assertIn('where codex', said)          # the one command that shows which copy is found
 
+    def test_the_message_quotes_the_refusal_and_not_the_source_printed_above_it(self):
+        said = agents.denied_msg('codex', '', "node:fs:2801\n  const stats = binding.lstat(base);\nError: EPERM: operation not permitted, lstat 'C:\\x'")
+        self.assertIn('"Error: EPERM: operation not permitted', said); self.assertNotIn('node:fs', said)
+
     def test_a_refusal_to_start_is_told_apart_from_a_run_that_failed(self):
         self.assertTrue(agents._DENIED.search('Access is denied.'))
         self.assertTrue(agents._DENIED.search('[WinError 5] Access is denied'))

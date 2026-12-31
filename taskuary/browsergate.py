@@ -1663,8 +1663,8 @@ def closes(cmd: str):
 # only while the page still holds it (_perform) - a card changed after it was shown does not run, a page changed under its card neither
 def holds(p: dict) -> str:
     "What the form of a held step's page held, in words: each written box and the file a file box holds - '' when nothing is filled in."
-    fs = [f for f in p.get('fields') or [] if isinstance(f, dict) and f.get('t') not in ('checkbox', 'radio', 'hidden', 'password') and str(f.get('v') or '').strip()]
-    return ' · '.join([f'"{_cut(f["v"], 280)}"' if f.get('t') != 'file' else f"the file {re.sub(r'^.*[/]', '', str(f['v']).replace(chr(92), '/'))}" for f in fs])
+    fs = [f for f in p.get('fields') or [] if isinstance(f, dict) and f.get('t') not in ('checkbox', 'radio', 'hidden', 'password') and not f.get('aside') and str(f.get('v') or '').strip()]
+    return ' · '.join([f'"{_cut(f.get("l") or f["v"], 280)}"' if f.get('t') != 'file' else f"the file {re.sub(r'^.*[/]', '', str(f['v']).replace(chr(92), '/'))}" for f in fs])
 def held_says(p: dict) -> str:
     "A held step as its card and its agent are told it: what it does, and what the page holds for it to send."
     w = ' '.join(str(p.get('what') or p.get('command') or '').split())[:300]

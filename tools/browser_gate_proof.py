@@ -18,11 +18,13 @@ feed.insertAdjacentHTML('beforeend','<li>'+t+'</li>');b.innerText='';}</script>"
 FORM = b"""<!doctype html><title>Register</title><form method=post action=/register><input name=name aria-label=Name><input name=email aria-label=Email>
 <textarea name=notes aria-label=Notes style="width:400px;height:80px"></textarea><button type=submit>Register</button></form>"""
 SEARCH = b"""<!doctype html><title>Search</title><form role=search action=/s><textarea role=combobox name=q aria-label=Search style="width:400px;height:40px"></textarea><button>Search</button></form>"""
+MENUS = b"""<!doctype html><title>Submit a tool</title><form method=post action=/post><input name=tool value=Northwind><select name=plan><option value=7>Free<option value=42 selected>Office software</select>
+<button>Submit</button></form><select name=cat><option value=-1>Select Category<option value=3>Email</select>"""
 HITS = []
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_GET(self):
-        body = {'/': SOCIAL, '/form': FORM, '/search': SEARCH}.get(self.path.split('?')[0], b'ok')
+        body = {'/': SOCIAL, '/form': FORM, '/search': SEARCH, '/menus': MENUS}.get(self.path.split('?')[0], b'ok')
         self.send_response(200); self.send_header('Content-Type', 'text/html'); self.end_headers(); self.wfile.write(body)
     def do_POST(self):
         n = int(self.headers.get('Content-Length') or 0); HITS.append((self.headers.get('Host'), self.path, self.rfile.read(n).decode()))

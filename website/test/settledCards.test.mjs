@@ -225,6 +225,12 @@ test("a held form press keeps the values it sends and the command it runs", asyn
   }
 });
 
+test("a menu on a held form is its words, and a menu the form does not send is not on the card", async () => {
+  const { card } = await P, html = card(act({ action: "browser_act", sid: "s", command: "agent-browser click @e12", what: "press Submit",
+    fields: [{ t: "text", v: "Northwind" }, { t: "select-one", v: "42", l: "Office software" }, { t: "select-one", v: "-1", l: "Select Category", aside: true }] }));
+  assert.ok(seen(html).includes("Office software") && !seen(html).includes("42") && !seen(html).includes("-1") && !seen(html).includes("Select Category"));
+});
+
 test("a questions card answered keeps every question's words", async () => {
   const { card } = await P, Q = { action: "questions", title: "Before I book the room", questions: [{ question: "Which day suits the review?", choices: ["Tuesday", "Thursday"] }] };
   const waits = card(act(Q)), done = card(act(Q, { Status: "approved", FinalText: JSON.stringify({ ...Q, result: { answers: [{ question: "Which day suits the review?", answer: "Thursday" }] } }) }));

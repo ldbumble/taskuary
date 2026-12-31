@@ -1155,6 +1155,8 @@ def test_a_held_press_says_what_the_page_holds_and_his_yes_runs_only_while_it_st
          'site': 'x.example', 'name': 'X', 'url': 'https://x.example/home', 'fields': POSTBOX}
     assert bg.holds(p) == '"Northwind has a new month-end close: four days, start to finish." · the file four-day-close.png'
     assert bg.held_says(p) == f'Publish your post on X - the page holds {bg.holds(p)}'
+    menus = [{'k': 'plan', 't': 'select-one', 'f': 0, 'v': '42', 'l': 'Office software'}, {'k': 'cat', 't': 'select-one', 'f': -1, 'v': '-1', 'l': 'Select Category', 'aside': True}]
+    assert bg.holds({'fields': menus}) == '"Office software"', 'a menu by its words, and none the form does not send ("what is this -1", 2026-12-31)'
     assert bg.held_says({**p, 'fields': []}) == 'Publish your post on X - nothing is filled in on the page'
     assert bg.held_says({k: v for k, v in p.items() if k != 'fields'}) == 'Publish your post on X', 'a step held before pages were read says what it says'
     assert signin.form_fields('run1', {'fields': POSTBOX[:1], 'written': ['words in a box the page makes editable']})[-1] == {

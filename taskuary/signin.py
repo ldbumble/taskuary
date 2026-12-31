@@ -1853,11 +1853,15 @@ FORM = "(async () => { " + DEEP + r"""
              .map((v) => String(v || '').trim()).filter(Boolean);
   let incomplete = keep.length > 30 || written.length > 10 || written.some(v => v.length > 4000);
   const fields = [];
+  // A MENU BY THE WORDS IT SHOWS, never the site's own code for them, and one no form sends where the words stand in a form is `aside` (the owner,
+  // 2026-12-31, of a category filter under a submit form: "what is this -1"): kept, for the page is compared by it, and shown on no card
+  const formed = keep.some((e) => e.form && !e.type.startsWith('select'));
   let remaining = 16 * 1024 * 1024;
   for (const e of keep.slice(0, 30)) {
     const value = String(e.value || 'on'), limit = e.type === 'textarea' ? 4000 : 300;
     if (value.length > limit) incomplete = true;
     const field = { k: e.name || e.id, t: e.type, f: fs.indexOf(e.form), v: value.slice(0, limit) };
+    if (e.type.startsWith('select')) { field.l = Array.from(e.selectedOptions).map((o) => o.text.trim()).join(', ').slice(0, 300); if (formed && !e.form) field.aside = true; }
     // A file name alone cannot identify the bytes the owner reviewed.
     if (e.type === 'file') {
       const files = Array.from(e.files || []);

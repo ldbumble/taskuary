@@ -189,8 +189,8 @@ export const heldLead = (p) => {
 // first as the title, then its long words, and the picture a file box holds where the task made it. Null when the form holds nothing to read
 const FAKE = /^.*[\\/]/;
 export const heldPost = (p) => {
-  const fs = (Array.isArray(p?.fields) ? p.fields : []).filter((f) => f && !["checkbox", "radio", "hidden", "password"].includes(f.t) && String(f.v ?? "").trim());
-  const lines = fs.filter((f) => f.t !== "textarea" && f.t !== "file").map((f) => String(f.v).trim()), body = fs.filter((f) => f.t === "textarea").map((f) => String(f.v)).join("\n\n");
+  const fs = (Array.isArray(p?.fields) ? p.fields : []).filter((f) => f && !["checkbox", "radio", "hidden", "password"].includes(f.t) && !f.aside && String(f.v ?? "").trim());
+  const lines = fs.filter((f) => f.t !== "textarea" && f.t !== "file").map((f) => String(f.l || f.v).trim()), body = fs.filter((f) => f.t === "textarea").map((f) => String(f.v)).join("\n\n");
   const picture = String(fs.find((f) => f.t === "file")?.v || "").replace(FAKE, "");
   return lines.length || body || picture ? { title: lines[0] || "", lines: lines.slice(1), body, picture } : null;
 };

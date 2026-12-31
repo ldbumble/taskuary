@@ -624,7 +624,7 @@ ${fix.detail || ""}`, screen: "Setup",
     </Box>
   ) : q === "ai" && its === "install" && fixed?.install ? (
     <Button variant="contained" disableElevation title="Installs it on this computer, then checks it works" onClick={() => install(fixed)}>Install {fixed.title}</Button>
-  ) : noWay ? <Button variant="contained" disableElevation onClick={pickOther}>Pick a different AI</Button>
+  ) : noWay ? <Button variant="contained" disableElevation disabled={held} onClick={pickOther}>Pick a different AI</Button>
     : alone ? <Button variant="contained" disableElevation onClick={alone.go}>{btnLabel("try_again")}</Button> : null;
   // THE ONE LIT MOVE, in this order: the open setup's own button (a card's Connect, Sign in with Microsoft, Sign in to Claude, Update,
   // Try again - Light finds it) or Setup complete's; the row's fix (Install, Change AI); the step's card (setupSteps.cardOf); the row's

@@ -32,7 +32,7 @@ test("a box keeps one line at every state, and a tick and a choice keep their pr
   for (const mode of ["light", "dark"]) {
     const css = field(mode), last = (re) => [...css.matchAll(re)].at(-1)?.[1];
     assert.equal(last(/\.Mui-focused \.MuiOutlinedInput-notchedOutline\{[^}]*border-width:(\w+)/g), "1px", "nothing thickens once it is typed in");
-    assert.ok(contrast(RED.fill, RED.words) >= 4.5 && contrast(RED.deep, RED.words) >= 4.5, "a red press reads"); assert.match(css, /--tq-border/); assert.match(field(mode, { error: true }), new RegExp(wrong(mode).main));
+    assert.ok(contrast(RED.fill, RED.words) >= 4.5 && contrast(RED.deep, RED.words) >= 4.5, "a red press reads"); assert.match(css, /border-color:color-mix\(in srgb, var\(--tq-muted, #6e685f\) 76%, var\(--tq-panel, #fffdfb\)\)/); assert.match(field(mode, { error: true }), new RegExp(wrong(mode).main));
     const looks = [tick(mode, { checked: false }), tick(mode, { checked: true }), tick(mode, { indeterminate: true, checked: false }), choice(mode, { checked: false }), choice(mode, { checked: true })];
     assert.equal(new Set(looks.map(drawn)).size, 5, "off, on, partly, unpicked and picked are five drawings");
     for (const h of looks) { assert.match(h, /padding:9px/, "the room of a press is Material's own"); assert.match(h, /Mui-focusVisible/); assert.match(h, /MuiSvgIcon-fontSizeSmall/); }

@@ -163,9 +163,10 @@ const note = ({ ownerState }) => { const r = ROLES[NOTE_ROLE[ownerState.color ||
 
 // A BOX TO TYPE IN OR PICK FROM (MuiOutlinedInput): Material's own stood in stock gray, near-black under the pointer and a thick line once typed in. One hairline
 // at every state, so nothing moves - warm, a step deeper under the pointer, slate while it is typed in, the app's red where the entry is wrong
-const EDGE_HOVER = `color-mix(in srgb, ${FAINT} 45%, ${BORDER})`, LINE = ".MuiOutlinedInput-notchedOutline", IDLE = ":not(:where(.Mui-focused, .Mui-error, .Mui-disabled))";
-const box = { root: { [`&:hover${IDLE} ${LINE}`]: { borderColor: EDGE_HOVER }, "@media (hover: none)": { [`&:hover${IDLE} ${LINE}`]: { borderColor: BORDER } },
-  [`&.Mui-focused ${LINE}`]: { borderWidth: 1 }, [`&.Mui-disabled ${LINE}`]: { borderColor: BORDER } }, notchedOutline: { borderColor: BORDER } };
+const CONTROL_EDGE = `color-mix(in srgb, ${FAINT} 76%, ${PANEL})`;
+const LINE = ".MuiOutlinedInput-notchedOutline", IDLE = ":not(:where(.Mui-focused, .Mui-error, .Mui-disabled))";
+const box = { root: { [`&:hover${IDLE} ${LINE}`]: { borderColor: FAINT }, "@media (hover: none)": { [`&:hover${IDLE} ${LINE}`]: { borderColor: CONTROL_EDGE } },
+  [`&.Mui-focused ${LINE}`]: { borderWidth: 1 }, [`&.Mui-disabled ${LINE}`]: { borderColor: BORDER } }, notchedOutline: { borderColor: CONTROL_EDGE } };
 
 // A TICK AND A CHOICE (MuiCheckbox, MuiRadio), beside the switch: a soft-cornered box and a ring, one hairline at rest, slate once on, the tick thin and in the
 // page's own colour. Drawn on whole pixels at the small size. The room of a press is Material's own; the keyboard's ring goes round the mark, as the switch's does
@@ -173,7 +174,7 @@ const markOf = (kids) => <SvgIcon>{kids}</SvgIcon>, EMPTY = { fill: "none", stro
 const full = (d) => markOf(<><rect x="3.6" y="3.6" width="16.8" height="16.8" rx="4.8" /><path d={d} fill="none" stroke={PANEL} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></>);
 const TICK = { icon: markOf(<rect x="4.2" y="4.2" width="15.6" height="15.6" rx="4.2" {...EMPTY} />), checkedIcon: full("M8.1 12.3l2.7 2.7 5.1-5.7"), indeterminateIcon: full("M8.3 12h7.4") };
 const CHOICE = { icon: markOf(<circle cx="12" cy="12" r="7.8" {...EMPTY} />), checkedIcon: markOf(<><circle cx="12" cy="12" r="7.8" {...EMPTY} /><circle cx="12" cy="12" r="4.2" /></>) };
-const picked = (round) => ({ color: `color-mix(in srgb, ${FAINT} 76%, ${PANEL})`,
+const picked = (round) => ({ color: CONTROL_EDGE,
   "@media (hover: hover)": { "&:hover:not(:where(.Mui-checked, .MuiCheckbox-indeterminate, .Mui-disabled))": { color: FAINT } },
   "&.Mui-focusVisible": { outline: "none", "& .MuiSvgIcon-root": { outline: `2px solid ${BRAND.ink}`, outlineOffset: -1, borderRadius: round } } });
 

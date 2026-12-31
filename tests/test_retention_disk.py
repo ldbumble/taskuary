@@ -1,12 +1,12 @@
 """Both homes kept from growing for ever (the owner, 2026-12-11: "We can't have just never ending size of the data.."): retention's daily
-cleanup removes only what can be rebuilt or is a closed task's working leftovers, oldest first, and under a cap the same kinds by age - never
+cleanup removes only what can be rebuilt or is a closed task's working leftovers, oldest first, and over a cap the caches by age - never
 the database, its backups, config, keys, sign-ins, memory, attachments or what an agent handed him, and never an open or live task's."""
-import json, os, tempfile, time, unittest
+import json, os, subprocess, tempfile, time, unittest
 from datetime import datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
-from taskuary import outputs, retention
+from taskuary import diskclean, outputs, retention, spawn
 from taskuary.readgate import _slug
 from taskuary.store import MemoryStore
 
@@ -26,10 +26,27 @@ class Disk(unittest.TestCase):
         self.home.mkdir(); self.agent.mkdir()
         self.env = mock.patch.dict(os.environ, {'TASKUARY_HOME': str(self.home), 'TASKUARY_AGENT_HOME': str(self.agent)}); self.env.start()
         self.live = mock.patch.object(retention, '_live_tids', return_value=set()); self.live.start()
+        self.asked = []          # ...done by a process of its own, never on a thread of the app's: the stand-in for that child
+        self.kid = mock.patch.object(spawn, 'run', side_effect=self.child); self.kid.start()
         self.s = MemoryStore()
 
     def tearDown(self):
-        self.live.stop(); self.env.stop(); self.tmp.cleanup()
+        self.kid.stop(); self.live.stop(); self.env.stop(); self.tmp.cleanup()
+
+    def child(self, argv, input='', **kw):
+        self.asked.append((argv, kw)); return mock.Mock(returncode=0, stderr='', stdout=json.dumps(diskclean.run(json.loads(input))))
+
+    def test_the_app_itself_never_walks_the_disk(self):
+        "On a thread of the app it held every press for ten minutes: Next took 4 s, a row 26 s. A process of its own, at the lowest priority."
+        self.task()
+        with mock.patch.object(spawn, 'run', side_effect=lambda argv, **kw: self.asked.append((argv, kw)) or mock.Mock(returncode=1, stderr='stop here')), \
+             mock.patch.object(os, 'walk', side_effect=AssertionError('the app walked the disk')), mock.patch.object(os, 'scandir', side_effect=AssertionError('the app walked the disk')):
+            with self.assertRaisesRegex(RuntimeError, 'stop here'): retention.disk_cleanup(self.s, NOW)
+        (argv, kw), = self.asked
+        self.assertEqual(argv[1:], ['-m', 'taskuary.diskclean'])
+        if os.name == 'nt': self.assertTrue(kw['creationflags'] & subprocess.IDLE_PRIORITY_CLASS)
+        from taskuary import desktop
+        self.assertIn('taskuary.diskclean', desktop.RUNS, 'the packaged app runs it too')
 
     def task(self, status='done', closed_days=90, ext='0b1c2d3e-0000-4000-8000-000000000001'):
         tid = self.s.create_task({'Title': 'Quarterly vendor report'}, 'owner')
@@ -103,21 +120,23 @@ class Disk(unittest.TestCase):
         with mock.patch.object(retention, 'GB', 1): retention.disk_cleanup(self.s, NOW + timedelta(days=4000))
         for p in kept: self.assertTrue(p.exists(), p)
 
-    def test_cap_takes_younger_kinds_by_age_and_says_when_still_over(self):
+    def test_the_cap_takes_young_caches_and_never_a_closed_tasks_files(self):
+        "Over the cap, a task closed the day before lost 216 MB of its work folder - and was reopened (2026-12-30)."
         _, old = self.task(closed_days=20, ext='0b1c2d3e-0000-4000-8000-0000000000d1')
         _, new = self.task(closed_days=5, ext='0b1c2d3e-0000-4000-8000-0000000000d2')
+        cache = put(self.home / 'cache' / 'teams.json', 6000, 1)
         kept = self.kept(n=100) + [put(self.home / 'scratch' / 'replays' / 'k.ivf', 100)]          # ...a replay being made now
         with mock.patch.object(retention, 'GB', 1):
-            total = sum(v['total'] for v in retention.survey().values())
-            self.s.set_setting(retention.CAP_KEY, str(total - 6000), 't')          # under it once the older task's leftovers go
+            total = sum(v['total'] for v in diskclean.survey(retention.homes()).values())
+            self.s.set_setting(retention.CAP_KEY, str(total - 6000), 't')          # under it once the day-old cache goes
             out = retention.disk_cleanup(self.s, NOW)
-        self.assertFalse(old['work'].exists()); self.assertTrue(new['work'].exists())
+        self.assertFalse(cache.exists()); self.assertTrue(old['work'].exists() and new['work'].exists())
         self.assertFalse(out['over'])
         with mock.patch.object(retention, 'GB', 1):
             self.s.set_setting(retention.CAP_KEY, '1', 't')                       # a cap nothing deletable can reach
             out = retention.disk_cleanup(self.s, NOW)
             line = retention.storage_line(self.s)['line']
-        self.assertFalse(new['work'].exists()); self.assertTrue(out['over'])
+        self.assertTrue(old['work'].exists() and new['work'].exists()); self.assertTrue(out['over'])
         for p in kept: self.assertTrue(p.exists(), p)
         for k in ('output', 'turn', 'artifact'): self.assertTrue(new[k].exists())
         self.assertIn('Still over the cap', line); self.assertIn('biggest', line)

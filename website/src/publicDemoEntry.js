@@ -1,4 +1,4 @@
-﻿import { startTracking } from "./demoTrack.js";
+import { startTracking } from "./demoTrack.js";
 
 const wide = matchMedia("(min-width: 768px)");
 const params = new URLSearchParams(location.search);
@@ -18,11 +18,17 @@ function syncWorkspace() {
     else sample.id = `task=${sample.dataset.demoTask}`;
   }
   if (!workspace || app) return;
-  app = import("./main.jsx").then(() => {
+  const root = document.getElementById("root");
+  const observeWorkspace = new MutationObserver(() => {
+    if (!root.querySelector("#tqTopNav")) return;
+    observeWorkspace.disconnect();
     mounted = true;
     syncWorkspace();
     if (window.scrollY && task) window.scrollTo(0, 0);
-  }).catch((error) => {
+  });
+  observeWorkspace.observe(root, { childList: true, subtree: true });
+  app = import("./main.jsx").catch((error) => {
+    observeWorkspace.disconnect();
     document.getElementById(location.hash.slice(1))?.scrollIntoView();
     console.error("Taskuary workspace failed to load", error);
   });

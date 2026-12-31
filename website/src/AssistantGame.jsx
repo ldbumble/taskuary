@@ -18,7 +18,7 @@ import { browseLine, titleOf } from "./assistantGame.js";
 import { onLive } from "./live.js";
 import { byTask, watchRuns } from "./liveRuns.js";
 import { isAgentKind } from "./autostart.js";
-import { BORDER, DIM, FAINT, INK, LIFT, LIFT_EDGE, PANEL } from "./theme.jsx";
+import { BORDER, DIM, FAINT, INK, LIFT, LIFT_EDGE, PANEL, RISE } from "./theme.jsx";
 import { studioSeats, studioTaskWaits } from "./studioModel.js";
 import { MOVES, ROUND, THINGS, call, count, freshRun, leave, letWait, lineOf, loadScore, nextRound, nextThing, roundOver, roundSays, withHeld, saveScore, scoreNow, shareText, thingsAt, visitorsOf, whoOf } from "./assistantGame.js";
 import { firstName, personName } from "./personName.js";
@@ -133,7 +133,7 @@ export default function AssistantGame({ onOpenTask, onExit, onNavigate, active =
       </Box>
 
       {browsing && <Box data-tq-line-controls="" sx={{ display: "flex", alignItems: "center", gap: 0.75, p: 0.75, zIndex: 3,
-        bgcolor: PANEL, border: `1px solid ${LIFT_EDGE}`, borderRadius: 2, boxShadow: LIFT,
+        bgcolor: PANEL, border: `1px solid ${LIFT_EDGE}`, borderRadius: 2, boxShadow: wide ? LIFT : RISE,
         ...(wide ? { position: "absolute", bottom: 16, left: 18, width: office3D ? "min(450px, 48%)" : "min(450px, 85%)" } : { mx: 1.25, mb: 1 }) }}>
         <IconButton size="small" aria-label="Previous visitor" onClick={() => step(-1)}><ChevronLeft fontSize="small" /></IconButton>
         <IconButton size="small" aria-label="Next visitor" onClick={() => step(1)}><ChevronRight fontSize="small" /></IconButton>

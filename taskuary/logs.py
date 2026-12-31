@@ -71,13 +71,29 @@ def arm(home) -> None:
     if left is not None:
         head, _, stack = left.partition('\n')
         logger.warning(f"the last run ({head or 'unknown'}) ended without an orderly stop - "
-                       + (f'a native crash, its stacks:\n{stack[-8000:]}' if stack.strip() else 'killed, its window closed, or a crash that left no stack'))
+                       + ((f'it froze, every thread where it stood:\n{stack[:8000]}' if stack.lstrip().startswith('Timeout') else f'a native crash, its stacks:\n{stack[-8000:]}') if stack.strip() else 'killed, its window closed, or a crash that left no stack'))
+    _calm()
     if _RUN: _RUN[0].close()                         # ...one run per process: a second folder taken (tests) takes the marker over
     try:
         f = open(p, 'w', encoding='utf-8')
         f.write(f"pid {os.getpid()}, started {datetime.now():%Y-%m-%d %H:%M:%S}, Python {sys.version.split()[0]} at {sys.executable}\n"); f.flush()
         _RUN[:] = [f, p, faulthandler.is_enabled()]; faulthandler.enable(file=f, all_threads=True)
+        stop = threading.Event(); _BEATS.append(stop); threading.Thread(target=_beat, args=(f, stop), daemon=True, name='freeze-watch').start()
     except OSError as e: logger.debug(f'the run marker was not written - {e}')
+
+
+# A FREEZE SAYS WHERE (the owner, 2026-12-30: "something is a uncaugt error that is not logged"): every thread stuck writes no line and raises nothing.
+# faulthandler's own timer needs no Python to fire: put off every BEAT while the app runs, it writes each thread's place into RUN once nothing has for FROZEN
+BEAT, FROZEN = 5, 45
+_BEATS: list = []
+def _calm() -> None:
+    while _BEATS: _BEATS.pop().set()
+    faulthandler.cancel_dump_traceback_later()
+def _beat(f, stop) -> None:
+    while not stop.is_set():
+        try: faulthandler.dump_traceback_later(FROZEN, file=f)
+        except (ValueError, OSError, RuntimeError): return
+        stop.wait(BEAT)
 
 
 def disarm(home) -> None:
@@ -85,7 +101,7 @@ def disarm(home) -> None:
     _WHY.clear()
     if not _RUN or _RUN[1] != Path(home) / RUN: return
     f, p, was = _RUN; _RUN.clear()
-    faulthandler.disable()
+    _calm(); faulthandler.disable()
     if was: faulthandler.enable()                    # ...the terminal's own, where it was asked for (-X faulthandler)
     f.close()
     try: p.unlink()

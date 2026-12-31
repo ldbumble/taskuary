@@ -335,6 +335,26 @@ def test_search_picks_unread_agent_finish_already_on_rail(world):
     assert any(r.get('tid') == tid and r['kind'] != 'agentdone' for r in walkworld.rows(s))
 
 
+KINDS = ('T1', 'T3', 'T4', 'T5', 'D1', 'R1', 'R3', 'I1', 'F1', 'F1-F4')
+SINCE = ('nothing', 'agent working', 'agent failed', 'agent stopped', 'closed', 'reopened', 'card', 'question')
+@pytest.mark.parametrize('sym,since', [(k, x) for k in KINDS for x in (SINCE if k[0] in 'TD' else SINCE[:1])])
+def test_what_the_page_takes_off_at_next_stays_off_unless_it_waits_for_him(world, monkeypatch, sym, since):
+    '''Every kind of row, in every state its task can reach while he looks at it (2026-12-30: "this should never freaking happen"). The page takes a row off at
+    his press on the walk's own word (`reads`): the read must land, or the row comes back. The one reason to stay is a move that is his.'''
+    from taskuary import general, railwalk, testing
+    s, src = world; tid = src.get(sym, {}).get('tid'); w = Walk(s, src); key = w.key(sym)
+    takes_off = railwalk.open(s, key)['walk']['reads']; before = {r['key'] for r in walkworld.rows(s)}; mine = {w.key(f'F{n}') for n in range(1, 5)} if '-' in sym else {key}
+    if since == 'agent working': monkeypatch.setattr(general, 'working', lambda st, t: t == tid)
+    if since in ('agent failed', 'agent stopped'): testing.Factory(s).run(tid, agent='general', status='failed' if since == 'agent failed' else 'stopped')
+    if since in ('closed', 'reopened'): s.update_task(tid, {'Status': 'done' if since == 'closed' else 'open'}, 'owner')
+    if since in ('card', 'question'): s.add_review({'TaskId': tid, 'Kind': 'question' if since == 'question' else 'action', 'Status': 'pending', 'DraftText': 'Which month?'})
+    read = set(railwalk.next(s, key, rows=railwalk._known(s))['read']); walkworld.reconcile(s); left = {r['key'] for r in walkworld.rows(s)}
+    his = since in ('reopened', 'card', 'question')
+    if takes_off and not his: assert mine <= read and not mine & left, 'taken off the page, and back a moment later'
+    if his: assert not mine & read and any(r.get('tid') == tid for r in walkworld.rows(s)), 'what waits for him was read behind his back'
+    if not takes_off and since != 'closed': assert mine & before <= left, 'left by the page, and gone all the same'
+
+
 def test_next_on_a_done_task_takes_it_off_while_its_agent_says_its_last_words(world, monkeypatch):
     "His Dismiss woke the agent of a closed task; Next took the row off the page, the server had not read it, and it was back in half a second."
     from taskuary import general, railwalk

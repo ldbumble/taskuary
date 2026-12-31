@@ -45,7 +45,12 @@ def _inherit_std():
         except OSError: pass
 
 
-if __name__ == '__main__' and (_rc := as_module(sys.argv[1:])) is not None: sys.exit(_rc)
+if __name__ == '__main__':
+    # Python's own helper processes start THIS program with their arguments. Unanswered they opened the app, which started them again: the
+    # Mac app filled the machine with copies of itself (2026-12-31)
+    import multiprocessing
+    multiprocessing.freeze_support()
+    if (_rc := as_module(sys.argv[1:])) is not None: sys.exit(_rc)
 # Every import serving() needs is HERE. It runs on a thread while uvicorn imports taskuary.server
 # on another, and an import on both sides at once deadlocks on the import lock - which is how the
 # app came to start and then never open its port at all (2026-09-09).

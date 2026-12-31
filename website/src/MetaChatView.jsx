@@ -128,8 +128,11 @@ const Week = ({ w }) => { const top = Math.max(1, ...w.days.map((d) => d.tokens)
     <div className="tq-mt-weekdays" role="img" aria-label={`AI tokens by day: ${w.days.map((d) => `${d.day} ${n(d.tokens)}`).join(", ")}`}>{w.days.map((d) => <span key={d.day} title={`${n(d.tokens)} tokens`}><i style={{ height: `${Math.max(3, 100 * d.tokens / top)}%` }} /><small>{new Date(`${d.day}T12:00:00`).toLocaleDateString("en-US", { weekday: "short" })}</small></span>)}</div>
   </figure>; };
 // WHAT IT SAYS WITH NOTHING OF HIS INBOX UNDER IT: its words, and his week where it speaks of that
-function Says({ r, focus, at, move }) { const { box, head } = useBrought(focus, at);
-  return <Box ref={box} component="section" data-tq-meta-says="" aria-label="From your assistant" sx={{ minWidth: 0 }}><Words at={head} why={r.why} />{r.week && <Week w={r.week} />}<Moves r={r} move={move} /></Box>; }
+// ...or what is old, counted: one press clears the very rows counted (metawalk.clear_old)
+function Says({ r, focus, at, move, onClear }) { const { box, head } = useBrought(focus, at);
+  return <Box ref={box} component="section" data-tq-meta-says="" aria-label="From your assistant" sx={{ minWidth: 0 }}><Words at={head} why={r.why} />{r.week && <Week w={r.week} />}
+    {r.old && <button type="button" className="tq-chip primary" data-tq-meta-clear="" disabled={!move || move.busy || !!r.came} onClick={() => onClear(r)}>Clear {r.old.n}</button>}
+    <Moves r={r} move={move} />{r.came?.did === "cleared" && <Came r={r} />}</Box>; }
 function News({ r, active, focus, at, move, onReopen, onOpenTask }) {
   const flip = (set) => (k) => set((o) => { const n = new Set(o); if (!n.delete(k)) n.add(k); return n; }), { box, head } = useBrought(focus, at), by = newsBy(r.news);
   const [open, setOpen] = useState(() => new Set()), [shut, setShut] = useState(() => new Set()), turn = flip(setOpen), fold = flip(setShut);
@@ -290,7 +293,7 @@ export default function MetaChatView({ onOpenTask, active = true }) {
   const draw = (x) => (x.earlier ? row(x) : <MovedPast on={!!away}>{row(x)}</MovedPast>), row = (x) => (x.earlier ? <Box component="button" type="button" data-tq-meta-earlier="" onClick={earlier} sx={{ ...link, fontSize: 12.5, justifySelf: "center" }}>Show earlier</Box>
         : x.under ? <Under r={x.under} busy={!!going} onPress={press} />
         : x.again ? <>{x.again.why && <p className="tq-mt-words">{x.again.why}</p>}<p className="tq-mt-words tq-mt-past" data-tq-meta-up-again={x.again.d?.id || x.again.id}>{titleOf(x.again)} came up again further down.</p></>
-        : x.shown.news && !x.shown.news.length ? <Says r={x.shown} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} />
+        : x.shown.news && !x.shown.news.length ? <Says r={x.shown} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onClear={(r) => go1("clear_old", r.id, { said: `Clear ${r.old.n}` })} />
         : x.shown.news ? <News r={x.shown} active={active} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onReopen={(r) => go1("reopen", r.id)} onOpenTask={onOpenTask} />
         : x.shown.sweep ? <Sweep r={x.shown} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onWord={(r, word) => tell(r.id, "word", { word }).then(async (ok) => ok && (await go(), true))} onSettle={(r, word) => go1("settle", r.id, { word, said: label("approve", "action") })} onReopen={(r, tid) => go1("reopen", r.id, { tid })} onOpenTask={onOpenTask} />
         : x.shown.item ? <Item r={x.shown} active={active} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onDid={(r) => did(r.id)} onReopen={(r) => go1("reopen", r.id)} onOpenTask={onOpenTask} />

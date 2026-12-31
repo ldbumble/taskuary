@@ -2854,13 +2854,24 @@ def old_items(store, hours, verb: str = 'close', sel: dict | None = None, pipe: 
     return {'tasks': tasks, 'notices': len(go) - tasks, 'stay': len(hits) - len(go), 'select': {'keys': [i['key'] for i in go], 'older_than_hours': float(hours)}}
 
 
+def cleared_words(o: dict) -> str:
+    "What came of it: how many went, how many would not."
+    n, stuck = int(o.get('n', o.get('done')) or 0), int(o.get('stuck') or 0)
+    return (f"Cleared {plural(n, 'item')}. Search still finds them." if n else 'None of those could go just then - they are still on the rail.') + (f" {plural(stuck, 'item')} would not go." if stuck else '')
+
+
+def old_words(o: dict, sel: dict) -> tuple:
+    "A count of old_items as he reads it, wherever he is asked -> (what the press does, what comes of it)."
+    said = [f"{plural(o['tasks'], 'task')} closed"] * bool(o['tasks']) + [f"{plural(o['notices'], 'item')} marked read"] * bool(o['notices'])
+    stay = f". {o['stay']} {'stays' if o['stay'] == 1 else 'stay'}: an agent or your own answer is on {'it' if o['stay'] == 1 else 'them'}" if o['stay'] else ''
+    return f"Clear {plural(len(o['select']['keys']), 'item')} {_set_words(sel)}", ', '.join(said) + stay
+
+
 def _ask_old(store, tid: int, item: dict | None, kind: str, sel: dict, actor: str) -> dict | None:
     "His words asking for an age to go: the count, and his yes. None when nothing that old may go."
     o = old_items(store, sel['older_than_hours'], kind.split('.')[1], sel)
-    if not (n := len(o['select']['keys'])): return None
-    said = [f"{plural(o['tasks'], 'task')} closed"] * bool(o['tasks']) + [f"{plural(o['notices'], 'item')} marked read"] * bool(o['notices'])
-    stay = f". {o['stay']} {'stays' if o['stay'] == 1 else 'stay'}: an agent or your own answer is on {'it' if o['stay'] == 1 else 'them'}" if o['stay'] else ''
-    prop = _propose_raw(store, tid, kind, 0, {'select': o['select']}, f"Clear {plural(n, 'item')} {_set_words(sel)}", ', '.join(said) + stay, WAITS, actor, item)
+    if not o['select']['keys']: return None
+    prop = _propose_raw(store, tid, kind, 0, {'select': o['select']}, *old_words(o, sel), WAITS, actor, item)
     return {'say': prop['say'], 'options': [], 'chips': [], 'decision': None, 'proposal': prop}
 
 
@@ -5444,8 +5455,7 @@ def _outcome_line(kind: str, p: dict, o: dict | None) -> str:
                     )
         return ' Nothing waiting matches those words.'
     if kind == 'pipe.close':
-        return (f" Cleared {plural(o['done'], 'item')}. Search still finds them." if o.get('done') else ' None of those could go just then - they are still on the rail.') \
-            + (f" {plural(o['stuck'], 'item')} would not go." if o.get('stuck') else '')
+        return f' {cleared_words(o)}'
     if kind in bulk_mod.VERBS:
         v = bulk_mod.VERBS[kind]
         if not o.get('done'): return ' None of those could go just then - they are still on the rail.'

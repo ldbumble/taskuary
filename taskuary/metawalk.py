@@ -399,6 +399,21 @@ def bring_up(store, st, waits, tid: int = None, mid: int = None, why: str = '') 
     if f and ('d' in f and d and f['d']['id'] == d['id'] or 'item' in f and r and r['key'] in f['marks']): return _afresh(store, st, waits, f, why) or True
     _aside(store, st, waits); _put(store, st, ('d', d) if d else ('i', railwalk.as_item(store, [r])), rows, why=why)
     return True
+@_moving
+def offer_old(store, st, waits, verb: str, sel: dict) -> bool:
+    "What is older than he said, counted, over what he was on: one press clears the very rows counted (clear_old). False where nothing that old may go."
+    from . import concierge
+    o = concierge.old_items(store, sel['older_than_hours'], verb, sel)
+    if not o['select']['keys']: return False
+    _aside(store, st, waits); st['focus'] = _add(store, {'news': [], 'marks': {}, 'sort': '', 'why': ': '.join(concierge.old_words(o, sel)) + '.', 'old': {'verb': verb, 'n': len(o['select']['keys']), 'select': o['select']}})
+    return True
+@_moving
+def clear_old(store, st, waits, fid: str, said=None):
+    f = _row(store, st['focus'])
+    if not f or f['id'] != fid or 'old' not in f or f.get('came'): raise LookupError('Those were gone through already.')
+    from . import concierge
+    _pressed(store, said); out = (concierge.clear_selected if f['old']['verb'] == 'clear' else concierge.close_selected)(store, f['old']['select'])
+    _came(store, fid, did='cleared', n=out.get('cleared', out.get('done', 0)), stuck=out.get('stuck') or 0); funnel.invalidate()
 def _afresh(store, st, waits, f, why=''):
     "What stands on his table, at the foot of his conversation again, as it is now: where it stood is a line."
     if _over(store, f, waits): return
@@ -686,7 +701,7 @@ def spoken(store, tid: int, n: int, but: str = None) -> str:
     for i, o in enumerate(reversed(store._rows('SELECT ParamsJson FROM operation WHERE TargetKind=? ORDER BY rowid DESC LIMIT ?', (metachat.of_seat(SHOWN), n)))):
         p = json.loads(o['ParamsJson']); of = [p['d']] if 'd' in p else [p['item']] if 'item' in p else p.get('sweep') or p.get('news') or ()
         named = '; '.join(' - '.join(filter(None, (concierge.handle_of(x), str(x.get('title') or '')[:90]))) for x in of[:8])
-        rows.append(((p.get('after') or 0, i + 1), f"SHOWN TO THEM: {named}. {str(_why(store, p))[:400]}" + (f' [{s}]' if (s := stands(p)) else '')))
+        rows.append(((p.get('after') or 0, i + 1), f"SHOWN TO THEM: {named + '. ' if named else ''}{str(_why(store, p))[:400]}" + (f' [{s}]' if (s := stands(p)) else '')))
     return '\n'.join(s for _, s in sorted(rows))
 def table(store, at: str = None) -> str | None:
     "The rail key of what stood before him as he wrote (`at`), else of what stands on his table: what his words are about."
@@ -697,7 +712,7 @@ def shown(store, op) -> dict:
     p = metachat._params(op)
     if 'sweep' in p: p['sweep'] = [{k: v for k, v in x.items() if k not in ('mark', 'stands', 'heard')} for x in p['sweep']]
     if p.get('why'): p['why'] = _why(store, p)
-    return {'id': op['OpId'], 'role': 'shown', 'at': op['CreatedAt'], **{k: p[k] for k in ('d', 'item', 'news', 'week', 'sweep', 'word', 'turn', 'note', 'why', 'came', 'was') if k in p}}
+    return {'id': op['OpId'], 'role': 'shown', 'at': op['CreatedAt'], **{k: p[k] for k in ('d', 'item', 'news', 'week', 'old', 'sweep', 'word', 'turn', 'note', 'why', 'came', 'was') if k in p}}
 def seen(store, waits, rows) -> dict:
     """Where the walk stands, for the page: `ready` is that something can come up now, `left` that nothing is but he left some open. `rows`: the inbox that read
     holds - never one built for it."""

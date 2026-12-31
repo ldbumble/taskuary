@@ -1002,3 +1002,22 @@ def test_back_from_the_phone_the_tab_shows_what_stands_as_it_is_now(w, monkeypat
     monkeypatch.setattr(ra, 'connector_for_chat', lambda *a, **k: {'ConnectorId': 1, 'Type': 'whatsapp', 'Active': 1}); monkeypatch.setattr(ra, 'send', lambda *a, **k: None); ra.speaks_here(s, 'whatsapp', '1555@s.whatsapp.net', 1)
     concierge.close_task(s, t, 'owner'); walkworld.reconcile(s); assert c.post('/api/concierge/handoff/end', json={}).status_code == 200
     assert next(r for r in read(c)['talk'] if r['id'] == f['id'])['came']['did'] == 'gone' and not read(c)['walk']['focus']
+
+
+# ── what is old goes together, counted first ──────────────────────────────────
+def old_asked(s, c, lid='o1', hours=24):
+    return metachat.turn(s, lid, 'clear everything older than a day', at=(on(c) or {}).get('id'), llm=lambda *a, **k: 'CALL: ' + json.dumps({'kind': 'pipe.clear', 'params': {'select': {'older_than_hours': hours}}}))
+def test_what_is_old_is_counted_first_and_one_press_clears_the_very_rows_counted(w):
+    s, c = w
+    for i in range(3): notice(s, f'Lift note {i}', f'old{i}')
+    walkworld.reconcile(s); old_asked(s, c); f = on(c)
+    assert f and f['old']['n'] == 3 and 'Clear 3 items' in f['why'] and not f.get('came'), 'the count, and nothing gone yet'
+    notice(s, 'Came after the count', 'late'); walkworld.reconcile(s)
+    go(c, 'clear_old', f['id'], said='Clear 3'); r = next(r for r in read(c)['talk'] if r['id'] == f['id'])
+    assert r['came']['did'] == 'cleared' and r['came']['n'] == 3
+    left = str(funnel.pile(s)); assert 'Came after the count' in left and 'Lift note' not in left
+    assert c.post('/api/metachat/focus', json={'do': 'clear_old', 'id': f['id']}).status_code == 409, 'once'
+def test_next_on_the_count_clears_nothing_and_nothing_that_old_is_said(w):
+    s, c = w; notice(s, 'Lift note', 'old1'); walkworld.reconcile(s); old_asked(s, c); f = on(c); go(c, 'move', f['id'])
+    assert 'Lift note' in str(funnel.pile(s)) and next(r for r in read(c)['talk'] if r['id'] == f['id'])['came']['did'] != 'cleared'
+    old_asked(s, c, 'o2', 24 * 9000); assert 'Nothing that old can go.' in str(read(c)['talk'])

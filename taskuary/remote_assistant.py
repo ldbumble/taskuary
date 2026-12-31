@@ -1597,6 +1597,8 @@ def _brought(store, r: dict) -> str:
         lines = [f"· {x.get('title') or ''}" + (f" - {says[x['is']]}{' ' + x['until'] if x.get('until') else ''}" if x.get('is') in says else f" - {unlinked(x.get('summary') or x.get('preview') or '')}" if x.get('summary') or x.get('preview') else '') + _folded(x) for x in many]
         do = [('Do that', {'t': 'meta_settle', 'id': r['id'], 'word': {str(x['tid']): {'is': x.get('is') or 'wanted', 'until': x.get('until') or ''} for x in many}})] if r.get('sweep') else []
         return turn_text({'say': '\n'.join(x for x in (why, '', *lines) if x is not None).strip(), 'item': None}, store=store, extra=do + _on_from_here(store))
+    if (o := r.get('old')) and not r.get('came'):
+        return turn_text({'say': why, 'item': None}, store=store, extra=[(f"Clear {o['n']}", {'t': 'meta_clear', 'id': r['id']})] + _on_from_here(store))
     if w := r.get('week'):
         why = '\n'.join(x for x in (why, f"{w.get('messages_in', 0)} messages in, {w.get('tasks_closed', 0)} tasks closed, {w.get('reports_run', 0)} reports run, {w.get('ai_tokens', 0):,} AI tokens in the last 7 days.") if x)
     # ...the decision it spoke of, never another that waits on the same task
@@ -2158,6 +2160,11 @@ def _run_act(store, act: dict, item: dict | None, actor: str = 'owner') -> str:
             try: metawalk.settle(store, act['id'], act['word'])
             except LookupError as e: return stuck(store, str(e.args[0]))
             return _goes_on(store, 'Done.')
+        if t == 'meta_clear':           # what is old, as it was counted
+            from . import concierge, metawalk
+            try: metawalk.clear_old(store, act['id'])
+            except LookupError as e: return stuck(store, str(e.args[0]))
+            return _goes_on(store, concierge.cleared_words((metawalk._row(store, act['id']) or {}).get('came') or {}))
         if t == 'open':                 # one item by name - one the walk already showed and would not repeat yet
             nxt = concierge.surface(store, act.get('key'), actor=actor)
             return carry_out(store, nxt, nxt.get('item'), actor)

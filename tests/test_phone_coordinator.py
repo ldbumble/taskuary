@@ -217,3 +217,9 @@ def test_a_turn_in_one_conversation_waits_for_none_in_another(phone, monkeypatch
     tab = threading.Thread(target=lambda: metachat.turn(s, 'l1', 'What is left?', llm=slow), daemon=True); tab.start(); assert on.wait(10)
     monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda *x, **kw: 'On the phone.')
     chat = threading.Thread(target=lambda: out.append(says('what is left?')), daemon=True); chat.start(); chat.join(8); go.set(); tab.join(10); assert out and 'On the phone.' in out[0]
+def test_what_is_old_is_counted_on_the_phone_and_goes_by_its_own_choice(phone):
+    from taskuary import funnel
+    s, c, sent, says = phone; notice(s, 'The lift is fixed', 'n1'); notice(s, 'Badges are in', 'n2'); walkworld.reconcile(s)
+    out = says('clear what is older than a day', lambda *x, **k: 'CALL: ' + json.dumps({'kind': 'pipe.clear', 'params': {'select': {'older_than_hours': 24}}}))
+    assert 'Clear 2' in out and 'The lift is fixed' in str(funnel.pile(s)), out
+    first = out; ra.remember_offered(s, 'whatsapp', CHAT, out); out = says('1', lambda *x, **k: 'That is all.'); assert 'Cleared 2 items' in out and 'The lift is fixed' not in str(funnel.pile(s)), (first, out)

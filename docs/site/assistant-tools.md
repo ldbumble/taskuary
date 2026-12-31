@@ -64,6 +64,7 @@ The "Send to agent" button: send it to an agent that does not write code - it be
 
 - `text` - the job
 - `new` (optional) - true when the job is NOT about the item on the table
+- `title` - a few words naming it
 
 <p class="runs">Brings up its button for you to press.</p>
 
@@ -74,6 +75,7 @@ The "Send to coding agent" button: send it to a coding agent; without it, its ca
 - `text` - what is wanted
 - `as` (optional) - the repository (repos.list)
 - `new` (optional) - true when the job is NOT about the item on the table
+- `title` - a few words naming it
 
 <p class="runs">Brings up its button for you to press.</p>
 

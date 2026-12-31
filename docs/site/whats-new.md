@@ -2,6 +2,15 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.55 - 2026-12-31
+
+- Setup in words a newcomer has, with a way on from every screen
+- MetaChat does what he says, and answers where it cannot
+- Setup says who reads his mail, and its buttons start where its cards do
+- The AI step's line fits on one line
+- The coordinator acts, hears what came of it, and answers
+- A letter he has read is his to send, and small things a newcomer tripped on
+
 ## 0.5.1.54 - 2026-12-31
 
 - A push to a pull request's own branch is a branch, by URL from a local clone too

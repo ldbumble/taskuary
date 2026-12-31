@@ -181,6 +181,7 @@ git fetch -q origin
 [ -z "$(git status --porcelain)" ] || die "the tree is not clean - commit or stash first"
 git merge-base --is-ancestor origin/master HEAD || die "HEAD is behind origin/master - merge or rebase first"
 git ls-remote --tags origin "v$V" | grep -q . && die "v$V is already tagged - PyPI numbers are never reused"
+python tools/browser_tool.py || true          # ...a newer agents' browser is said here, to be taken and proved before this release goes
 OLD=$(python -c "import re;print(re.search(r'^version = \"([^\"]+)\"',open('pyproject.toml').read(),re.M)[1])")
 # ...already bumped (a release that stopped red, fixed on master since): no bump, just build, push, CI and tag
 SAME=0; [ "$OLD" != "$V" ] || SAME=1

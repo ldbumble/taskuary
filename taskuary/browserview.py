@@ -109,7 +109,7 @@ def program() -> str:
     if p and gate.is_gate(p):
         p = next((x for d in os.environ.get('PATH', '').split(os.pathsep) if d
                   and (x := shutil.which('agent-browser', path=d)) and not gate.is_gate(x)), None)
-    p = p or browserruntime.find()
+    p = p and browserruntime.instead(p) or p or browserruntime.find()
     if os.name == 'nt' and p.lower().endswith(('.cmd', '.bat')):
         import platform
         arch = 'arm64' if platform.machine().lower() in ('arm64', 'aarch64') else 'x64'

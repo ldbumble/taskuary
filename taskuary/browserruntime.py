@@ -6,24 +6,25 @@ Connections" and, told yes, sent the owner to a tools card that prints `npm inst
 for cli tool why?? we have an AI connected to run it"). The AI was never the problem: the browser is a program on this computer, and
 nothing but a person at a terminal ever put it there. Now Taskuary does - the owner's own agent-browser on PATH is used before this one.
 
-The program is one native file per platform: the GitHub release asset, byte for byte the file inside the npm package (which is only a
-launcher around it). Both sources are tried - a company firewall often lets one through and not the other - and either is kept only when
+The program is one native file per platform: the GitHub release asset, byte for byte the file inside that platform's npm package. Both sources are tried - a company firewall often lets one through and not the other - and either is kept only when
 its sha256 is the one pinned here. Chrome is agent-browser's own `install` (Chrome for Testing, into its own folder).
 """
-import hashlib, io, os, platform, subprocess, tarfile, threading, time
+import functools, hashlib, io, json, os, platform, subprocess, tarfile, threading, time
 from pathlib import Path
 from loguru import logger
 
-VERSION = '0.41.2'                          # sha256 of each release asset (github.com/vercel-labs/agent-browser/releases/tag/v<VERSION>)
-SHA256 = {'win32-x64.exe': 'c2eadee7b67e326dfff02d5dd51a16ce7673eb165699d134b3ea5f05b4a7a9d0',
-          'linux-x64': 'c4351f3802ffa5254d8c69f20a52e2fcf56925c6016fcf4203db25a07d811379',
-          'linux-arm64': '00d291f45e1c4d527b3aa08c70c54c7c3030fde0794f8d4575aaa3ca1680f728',
-          'linux-musl-x64': '5d452d57772330fe4cef9b7aeb5e7137890dde20bbb65e82b990e0bc0b35d9cd',       # the musl pair ships in the npm package only
-          'linux-musl-arm64': '730a5168153e27ad1243ebe960157e69de0f24531fbbac9a040856a491bf491f',
-          'darwin-arm64': '19680f06cf87d0095c318a2e80bea6b71523d95d3b651cd18d81885cd182477a',
-          'darwin-x64': 'fc55608c2222650e6e0d0154f9edebd203b63bf853b85d22240bfbddbb006ea1'}
+VERSION = '0.45.1'                          # sha256 of each release asset (github.com/vercel-labs/agent-browser/releases/tag/v<VERSION>)
+SHA256 = {'win32-x64.exe': 'a90d64f8b010b0fcba570b4835ccbf8e5b6ca3b0ac9bc325ecb03fa96b19fa29',
+          'linux-x64': '02a8212b11c45807eea77cee4dd3cd394f5b7574106d3b7f9d289fc23b934603',
+          'linux-arm64': 'dfb777dc8730ed24ddbb9f832265307d3027c302660a04bd6c83f60fc7dc78c3',
+          'linux-musl-x64': '34c35e3092926ac095dc36a1772980463a1d10012d2a93699bc253869b013a55',
+          'linux-musl-arm64': 'e3557e14509dcdb6cbdc18d8c740a1dd95470e185d54ee555aea28c2164d8c5d',
+          'darwin-arm64': '2d066f18d715ef7e89eb5bd4026cd2a266e9532c9e1dcd07fe018bdf87183fc7',
+          'darwin-x64': '8bedfd15ffc822f171ea835272d2afb0524489ecbf1204ea4d52d8c8dcf17e7b'}
 GITHUB = 'https://github.com/vercel-labs/agent-browser/releases/download'
-NPM = 'https://registry.npmjs.org/agent-browser/-'
+NPM = 'https://registry.npmjs.org/@agent-browser'
+PACKAGE = {'win32-x64.exe': 'cli-win32-x64-msvc', 'linux-x64': 'cli-linux-x64-gnu', 'linux-arm64': 'cli-linux-arm64-gnu', 'linux-musl-x64': 'cli-linux-x64-musl',
+           'linux-musl-arm64': 'cli-linux-arm64-musl', 'darwin-arm64': 'cli-darwin-arm64', 'darwin-x64': 'cli-darwin-x64'}      # one npm package a platform since 0.43
 CHROME_WAIT = 900                           # Chrome is ~170 MB; a slow line still gets there
 RETRY = 60                                  # a background try that failed is not made again within this: one a turn, not one a keystroke
 BLOCKED = 'check the internet connection, a VPN, or a company firewall'
@@ -60,6 +61,28 @@ def chrome() -> bool:
     from . import browserview
     own = os.environ.get('AGENT_BROWSER_EXECUTABLE_PATH') or ''
     return bool(own and os.path.isfile(own)) or any((browserview.home() / 'browsers').glob('chrome-*')) or (_dir() / '.chrome').is_file()
+# HIS OWN INSTALL IS USED UNTIL IT IS OLDER THAN THE ONE TASKUARY SHIPS (the owner, 2026-12-31: "whenever we do update we should include browser tools
+# update"): an `npm install -g` from months ago stood in front of every newer pin for good. Read off npm's own package file beside the launcher, never by running it
+def behind(own: str) -> bool:
+    "Is the owner's own agent-browser at `own` older than the pinned one? False where its version cannot be read: it is left in use."
+    p = Path(own or '')
+    for pkg in (p.parent / 'node_modules' / 'agent-browser' / 'package.json', p.resolve().parents[1] / 'package.json' if own else p):
+        try: d = json.loads(pkg.read_text(encoding='utf-8'))
+        except (OSError, ValueError): continue
+        if d.get('name') != 'agent-browser': continue
+        try: return tuple(int(x) for x in str(d['version']).split('-')[0].split('.')) < tuple(int(x) for x in VERSION.split('.'))
+        except (KeyError, ValueError): return False
+    return False
+# ...one program for as long as Taskuary runs: a command from another version than the browser it opened shuts that browser down
+@functools.lru_cache(maxsize=None)
+def instead(own: str) -> str:
+    "Taskuary's own program where the owner's at `own` is older and ours is here, else ''. Not here yet: fetched behind this, for the next start."
+    if not behind(own): return ''
+    if not (mine_ := find()): threading.Thread(target=_newer, daemon=True, name='browser-newer').start()
+    return mine_
+def _newer():
+    try: can() and fetch()
+    except RuntimeError as e: logger.info(f'browser: the newer one was not fetched - {e}')
 def whole() -> bool: return bool(find()) and chrome()
 def can() -> bool:
     "Can Taskuary set the browser up itself here? A test never downloads one."
@@ -85,7 +108,7 @@ def _pull(get, url: str, say, what: str) -> bytes:
 
 
 def _from_npm(blob: bytes, a: str) -> bytes:
-    with tarfile.open(fileobj=io.BytesIO(blob), mode='r:gz') as t: return t.extractfile(f'package/bin/agent-browser-{a}').read()
+    with tarfile.open(fileobj=io.BytesIO(blob), mode='r:gz') as t: return t.extractfile('package/bin/agent-browser' + ('.exe' if a.endswith('.exe') else '')).read()
 
 
 def fetch(say=lambda s: None, get=None) -> str:
@@ -98,8 +121,8 @@ def fetch(say=lambda s: None, get=None) -> str:
     if get is None and config._under_test(): raise RuntimeError('a test does not download the browser')
     import requests
     get = get or (lambda url: requests.get(url, stream=True, timeout=(10, 60)))
-    roads = [('npm', f'{NPM}/agent-browser-{VERSION}.tgz', lambda b: _from_npm(b, a))]
-    if 'musl' not in a: roads.insert(0, ('GitHub', f'{GITHUB}/v{VERSION}/agent-browser-{a}', lambda b: b))
+    roads = [('npm', f'{NPM}/{PACKAGE[a]}/-/{PACKAGE[a]}-{VERSION}.tgz', lambda b: _from_npm(b, a))]
+    roads.insert(0, ('GitHub', f'{GITHUB}/v{VERSION}/agent-browser-{a}', lambda b: b))
     # ...in the turn, where the program's own name is machinery (the overnight walk, 2026-11-11: "downloading agent-browser" in the chat)
     say('Setting up the browser - downloading its driver (one time)')
     said = []

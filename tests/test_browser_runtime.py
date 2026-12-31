@@ -30,7 +30,7 @@ class Resp:
 def npm_pack(a, blob=BLOB):
     b = io.BytesIO()
     with tarfile.open(fileobj=b, mode='w:gz') as t:
-        i = tarfile.TarInfo(f'package/bin/agent-browser-{a}'); i.size = len(blob); t.addfile(i, io.BytesIO(blob))
+        i = tarfile.TarInfo('package/bin/agent-browser' + ('.exe' if a.endswith('.exe') else '')); i.size = len(blob); t.addfile(i, io.BytesIO(blob))
     return b.getvalue()
 
 
@@ -65,6 +65,25 @@ class TheProgramTests(Base):
         # ...said in the turn, where the program's own name is machinery (the overnight walk, 2026-11-11)
         self.assertEqual([s for s in said if 'agent-browser' in s], [])
         self.assertEqual(rt.fetch(get=lambda url: self.fail('fetched twice')), exe)
+
+    def test_a_newer_one_is_pinned_whole_or_not_at_all(self):
+        import importlib.util
+        p = Path(__file__).resolve().parents[1] / 'tools' / 'browser_tool.py'; spec = importlib.util.spec_from_file_location('browser_tool', p); tool = importlib.util.module_from_spec(spec); spec.loader.exec_module(tool)
+        t = tool.FILE.read_text(encoding='utf-8'); names = list(rt.PACKAGE); new = tool.pinned(t, '9.9.9', {n: 'a' * 64 for n in names})
+        self.assertIn("VERSION = '9.9.9'", new); self.assertEqual(new.count('a' * 64), len(names))
+        with self.assertRaises(SystemExit): tool.pinned(t, '9.9.9', {n: 'a' * 64 for n in names[1:]})
+
+    def test_his_own_older_install_gives_way_to_the_one_taskuary_ships_and_a_newer_one_does_not(self):
+        npm = self.home / 'npm'; pkg = npm / 'node_modules' / 'agent-browser' / 'package.json'; pkg.parent.mkdir(parents=True)
+        own = str(npm / 'agent-browser.cmd'); has = lambda v: (pkg.write_text(f'{{"name": "agent-browser", "version": "{v}"}}'), rt.instead.cache_clear())
+        self.addCleanup(rt.instead.cache_clear); pin = [int(x) for x in rt.VERSION.split('.')]
+        with mock.patch.object(rt, '_newer') as gets:
+            has('0.41.2'); self.assertEqual(rt.instead(own), '', 'ours is not here yet: his goes on'); until(lambda: gets.called)
+            exe = rt.fetch(get=lambda url: Resp(BLOB))
+            self.assertEqual(rt.instead(own), '', 'never changed under a browser it opened: the next start has it')
+            has('0.41.2'); self.assertEqual(rt.instead(own), exe)
+            for v in (rt.VERSION, f'{pin[0]}.{pin[1] + 1}.0'): has(v); self.assertEqual(rt.instead(own), '', v)
+            pkg.unlink(); rt.instead.cache_clear(); self.assertEqual(rt.instead(own), '', 'a version nobody can read is left in use')
 
     def test_a_firewall_that_blocks_github_still_gets_it_from_npm(self):
         def get(url):

@@ -1590,9 +1590,10 @@ def speaks_here(store, channel: str, chat: str, connector_id):
     store.set_setting(HANDOFF_KEY, json.dumps({'channel': channel, 'chat': chat, 'connector_id': connector_id, 'at': _now()}), 'owner'); store.set_setting(HANDED_KEY, '', 'owner')
 def is_here(store, channel: str, chat: str) -> bool: return bool((h := handoff(store)) and h['channel'] == channel and h.get('chat') == chat)
 def elsewhere(store) -> dict | None:
-    "The chat he talks to the coordinator in now, where that is not the MetaChat tab."
+    """The chat he talks to the coordinator in now, where that is not the MetaChat tab. NOW is the phone's own word for it (in_session): a hand-over
+    pressed two months before still shut the tab with "You are talking on WhatsApp" (the owner, 2026-12-31: "i never typed in whatsapp?")."""
     h = handoff(store)
-    return {'channel': h['channel'], 'label': LABELS[h['channel']]} if h else None
+    return {'channel': h['channel'], 'label': LABELS[h['channel']]} if h and in_session(store, h['channel'], h['chat']) else None
 def _on_from_here(store, back: bool = False) -> list:
     "...`back`: something else stood before him, so what comes next is that - moving on from here is no word on it."
     from . import concierge

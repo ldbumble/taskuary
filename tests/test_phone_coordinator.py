@@ -54,6 +54,13 @@ def test_one_channel_at_a_time_and_he_takes_it_back_with_a_press(phone):
     for path, body in (('turn', {'line_id': 'l1', 'text': 'hi'}), ('focus', {'do': 'begin'})):
         r = c.post(f'/api/metachat/{path}', json=body); assert r.status_code == 409 and 'WhatsApp' in r.json()['detail']
     ra.end_handoff(s); assert c.get('/api/metachat').json()['elsewhere'] is None and c.post('/api/metachat/focus', json={'do': 'begin'}).status_code == 200
+def test_a_chat_he_left_long_ago_never_shuts_the_tab_and_his_next_word_there_takes_it_back(phone):
+    """The owner, 2026-12-31: a hand-over pressed on 11-01 and never ended still read "You are talking on WhatsApp"."""
+    s, c, sent, says = phone; at = lambda: c.get('/api/metachat').json()['elsewhere']
+    says('hi', lambda *x, **k: 'Hello.'); assert at()['label'] == 'WhatsApp'
+    s.set_setting(ra.SESSION_KEY, json.dumps({k: v - 60 * 60 * 24 * 60 for k, v in ra._sessions(s).items()}), 't')
+    assert at() is None and c.post('/api/metachat/focus', json={'do': 'begin'}).status_code == 200
+    says('hi again', lambda *x, **k: 'Hello.'); assert at()['label'] == 'WhatsApp'
 def test_resumed_from_the_desk_it_goes_on_where_that_chat_stood_and_restarted_it_begins_anew(phone):
     s, c, sent, says = phone; a = task(s, 'Offsite agenda'); email(s, c, a, 'gail@northwind.example', '09:00'); asked = []
     def ai(system, user, *x, **k): asked.append(user); return brings(of(user, 'Offsite agenda'), 'Gail waits on this.')

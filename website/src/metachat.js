@@ -122,7 +122,7 @@ export const saidOf = (c) => [c.who === c.under ? "" : c.who, c.summary || count
 export const taskOf = (r) => `${r.ref} ${r.title}`.trim();
 export const receiptOf = (r) => { const who = r.title ? `the agent on ${taskOf(r)}` : "", why = r.why || "";
   return { has: `Sent to ${who}.`, waiting: `Waiting for ${who}.`, trust: `Kept for ${who} until you trust who wrote there.`, stopped: `The agent on ${taskOf(r)} stopped before it finished with this.`,
-    failed: r.among ? `Not sent to ${who}. ${why}`.trim() : why, unsure: `Not confirmed: it is not known whether ${who} has this. ${why}`.trim(), pick: "Which task is this for?",
+    failed: r.among ? `Not sent to ${who}. ${why}`.trim() : why, unsure: `It is not certain ${who} got this. ${why}`.trim(), pick: "Which task is this for?",
     left: "Let go. Nothing was sent.",
     unfinished: "This did not finish: Taskuary closed as it was read. What it did by then is not known." }[r.state] || ""; };
 

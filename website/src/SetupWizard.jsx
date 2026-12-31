@@ -48,10 +48,12 @@ const setupChip = { appearance: "none", boxSizing: "border-box", display: "flex"
   height: 32, minWidth: 32, m: 0, ml: { xs: 0, sm: 1 }, py: 0, borderRadius: 99, border: `1px solid ${BORDER}`, bgcolor: "transparent", color: "inherit",
   font: "inherit", fontSize: 12, whiteSpace: "nowrap", cursor: "pointer" };
 export const SetupChip = ({ state, onOpen, showing = false }) => {
+  // ...nobody leaves what is finished
+  const out = state?.left === 0 ? "Close setup" : "Leave setup";
   if (showing) return <Box component="button" type="button" onClick={onOpen} data-tq-setup-return=""
-    aria-label="Leave setup" sx={{ ...setupChip, px: { xs: 0, sm: 1.25 } }}>
+    aria-label={out} sx={{ ...setupChip, px: { xs: 0, sm: 1.25 } }}>
     {/* its mark alone on a phone, as the ring is: with the words the search button stood on the Game's. Never "Back": setup's own Back, a step at a time, is in its bar */}
-    <CloseIcon sx={{ fontSize: 14 }} /><Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>Leave setup</Box></Box>;
+    <CloseIcon sx={{ fontSize: 14 }} /><Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>{out}</Box></Box>;
   // the first run's own next step and steps left (firstrun.py's `todo` and `left`, the one setup state) - the chip read "Set up · 2
   // steps" beside three questions (2026-10-15)
   if (!state) return null;

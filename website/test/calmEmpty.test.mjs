@@ -37,5 +37,5 @@ test("Setup is a real button each way it stands, one height with the search box"
 
 test("an empty Hub says so under its two cards, and the way out of setup is its mark alone on a phone, never a second Back", () => {
   assert.match(read("HubView.jsx"), /d && !posts\.length \? \[\{ key: "none-yet", node: <Empty /);
-  assert.match(read("SetupWizard.jsx"), /<CloseIcon[^>]*\/><Box component="span" sx=\{\{ display: \{ xs: "none", sm: "inline" \} \}\}>Leave setup</);
+  assert.match(read("SetupWizard.jsx"), /<CloseIcon[^>]*\/><Box component="span" sx=\{\{ display: \{ xs: "none", sm: "inline" \} \}\}>\{out\}</);
 });

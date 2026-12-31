@@ -241,7 +241,9 @@ export function Story({ card, asker = true, agent = "auto", state, did, name, ex
   const from = [advisor ? "an idea" : own ? (card?.mid && card?.channel !== "own" ? channelWord(card.channel) : kindLabel("task")) : channelWord(card?.channel),
     card?.when && !fyi ? ago(card.when) : ""].filter(Boolean).join(" · ");
   const rep = reportOf(doc), r = rep ? readReport(rep.Body) : null;
-  const found = r?.summary || String(did ?? card?.summary ?? "").trim();
+  // ...and where it filed no report, its last words on the task: one that had fixed it and stopped was drawn as "No agent yet. Nobody is working on this"
+  const last = (doc?.comments || []).findLast?.((c) => c.ActorType === "assistant_agent")?.Body;
+  const found = r?.summary || String(did ?? card?.summary ?? "").trim() || String(last || "").trim();
   const drawAgent = agent === true || (agent === "auto" && (found || state || extra));
   // WHOSE TURN: yours when your step follows, the agent's while it works, theirs while you wait on them
   const whose = turn || (tail ? "you" : card?.lane === "working" ? "agent" : card?.lane === "theirs" ? "asker" : null);
@@ -251,7 +253,7 @@ export function Story({ card, asker = true, agent = "auto", state, did, name, ex
       {asker && said && (
         <div className="tq-thr">{(drawAgent || tail) && <span className={`tq-thr-rail${drawAgent ? "" : " tail"}`} />}
           <span className={`tq-av tq-av-glyph ${own ? "tq-av-you" : "tq-av-asker"}${lit("asker")}`}>{TASK_GLYPH}</span>
-          <div className="tq-thr-body"><div className="tq-thr-h"><b>{who}</b>{advisor ? " raised · " : own || by === null ? " · " : fyi ? " wrote · " : " asked · "}{from}</div><div className="tq-thr-say">{said}</div>
+          <div className="tq-thr-body"><div className="tq-thr-h"><b>{who}</b>{advisor ? " · " : own || by === null ? " · " : fyi ? " wrote · " : " asked · "}{from}</div><div className="tq-thr-say">{said}</div>
             {showSubject && <div className="tq-thr-subject">{subject}</div>}
             {rest && <div className="tq-thr-rest">{rest}</div>}{words}</div>
         </div>

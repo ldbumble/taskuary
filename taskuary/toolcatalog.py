@@ -380,10 +380,10 @@ _DECIDE = {
     'send_close':      'the same send, then the task closes - unless an agent or anything else on it still waits',
     'redraft':         "ask the task's agent to write the draft again - `text`: the change",
     'mine':            "make it a task on the owner's own list - no agent",
-    'regular_agent':   ('send it to an agent that does not write code - `text`: the job; '
+    'regular_agent':   ('send it to an agent that does not write code - `text`: the job; `title`: a few words naming it; '
                         '`new`: true when the job is NOT about the item on the table - it becomes a task of its own. Taskuary\'s own '
                         'settings, connections and update are its own screens (app.find); a meeting is meeting.new'),
-    'coding_agent':    ('send it to a coding agent - `text`: what is wanted; `as`: the repository (repos.list); without it, '
+    'coding_agent':    ('send it to a coding agent - `text`: what is wanted; `title`: a few words naming it; `as`: the repository (repos.list); without it, '
                         'its card offers every repository to pick. '
                         '`new`: true when the job is NOT about the item on the table'),
     'not_ours':        'file it, just this once - the put-down when no scope was said ("ignore it"); its card then asks how far: from now on, or as a rule',

@@ -68,8 +68,8 @@ def test_a_line_another_task_holds_is_answered_here_with_that_task_said_on_the_c
     s.decide_review(out['review_id'], 'rejected', None, 'owner')
     s.update_task(other, {'Status': 'in_progress'}, 'owner')
     out = wrapup.agent_reply(s, tid, 'Hi Paula - yes, it went live on Monday.', 'agent', answers=paula)
-    assert out['ok'] and out['on_card'] == [f'TQ-{other:04d} also owes them an answer'], out
-    assert s.get_review(out['review_id'])['Reason'].endswith(f'TQ-{other:04d} also owes them an answer')
+    assert out['ok'] and out['on_card'] == [f'they also wait for your answer on TQ-{other:04d}'], out
+    assert s.get_review(out['review_id'])['Reason'].endswith(f'they also wait for your answer on TQ-{other:04d}')
     mine = s.add_message({'TaskId': tid, 'ExternalId': 'o1', 'ConversationId': 'conv-1', 'Channel': 'email', 'SourceName': 'alex@northwind.example', 'Direction': 'out',
                           'Subject': 'Export', 'FromName': 'Alex Doyle', 'FromEmail': 'alex@northwind.example', 'SentAt': '2026-11-04 09:30:00', 'BodyText': 'On it.',
                           'Status': 'context'})

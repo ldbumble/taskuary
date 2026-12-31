@@ -227,7 +227,8 @@ def _background(store, d) -> str:
     # ...what a task began with is not what its agent asks now: over a question it read as one thing with it (the owner, 2026-12-30: "these are different things")
     if d['kind'] == 'question': return tells(_agent_said(store, d['tid'])[:600]) or 'Its agent needs this from you to go on.'
     # ...said to him, not listed for a model: who wrote, without the minute the record has it
-    said = lambda s: re.sub(r'(?m)^(.{1,80}), \d{4}-\d\d-\d\d[ T][\d:.]+: ', r'\1 wrote: ', s)
+    # ...and the card's own prompt is on the card, never words to him
+    said = lambda s: re.sub(r'(?m)^[^\n·]{1,60}\bapprove to send\b(?: · )?', '', s) if re.search(r'(?m)^[^\n·]{1,60}\bapprove to send\b', s) else re.sub(r'(?m)^(.{1,80}), \d{4}-\d\d-\d\d[ T][\d:.]+: ', r'\1 wrote: ', s)
     return tells(str((store.get_task(d['tid']) or {}).get('Summary') or '').split(RAW_MARK.strip())[0].strip()[:400], _agent_said(store, d['tid'])[:600]) or tells(*(said(str((_asks_him(store, d)).get(k) or '')[:600]) for k in ('what_was_written_to_them', 'its_reason')))
 def _became(store, r) -> str:
     "What he did with a thing he was brought, as it is on record."
@@ -296,7 +297,8 @@ def _choose(store, llm=None) -> dict:
 def _now() -> str: return f'NOW: {datetime.now():%A %Y-%m-%d %H:%M:%S}'
 def _named(store, st, mine, got, llm) -> dict:
     "The rows a model named of `mine` ((key, what it was shown, the rail's row) each), and what it says of them. Of several of more than one kind, the first."
-    ns, why = got.get('rows'), got['why'].strip()[:900] if isinstance(got.get('why'), str) else ''
+    from . import concierge
+    ns, why = got.get('rows'), concierge._cut(got['why'].strip(), 2400) if isinstance(got.get('why'), str) else ''
     if not isinstance(ns, list) or not (ns or why) or not all(type(n) is int and 0 < n <= len(mine) for n in ns): return {}          # ...it named what is not there: what it says is of that too
     named = [mine[n - 1] for n in dict.fromkeys(ns)]
     # ...words alone, or his week: nothing of his inbox is on that row, and his Next goes on from it

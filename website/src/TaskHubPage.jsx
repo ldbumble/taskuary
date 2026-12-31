@@ -614,8 +614,8 @@ export default function TaskHubPage() {
       <Box sx={{ minHeight: "100vh", bgcolor: BG, textAlign: "left" }}>
         {/* bottom-right, not under the top bar: up there it covered the row every tab keeps its
             actions on (the Board's buttons, a task's Mark done) for twelve seconds per hand raised */}
-        {/* ...and not on the Assistant tab: the pipe and its by-the-way line already carry a raised hand */}
-        <Snackbar key={raised?.eventId || "no-hand-raised"} open={!!raised && tab !== "Assistant" && !onBoard} autoHideDuration={12000}
+        {/* ...and not on the Assistant tab, nor in MetaChat: the pipe, and the one who walks him through it, already carry a raised hand */}
+        <Snackbar key={raised?.eventId || "no-hand-raised"} open={!!raised && !["Assistant", "MetaChat"].includes(tab) && !onBoard} autoHideDuration={12000}
           onClose={() => setRaisedQueue(dismissHandRaise)}
           anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
           sx={{ mb: 8 }}

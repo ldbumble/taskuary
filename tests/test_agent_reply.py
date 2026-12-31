@@ -335,7 +335,7 @@ class FactOnCard(unittest.TestCase):
         from taskuary import card
         s = MemoryStore(); tid, mid = task_with(s)
         rid = s.add_review({'TaskId': tid, 'Kind': 'draft_reply', 'Status': 'pending', 'Reason': 'agent wrote this reply - approve to send'})
-        self.assertEqual(card.fact(s, rid, 'TQ-9 also owes them  an answer'), {'on_card': ['TQ-9 also owes them an answer']})
-        card.fact(s, rid, 'TQ-9 also owes them an answer', '')
-        self.assertEqual(s.get_review(rid)['Reason'], 'agent wrote this reply - approve to send · TQ-9 also owes them an answer')
+        self.assertEqual(card.fact(s, rid, 'they also wait for  your answer on TQ-9'), {'on_card': ['they also wait for your answer on TQ-9']})
+        card.fact(s, rid, 'they also wait for your answer on TQ-9', '')
+        self.assertEqual(s.get_review(rid)['Reason'], 'agent wrote this reply - approve to send · they also wait for your answer on TQ-9')
         self.assertEqual(card.fact(s, rid, ''), {})

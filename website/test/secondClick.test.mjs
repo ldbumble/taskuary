@@ -117,6 +117,23 @@ test("the next card drawn in the same button takes no press for its first moment
   t = 2800; assert.ok(!click(477, 703).stopped, "a moment later it is his to press");
 });
 
+// A LETTER HE HAS READ (a newcomer's walk, 2026-12-31): its Send stood under the still pointer for ten seconds, the page gave a start as he pressed,
+// and the press was taken for one on a card that had just come - twice
+test("a button that has stood under the pointer its moment is not new again when the page moves and settles back", () => {
+  const on = {}; let t = 0, under = null, check = null;
+  const doc = { addEventListener: (k, f) => { on[k] = f; }, removeEventListener: (k) => { delete on[k]; }, elementFromPoint: () => under };
+  installSecondClick(doc, { now: () => t, watch: (f) => { check = f; return () => { check = null; }; } });
+  const control = () => { const c = { matches: () => false, contains: (x) => x === c, disabled: false }; c.closest = () => c; return c; };
+  const click = (target) => { const e = { target, timeStamp: t, clientX: 643, clientY: 662, isTrusted: true, stopped: false, preventDefault() {}, stopImmediatePropagation() { this.stopped = true; } }; on.click(e); return e; };
+  const first = control(), second = control(), third = control();
+  under = first; t = 1000; click(first);
+  t = 4000; under = second; check();
+  t = 14000; under = null; check(); t = 14020; under = second; check();
+  t = 14060; assert.ok(!click(second).stopped, "read for ten seconds, it is his to press");
+  t = 20000; under = third; check(); t = 20300; under = null; check(); t = 20320; under = third; check();
+  t = 20400; assert.ok(click(third).stopped, "...one that came a beat ago still is not");
+});
+
 // THE BUTTON MOVED WHILE THE POINTER WAS DOWN (the owner, 2026-11-26: "most buttons on our app you have to click twice for it to go?"): the Ask
 // box shut with words in it opens as the pointer goes down, its up-arrow rises a line, and the release lands 29px under it - the browser's
 // click went to the box, the words stayed, and he pressed again

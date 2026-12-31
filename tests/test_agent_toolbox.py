@@ -3025,7 +3025,7 @@ def test_a_letter_to_a_thread_another_task_holds_is_raised_with_that_task_on_its
             said, err = tool(tid, 'propose', kind=kind, text=f'Hi Gail, the terms are attached ({kind}).', **more)
             assert not err, (kind, said)
             rid = s._rows('SELECT MAX(ReviewId) r FROM review WHERE TaskId=?', (tid,))[0]['r']
-            assert s.get_review(rid)['Reason'].endswith(f'{task_ref(theirs)} also owes them an answer'), kind
+            assert s.get_review(rid)['Reason'].endswith(f'they also wait for your answer on {task_ref(theirs)}'), kind
             s.decide_review(rid, 'rejected', None, 'owner')
         # ...a letter to her and others is another letter, and one to someone no task owes an answer goes as it did
         for to in (['gail@northwind.example', 'erin@northwind.example'], ['erin@northwind.example']):

@@ -576,7 +576,7 @@ class DoneIsAPress(unittest.TestCase):
         typed = []
         with mock.patch.object(signin, 'accounts', return_value=[{'Secret': 'x', 'Acct': ''}]), mock.patch.object(signin, '_auto', side_effect=lambda *a: typed.append(a)), \
                 mock.patch.object(signin, 'shows_signin', return_value=False), mock.patch.object(signin, 'on_signin_page', return_value=False):
-            got = browserview.hand_over(self.s, self.tid, 'Enter your date of birth, then press Next', 'signup.vendor.example', 'run1', watch=None)
+            got = browserview.hand_over(self.s, self.tid, 'Enter your date of birth, then press Next', 'pay.vendor.example', 'run1', watch=None)
         self.assertTrue(got['ok'] and not got.get('auto'), got)
         self.assertIn('Handed to the owner', got['says']); self.assertNotIn('signing in', got['says'])
         self.assertEqual([ws.ask_of(r)['ask'] for r in self.open()], ['turn']); self.assertEqual(typed, [], 'no saved sign-in typed into it')
@@ -621,6 +621,20 @@ class DoneIsAPress(unittest.TestCase):
                 mock.patch.object(bg, 'page_error', return_value=bad):
             got = browserview.hand_over(self.s, self.tid, 'complete the security check', 'linkedin.example', 'run1', watch=None)
         self.assertFalse(got['ok']); self.assertIn('HTTP 404', got['why']); self.assertEqual(self.open(), [], 'nothing was handed to him')
+
+    def test_a_sign_in_named_at_another_address_of_the_site_is_not_put_to_him_over_the_page_that_is_open(self):
+        """The owner, 2026-12-31: "why is it on the screen to signing?" - "Sign in to Ahrefs" named its app's address, and the card said the page
+        was open beside it over the vendor's free tool page, with no sign-in on it."""
+        ask = lambda site: browserview.hand_over(self.s, self.tid, 'Sign in so I can read your keywords', site, 'run1', watch=None)
+        def at(url, signs=False): return mock.patch.multiple('taskuary.browserview', signin_url=mock.Mock(return_value=(url, url)), front_tab=mock.Mock()), \
+            mock.patch('taskuary.signin.shows_signin', return_value=signs), mock.patch.object(bg, 'page_error', return_value='')
+        a, b, c_ = at('https://vendor.example/free-tool?target=x')
+        with a, b, c_: got = ask('app.vendor.example')
+        self.assertFalse(got['ok']); self.assertIn('the page open is https://vendor.example/free-tool, not app.vendor.example', got['why']); self.assertEqual(self.open(), [])
+        # ...the site itself, a name under the one named, and a sign-in page on another of its hosts are his step as before
+        for url, site, signs in (('https://vendor.example/x', 'www.vendor.example', False), ('https://login.vendor.example/x', 'vendor.example', False), ('https://id.vendor.example/x', 'app.vendor.example', True)):
+            a, b, c_ = at(url, signs)
+            with a, b, c_: self.assertEqual(browserview._other_page('run1', site), '', (url, site))
 
     def test_a_page_that_turned_a_sign_in_away_is_his_step_to_get_past(self):
         """A recorded walk (2026-12-03): the site answered a sign-in with 401, and every hand_over after it was refused - "answered with a

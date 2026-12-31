@@ -424,7 +424,29 @@ def his_tab(sid: str) -> str:
         tabs = {x for x in browsergate.owner_tabs(server.store, int(tid), sid) if x} if tid else set()
     except Exception as e:
         logger.debug(f'browser {sid}: whose tab it is was not read - {e}'); return ''
-    return next((t['id'] for t in pages(sid) if t.get('id') in tabs), '') if tabs else ''
+    if not tabs: return ''
+    ids = [t.get('id') for t in pages(sid)]
+    tab, by = next((i for i in ids if i in tabs), ''), dict(_POPPED.get(sid) or {})
+    # ...and the window his own tab opened stands in front of it until it closes (_popped)
+    while tab and (kid := next((i for i in ids if by.get(i) == tab), '')): tab = kid; by.pop(kid)
+    return tab
+
+
+# A WINDOW HIS TAB OPENS IS HIS (the owner, 2026-12-31: "sign in with google did not work as well? the popup is not showing"): a sign-in was handed
+# to him, he pressed Sign in with Google, and the view held to his tab while Google asked him for an account in a window he was never shown.
+# {session: {the window: the tab that opened it}}, kept as each appears - one opened before the step was his is no part of it
+_POPPED: dict = {}
+def _popped(sid: str, tab: str, new: list) -> set:
+    "Keep which of the `new` pages his `tab` opened. -> the ones Chrome did not answer for, to be asked again."
+    from . import signin
+    try:
+        c = signin.Cdp(devtools_url(sid), tab, exact=True)
+        try: by = {t.get('targetId'): t.get('openerId') or '' for t in c.call('Target.getTargets', top=True).get('targetInfos') or []}
+        finally: c.close()
+    except Exception as e: logger.debug(f'browser {sid}: who opened its new window was not read - {e}'); by = {}
+    for t in new:
+        if by.get(t['id']) == tab: _POPPED.setdefault(sid, {})[t['id']] = tab; logger.info(f'browser {sid}: the window his tab opened is shown to him')
+    return {t['id'] for t in new} - set(by)
 
 
 def front(sid: str, tab: str) -> bool:
@@ -594,8 +616,9 @@ def _follow(sid, stop, every, switch) -> None:
         new = [t for t in ts if t['id'] not in known]
         # A just-started watcher can already have the clicked tab in its initial list.
         clicked = _opening_tab(sid)
-        target = clicked if clicked in ids else (new[-1]['id'] if new else '')
-        if target and sid not in FILLING and not his_tab(sid):                 # ...never off the tab handed to him
+        target, late = clicked if clicked in ids else (new[-1]['id'] if new else ''), set()
+        if target and sid not in FILLING and (his := his_tab(sid)): late = _popped(sid, his, new)     # ...never off the tab handed to him, but for a window it opened
+        elif target and sid not in FILLING:
             came_from = came_from or active_tab(sid)
             if switch(sid, target): logger.info(f'browser {sid}: the view follows the new tab')
             elif clicked == target: logger.warning(f'browser {sid}: the driver could not switch to the clicked link')
@@ -605,7 +628,7 @@ def _follow(sid, stop, every, switch) -> None:
             switch(sid, came_from); came_from = ''                     # ...its window closed: back where it came from
         for t in ts:
             if t['id'] in known: refused(sid, t.get('url'))
-        known = ids
+        known = ids - late
 
 
 # A HUMAN CHECK IS HIS - handed to him by the agent that reads the page (hand_over), never by a frame Taskuary spots: walk 7, 2026-11-23,
@@ -1033,7 +1056,7 @@ def close(sid: str, tid: int = None):
             _safe_keep(sid)                                        # what it holds now, whether or not agent-browser's own save on close works
             shut(sid, exe, 'could not close the browser of')
         _end_daemon(sid)
-        _CACHE.pop(sid, None); LAST.pop(sid, None); _BEGAN.pop(str(sid), None); [_MOVED.pop(k, None) for k in [k for k in _MOVED if k[0] == str(sid)]]; listed(sid, False); _forget_profile(sid)
+        _CACHE.pop(sid, None); LAST.pop(sid, None); _POPPED.pop(sid, None); _BEGAN.pop(str(sid), None); [_MOVED.pop(k, None) for k in [k for k in _MOVED if k[0] == str(sid)]]; listed(sid, False); _forget_profile(sid)
     with _START_LOCKS_GUARD:
         if _START_LOCKS.get(sid) is lock: _START_LOCKS.pop(sid, None)
 
@@ -1170,6 +1193,16 @@ def front_tab(sid: str, site: str) -> bool:
     return bool(hit) and switch_tab(sid, str(hit['id']))
 
 
+def _other_page(sid: str, named: str) -> str:
+    "The address session `sid` shows where it is another host of the site `named` belongs to, with no sign-in on it - else ''."
+    from urllib.parse import urlsplit
+    from . import signin
+    url, want = signin_url(sid)[1], named.removeprefix('www.')
+    host = (urlsplit(str(url or '')).hostname or '').lower()
+    if not want or not host or host == want or host.endswith('.' + want) or signin.registrable(host) != signin.registrable(want): return ''
+    return '' if signin.shows_signin(sid) else str(url).split('?')[0]
+
+
 def left_on_signin(store, tid: int, sid: str) -> bool:
     """A turn ended asking nothing, its browser on a page that asks for a password: would that sign-in be his step now? NO TURN'S END READS IT
     (locked rule 5: a step on a page is his only where its agent hands it over - turnend.file reads `handing`); a locked contract test asks it.
@@ -1212,6 +1245,11 @@ def hand_over(store, tid: int, what: str = '', site: str = '', sid: str = None, 
     # ...THE STEP IS ON THE TAB OF THE SITE IT NAMES (walk 9, CLI 8: three sites in three tabs, and "Sign in to Reddit" was handed over as "Your
     # turn in the browser on linkedin.com" - the tab in front): that tab comes to the front, so what he is shown and named is that page's own
     if site: front_tab(sid, signin.clean_claim(site))
+    # ...AND THE PAGE IS THAT ONE (the owner, 2026-12-31: "why is it on the screen to signing?"): "Sign in to Ahrefs" named its app's address over the
+    # vendor's free tool page, no sign-in on it, under a card that said the page is open beside it
+    if elsewhere := _other_page(sid, signin.clean_claim(site)):
+        return {'ok': False, 'why': f'nothing was handed to him - the page open is {elsewhere}, not {signin.clean_claim(site)}. Next: open that page, then hand_over '
+                                    'again - or leave `site` out where the step is on the page that is open'}
     # ...AND AN ERROR PAGE IS THE AGENT'S, NEVER HIS (CLI 4: LinkedIn's own error page was handed to him as a "security check") - but a page
     # that turned a sign-in away (401/403) is his to get past (a recorded walk, 2026-12-03: refused there, the agent had no way on for 5 minutes)
     # ...with the read that answers it, where Taskuary reads that service itself (the dev walk, 2026-12-10: a connected host's private page, a 404)

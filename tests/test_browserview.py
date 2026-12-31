@@ -353,6 +353,31 @@ class RelayTests(unittest.TestCase):
         # ...and his paste as a paste: inserted once, the page's own input event (a user box that reads its keys took none of them typed)
         self.assertEqual(bv.to_cdp({'type': 'input_text', 'text': 'alex.doyle@northwind.example'}), ('Input.insertText', {'text': 'alex.doyle@northwind.example'}))
 
+    def test_the_window_his_tab_opens_is_shown_to_him_until_it_closes(self):
+        """The owner, 2026-12-31: "sign in with google did not work as well? the popup is not showing" - on a sign-in handed to him the view held to
+        his tab while Google's window waited where he could not see it. A window his tab opens is his; one the agent's tab opened, or one that
+        stood before the step was handed over, is not; and an opener Chrome did not say is asked for again."""
+        from taskuary import browsergate, signin
+        H, OLD, G, OTHER = ({'id': i, 'url': f'https://{i.lower()}.example/'} for i in ('H1', 'OLD', 'G1', 'A9'))
+        rounds, asked = [[H, OLD], [G, H, OLD, OTHER], [G, H, OLD, OTHER], [H, OLD, OTHER]], []
+        class Stop:
+            n = 0
+            def wait(self, _): self.n += 1; seen.append(bv.his_tab('pop')) if self.n > 1 else None; now[0] = min(self.n, 3); return self.n > 3
+        class Chrome:
+            def __init__(self, *a, **k): pass
+            def call(self, *a, **k):
+                asked.append(1)
+                if len(asked) == 1: raise signin.SignInError('the browser did not answer')
+                return {'targetInfos': [{'targetId': 'H1'}, {'targetId': 'OLD', 'openerId': 'H1'}, {'targetId': 'G1', 'openerId': 'H1'}, {'targetId': 'A9', 'openerId': 'A2'}]}
+            def close(self): pass
+        now, seen, moved = [0], [], []; self.addCleanup(bv._POPPED.clear)
+        with mock.patch.object(terminal, 'get', return_value=SimpleNamespace(task_id=7)), mock.patch.object(bv, 'pages', side_effect=lambda sid: rounds[now[0]]), \
+             mock.patch.object(browsergate, 'owner_tabs', return_value={'H1': 'x.example'}), mock.patch.object(bv, 'arrived', return_value=set()), \
+             mock.patch.object(bv, 'refused'), mock.patch.object(bv, 'devtools_url', return_value='local'), mock.patch.object(signin, 'Cdp', Chrome), mock.patch.object(bv, 'active_tab', return_value='A2'):
+            bv._follow('pop', Stop(), 0, lambda sid, t: moved.append(t))
+            self.assertEqual(seen, ['H1', 'G1', 'H1'], 'not answered yet, then the window his tab opened, then his tab once it closed')
+        self.assertEqual((moved, len(asked)), ([], 2), "the agent's own tab was moved, or Chrome was asked on every look")
+
     def test_a_press_on_a_tab_switches_the_browser_to_it_and_is_never_sent_to_the_page(self):
         """The owner, 2026-11-15: several sites in one task are tabs of its one browser, and the view lists them. A press on one reaches
         agent-browser as `tab <id>` - an argv list, its own id form only - and never the stream, which has no such message; while a sign-in

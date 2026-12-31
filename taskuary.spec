@@ -6,7 +6,7 @@ import os, sys
 from PyInstaller.utils.hooks import collect_all
 
 sys.path.insert(0, os.path.abspath(SPECPATH))   # noqa: F821 - PyInstaller injects it
-from taskuary.deps import BUNDLE                # ONE list of what the desktop build ships
+from taskuary import deps                # ONE list of what the desktop build ships
 
 
 def _collect(*names):
@@ -34,7 +34,7 @@ def _collect(*names):
 # renders session transcripts (terminal.render) and wcwidth, which it uses, ships data tables;
 # pip rides along so the Install button works on the exe as well (deps._pip_here); imageio_ffmpeg with its ffmpeg binary, a data
 # file of imageio_ffmpeg.binaries that get_ffmpeg_exe() looks for (as PyInstaller's own hook collects it): a post's video made MP4
-datas, bins, hidden = _collect('winpty', 'wcwidth', 'pip', 'imageio_ffmpeg', *BUNDLE)
+datas, bins, hidden = _collect('winpty', 'wcwidth', 'pip', 'imageio_ffmpeg', *deps.BUNDLE)          # ...by its module: BUNDLE alone is PyInstaller's, the Mac's .app
 
 a = Analysis(['taskuary/desktop.py'],
              # templates/ too: the operator documents (SOUL.md, CODING.md, TRIAGE.md...) seed the store

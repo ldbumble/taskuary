@@ -242,5 +242,16 @@ class WhatATaskMaySpend(unittest.TestCase):
         self.assertIn(['Price', '$0.09 per call'], json.loads(rv['DraftText'])['checked']['rows'])
 
 
+
+class FoundByTheJob(unittest.TestCase):
+    """2026-12-30: "if ask my agent for SEO research will it now find the correct tool" - the catalogue holds it, and the card never said so: the finder
+    answered with a page reader and a service that is not connected."""
+    def test_seo_work_finds_the_catalogue_that_sells_it(self):
+        from taskuary import agenttools
+        s, _ = _store(); tid = s.create_task({'Title': 'SEO research', 'Kind': 'general', 'Status': 'open', 'OriginBase': 'owner'}, 'owner')
+        for q in ('SEO research', 'keyword search volume and competitor rankings', 'do SEO research for our website'):
+            self.assertIn('treg_search: ', agenttools.find(s, tid, q), q)
+
+
 if __name__ == '__main__':
     unittest.main()

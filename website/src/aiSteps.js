@@ -12,3 +12,11 @@ export const keySteps = ({ name, keyless = false, listed = false, busy = false, 
   { key: "check", label: "Check that it answers", state: why && !busy ? "bad" : busy ? "now" : "todo", why: busy ? "" : why }];
 // what is only the next thing to do is no fault: said in the page's own ink, never in red (firstrun.choose_cli's `wrong` is one that is)
 export const isNext = (fix) => !!fix && !fix.wrong && ["install", "wall", "signin", "check"].includes(fix.fix);
+// ...and of a coding tool's card on Connections (AgentsPanel.jsx): the same list, each failure on its own step. Whether it is signed in is known by its check alone, so that
+// step is lit until the check passes. null where there is nothing to walk: connected, and nobody asked just now.
+export const cliSteps = ({ cli, test = null, why = "", signs = false, signing = false }) => {
+  if (cli.configured && !test && !signing && !why) return null;
+  const at = !cli.installed ? "install" : !cli.configured ? "connect" : test?.ok ? "" : test?.busy || test ? "check" : signs ? "signin" : "check", bad = (k) => k === at && (k === "check" ? !!test && !test.busy && !test.ok : !!why);
+  const all = [["install", `Install ${cli.label}`], ["connect", "Connect it to Taskuary"], ...(signs ? [["signin", `Sign in to ${cli.label}`]] : []), ["check", "Check that it answers"]], i = at ? all.findIndex(([k]) => k === at) : all.length;
+  return all.map(([key, label], j) => ({ key, label, state: key === "signin" && at === "check" ? "todo" : j < i ? "done" : j > i ? "todo" : bad(key) ? "bad" : "now", why: bad(key) ? (key === "check" ? test.error : why) : "" }));
+};

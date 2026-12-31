@@ -12,6 +12,9 @@ import { useCliInstall, InstallLine, UpdateLine, ConnectorLine, recipeOf } from 
 import { useCliSetup, SetupButton, CliPane, CliLogin } from "./cliSetup.jsx";
 import { toolUpdateLine } from "./cliCard.js";
 import { openSetup } from "./setupSteps.js";
+import { canSetup } from "./cliSetup.js";
+import { cliSteps } from "./aiSteps.js";
+import NumberedSteps from "./NumberedSteps.jsx";
 
 const lines = (v) => String(v || "").split("\n").map((x) => x.trim()).filter(Boolean);
 const failure = (e) => e?.response?.data?.detail || e?.message || "Could not save changes";
@@ -97,6 +100,19 @@ export const CliConnectionsPage = ({ onBack }) => {
       if (data.ok) await api.post('/api/setup/adopt-brain', { cli: name }).catch(() => {});
     } catch (e) { setTests((t) => ({ ...t, [name]: { ok: false, error: failure(e) } })); }
   };
+  // THE STEPS OF ONE CARD (the owner, 2026-12-31: "the ai cards should be teh same things. All the stesp required to make the ai work should be in steps. any failures will be on
+  // that step"): install, connect, sign in, check - each with its own button under it, and gone once it works
+  const testBtn = (cli, again) => <Button size="small" variant={again ? "outlined" : "text"} disabled={tests[cli.name]?.busy} onClick={() => runTest(cli.name)}>{tests[cli.name]?.busy ? "Testing..." : "Test"}</Button>;
+  const signBtn = (cli) => <SetupButton cli={cli} opening={opening} onOpen={async (c) => { if ((await openSetup(c))?.connector) await load(); }} />;
+  const stepsOf = (cli) => {
+    const rows = cliSteps({ cli, test: tests[cli.name], why: onCard(cli) && note.bad ? note.text : "", signs: canSetup({ ...cli, installed: true }), signing: ofPane(cli) });
+    if (!rows) return null;
+    const body = { install: () => <InstallLine cli={cli} busy={busy} onInstall={async () => { if (await install(cli)) await load(); }} />, signin: () => signBtn(cli), check: () => testBtn(cli, true),
+      connect: () => <Button size="small" variant="outlined" disabled={!!connecting} onClick={() => connect(cli)}>{connecting === cli.name ? "Connecting…" : "Connect"}</Button> };
+    // ...a check that failed keeps the way to sign in lit beside it, and one signed in elsewhere can be checked at once
+    const lit = (r) => r.state === "now" || r.state === "bad" || cli.configured && !tests[cli.name]?.ok && ["signin", "check"].includes(r.key);
+    return <NumberedSteps running={!!busy && busy === recipeOf(cli) || connecting === cli.name || !!tests[cli.name]?.busy || ofPane(cli)} rows={rows.map((r) => ({ ...r, body: lit(r) && !ofPane(cli) ? <Box>{body[r.key]()}</Box> : null }))} />;
+  };
   return <Box sx={{ maxWidth: 980, mx: "auto" }}>
     <Crumb section={placeName("connections")} title={noun("cli_agents")} onBack={onBack} />
     <Box sx={{ display: "flex", gap: 2, alignItems: "center", mb: 1 }}>
@@ -111,7 +127,7 @@ export const CliConnectionsPage = ({ onBack }) => {
     <UndoLine kinds={["cli"]} onRestored={load} />
     {!clis && !err && <CircularProgress size={22} />}
     <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: pane ? "minmax(0, 1fr)" : "repeat(2, minmax(0, 1fr))" }, gap: 2 }}>
-      {(clis || []).filter((cli) => !pane || ofPane(cli)).map((cli) => <Box key={cli.name} data-connection={cli.name} sx={{ ...card, p: 2 }}>
+      {(clis || []).filter((cli) => !pane || ofPane(cli)).map((cli) => { const steps = stepsOf(cli); return <Box key={cli.name} data-connection={cli.name} sx={{ ...card, p: 2 }}>
         <Box sx={{ display: "flex", gap: 1, alignItems: "center", mb: 1 }}>
           <TaskuaryMark size={19} /><Typography sx={{ fontWeight: 600, flex: 1 }}>{cli.label}</Typography>
           <Chip size="small" label={cli.installed ? "Installed" : cli.installable ? "Not installed" : "Cannot install here"}
@@ -128,25 +144,23 @@ export const CliConnectionsPage = ({ onBack }) => {
         {cli.configured
           ? <Typography sx={{ ...mono, fontSize: 12, overflowWrap: "anywhere", mb: 1 }}>{cli.config.cmd} {(cli.config.args || []).join(" ")}</Typography>
           : <Typography variant="body2" sx={{ color: DIM, mb: 1 }}>{cli.installed ? "On this computer. Taskuary does not use it until you connect it." : "Taskuary does not use it."}</Typography>}
-        <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center" }}>
-          {cli.configured ? <Button size="small" onClick={() => edit(cli)}>Edit command</Button>
-            : cli.installed && <Button size="small" variant="outlined" disabled={!!connecting} onClick={() => connect(cli)}>{connecting === cli.name ? "Connecting…" : "Connect"}</Button>}
-          {cli.configured && <Button size="small" disabled={tests[cli.name]?.busy} onClick={() => runTest(cli.name)}>{tests[cli.name]?.busy ? "Testing..." : "Test"}</Button>}
-          {cli.installed ? <>
-            <SetupButton cli={cli} opening={opening} onOpen={async (c) => { if ((await openSetup(c))?.connector) await load(); }} />
-            <UpdateLine cli={cli} busy={busy} onUpdate={async () => { if (await update(cli)) await load(); }} />
-          </> : <InstallLine cli={cli} busy={busy} onInstall={async () => { if (await install(cli)) await load(); }} />}
+        {steps}
+        <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center", mt: steps ? 1.5 : 0 }}>
+          {cli.configured && <Button size="small" onClick={() => edit(cli)}>Edit command</Button>}
+          {cli.configured && !steps && testBtn(cli)}
+          {cli.installed && !steps && signBtn(cli)}
+          {cli.installed && <UpdateLine cli={cli} busy={busy} onUpdate={async () => { if (await update(cli)) await load(); }} />}
           {cli.configured && <Button size="small" color="error" onClick={() => disconnect(cli)}>Disconnect</Button>}
         </Box>
         <ConnectorLine cli={cli} busy={busy} onInstall={async () => { if (await connector(cli)) await load(); }} />
-        {onCard(cli) && <Alert data-tq-install-note="" severity={note.bad ? "error" : "success"} sx={{ mt: 1 }}>{note.text}</Alert>}
-        {tests[cli.name] && !tests[cli.name].busy && <Alert severity={tests[cli.name].ok ? "success" : "error"} sx={{ mt: 1 }}>{tests[cli.name].ok ? tests[cli.name].result || "Connection works" : tests[cli.name].error}</Alert>}
+        {onCard(cli) && !(steps && note.bad) && <Alert data-tq-install-note="" severity={note.bad ? "error" : "success"} sx={{ mt: 1 }}>{note.text}</Alert>}
+        {tests[cli.name]?.ok && <Alert severity="success" sx={{ mt: 1 }}>{tests[cli.name].result || "Connection works"}</Alert>}
         {ofPane(cli) && <Box data-tq-setup-pane="" sx={{ mt: 2 }}>
           <CliLogin key={pane.sid} pane={pane} onCancel={doneSetup} restarting={!!opening} onRestart={() => openSetup({ ...cli, login: true })}
             onVerified={() => { setSetupNote({ text: `${pane.name} answered the test.` }); doneSetup(); }} />
           <Button size="small" sx={{ mt: 1 }} onClick={doneSetup}>Back to all AI apps</Button>
         </Box>}
-      </Box>)}
+      </Box>; })}
     </Box>
     {(behind || []).map((l) => <Typography key={l} variant="caption" data-tool-update="" sx={{ color: DIM, display: "block", mt: 1.5 }}>{l}</Typography>)}
     {[(clis || []).some(onCard) ? null : note, setupNote].filter(Boolean).map((message, i) => <Alert key={i} severity={message.bad ? "error" : "success"} sx={{ mt: 2 }}>{message.text}</Alert>)}

@@ -20,7 +20,7 @@ def _outlook(s, read=None):
     cid = s.get_connector_by_type('outlook')['ConnectorId']
     s.save_connector({'ConnectorId': cid, 'Secret': 'sec', 'Active': 1,
                       'ConfigJson': json.dumps({'tenant_id': 't', 'client_id': 'c', **({'mark_read': read} if read else {})})}, 'o')
-    s.save_source({'Channel': 'email', 'Address': 'me@myco.example', 'ConnectorId': cid, 'Active': 1}, 'o')
+    s.touch_source(s.save_source({'Channel': 'email', 'Address': 'me@myco.example', 'ConnectorId': cid, 'Active': 1}, 'o'))       # ...read before: what this poll takes is new, not the mailbox's past
     return s
 
 

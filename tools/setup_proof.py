@@ -8,6 +8,7 @@ assert os.environ.get('AI_INSTALL_PROOF') == '1', 'installs for real: only on a 
 from taskuary import config, instance, launchkey
 
 HOME, START, bad, slow = Path(config.home()), sys.argv[1:], [], [0.0]
+LOG = HOME / 'taskuary.log'
 def say(*a): print(f'{time.strftime("%H:%M:%S")}', *a, flush=True)
 def fail(why): bad.append(why); say('FAILED -', why)
 def http(url, body=None, token='', secs=30):
@@ -63,6 +64,8 @@ for ai in [a for a in st['ais'] if a['runs']]:
         out = post('/api/setup/first-run/ai', {'name': name})
         say(f"{name}: {out.get('why')} [{(out.get('fix') or {}).get('fix') if isinstance(out.get('fix'), dict) else out.get('fix')}] ({time.time() - t:.0f} s)")
         if out.get('ok'): fail(f'{name}: passed its test with nobody signed in')
+        said = (LOG.read_text(encoding='utf-8', errors='replace').rsplit(f'first run: {name} did not answer', 1) + [''])[1].split('\n')[0]
+        if re.search(r'EPERM|EACCES|not permitted|[Aa]ccess is denied|WinError', said): fail(f'{name}: the sandbox is in its way - {said[:300]}')
         if not out.get('why'): fail(f'{name}: no words for what happened')
         if re.search(r"doesn't start|sandbox isn't ready", out.get('why') or ''): fail(f"{name}: {out['why']}")
         on_ai(f'after {name}')

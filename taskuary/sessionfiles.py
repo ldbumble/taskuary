@@ -26,11 +26,18 @@ _ID_KEYS = ('sessionId', 'session_id', 'id', 'chatId')
 def _home() -> Path: return Path.home()
 
 
+def gemini_tmp() -> Path:
+    "Where Gemini keeps its chats: a walled one in the agent home (sandbox._HOMES), else his own."
+    from . import sandbox
+    mine = sandbox.agent_home() / 'gemini' / '.gemini' / 'tmp'
+    return mine if mine.is_dir() else _home() / '.gemini' / 'tmp'
+
+
 def _gemini_dirs(cwd: str) -> list:
     """<project_hash> is sha256 of the project ROOT - which may be this cwd, or the git root above
     it. Try both, then fall back to every project in this home: being one directory out must not
     mean no continuity at all, and `since` still keeps us to a session opened after the pane."""
-    root = _home() / '.gemini' / 'tmp'
+    root = gemini_tmp()
     tried = [root / hashlib.sha256(str(p).encode()).hexdigest() / 'chats'
              for p in dict.fromkeys(_roots(cwd))]
     return [d for d in tried if d.is_dir()] or sorted(root.glob('*/chats'))

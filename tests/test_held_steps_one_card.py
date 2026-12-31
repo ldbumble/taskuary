@@ -124,10 +124,13 @@ class HeldStepsOneCard(unittest.TestCase):
             self.assertTrue(out['ok'], out); self.assertEqual(out['queued'], verdicts.QUEUED); self.assertNotIn('press it again', json.dumps(out))
             r = self.s.get_review(rv['ReviewId']); self.assertEqual((r['Status'], card.state_of(r)), ('pending', 'pressed')); self.assertFalse(r.get('ActError'))
             self.assertEqual((ran, told), ([], []), 'nothing ran yet, nothing to tell')
+            # ...and its card says that, never that it runs (the owner's live task, 2026-12-31: "Running..." for good, nothing running)
+            v = card.view_of(self.s, rv['ReviewId']); self.assertEqual((v['words'], v.get('queued')), (verdicts.QUEUED, True))
             busy.busy = False
             self.ended()
         self.assertEqual(ran, ['git push origin deploy'])
         r = self.s.get_review(rv['ReviewId']); self.assertEqual(r['Status'], 'approved'); self.assertNotEqual(card.state_of(r), 'pressed')
+        self.assertNotIn('queued', card.view_of(self.s, rv['ReviewId']))
 
     def test_a_press_queued_behind_a_turn_runs_when_that_turn_stops_at_its_next_card(self):
         """The owner's live task, 2026-12-31: his Approve on a merge waited for the agent's turn to end, and the turn stood at its next card, kept

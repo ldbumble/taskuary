@@ -621,7 +621,7 @@ function Decision({ review: r, original, closeout, onChanged, onOpenTask, onSent
     : viewOf(r).mark === "copied" ? { mark: "copied", label: "✓ Copied", rest: "Paste and send in Teams. Delivery unconfirmed." }
     : viewOf(r).execution ? outcomeOf(r)
     // ...a questions card his line in the chat answered: its one result mark, where every card has it - never a ✓ on each question
-    : proposal && going && !done && !over && (mark?.accepted || viewOf(r).state === "pressed") ? { working: true, accepted: true, executing: true, label: "Running…" }
+    : proposal && going && !done && !over && (mark?.accepted || viewOf(r).state === "pressed") ? { working: true, accepted: true, executing: true, label: viewOf(r).queued ? "Queued" : "Running…" }
     : done && byLine(receiptOf(r)) ? ANSWERED
     : done ? ((o) => ({ mark: o.mark, label: o.label, line: o.line, ...(o.url ? { link: { href: o.url, text: o.url.replace(/^https?:\/\//, "").slice(0, 80) } } : {}) }))(outcomeOf(r))
     // ...his no in the word of the press he took (Dismiss), never a second word for it

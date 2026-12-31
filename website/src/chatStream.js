@@ -477,8 +477,9 @@ const newest = (root) => { const rows = rowsOf(root); let i = rows.length - 1; w
 // ...WHERE HE LEFT IT, per chat, for the page's life: it survives switching tasks
 const spots = new Map();
 export const leaveAt = (key, top) => spots.set(String(key), top), leftAt = (key) => (key == null ? null : spots.get(String(key)) ?? null);
-export const openAt = (view, root, key = null) => {
+export const openAt = (view, root, key = null, startAtBeginning = false) => {
   const end = Math.max(0, view.scrollHeight - view.clientHeight), wait = waitingCard(root), left = leftAt(key);
+  if (startAtBeginning && left == null) return 0;
   if (wait) return revealAt({ scrollTop: 0, scrollHeight: view.scrollHeight, clientHeight: view.clientHeight,
     getBoundingClientRect: () => ({ top: view.getBoundingClientRect().top - view.scrollTop }) }, wait);
   if (left != null) return Math.min(end, Math.max(0, left));
@@ -488,7 +489,8 @@ export const openAt = (view, root, key = null) => {
 };
 // ...what the open holds still while rows above it measure in: the card, or the newest reply (where he left it: the top row, anchorOf). And
 // held at its foot only what is NEW moves it - a row under the last, a turn at work; a report's chart measuring into its row is not (2026-12-11)
-export const openRow = (root, key = null) => waitingCard(root) || (leftAt(key) != null ? null : newest(root));
+export const openRow = (root, key = null, startAtBeginning = false) => startAtBeginning && leftAt(key) == null
+  ? rowsOf(root)[0] || null : waitingCard(root) || (leftAt(key) != null ? null : newest(root));
 export const lastRow = (root) => rowsOf(root).pop() || null;
 export const followsNew = (root, last) => lastRow(root) !== last || !!root?.querySelector?.('[data-tq-turn="working"], [data-tq-turn="starting"]');
 /* ...AND HELD AT ITS END IT FOLLOWS WHAT IS DRAWN UNDER IT, WHOLE (the card gallery, 2026-11-25: a view taller than the window, drawn a beat after

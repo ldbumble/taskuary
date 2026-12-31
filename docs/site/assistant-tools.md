@@ -12,7 +12,7 @@ the button that does it, lit, or the page that holds it. On a phone it asks yes 
 | **table** | decide about the item on the table | reply(text), approve, send_close, redraft(text), mine, regular_agent(text, new?), coding_agent(text, as?, new?), not_ours, not_ours_sender, block_sender, not_ours_kind, close, next, answer_agent(text), stop_agent, rerun, report_off, remember(text, subject, about?), setup(text), confirm, cancel, let_go, accept_invite, decline_invite, propose_time, find_time, prepare, elsewhere |
 | **task** | change any task - the table's or one by ref | task.update(priority/title/assignee/due), task.set_kind(kind), task.set_repo(repo), task.check(item, done?, note?), task.checklist(add?, items?, emails?, drop?), task.watch(what?), task.comment(text), task.split(text), task.merge(into), task.reopen, task.not_a_task, task.complete(note?), task.defer(until), task.handoff(who, note?), task.clarify(text), task.share(who, about?) |
 | **agents** | a task's agent; where work belongs | dispatch.prepare(kind, instructions?), agent.continue, agent.answer(text), agent.tell(text), agent.stop, agents.stop(refs/all), routing.remember(field, value), task.ask_agent(who, text) |
-| **new** | new work with no task yet | task.create_from_text(kind, text, channel?, to?, dual?), task.create_from_message(kind), meeting.new(who?, about?, when?, minutes?), task.setup(text) |
+| **new** | new work with no task yet | task.create_from_text(kind, text, channel?, to?, dual?, until?), task.create_from_message(kind), meeting.new(who?, about?, when?, minutes?), task.setup(text) |
 | **pipe** | the walk and sets of items, and filing mail | pipe.clear(select, scope?), pipe.defer(select, until), pipe.close(select), pipe.remove(select, learn?), pipe.block(select, how?), pipe.mine(select), review.each, button.light(button, ref?, note?), item.settle(verb), message.file, message.archive, preference.exclude_sender(scope), preference.sender_rule, message.retriage |
 | **reports** | reports and workflows | report.create(config), report.run, report.rerun, report.pause, report.resume, report.route(line, how, to?), report.edit(config), report.delete, advisor.ideas |
 | **app** | settings, connections, scripts, memory, rules, bell, Hub, Board, Search | setting.set(setting, value), connection.create(type), connection.test, connection.pause, connection.resume, app.repair(name, how), issue.draft(kind, trying, happened), script.start(name), memory.remember(note, subject, about?, signature?, doc?), memory.wrong(key, how?), people.relate(who), rule.change(about, how?), deleted.restore(what), hub.publish(title, body, topic?, kind?, why_earned?), hub.comment(post, text), hub.vote(post, up?), page.open(page/ref, query?), problems.dismiss |
@@ -46,7 +46,7 @@ The "Send and close" button ("Approve and close" on a task's finish card with it
 
 ### `redraft`
 
-The "Redraft" button ("Draft with AI" when nothing is drafted yet): ask the task's agent to write the draft again.
+The "Redraft" button ("Draft with AI" when nothing is drafted yet): ask the task's agent to write the draft again; the one that waits is set aside for it.
 
 - `text` - the change
 
@@ -407,7 +407,7 @@ Answer the agent that is waiting. With no agent on the task (TASK NOW says so) n
 
 ### `agent.tell`
 
-Tell the agent WORKING on a task something new, as the owner's next prompt ("tell the agent to use the main branch", "also check the March file"). It goes in when the agent stops at its prompt - never mid-step. With no agent at work nobody hears it.
+Tell the agent WORKING on a task something new, as the owner's next prompt ("tell the agent to use the main branch", "also check the March file"). It goes in when the agent stops at its prompt - never mid-step. With no agent at work nobody hears it. A letter of that task waiting for their Send is set aside until the agent writes it again.
 
 - `text` - the words, as the owner would type them
 - `ref` (optional) - the task (TQ-0123), when it is not the one on the table
@@ -458,11 +458,12 @@ New work with no task yet.
 
 A new job with no message behind it. A general agent's task takes `dual`: true (two agents on it, each checking the other's work - Dual mode) when he asked for it. MAKING something - a picture, a flyer, a document, a spreadsheet - is a general agent's job. A job that REPEATS on a clock, or a report, is a general agent's too - it sets the routine up for their press. A task that already exists (a TQ ref, or a row on THE RAIL BY NAME) takes dispatch.prepare to start an agent, agent.continue for its own last session, and task.defer for "remind me about it"
 
-- `kind` - todo (a to-do or reminder the owner does themselves, no agent) | general (a regular agent) | coding | send (a new message the owner starts, to someone - `channel`: email | whatsapp | telegram | teams | slack, the one they said; `to`: the name of the person, chat or group as they said it (never the channel word), or an address; drafted in their voice for their Send, never sent from here) | goal (an outcome with a date, its steps tasks) | dashboard (a page of numbers kept up to date)
+- `kind` - todo (a to-do or reminder the owner does themselves, no agent; `until`: when it comes back to them) | general (a regular agent) | coding | send (a new message the owner starts, to someone - `channel`: email | whatsapp | telegram | teams | slack, the one they said; `to`: the name of the person, chat or group as they said it (never the channel word), or an address; drafted in their voice for their Send, never sent from here) | goal (an outcome with a date, its steps tasks) | dashboard (a page of numbers kept up to date)
 - `text`
 - `channel` (optional)
 - `to` (optional)
 - `dual` (optional) - true (two agents on it
+- `until` (optional)
 - `title` - a short name for the job
 
 <p class="runs">Brings up its button for you to press.</p>

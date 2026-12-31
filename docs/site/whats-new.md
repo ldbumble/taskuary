@@ -2,6 +2,14 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.56 - 2026-12-31
+
+- The clean-machine run can test the installer people download
+- An agent hears what he was looking at, and MetaChat names only buttons that are there
+- MetaChat is told of every open task, who wrote last on it and the buttons it has
+- The own-app steps for Outlook are one message to send to an IT person
+- A merge is told as done, not live, and MetaChat knows what an agent answered him
+
 ## 0.5.1.55 - 2026-12-31
 
 - Setup in words a newcomer has, with a way on from every screen

@@ -223,3 +223,30 @@ def test_what_is_old_is_counted_on_the_phone_and_goes_by_its_own_choice(phone):
     out = says('clear what is older than a day', lambda *x, **k: 'CALL: ' + json.dumps({'kind': 'pipe.clear', 'params': {'select': {'older_than_hours': 24}}}))
     assert 'Clear 2' in out and 'The lift is fixed' in str(funnel.pile(s)), out
     first = out; ra.remember_offered(s, 'whatsapp', CHAT, out); out = says('1', lambda *x, **k: 'That is all.'); assert 'Cleared 2 items' in out and 'The lift is fixed' not in str(funnel.pile(s)), (first, out)
+def test_a_number_he_spoke_is_words_and_presses_nothing(phone, monkeypatch):
+    s, c, sent, says = phone; monkeypatch.setattr(ra, 'run_act', mock.Mock(side_effect=AssertionError('pressed')))
+    ra.keep_offered(s, 'whatsapp', CHAT, ['Send it'], {'Send it': {'t': 'next'}}); assert 'One what?' in says('1', lambda *x, **k: 'One what?', heard=True)
+def test_a_choice_that_is_no_good_stops_nothing_he_asked(phone, monkeypatch):
+    import threading
+    s, c, sent, says = phone; ra.keep_offered(s, 'whatsapp', CHAT, ['Next'], {'Next': {'t': 'next'}}); now = ra.standing_offer(s, 'whatsapp', CHAT); good = lambda *a: ra._good_pick(s, 'whatsapp', CHAT, *a)
+    assert good('1', False, False, now) and good('Next', True, False, now)
+    assert not good('7', False, False, now) and not good('1', False, False, {**now, 'id': 'gone'}) and not good('Send it', True, False, now) and not good('1', False, True, now)
+    monkeypatch.setattr('taskuary.messengers.react', lambda *a, **k: None); monkeypatch.setattr(ra, 'respond', lambda *a, **k: None); key = (id(s), 'whatsapp', 1, CHAT)
+    for text, stops in (('7', False), ('1', True)):
+        ev = ra._turns[key] = threading.Event()
+        ra._locked_respond(s, 'whatsapp', CHAT, text, 1, f'p{text}', offer=now); assert ev.is_set() is stops, text
+def test_a_message_handed_over_again_before_the_owed_ones_are_paid_is_still_answered(phone, monkeypatch):
+    s, c, sent, says = phone; died = []
+    def cut(*x, **k): died.append(s.get_setting(ra.OWED_KEY)); return 'It never went out.'
+    _hears(s, 'what is left?', 'm1', cut, monkeypatch); (line,) = _lines(s); s._exec("UPDATE operation SET Status='running' WHERE OpId=?", (line['OpId'],)); s.set_setting(ra.OWED_KEY, died[0], 't'); sent.clear()
+    monkeypatch.setattr(metachat, '_BOOT', 'next'); monkeypatch.setattr(ra, 'STARTED', ra.STARTED + 60); ra._ANSWERED.clear(); monkeypatch.setattr(ra, 'enabled', lambda *a: True)
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda *x, **kw: 'Only the badges.')
+    assert ra.intercept(s, 'whatsapp', CHAT, 'what is left?', from_me=True, message_id='m1'); ra.flush_owed(s); _wait(lambda: not ra.ledger(s, ra.OWED_KEY)); assert len(sent) == 1 and 'Only the badges.' in sent[0]
+def test_what_he_opens_from_a_menu_is_what_his_next_is_off(phone):
+    s, c, sent, says = phone; a, b = task(s, 'Offsite agenda'), task(s, 'Order a scanner'); email(s, c, a, 'gail@northwind.example', '09:00'); walkworld.reconcile(s)
+    says('hi', lambda system, user, *x, **k: brings(of(user, 'Offsite agenda'), 'Gail waits.'))
+    with seated(), concierge.delivering(concierge.PHONE): assert 'Order a scanner' in ra.run_act(s, {'t': 'open', 'key': f'task:{b}'}, None)
+    with seated(): f = metawalk._row(s, metawalk.state(s)['focus']); assert f['item']['tid'] == b
+@pytest.mark.parametrize('state,said', [('unsure', 'It is not known whether'), ('stopped', 'stopped before it finished'), ('has', 'Passed on to')])
+def test_words_nobody_is_known_to_have_are_never_said_as_passed_on(phone, state, said):
+    s, *_ = phone; assert ra._line_went(s, {'state': state, 'tid': task(s, 'Badges'), 'title': 'Badges'}).startswith(('It', 'The', 'Passed')) and said in ra._line_went(s, {'state': state, 'tid': 1, 'title': 'Badges'})

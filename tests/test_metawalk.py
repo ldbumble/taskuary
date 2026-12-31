@@ -996,6 +996,7 @@ def test_next_reads_the_lines_he_was_shown_and_brings_the_folded_ones_up_again(w
     go(c, 'begin'); f = on(c); hid = [x['key'] for x in f['news'] if x['title'] == 'New badges']; assert len(f['news']) == 3 and hid
     go(c, 'move', f['id'], unseen=hid); assert len(next(r for r in read(c)['talk'] if r['id'] == f['id'])['came']['keys']) == 2
     walkworld.reconcile(s); go(c, 'on'); g = on(c); assert [x['title'] for x in g.get('news') or [g['item']]] == ['New badges']
+    assert not g.get('news') or g.get('open'), 'open this time: folded again, his Next would never pass it'
 def test_back_from_the_phone_the_tab_shows_what_stands_as_it_is_now(w, monkeypatch):
     from taskuary import remote_assistant as ra
     s, c = w; over(monkeypatch); t = task(s, 'Order a scanner'); walkworld.reconcile(s); go(c, 'begin'); f = on(c); assert f['item']['tid'] == t
@@ -1014,10 +1015,30 @@ def test_what_is_old_is_counted_first_and_one_press_clears_the_very_rows_counted
     assert f and f['old']['n'] == 3 and 'Clear 3 items' in f['why'] and not f.get('came'), 'the count, and nothing gone yet'
     notice(s, 'Came after the count', 'late'); walkworld.reconcile(s)
     go(c, 'clear_old', f['id'], said='Clear 3'); r = next(r for r in read(c)['talk'] if r['id'] == f['id'])
-    assert r['came']['did'] == 'cleared' and r['came']['n'] == 3
+    assert r['came']['did'] == 'cleared' and r['came']['words'] == 'Cleared 3 items. Search still finds them.'
     left = str(funnel.pile(s)); assert 'Came after the count' in left and 'Lift note' not in left
     assert c.post('/api/metachat/focus', json={'do': 'clear_old', 'id': f['id']}).status_code == 409, 'once'
+def test_what_changed_since_the_count_stays_and_the_receipt_says_so(w):
+    s, c = w; notice(s, 'Lift note', 'old1'); notice(s, 'Badge note', 'old2'); walkworld.reconcile(s); old_asked(s, c); f = on(c); assert f['old']['n'] == 2
+    f0 = Factory(s); f0.actor = 'triage'          # ...a second mail on it, itself old: its age says nothing of the change
+    f0.route(f0.message(task_id=None, status='filed', subject='Lift note', from_name='Paula Vance', from_email='paula@northwind.example', sent_at='2026-12-27 10:00:00', body='The lift is out again.', conversation_id='old1'), None, 'file', 'information'); walkworld.reconcile(s)
+    go(c, 'clear_old', f['id']); r = next(r for r in read(c)['talk'] if r['id'] == f['id'])
+    assert 'Lift note' in str(funnel.pile(s)) and 'Badge note' not in str(funnel.pile(s)) and r['came']['words'].startswith('Cleared 1 item.') and '1 item left alone' in r['came']['words'], r['came']
 def test_next_on_the_count_clears_nothing_and_nothing_that_old_is_said(w):
     s, c = w; notice(s, 'Lift note', 'old1'); walkworld.reconcile(s); old_asked(s, c); f = on(c); go(c, 'move', f['id'])
     assert 'Lift note' in str(funnel.pile(s)) and next(r for r in read(c)['talk'] if r['id'] == f['id'])['came']['did'] != 'cleared'
     old_asked(s, c, 'o2', 24 * 9000); assert 'Nothing that old can go.' in str(read(c)['talk'])
+def test_what_only_informs_him_is_told_as_it_is_when_he_comes_back_to_it(day, monkeypatch):
+    s, src, c = day; tid = src['D1']['tid']; over(monkeypatch); go(c, 'begin'); has = lambda f: [x for x in f.get('news') or () if x['tid'] == tid]
+    for _ in range(40):
+        f = on(c)
+        if has(f): break
+        go(c, 'move', f['id'])
+    assert has(f) and len(f['news']) > 1; n = len(f['news']); metawalk.again(s); assert on(c)['id'] == f['id'], 'nothing changed: nothing is drawn again'
+    s.add_comment(tid, 'agent', 'update', 'Payworth sent the wrong one: it goes back.'); funnel.invalidate(); metawalk.again(s); g = on(c)
+    assert g['id'] != f['id'] and len(g['news']) == n and has(g) and not g.get('why')
+def test_what_it_said_of_two_things_stands_over_the_first_of_them(w, monkeypatch):
+    s, c = w; a = task(s, 'Offsite'); r = email(s, c, a, 'erin@northwind.example', '09:00'); notice(s, 'The lift is fixed', 'n1'); walkworld.reconcile(s)
+    def ai(system, user, *x, **k): rows = shown(user); return brings([next(y['row'] for y in rows if 'waits_for_their_press' in y), next(y['row'] for y in rows if y['title'] == 'The lift is fixed')], 'Erin waits on the offsite, and the lift works again.')
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: ai); go(c, 'begin'); talk = read(c)['talk']
+    assert on(c)['d']['rids'] == [r] and [x.get('text') for x in talk if x['role'] == 'assistant'][-1:] == ['Erin waits on the offsite, and the lift works again.'] and talk[-1]['id'] == on(c)['id'], talk

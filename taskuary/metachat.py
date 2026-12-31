@@ -238,7 +238,7 @@ def _read(store, op, llm, cancel=None):
     from . import concierge, metawalk, railwalk, say
     p, at, whom, kept, has = _params(op), _OP.set(op), _FOR.set(to := []), concierge.KEPT.set(said := []), metawalk.HAND.set(hand := [])
     try:
-        if p.get('made'): _start(store, op, ''); _move(store, op, 'done'); return          # ...it is that task already, whatever a model would read in it now
+        if p.get('made'): _start(store, op, ''); _move(store, op, 'done', said=[c for c in said if c]); return          # ...it is that task already, whatever a model would read in it now
         _whole(p)
         with one_at_a_time(), railwalk.seated(seat()): concierge.say(store, p['text'] or 'What is this?', key=metawalk.table(store, p['at']), llm=llm, images=p['files'] or None, line=op['OpId'], trace=saying(), cancel=cancel)
         if cancel is not None and cancel.is_set(): _move(store, op, 'cancelled'); return          # ...he tapped a choice meanwhile: that is his answer, and nothing comes up over it

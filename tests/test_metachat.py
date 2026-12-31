@@ -420,6 +420,7 @@ def test_a_line_that_made_its_task_before_a_restart_is_that_task_and_makes_no_ot
     with mock.patch.object(metachat, '_BOOT', 'another'), mock.patch.object(concierge, 'handoff_task', side_effect=AssertionError('a second one')), mock.patch.object(concierge, 'brain', lambda *a, **k: no):
         assert his(c)[-1]['state'] == 'unfinished' and press(c, 'l1', again=True) == 200
     assert f'](#task={tid}) was made' in read(c)['talk'][-1]['text'] and not no.called
+    assert metachat._params(s.get_operation('l1')).get('said'), 'kept as what the line was answered with: the phone sends that'
 
 
 def test_a_line_read_again_never_says_an_agent_that_began_did_not(w):

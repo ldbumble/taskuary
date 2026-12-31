@@ -138,7 +138,7 @@ function News({ r, active, focus, at, move, onReopen, onOpenTask }) {
   const [open, setOpen] = useState(() => new Set()), [shut, setShut] = useState(() => new Set()), turn = flip(setOpen), fold = flip(setShut);
   // ...and the lines folded before he saw them, until he opens their heading: his Next is no word on those (metawalk.move `unseen`)
   const never = useRef(new Set()); at.unseen = { ...at.unseen, [r.id]: () => r.news.filter((c) => never.current.has(c.under)).map((c) => c.key) }; by.forEach(({ under }) => { if (never.current.has(under) && !shut.has(under)) never.current.delete(under); });
-  useLayoutEffect(() => { let over = box.current.offsetHeight - (roomOf(box.current)?.clientHeight || Infinity);
+  useLayoutEffect(() => { if (r.open) return; let over = box.current.offsetHeight - (roomOf(box.current)?.clientHeight || Infinity);
     const long = [...box.current.querySelectorAll("[data-tq-meta-lines]")].sort((a, b) => b.offsetHeight - a.offsetHeight).filter((e) => { const fold = over > 0; over -= e.offsetHeight; return fold; });
     if (long.length) setShut(never.current = new Set(long.map((e) => e.getAttribute("data-tq-meta-lines")))); }, []);
   return <Box ref={box} component="section" data-tq-meta-news={r.came ? "" : "unread"} aria-label="For you to know" sx={{ minWidth: 0 }}>

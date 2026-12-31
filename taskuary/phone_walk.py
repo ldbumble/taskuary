@@ -92,7 +92,7 @@ def navigate(store, nav, item):
         out = railwalk.start(store, view=view)
         if not out.get('item') and view != 'all':
             return f'Nothing waiting in {VIEWS[view]}.\n\n' + dashboard(store)
-    return ra.carry_out(store, out, out.get('item'))
+    return ra._onto(store, out.get('item')) or ra.carry_out(store, out, out.get('item'))
 
 
 def draft_task(store, text):

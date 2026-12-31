@@ -854,6 +854,10 @@ def closed_note(older: list) -> str:
     return f"{said} {plural(len(older), 'earlier message')} {'was' if len(older) == 1 else 'were'} not acted on: {named}."
 
 
+def _good_pick(store, channel: str, chat: str, question: str, poll: bool, spoken: bool, offer: dict = None) -> bool:
+    "Is what he sent one of the choices standing in this chat?"
+    now = standing_offer(store, channel, chat); o = offer or now
+    return o['id'] == now['id'] and not (spoken and not poll) and resolve_index(store, channel, chat, question, poll=poll, words=o['words'])[1]
 def _line_of(owed) -> str:
     "His message as a line of the coordinator's, by the message's own name: it is answered once (metachat.heard)."
     return 'ph-' + hashlib.sha1(str(owed).encode()).hexdigest()[:24]
@@ -872,7 +876,9 @@ def intercept(store, channel: str, chat: str, text: str, *, from_me=False, tasku
     question = str(text or '').strip()
     if not from_me or not (question or images) or not enabled(store, channel, chat, connector): return False
     # already answered, or being answered - by this process or, told by its line, by one before it: swallow the second sighting
-    if not _claim(channel, message_id) or message_id and store.get_operation(_line_of(f'{channel}:{chat}:{message_id}')): return True
+    # ...looked up before it is claimed: a claim made here for one still owed read as answered to flush_owed, and nobody finished it
+    owed = f'{channel}:{chat}:{message_id}'
+    if message_id and (owed in ledger(store, OWED_KEY) or store.get_operation(_line_of(owed))) or not _claim(channel, message_id): return True
     # `images`: a call for what the message showed (messengers.chat_pictures) - fetched only now, for the owner's own chat, once
     images = images() if callable(images) else list(images or [])
     if not (question or images): return True               # ...nothing of it could be read, and he was told so (chat_pictures)
@@ -883,7 +889,7 @@ def intercept(store, channel: str, chat: str, text: str, *, from_me=False, tasku
     threading.Thread(target=_locked_respond,
                      args=(getattr(store, '_store', store), channel, str(chat), question, c.get('ConnectorId'),
                            message_id, bool(poll), arrived, bool(heard), closed, images),
-                     kwargs={'offer': answered_offer(store, channel, str(chat), arrived)} if poll or bare_number(question) else {},
+                     kwargs={'offer': answered_offer(store, channel, str(chat), arrived)} if poll or bare_number(question) and not heard else {},
                      name=f'taskuary-{channel}-assistant', daemon=True).start()
     return True
 
@@ -907,7 +913,8 @@ def _locked_respond(store, channel: str, chat: str, question: str, connector_id:
     # A PICK DOES NOT QUEUE BEHIND THE MODEL (2026-09-25: a poll tap got its thumb and then waited a minute - the
     # typed turn before it was still waiting on the model). A tap or a typed number is a button: it stops the turn
     # in flight, whose answer would only have buried it, and runs at once.
-    if poll or question.strip().isdigit():
+    # ...one that is good: a choice that is gone, a number that is none of them or one sent with a file stops nothing he asked
+    if not images and _good_pick(store, channel, chat, question, poll, spoken, offer):
         with _locks_guard: busy = _turns.get(key)
         if busy: busy.set()
     # the desktop hears the turn START (it shows the typing dots, as for its own turns) and END (it reads the
@@ -1204,7 +1211,7 @@ def respond(store, channel: str, chat: str, question: str, connector_id: int, po
                 return
             creating = f'phone_create:{channel}:{chat}'
             pending_task = store.get_setting(creating)
-            question, picked = (question, False) if pending_task and not poll else resolve_index(store, channel, chat, question, poll=poll, words=(offer or {}).get('words'))   # "2" is the words we numbered
+            question, picked = (question, False) if (pending_task or heard) and not poll else resolve_index(store, channel, chat, question, poll=poll, words=(offer or {}).get('words'))   # "2" is the words we numbered
             # ...OF THE LIST HE WAS ANSWERING: another came since, and the same number or word there is another act
             if picked and offer and offer['id'] != standing_offer(store, channel, chat)['id']:
                 stale_tap(store, channel, chat, connector_id, spent=True)
@@ -1218,7 +1225,7 @@ def respond(store, channel: str, chat: str, question: str, connector_id: int, po
             # A NUMBER TELEGRAM NEVER SHOWED is not acted on silently (A18): it says what the choices are, under them. An agent asking on
             # the table may want a number for an answer - there it is words, as typed
             # ...and on any channel a number that is none of them is no word to a conversation he has elsewhere: it stays there
-            if (not pending_task and (channel == 'telegram' or coordinating(store) and not is_here(store, channel, chat)) and not picked and bare_number(question) and offered
+            if (not pending_task and (channel == 'telegram' or coordinating(store) and not is_here(store, channel, chat)) and not picked and not heard and bare_number(question) and offered
                     and (item or {}).get('kind') != 'agent'):
                 send(store, channel, chat, f'"{question.strip()}" is not one of the choices here - ' + (f'pick 1 to {len(offered)}.' if channel == 'whatsapp' else
                                            f'the buttons have no numbers on {LABELS[channel]}. Tap one: {", ".join(_tg_buttons(store, chat) or offered)}.'), connector_id, choices=offered)
@@ -1557,6 +1564,11 @@ def _here(store) -> str:
     from . import metachat, metawalk
     at = metawalk.standing(store); r = next((r for r in metachat.talk(store)[0] if r['id'] == at), None) if at else None
     return _brought(store, r) if r else ''
+def _onto(store, item: dict | None) -> str:
+    "What he opened from a menu here, on the coordinator's own table: his Next is off what he is looking at. '' where no coordinator speaks."
+    from . import metawalk
+    if not item or not coordinating(store) or not metawalk.bring_up(store, tid=item.get('tid'), mid=item.get('mid'), key=item.get('key')): return ''
+    return _here(store)
 def _opens(store, again: bool) -> str:
     "Walk me through it, sent here from the desk: this chat's conversation goes on where it stood (`again`), or begins anew."
     from . import metawalk
@@ -1584,7 +1596,9 @@ def _line_went(store, r: dict) -> str:
     if r['state'] == 'done': return ''
     if r['state'] in ('running', 'unfinished'): return 'That is not finished, and what it did so far is not known. Ask again to go on.'
     on = f"{task_ref(r['tid'])} {r.get('title') or ''}".strip() if r.get('tid') else ''
-    if r['state'] in ('has', 'waiting', 'unsure', 'stopped'): return f'Passed on to the agent on {on}.' + (f' {PROMISE_LINE}' if promise(store, r['tid']) else '')
+    if r['state'] == 'unsure': return f"It is not known whether the agent on {on} has this. {r.get('why') or 'Open the task to see.'}"
+    if r['state'] == 'stopped': return f'The agent on {on} stopped before it finished with this.'
+    if r['state'] in ('has', 'waiting'): return f'Passed on to the agent on {on}.' + (f' {PROMISE_LINE}' if promise(store, r['tid']) else '')
     if r['state'] == 'trust': return f'Kept for the agent on {on}, until you trust who wrote it.'
     return f"{f'That was not sent to {on}.' if on else 'I could not answer that.'} {r.get('why') or ''} Say it again to try once more.".replace('  ', ' ')
 def _brought(store, r: dict) -> str:
@@ -2136,6 +2150,7 @@ def _run_act(store, act: dict, item: dict | None, actor: str = 'owner') -> str:
             sec = act.get('section') or ''
             nxt = railwalk.section(store, sec, actor)
             if not nxt.get('item'): return f"Nothing in {funnel.SECTION_WORDS.get(sec, sec)} right now."
+            if here := _onto(store, nxt['item']): return here
             return carry_out(store, nxt, nxt.get('item'), actor)
         if t in ('phone_view', 'phone_nav'):
             from . import phone_walk
@@ -2161,13 +2176,13 @@ def _run_act(store, act: dict, item: dict | None, actor: str = 'owner') -> str:
             except LookupError as e: return stuck(store, str(e.args[0]))
             return _goes_on(store, 'Done.')
         if t == 'meta_clear':           # what is old, as it was counted
-            from . import concierge, metawalk
+            from . import metawalk
             try: metawalk.clear_old(store, act['id'])
             except LookupError as e: return stuck(store, str(e.args[0]))
-            return _goes_on(store, concierge.cleared_words((metawalk._row(store, act['id']) or {}).get('came') or {}))
+            return _goes_on(store, metawalk._row(store, act['id'])['came']['words'])
         if t == 'open':                 # one item by name - one the walk already showed and would not repeat yet
             nxt = concierge.surface(store, act.get('key'), actor=actor)
-            return carry_out(store, nxt, nxt.get('item'), actor)
+            return _onto(store, nxt.get('item')) or carry_out(store, nxt, nxt.get('item'), actor)
         if t == 'stay':
             # Cancel under a question about a card goes back to THAT card, its choices under it: "Left it - nothing moved." with
             # nothing to tap was a dead end (the 2026-10-22 re-walk). A section being walked stays walked

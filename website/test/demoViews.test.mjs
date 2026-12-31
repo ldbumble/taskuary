@@ -12,6 +12,14 @@ import { levelOf } from "../src/lanes.js";
 const fx = JSON.parse(readFileSync(new URL("../src/demoFixtures.json", import.meta.url), "utf8"));
 const chats = Object.entries(fx["/api/tasks/detail"]).filter(([k]) => k.endsWith(":conversation"));
 const shows = (c) => (c.items || []).flatMap((i) => i.steps || []).filter((s) => s.k === "tool" && s.name === "show");
+const loadDemo = async (search = "") => {
+  const { build } = await import("esbuild");
+  const { fileURLToPath } = await import("node:url");
+  const bundle = await build({ entryPoints: [fileURLToPath(new URL("../src/demoApi.js", import.meta.url))],
+    bundle: true, write: false, format: "esm",
+    define: { "import.meta.env.VITE_DEMO": '"1"', location: JSON.stringify({ search }) } });
+  return import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].contents).toString("base64"));
+};
 
 test("every view the demo shows passes the page's guard, and every plot compiles", () => {
   const all = chats.flatMap(([, c]) => shows(c));
@@ -36,13 +44,9 @@ test("the bakery chat: three of his questions, each answered with its views draw
   assert.equal(sum((l) => l.target === "Revenue"), sum((l) => l.source === "Revenue"));
 });
 
-test("the static demo opens its first task with readable history, charts and a working local approval", async () => {
-  const { build } = await import("esbuild");
-  const { fileURLToPath } = await import("node:url");
+test("the operations sample still opens its first task with charts and a working local approval", async () => {
   const { put, settle, chatOf } = await import("../src/chatStore.js");
-  const bundle = await build({ entryPoints: [fileURLToPath(new URL("../src/demoApi.js", import.meta.url))],
-    bundle: true, write: false, format: "esm", define: { "import.meta.env.VITE_DEMO": '"1"' } });
-  const { default: api } = await import("data:text/javascript;base64," + Buffer.from(bundle.outputFiles[0].contents).toString("base64"));
+  const { default: api } = await loadDemo("?sample=operations");
   const read = async (url) => (await api.get(url)).data;
   const tid = (await read("/api/demo")).opens.tid;
   const { items } = await read("/api/funnel/pile");
@@ -89,4 +93,39 @@ test("the static demo opens its first task with readable history, charts and a w
   const next = await read(`/api/tasks/${tid}/conversation`);
   assert.ok(put(tid, next));
   assert.equal(next.items.at(-1).row.Status, "sent");
+});
+
+test("the public demo opens sourced case studies with its native chat visualizations", async () => {
+  const { default: api, startDemoAssistant } = await loadDemo();
+  const read = async (url) => (await api.get(url)).data;
+  const { items } = await read("/api/funnel/pile");
+  const ids = items.map(item => item.tid);
+  assert.deepEqual(ids, (await read("/api/tasks")).data.map(task => task.TaskId));
+  assert.equal(ids.length, 6);
+  assert.equal((await read("/api/demo")).opens.tid, ids[0]);
+  assert.equal(items[0].title, "Forecast 2026 Agent Trends and Opportunities");
+  assert.deepEqual(items.slice(3).map(item => item.title), [
+    "Explain the Artemis II Moon Flyby", "Brief the Rise of U.S. Grid Batteries", "Plan a Node.js 20 to 24 Upgrade",
+  ]);
+  const types = new Set();
+  for (const id of ids) {
+    const { task, conversation } = await read(`/api/tasks/${id}/open`);
+    assert.equal(task.task.Title, items.find(item => item.tid === id).title);
+    assert.deepEqual(conversation.items.map(item => item.kind), ["line", "turn", "line", "turn"]);
+    assert.ok(conversation.items.some(item => item.steps?.some(step => step.text?.includes("https://"))));
+    for (const show of shows(conversation)) {
+      const { elements } = normalise(specIn(show.output));
+      for (const { type, props } of Object.values(elements)) {
+        types.add(type);
+        if (type === "plot") assert.doesNotThrow(() => compile(props.spec));
+      }
+    }
+  }
+  assert.deepEqual(types, new Set(["table", "plot", "stats", "flow"]));
+  const { data: next } = await api.post("/api/concierge/next");
+  assert.equal(next.item.tid, ids[1]);
+  assert.equal(next.say, items[1].why);
+  await startDemoAssistant(ids[0], { text: "What should we pilot first?" });
+  const history = await read(`/api/tasks/${ids[0]}/conversation`);
+  assert.match(history.items.at(-1).steps[0].text, /ten cases/);
 });

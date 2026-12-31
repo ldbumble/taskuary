@@ -1,16 +1,19 @@
 Taskuary sorts work across your inboxes. A message can join an existing task, start an agent, wait for your decision or go straight to FYI.
 
-**[Open the demo](https://taskuary.com/demo/)** or install Taskuary below and run `taskuary --demo`. The demo uses fictional data and prepared sessions. No AI key or live inbox is needed.
+**[Open the demo](https://taskuary.com/demo/)** to explore case studies with public sources and prepared sessions. To try the fictional inbox on your computer, install Taskuary below and run `taskuary --demo`. No AI key or live inbox is needed.
 
 ## What Taskuary is
 
-The [guided demo](https://taskuary.com/demo/?demo=guided) simulates one request, including the result of sending a reply. Choose **Explore the full demo** or [open the sample inbox directly](https://taskuary.com/demo/) to try these three examples.
+The [guided demo](https://taskuary.com/demo/?demo=guided) simulates one request, including the result of sending a reply. In the [case studies](https://taskuary.com/demo/), you can read the prompts and see the results in each task.
 
-1. **Year-end audit** brings three emails together. Look for the extra document and the deadline that arrived after the first request.
-2. **Reconcile the August GL export** shows the work an agent can handle. It found four transfers that explain a difference of 4,180.
-3. **Fairhaven safety milestone** needs a decision from you. Check the draft, chart and audience before publishing.
+1. **Forecast 2026 Agent Trends and Opportunities** turns published research into a timeline and a pilot plan.
+2. **Chart 25 Years of Global Temperatures** visualizes the NASA data and answers what a cooler year means in context.
+3. **Design a Read-Only MCP Pilot** leaves a workflow and acceptance checks for the next person or agent.
+4. **Explain the Artemis II Moon Flyby** traces the mission from launch to splashdown.
+5. **Brief the Rise of U.S. Grid Batteries** shows how much utility-scale battery capacity the country added.
+6. **Plan a Node.js 20 to 24 Upgrade** turns the release schedule into a rollout and rollback plan.
 
-[See more examples in the tour](tour), including reports and coding work.
+[Explore the sample inbox](https://taskuary.com/demo/?sample=operations) for email, reports and approval examples.
 
 :::rule Before connecting real accounts
 A hosted model receives context for the work it does. Start with one inbox and only the tools you need. Agents start by themselves on work from people you know. You can turn that off in Settings, and set a daily limit on AI calls. Review [security and permissions](security) before saving approvals across tasks.

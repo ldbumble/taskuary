@@ -1,4 +1,4 @@
-[Open the demo](https://taskuary.com/demo/). The examples use fictional data and prepared sessions. You can explore without connecting your accounts.
+[Open the sample inbox](https://taskuary.com/demo/?sample=operations) for the fictional work examples in this tour. The [case study demo](https://taskuary.com/demo/) has research and data stories based on public sources. Both use prepared sessions and open without connecting your accounts.
 
 ## 1. Everything lands in one place
 

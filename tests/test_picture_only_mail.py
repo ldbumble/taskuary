@@ -65,7 +65,8 @@ def _world():
     s = MemoryStore()
     cid = s.get_connector_by_type('outlook')['ConnectorId']
     s.save_connector({'ConnectorId': cid, 'Secret': 'tok', 'Active': 1, 'ConfigJson': '{"tenant_id": "t", "client_id": "c"}'}, 't')
-    s.save_source({'Channel': 'email', 'Address': ME, 'ConnectorId': cid, 'Active': 1}, 't')
+    sid = s.save_source({'Channel': 'email', 'Address': ME, 'ConnectorId': cid, 'Active': 1}, 't')
+    s.touch_source(sid, at=datetime.now() - timedelta(hours=1))      # a mailbox already read once: what a first read brings in is background, never sorted
     return s
 
 

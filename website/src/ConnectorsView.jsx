@@ -227,14 +227,14 @@ const META = {
       "Or the App Password, mail only, which is also theirs to create (myaccount.google.com > Security > 2-Step Verification on, then App passwords > Mail). Ask them to paste the 16 characters here, save it as Secret, and never echo it back.",
       "Test (POST {base}/api/connectors/{cid}/test{hdr}) logs in and adds the mailbox as a source. Turn the connector on, SETUP DONE."] },
   imap: { group: "Messaging", channel: "email", srcLabel: "Mailbox", srcPh: "you@yourdomain.com",
-    fields: [["Email address", "address"], ["IMAP host (e.g. imap.yourdomain.com)", "imap_host"],
-             ["SMTP host (blank = imap host with imap->smtp)", "smtp_host"],
-             ["IMAP port (blank = 993; 143 or 1143 upgrade with STARTTLS)", "imap_port"], ["SMTP port (blank = 587)", "smtp_port"],
+    fields: [["Email address", "address"], ["Incoming mail server (e.g. imap.yourdomain.com)", "imap_host"],
+             ["Incoming port (blank = 993; 143 or 1143 upgrade with STARTTLS)", "imap_port"],
+             ["Outgoing mail server (blank = the incoming one with imap changed to smtp)", "smtp_host"], ["Outgoing port (blank = 587)", "smtp_port"],
              ["TLS certificate (blank = check it; a sha256 to accept that one; 'any' for none)", "tls_accept"]],
     secretLabel: "Email password",
     desc: "Any mailbox that speaks IMAP - a domain.com address, Yahoo, an ISP, your webhost. Mail comes into your list, replies out over its SMTP.",
     howto: ["Find your provider's IMAP and SMTP hostnames (usually imap./smtp. + your domain; ports 993/587).",
-      "Enter the address and IMAP host under Sign-in; SMTP host only if it does not follow the imap->smtp pattern.",
+      "Enter the address and the incoming mail server under Sign-in; the outgoing one only if it is not the same name with smtp in place of imap.",
       "Paste the mailbox password (write-only). Providers with app passwords (Yahoo, iCloud) want those.",
       "Connect logs in and adds the mailbox as a source; new mail flows in on the next sync.",
       "Shared hosting often presents a certificate in the HOST's name, not yours - the error names the certificate and gives you the fingerprint to paste into TLS certificate, the way Outlook lets you dismiss that dialog."],
@@ -3083,7 +3083,7 @@ function MacPermissions({ conn, test, busy, runTest, done = false }) {
 // what the SIMPLE card asks for (the first run): the address and the server, never the optional calendar or TLS fields
 // ...a mailbox's servers stand after the password: an address and a password are his to know, a server is somebody else's (2026-12-31)
 const SIMPLE_FIELDS = { gmail: ["address"], imap: ["address", "imap_host", "imap_port", "smtp_host", "smtp_port"] };
-const KEYLESS_AI = ["ollama"];
+const MAIL_SERVERS = ["imap_port", "smtp_host", "smtp_port"], KEYLESS_AI = ["ollama"];
 export const MAIL_READS = "Reads your inbox and sent mail. Never sends without you.";
 // a box the card runs without: it says optional, or what blank means, or its default - and never "required"
 const isOptional = ([label]) => /optional|blank|default/i.test(label) && !/required/i.test(label);
@@ -3264,8 +3264,9 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
   // before the one key the card cannot run without; a chat card's fast clock folds under Advanced, after the token
   // ...and a Microsoft card's tenant_id and client_id are the sign-in box's own (MsOwnApp): the tenant-app fold adds only its secret
   const shownFields = ownFields;
-  // ...and more than two boxes that may stay empty fold there too (IMAP's four ports and hosts), as does the Assistant's chat, which is picked under Settings
-  const spare = shownFields.filter(isOptional), folds = (f) => isPollField(f) || f[1] === "assistant_chat" || (!isAI && spare.length > 2 && isOptional(f));
+  // ...and more than two boxes that may stay empty fold there too, as does the Assistant's chat, which is picked under Settings - never a mailbox's servers and
+  // ports (the owner, 2026-12-31: "where do i put the input/outgoing servers and port???")
+  const spare = shownFields.filter((f) => isOptional(f) && !MAIL_SERVERS.includes(f[1])), folds = (f) => isPollField(f) || f[1] === "assistant_chat" || (!isAI && (spare.length > 2 || conn.Type === "imap") && spare.includes(f));
   const late = shownFields.filter(folds), early = shownFields.filter((f) => !folds(f));
   const need = early.filter((f) => !isOptional(f)), maybe = early.filter(isOptional);
   const [advanced, setAdvanced] = useState(false);

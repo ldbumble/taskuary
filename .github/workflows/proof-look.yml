@@ -10,9 +10,12 @@ jobs:
       fail-fast: false
       matrix:
         what:
-          - tb:new:1440:light
-          - tb:new:1440:dark
-          - tb:new:390:light
+          - rc:old:1
+          - rc:old:2
+          - rc:old:3
+          - rc:new:1
+          - rc:new:2
+          - rc:new:3
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -76,6 +79,8 @@ jobs:
             gh:new:*) node browser/look-gh.mjs "$RUNNER_TEMP/look" new $(echo "${WHAT#gh:new:}" | tr : " ") ;;
             tb:old:*) git fetch -q --depth 1 origin master && git checkout -q FETCH_HEAD -- src && node browser/look-boxes2.mjs "$RUNNER_TEMP/look" old $(echo "${WHAT#tb:old:}" | tr : " ") ;;
             tb:new:*) node browser/look-boxes2.mjs "$RUNNER_TEMP/look" new $(echo "${WHAT#tb:new:}" | tr : " ") ;;
+            rc:old:*) git fetch -q --depth 1 origin master && git checkout -q FETCH_HEAD -- src; mkdir -p "$RUNNER_TEMP/look"; for n in 1 2 3; do node browser/rule-checks.mjs --out rc.json > rc.txt 2>&1; grep -A1 "^FAIL\|check(s) failed" rc.txt | sed "s/^/old run $n /" | tee -a "$RUNNER_TEMP/look/log-rc-old-${WHAT##*:}.txt"; echo "old run $n end" >> "$RUNNER_TEMP/look/log-rc-old-${WHAT##*:}.txt"; done ;;
+            rc:new:*) mkdir -p "$RUNNER_TEMP/look"; for n in 1 2 3; do node browser/rule-checks.mjs --out rc.json > rc.txt 2>&1; grep -A1 "^FAIL\|check(s) failed" rc.txt | sed "s/^/new run $n /" | tee -a "$RUNNER_TEMP/look/log-rc-new-${WHAT##*:}.txt"; echo "new run $n end" >> "$RUNNER_TEMP/look/log-rc-new-${WHAT##*:}.txt"; done ;;
             nt:old:*) git fetch -q --depth 1 origin master && git checkout -q FETCH_HEAD -- src && node browser/look-notes.mjs "$RUNNER_TEMP/look" old $(echo "${WHAT#nt:old:}" | tr : " ") ;;
             nt:new:*) node browser/look-notes.mjs "$RUNNER_TEMP/look" new $(echo "${WHAT#nt:new:}" | tr : " ") ;;
             ty:mb:*) node browser/look-metabox.mjs "$RUNNER_TEMP/look" $(echo "${WHAT#ty:mb:}" | tr : " ") ;;

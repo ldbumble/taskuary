@@ -335,6 +335,12 @@ def test_search_picks_unread_agent_finish_already_on_rail(world):
     assert any(r.get('tid') == tid and r['kind'] != 'agentdone' for r in walkworld.rows(s))
 
 
+def test_next_on_a_done_task_takes_it_off_while_its_agent_says_its_last_words(world, monkeypatch):
+    "His Dismiss woke the agent of a closed task; Next took the row off the page, the server had not read it, and it was back in half a second."
+    from taskuary import general, railwalk
+    s, src = world; tid = src['D1']['tid']; key = next(r['key'] for r in walkworld.rows(s) if r.get('tid') == tid); assert railwalk.open(s, key)['walk']['reads']
+    monkeypatch.setattr(general, 'working', lambda st, t: t == tid)
+    assert key in railwalk.next(s, key, rows=railwalk._known(s))['read']; walkworld.reconcile(s); assert not any(r.get('tid') == tid for r in walkworld.rows(s))
 @pytest.mark.parametrize('since', ['reopened', 'card', 'question'])
 def test_moving_on_from_a_finished_task_that_is_his_move_again_reads_nothing(world, since):
     """The table keeps the row as it was put up; its agent asked again while he stood on it, and Next marked the task read and took its row off."""

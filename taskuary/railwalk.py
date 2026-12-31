@@ -453,13 +453,14 @@ def reset(store):
 
 
 def _his_again(store, row: dict) -> bool:
-    """Whether the task `row` speaks for is his move, or its agent's, NOW: the row is as it was put up, and since then its agent may have asked again, or
+    """Whether the task `row` speaks for is his move NOW: the row is as it was put up, and since then its agent may have asked again, or
     new mail opened the task it had finished (2026-12-28: moving on read it all the same, and took it off the rail). A report or an idea is itself, whatever
-    its task does."""
-    from . import card, general
+    its task does. An agent still at its last words on a task that is done is no reason (2026-12-30: his Next took the row off and it came straight back): what it
+    asks of him brings the task up again by itself."""
+    from . import card
     if not (tid := row.get('tid')) or row.get('kind') in ('report', 'idea'): return False
     t = store.get_task(int(tid)) or {}
-    return row.get('kind') == 'agentdone' and t.get('Status') not in ('done', 'dropped') or bool(card.waiting(store, int(tid), trust=False)) or general.working(store, int(tid))
+    return row.get('kind') == 'agentdone' and t.get('Status') not in ('done', 'dropped') or bool(card.waiting(store, int(tid), trust=False))
 
 
 def read_rows(store, rows, keys, batch: bool, actor: str) -> list:

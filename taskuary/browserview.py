@@ -1054,7 +1054,7 @@ def close(sid: str, tid: int = None):
         with _RESIZE_LOCK: _RESIZING.pop(sid, None)
         if exe and _read(session_name(sid), 'stream'):
             _safe_keep(sid)                                        # what it holds now, whether or not agent-browser's own save on close works
-            shut(sid, exe, 'could not close the browser of')
+            _quit_chrome(sid); shut(sid, exe, 'could not close the browser of')
         _end_daemon(sid)
         _CACHE.pop(sid, None); LAST.pop(sid, None); _POPPED.pop(sid, None); _BEGAN.pop(str(sid), None); [_MOVED.pop(k, None) for k in [k for k in _MOVED if k[0] == str(sid)]]; listed(sid, False); _forget_profile(sid)
     with _START_LOCKS_GUARD:
@@ -1388,6 +1388,7 @@ def seed(sid: str, store=None) -> int:
     with _KEEP_LOCK:
         d = home() / 'sessions'; d.mkdir(parents=True, exist_ok=True)
         (d / PROFILES).write_text(json.dumps({**kept, session_name(sid): mine}), encoding='utf-8')
+    if not _own_state(sid).exists() and (n := _take_up(sid, mine)) is not None: return n          # ...the task's own Chrome holds its sign-ins
     ours = lambda ws: not walled or (ws is not None and ws in ('', mine))
     own = _own_state(sid)
     # Restoring every closed browser's transient sign-in cookies mixes unrelated login attempts.
@@ -1486,6 +1487,8 @@ def forget_site(site: str) -> int:
     if not site: return 0
     ours = lambda h: bool(h) and (h == site or h.endswith('.' + site))
     n = 0
+    for p in _profile('x').parent.glob('task-*'):          # ...a Chrome put away for its task goes whole: its files are Chrome's own
+        if _holds(p, site): shutil.rmtree(p, ignore_errors=True); n += 1
     for p in _kept_state():
         try: d = json.loads(p.read_text(encoding='utf-8'))
         except (OSError, ValueError): continue                  # not ours to read (sealed, half-written): left as it is
@@ -1635,10 +1638,66 @@ def installed_chrome() -> str:
 def _profile(sid: str) -> Path:
     from . import config
     return config.home() / 'browser-profiles' / session_name(sid)
+# A TASK KEEPS ITS OWN CHROME (the owner, 2026-12-31: signed in to Google by hand, Taskuary restarted, and its next browser was signed out). Each session began
+# a fresh profile with the last one's cookies copied in, and a site that changes its cookies as it goes takes a copy that is behind for a stolen one. A closed session's
+# profile is put away under its task, and that task's next browser is that same Chrome: nothing is copied but the cookies Chrome drops as it quits
+KEPT_PROFILES, OF, PASSING = 12, 'taskuary-task.json', 'taskuary-passing.json'
+def _of_task(prof: Path) -> dict:
+    try: return json.loads((prof / OF).read_text(encoding='utf-8')) or {}
+    except (OSError, ValueError): return {}
+def _put_away(sid: str) -> bool:
+    "Session `sid`'s profile, kept for its task's next browser. False where it names no task or could not be moved: its cookies are kept beside it either way (keep)."
+    prof = _profile(sid); tid = _of_task(prof).get('tid')
+    if not tid: return False
+    to = prof.parent / f'task-{int(tid)}'
+    try: jar = json.loads(_own_state(sid).read_text(encoding='utf-8')).get('cookies') or []
+    except (OSError, ValueError, AttributeError): jar = []
+    try:
+        (prof / PASSING).write_text(json.dumps([c for c in jar if isinstance(c, dict) and (c.get('session') or c.get('expires') == -1)]), encoding='utf-8')
+        shutil.rmtree(to, ignore_errors=True)
+        for wait in (.2, .5, 1, 2, 0):          # ...a Chrome that is still going holds its files a moment
+            try: os.replace(prof, to); break
+            except OSError:
+                if not wait: raise
+                time.sleep(wait)
+        for old in sorted(prof.parent.glob('task-*'), key=lambda p: (p / OF).stat().st_mtime if (p / OF).exists() else 0)[:-KEPT_PROFILES]: shutil.rmtree(old, ignore_errors=True)
+        return True
+    except OSError as e: logger.warning(f'the browser of task {tid} starts afresh next time: its profile was not kept - {e}'); return False
+def _take_up(sid: str, hat: str) -> int | None:
+    "Its task's own Chrome, for session `sid`: the cookies it is given beside what it holds - None where there is none, or another browser of the task has it."
+    from . import terminal as hub_term
+    tid, prof = getattr(hub_term.get(sid), 'task_id', None), _profile(sid)
+    if not tid: return None
+    jar = None
+    if not prof.exists() and (was := prof.parent / f'task-{int(tid)}').is_dir() and _of_task(was).get('hat') == hat:
+        try: os.replace(was, prof); jar = json.loads((prof / PASSING).read_text(encoding='utf-8'))
+        except (OSError, ValueError) as e: logger.warning(f'the browser task {tid} had is not taken up - {e}'); jar = [] if prof.exists() else None
+    prof.mkdir(parents=True, exist_ok=True); (prof / OF).write_text(json.dumps({'tid': int(tid), 'hat': hat}), encoding='utf-8')
+    if jar is None: return None
+    _own_state(sid).write_text(json.dumps({'cookies': jar, 'origins': []}), encoding='utf-8'); return len(jar)
+def _holds(prof: Path, site: str) -> bool:
+    "Whether a profile put away holds cookies of `site` - and True where it cannot be read, so a sign-in he removed is never left behind."
+    import sqlite3
+    f = next((p for p in (prof / 'Default' / 'Network' / 'Cookies', prof / 'Default' / 'Cookies') if p.exists()), None)
+    if not f: return False
+    try:
+        with contextlib.closing(sqlite3.connect(f'{f.as_uri()}?mode=ro', uri=True, timeout=2)) as c: hosts = [str(h).lstrip('.') for h, in c.execute('SELECT DISTINCT host_key FROM cookies')]
+    except sqlite3.Error: return True
+    return any(h == site or h.endswith('.' + site) for h in hosts)
+def _quit_chrome(sid: str) -> None:
+    "Chrome asked to quit as his own does, so what it holds is on its disk: ended by force, the last half minute's cookies were not."
+    import urllib.request
+    try:
+        port = _PORTS.get(str(sid)) or int(port_file(session_name(sid)).read_text(encoding='utf-8'))
+        if not _listening(port): return
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f'http://127.0.0.1:{port}/json/version', timeout=3) as r: ws = json.loads(r.read())['webSocketDebuggerUrl']
+        from websockets.sync.client import connect
+        with connect(ws, open_timeout=3, close_timeout=1) as c: c.send('{"id":1,"method":"Browser.close"}')
+        _until(5, lambda: not _listening(port))
+    except Exception as e: logger.debug(f'the browser of {sid} did not quit when asked: {e}')
 def _forget_profile(sid: str) -> None:
-    "A closed session's profile goes: its sign-ins were kept already (keep, at close), and a profile per session would only pile up."
-    import shutil
-    shutil.rmtree(_profile(sid), ignore_errors=True)
+    "A closed session's profile is its task's (_put_away), and goes where it is no task's: a profile per session would only pile up."
+    if not _put_away(sid): shutil.rmtree(_profile(sid), ignore_errors=True)
     with _PORTS_LOCK: _PORTS.pop(str(sid), None)
     port_file(session_name(sid)).unlink(missing_ok=True)
 
@@ -1876,7 +1935,7 @@ def close_orphans() -> int:
     for sid, pid in _listed().items():
         done = False
         if exe and _read(session_name(sid), 'stream'):
-            done = shut(sid, exe, 'could not close the left-over browser')
+            _quit_chrome(sid); done = shut(sid, exe, 'could not close the left-over browser')
         n += _end_daemon(sid, pid) or done
         listed(sid, False); _forget_profile(sid)
     if n: logger.info(f'closed {n} browser(s) the last run left open')

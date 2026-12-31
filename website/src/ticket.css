@@ -111,7 +111,7 @@ html[data-theme="dark"] {
 .tq-tk-main [data-tq-draft-box]:has(> [data-tq-fold-press]) .MuiInputBase-root { margin-bottom: 0; }
 .tq-tk-main [data-tq-draft-box] .MuiInputBase-root:not(:hover):not(.Mui-focused) .MuiOutlinedInput-notchedOutline { border-color: transparent; }
 .tq-tk-main [data-tq-draft-box] .MuiOutlinedInput-notchedOutline { border-color: var(--tk-line); }
-.tq-tk-main [data-tq-draft-box] .MuiInputBase-root.Mui-focused .MuiOutlinedInput-notchedOutline { border-color: var(--tk-kind); }
+.tq-tk-main [data-tq-draft-box] .MuiInputBase-root.Mui-focused .MuiOutlinedInput-notchedOutline { border-color: var(--tk-kind); border-width: 2px; }
 /* ...its last row shown stands its column's own room off the bar, never a row's gap more (a pull request's Branch line stood 8px lower than a title's) */
 .tq-tk-main > [data-tq-card-body] > :not(:has(~ :not([data-tq-hidden], style))) { margin-bottom: 0 !important; }
 /* ...a label's column in its own letters: the shell counts a label in plain ones (Artifact headWidth), and these are capitals spaced out, a third wider -

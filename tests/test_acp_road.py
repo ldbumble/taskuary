@@ -82,21 +82,18 @@ def test_his_approve_lets_the_waiting_call_itself_run_and_its_turn_go_on():
     assert rv['Status'] == 'approved'
 
 
-def test_a_no_that_ends_the_agents_turn_stops_it_part_way_never_as_his_stop_and_its_next_turn_is_told_why():
-    """The HIPAA walk, 2026-11-21: codex-acp's only reject is Codex's "cancel", so a hold aborts Codex's turn. Locked rule 3 (2026-12-09): the
-    agent's own loop runs its turn and Taskuary never prompts again in its place. A fresh review, 2026-12-11: the cancelled turn was let
-    through as an answer - filed done on its half sentence, nothing lit, its reason only an event for a turn that may never come. It is
-    stopped part-way at the step that was not run, with the way on (acp.CutShort) - never his stop (no Cancelled); what the no said is an
-    event its next turn is told."""
+def test_his_no_its_adapter_could_only_answer_by_cancelling_is_heard_and_the_turn_goes_on():
+    """codex-acp's only reject for a command asked outside its sandbox is Codex's `cancel`, so his No on that one command ended the whole job,
+    where claude and OpenCode went on without it. His no is the step's answer on every adapter: the same session goes on from its words, and
+    it is no event for a later turn."""
     from taskuary import events
     s = MemoryStore()
     tid = s.create_task({'Title': 'Fix the budget total', 'Kind': 'general', 'Status': 'open'}, 'owner')
-    with mock.patch.object(shellgate, 'trusted', return_value=''), pressing(s, tid, 'reject'), pytest.raises(clipool.PartWay) as e:
-        run(profile(), env={'FAKE_ACP_ASK': 'git push origin main', 'FAKE_ACP_ABORT': '1'}, store=s, task_id=tid)
-    assert not isinstance(e.value, clipool.Cancelled) and e.value.session_id == 'sess_fake_1'
-    assert str(e.value) == clipool.ended_early('cancelled', 'git push origin main') and str(e.value).endswith('type to carry on'), str(e.value)
-    told = events.take(s, tid)[0]
-    assert 'git push origin main' in told and 'did not approve it' in told, told
+    with mock.patch.object(shellgate, 'trusted', return_value=''), pressing(s, tid, 'reject'):
+        out, _ = run(profile(), env={'FAKE_ACP_ASK': 'git push origin main', 'FAKE_ACP_ABORT': '1'}, store=s, task_id=tid)
+    assert out[1] == 'sess_fake_1' and 'turn=2' in out[0], out[0]                         # ...the same session's next prompt, never a new one
+    assert 'git push origin main' in out[0] and 'did not approve it' in out[0], out[0]
+    assert not events.take(s, tid)[0], 'heard in the turn - never again as an event for a later one'
     assert any(json.loads(r.get('DraftText') or '{}').get('command') == 'git push origin main'
                for r in s._rows("SELECT * FROM review WHERE TaskId=? AND Kind='action'", (tid,)))     # ...and its card, answered
 
@@ -1584,20 +1581,19 @@ def test_what_his_press_did_reaches_the_running_turn_not_only_its_next_one():
     assert told == [{'words': 'Done by his press: the file is saved', 'tell': True}]
 
 
-def test_where_the_only_reject_ends_the_turn_only_his_own_no_ends_it():
+def test_where_the_only_reject_ends_the_turn_every_no_rides_on_it():
     """codex-acp 2.5.0 offers only `cancel` as the no for a file change and for a command asked outside its sandbox - the latter his card, which
-    Taskuary runs at his press. His press that did it, and Taskuary's own refusal, ride ON that answer (acp.SAID) so the turn goes on from their
-    words (acp.prompt); his own Dismiss ends it, told at the next turn. The words never leave Taskuary: ACP has no field for them."""
+    Taskuary runs at his press. His press that did it, Taskuary's own refusal and his own Dismiss ride ON that answer (acp.SAID) so the turn goes on
+    from their words (acp.prompt). The words never leave Taskuary: ACP has no field for them."""
     params = {'options': [{'optionId': 'allow_once', 'kind': 'allow_once'}, {'optionId': 'cancel', 'kind': 'reject_once'}],
               'toolCall': {'toolCallId': 'c1', 'title': 'npm run dev'}}
     no = lambda: {'steer': lambda w: pytest.fail('a turn its answer ends takes no steer')}
     did, told = gate.press_did('`npm run dev`', 'the server is up on port 5173'), []
     assert gate._no(params, 'c1', {}, told, no(), did) == acp.carrying({'outcome': 'selected', 'optionId': 'cancel'}, did) and told == []
     own = "`cat secrets` was not run - Taskuary's own answer, not the owner's: never read"
-    assert gate._no(params, 'c2', {}, told, no(), own, own=True)[acp.SAID] == own and told == []
+    assert gate._no(params, 'c2', {}, told, no(), own)[acp.SAID] == own and told == []
     his = '`npm run dev` was not run - the owner did not approve it'
-    assert gate._no(params, 'c3', {}, told, {}, his) == {'outcome': 'selected', 'optionId': 'cancel'}
-    assert told == [{'words': his, 'tell': True}]
+    assert gate._no(params, 'c3', {}, told, no(), his)[acp.SAID] == his and told == []
     c = acp.ACPClient.__new__(acp.ACPClient); c.carry, c.refused = [], ''
     sent = c._noted({'params': params}, acp.carrying({'outcome': 'selected', 'optionId': 'cancel'}, did))
     assert sent == {'outcome': 'selected', 'optionId': 'cancel'} and c.carry == [did] and c.refused == 'npm run dev'

@@ -229,7 +229,7 @@ class OldThingsGoTogether(unittest.TestCase):
         from fastapi.testclient import TestClient
         s, (a, b, new), drafted, (om, nm) = self.old(); c = TestClient(server.app)
         with mock.patch.object(terminal, 'live_sessions', return_value=[]):
-            got = c.get('/api/funnel/old?days=14').json()
+            got = c.get('/api/funnel/old?hours=336').json()
             self.assertEqual((got['tasks'], got['notices'], got['stay']), (2, 1, 1), got)
             self.assertEqual(s.get_task(a)['Status'], 'todo', 'a count changes nothing')
             op = c.post('/api/operations', json={'kind': 'pipe.close', 'target': 0, 'params': {'select': got['select']}}).json()

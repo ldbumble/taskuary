@@ -6,9 +6,19 @@ export function savedSignature(settings, mailbox) {
   return (box?.signature?.trim() || settings.default?.trim() || "").replaceAll("\\n", "\n");
 }
 
+// Where the draft's own ending is this signature but for its blank lines, spacing or a closing stop - an agent types it, and one full stop cost
+// the mail its mascot (the owner, 2026-12-31: "why is it sendind without it?"): the words above it, else null.
+function above(draft, signature) {
+  const same = (s) => s.trim().replace(/\s+/g, " ").replace(/[.,;]+$/, "").toLowerCase();
+  const want = signature.split(/\r?\n/).map(same).filter(Boolean), lines = draft.trimEnd().split(/\r?\n/);
+  while (want.length && lines.length) { const l = same(lines.pop()); if (l && l !== want.pop()) return null; }
+  return want.length || !lines.join("").trim() ? null : lines.join("\n").trimEnd();
+}
 // A suggestion for the editable box. No send-time transformation.
 export function signedDraft(draft, signature) {
   if (!signature || !draft?.trim()) return draft;
+  const words = above(draft, signature);
+  if (words) return words + "\n\n" + signature;
   const normalize = (s) => s.trim().replace(/\s+/g, " ").toLowerCase();
   const tail = normalize(draft);
   const lines = signature.split(/\r?\n/).map(normalize).filter(Boolean);

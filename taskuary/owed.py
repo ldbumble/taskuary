@@ -200,11 +200,12 @@ def _keep(store, tid: int, oid: int, who, what, due) -> None:
     (checkback); never on a stranger's task. Nothing else is written: the row is the record, read by the task's agent (lines)."""
     from . import checkback, origin
     if not origin.stranger(store, tid):
-        # A check on the task is not a deadline promised to the recipient: one with no day is checked soon. ...A PROMISE DUE TODAY IS CHECKED
+        # A check on the task is not a deadline promised to the recipient: one with no day is looked at
+        # in a week, unless it went by then (the owner, 2026-12-30: "if no one responding in week follow up. that's fine" - at five minutes it woke its agent for nothing). ...A PROMISE DUE TODAY IS CHECKED
         # LATER TODAY (Fable's review, 2026-12-14: one made after 07:00 for the same day was refused as a day gone, the refusal swallowed, and the
         # promise stood with no check-back): its day's end, or within the hour where that is already near
         now = datetime.now()
-        when = 'in 5 minutes' if not due else due if str(due)[:10] != f'{now:%Y-%m-%d}' else 'today 5pm' if now.hour < 16 else 'in 1 hour'
+        when = 'in 7 days' if not due else due if str(due)[:10] != f'{now:%Y-%m-%d}' else 'today 5pm' if now.hour < 16 else 'in 1 hour'
         try: checkback.set_check(store, tid, when, check_what(who, what, due), 'promise', f'o{oid}')
         except ValueError as e: logger.debug(f'owed: no check-back for the promise on task {tid} - {e}')    # its day is already gone
 

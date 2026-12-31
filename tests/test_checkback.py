@@ -200,9 +200,9 @@ def test_undated_and_today_have_separate_checks_without_inventing_a_deadline(s):
     assert not owed.get(s, one)['Due']
     assert owed.get(s, two)['Due'] == _day()
     assert s.get_task(tid)['CheckBackAt']
-    first = _tick(s, _at(minutes=6))                    # the undated one is checked soon; the one due today later that day (owed._keep)
-    second = _tick(s, _at(days=1))
-    assert len(first) == len(second) == 1 and _tick(s, _at(days=1)) == []
+    assert _tick(s, _at(minutes=6)) == [], 'a promise with no day wakes nobody the moment it is made'
+    first = _tick(s, _at(days=1)); second = _tick(s, _at(days=8))                    # the one due today by then; the undated one in a week (owed._keep)
+    assert len(first) == len(second) == 1 and 'send the rota' in first[0] and _tick(s, _at(days=8)) == []
     assert 'due None' not in str(first + second)
     assert 'book the room' in str(first + second) and 'send the rota' in str(first + second)
 

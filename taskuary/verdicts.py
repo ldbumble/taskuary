@@ -1202,8 +1202,9 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
         # ...AND LET GO HOWEVER THE PRESS ENDS, from the moment it is claimed: a raise between the claim and the act left it held for good, and
         # every later press of that card answered "already being done" with nothing running (a dead end)
         try:
+            began = None
             if runs:
-                store.audit('review', rid, ACT_STARTED, actor)      # ...and written down before it runs, so a restart under it is known (cut_acts)
+                began = store.audit('review', rid, ACT_STARTED, actor)      # ...and written down before it runs, so a restart under it is known (cut_acts)
                 # ...AND SAID ON ITS CARD AS IT STARTS (eval round 2, both engines: a held Submit pressed after a restart opened its page again first,
                 # and its card stood lit 18 s until the act came back): the claim is the card's `pressed` (card.state_of), told to every surface now
                 store._review_changed(rid)
@@ -1220,7 +1221,7 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
                 return {'ok': True, 'status': 'rejected', 'sent': None, 'send_error': None, 'result': out}
             if verb in ('approve', 'edit', 'merge_anyway'):
                 try:
-                    out = proposals.execute(store, rv, actor, final, skip_checks=verb == 'merge_anyway', fields=fields)
+                    out = proposals.execute(store, rv, actor, final, skip_checks=verb == 'merge_anyway', fields=fields, began=began)
                 except Exception as e:
                     if getattr(e, 'unconfirmed', False):
                         from . import cardqueue

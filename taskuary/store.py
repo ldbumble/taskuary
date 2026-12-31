@@ -6261,6 +6261,7 @@ class SQLiteStore:
         if et == 'task' and eid and is_owner(actor):
             from . import chatlog
             chatlog.pressed(self, int(eid), aid, action)
+        return aid
     # ── what went wrong, and what happened (lookups.py: errors.list, activity.list) ──
     def audit_since(self, since, limit=400) -> list:
         return self._rows('SELECT EntityType, EntityId, Action, Actor, ActorType, Detail, CreatedAt FROM audit WHERE CreatedAt>=? '

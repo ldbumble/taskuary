@@ -341,20 +341,20 @@ def main() -> int:
     line each, which the installer shows on its bar (the owner, 2026-12-21: "Need to tell and show user what you are doing"): `step <words>`,
     `progress <done> <of> <place>`."""
     if sandbox.platform() == 'win' and sandbox.why_not(fresh=True):
-        print("step Making the agents' Windows user (one admin prompt)", flush=True)
+        print("step Windows is asking for your permission - press Yes", flush=True)
         print(set_up().get('error') or 'agents are walled in', flush=True)
     # ...AND THE WALL ON HIS FOLDERS NOW, while the installer waits (the owner, 2026-12-21: "if you need something to be done put in the
     # startup. never ever kill the most basic functionality"): left to the first launch, a fresh install's Sign in to Claude met it 0 of 24 done
     if _acl():
         from . import sandbox_win
         if sandbox_win.build(background=False, rest=False):
-            print('step Locking your private folders away from the agents', flush=True)
+            print('step Keeping your private folders private', flush=True)
             said = None
             while sandbox_win._BUILD.locked():
                 b = sandbox.BUILD
                 if b['of'] and (now := (b['of'] - b['left'], b['of'], b.get('at') or '')) != said: print(f'progress {now[0]} {now[1]} {now[2]}', flush=True); said = now
                 time.sleep(0.3)
-            print('step Your private folders are locked away from the agents', flush=True)
+            print('step Your private folders are private', flush=True)
     return 0
 
 # --- the folders he let agents into, for good

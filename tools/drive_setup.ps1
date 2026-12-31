@@ -12,6 +12,7 @@ function Shot {
 # ...a new Windows' own welcome and Start menu stand over everything and take every key: put away, and the installer's buttons are pressed themselves
 function Clear-Desk { Get-Process WWAHost, StartMenuExperienceHost, msedge, CloudExperienceHost* -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue }
 $ui, $prop = [Windows.Automation.AutomationElement], [Windows.Automation.TreeScope]
+function Wsl { foreach ($p in Get-CimInstance Win32_Process -Filter "Name='wsl.exe'") { $u = Get-CimInstance Win32_Process -Filter "ProcessId=$($p.ParentProcessId)"; "a Linux window: started by $($u.Name) $($u.CommandLine) at $($p.CreationDate)" } }          # whose is it? (2026-12-31)
 function Windows-Up {          # its own windows by their program, never by a title: the first one's named no Taskuary
   $ids = @(Get-Process | Where-Object ProcessName -match '^(TaskuarySetup|_?unins|_iu)').Id
   @($ui::RootElement.FindAll('Children', [Windows.Automation.Condition]::TrueCondition) | Where-Object { $ids -contains $_.Current.ProcessId -and -not $_.Current.IsOffscreen })
@@ -29,6 +30,6 @@ while ((Get-Date) -lt $end) {
       Shot; [void][W.U]::PostMessage([IntPtr]$c.NativeWindowHandle, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 1; break          # BM_CLICK: the installer's buttons have no press of UI Automation's
     } }
   }
-  elseif ($seen) { Start-Sleep 4; if (-not (Windows-Up)) { "$Name went through, $n pictures"; exit 0 } }
+  elseif ($seen) { Start-Sleep 4; if (-not (Windows-Up)) { Wsl; "$Name went through, $n pictures"; exit 0 } }
 }
 Shot; throw "$Name was still open after $Minutes minutes"

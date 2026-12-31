@@ -47,7 +47,7 @@ RestartApplications=no
 [Messages]
 SetupWindowTitle=Install Taskuary
 WelcomeLabel1=Install Taskuary
-WelcomeLabel2=Your AI assistant for email, chat and tasks.%n%nIt takes a couple of minutes. Windows will ask for your permission once. That gives your agents their own locked-down account, so they can't reach your passwords.
+WelcomeLabel2=Your AI assistant for email, chat and tasks.%n%nIt takes a couple of minutes. Windows will ask for your permission once. Your AI then works in its own locked-down account, so it can't reach your passwords.
 ClickNext=
 FinishedHeadingLabel=Taskuary is ready
 FinishedLabelNoIcons=Next, pick your AI and connect your email. Taskuary walks you through it.
@@ -190,6 +190,7 @@ begin
   if WizardSilent then exit;
   G := WizardForm.ProgressGauge;
   if Copy(S, 1, 5) = 'step ' then begin
+    G.Style := npbstMarquee;
     WizardForm.StatusLabel.Caption := Copy(S, 6, MaxInt) + '...';
     WizardForm.FilenameLabel.Caption := '';
   end else if Copy(S, 1, 9) = 'progress ' then begin
@@ -199,8 +200,9 @@ begin
     if P = 0 then begin Total := Rest; At := ''; end else begin Total := Copy(Rest, 1, P - 1); At := Copy(Rest, P + 1, MaxInt); end;
     T := StrToIntDef(Total, 0);
     if T > 0 then begin
+      G.Style := npbstNormal;
       G.Position := G.Min + Round((G.Max - G.Min) * (D / T));
-      WizardForm.StatusLabel.Caption := 'Locking your private folders away from the agents (' + IntToStr(D) + ' of ' + IntToStr(T) + ')...';
+      WizardForm.StatusLabel.Caption := 'Keeping your private folders private (' + IntToStr(D) + ' of ' + IntToStr(T) + ')...';
       WizardForm.FilenameLabel.Caption := At;
     end;
   end;
@@ -212,9 +214,10 @@ var
   Ok: Boolean;
 begin
   if not WizardSilent then begin
-    WizardForm.StatusLabel.Caption := 'Setting up your agents'' own locked-down account...';
+    WizardForm.StatusLabel.Caption := 'Windows is asking for your permission - press Yes...';
     WizardForm.FilenameLabel.Caption := '';
-    WizardForm.ProgressGauge.Position := WizardForm.ProgressGauge.Min;
+    { moving, never empty: a full bar that went back to nothing and stayed there read as frozen (2026-12-31) }
+    WizardForm.ProgressGauge.Style := npbstMarquee;
   end;
   { as him: a per-user install runs as him already, and there his own lines can be read; an install for all users runs it as the user who
     started Setup, without its lines }
@@ -224,7 +227,7 @@ begin
   DropEnvironmentVariable('PYINSTALLER_SUPPRESS_SPLASH_SCREEN', 0);
   if Ok then Log('Taskuary: the wall''s setup ran (' + IntToStr(Code) + ')')
   else Log('Taskuary: the wall''s setup did not start - ' + SysErrorMessage(Code) + '; the app asks at the first agent start');
-  if not WizardSilent then WizardForm.ProgressGauge.Position := WizardForm.ProgressGauge.Max;
+  if not WizardSilent then begin WizardForm.ProgressGauge.Style := npbstNormal; WizardForm.ProgressGauge.Position := WizardForm.ProgressGauge.Max; end;
 end;
 
 { the shortcut is made without a page to ask it on, and no file name flies past under the bar }
@@ -237,6 +240,7 @@ procedure CurPageChanged(CurPageID: Integer);
 begin
   if CurPageID = wpWelcome then WizardForm.NextButton.Caption := 'Install';
   if CurPageID = wpInstalling then WizardForm.FilenameLabel.Visible := False;
+  if CurPageID = wpFinished then WizardForm.NextButton.Left := WizardForm.CancelButton.Left;     { no Cancel there: no hole beside it }
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -284,10 +288,10 @@ begin
     Words := TNewStaticText.Create(UninstallProgressForm);
     Words.Parent := Page; Words.AutoSize := False; Words.WordWrap := True;
     Words.Left := StatusLabel.Left; Words.Top := StatusLabel.Top; Words.Width := StatusLabel.Width; Words.Height := ScaleY(64);
-    Words.Caption := 'Taskuary and its agents will be closed and removed, with the Windows user the agents run as. Windows will ask for your permission once.';
+    Words.Caption := 'Taskuary will be closed and removed from this computer. Windows will ask for your permission once.';
     Data := TNewCheckBox.Create(UninstallProgressForm);
     Data.Parent := Page; Data.Left := Words.Left; Data.Top := Words.Top + Words.Height + ScaleY(8); Data.Width := Words.Width; Data.Height := ScaleY(20);
-    Data.Caption := 'Delete my Taskuary data too: tasks, connections, sign-ins and settings'; Data.Checked := True;
+    Data.Caption := 'Delete my Taskuary data too: tasks, connections, sign-ins and settings (can''t be undone)'; Data.Checked := True;
     Go := TNewButton.Create(UninstallProgressForm);
     Go.Parent := CancelButton.Parent; Go.Width := CancelButton.Width; Go.Height := CancelButton.Height; Go.Top := CancelButton.Top;
     Go.Left := CancelButton.Left - Go.Width - ScaleX(10); Go.Caption := 'Uninstall'; Go.ModalResult := mrOk; Go.Default := True;
@@ -332,6 +336,7 @@ begin
   if CurUninstallStep = usUninstall then begin
     ArgsFile := ExpandConstant('{tmp}\wall-args.txt');
     UninstallProgressForm.StatusLabel.Caption := 'Closing Taskuary...';
+    UninstallProgressForm.ProgressBar.Style := npbstMarquee;
     CloseTaskuary();
     if Exec(ExpandConstant('{app}\Taskuary.exe'), '-m taskuary.uninstall --wall-args "' + ArgsFile + '"', ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) then
       Log('Taskuary: hooks and PATH taken back (' + IntToStr(Code) + ')')
@@ -340,7 +345,7 @@ begin
       whose prompt only blinked in the taskbar while this waited for good - 2026-12-21) }
     if LoadStringFromFile(ArgsFile, WallArgs) and (Trim(String(WallArgs)) <> '') then repeat
       Again := False;
-      UninstallProgressForm.StatusLabel.Caption := 'Removing the agents'' Windows user...';
+      UninstallProgressForm.StatusLabel.Caption := 'Removing Taskuary. If Windows asks for permission, press Yes...';
       if ShellExec('runas', ExpandConstant('{app}\Taskuary.exe'), Trim(String(WallArgs)), ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) then
         Log('Taskuary: the agents'' wall taken back (' + IntToStr(Code) + ')')
       else begin
@@ -349,8 +354,9 @@ begin
       end;
       { only a No to Windows' own question leaves it, and that is asked again here - never a chore handed to him }
       if (Code <> 0) and Asked() then
-        Again := MsgBox('The Windows user the agents run as is still on this computer. Windows needs your permission to remove it.', mbConfirmation, MB_RETRYCANCEL) = IDRETRY;
+        Again := MsgBox('One part of Taskuary is still on this computer: the locked-down account your AI worked in. Windows needs your permission to remove it.', mbConfirmation, MB_RETRYCANCEL) = IDRETRY;
     until not Again;
+    UninstallProgressForm.ProgressBar.Style := npbstNormal;
   end;
   if (CurUninstallStep = usPostUninstall) and DataGone then begin
     Gone(Home + '\.taskuary');

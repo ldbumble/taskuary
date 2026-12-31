@@ -799,7 +799,8 @@
    takes the step's own width (FirstRun's column), centred, so its line and Back/Next sit under the cards */
 /* ...ONE COLUMN FOR EVERY STEP (the owner, 2026-12-30: "so it looks symeterical"): the shelf was 980px wide, an opened card 520 or 720, "Is this you?" 720 */
 :root { --tq-setup-w: 880px; }
-.tq-dock.tq-setup-dock { width: min(var(--tq-setup-w), 100%); margin-inline: auto; }
+/* ...and WITH NO CHAT BOX IN IT, NO BOX IS DRAWN (2026-12-31): a long empty frame round Back and Next looked like somewhere to type. The two stay where they stood */
+.tq-dock.tq-setup-dock { width: min(var(--tq-setup-w), 100%); margin-inline: auto; border-color: transparent; background: transparent; box-shadow: none; }
 .tq-foot:has(> .tq-setup-dock) { margin-left: 0; margin-right: 0; }   /* a narrow window sets the foot in 12px: setup's bar keeps the cards' edges there too */
 /* ...and with nothing on its row (Setup complete's own big button) no empty frame stands under the page (2026-11-20) */
 .tq-dock.tq-setup-dock:not(:has(.tq-arow)) { display: none; }

@@ -195,13 +195,13 @@ export default function FirstRunAbout({ onSaved, onLeave, onBack, onSource, sour
         </Box>
         <Box>
           {label("systems", "Systems you work in")}
-          <Box data-tq-systems="" sx={{ display: "flex", flexWrap: "wrap", gap: 0.75, alignItems: "center", alignContent: "flex-start", minHeight: 58 }}>
+          <Box data-tq-systems="" sx={{ display: "flex", flexWrap: "wrap", gap: 0.75, alignItems: "center", alignContent: "flex-start", minHeight: 26 }}>
             {shown.map((s) => <Chip key={s} label={s} size="small" clickable aria-pressed={has(s)} onClick={() => systems((x) => (has(s) ? x.filter((y) => y !== s) : [...x, s]))}
               color={has(s) ? "primary" : "default"} variant={has(s) ? "filled" : "outlined"} />)}
-            <TextField size="small" value={other} placeholder="Add a system" onChange={(e) => setOther(e.target.value)} onBlur={add} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }}
-              inputProps={{ "aria-label": "Add a system" }} sx={{ width: 150, "& .MuiInputBase-root": { height: 26 }, "& .MuiInputBase-input": { fontSize: 13, p: "0 10px", height: 26 } }} />
             {(data.offered || []).some((s) => !seen.includes(s)) && <Button size="small" sx={quiet} onClick={() => setAll((v) => !v)}>{all ? "Show only mine" : "Show the full list"}</Button>}
           </Box>
+          <TextField size="small" value={other} placeholder="Add a system" onChange={(e) => setOther(e.target.value)} onBlur={add} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }}
+              inputProps={{ "aria-label": "Add a system" }} sx={{ width: "100%", maxWidth: 320, mt: 1, "& .MuiInputBase-root": { fontSize: 14.5 } }} />
         </Box>
       </Box>
       {PARTS.map((p) => <Draft key={p.key} part={p} d={drafts[p.key]} reading={reading} text={texts[p.key]} busy={!!busy} onText={(v) => say(p.key, v)} onAgain={() => again(p.key)}

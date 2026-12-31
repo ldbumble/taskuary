@@ -44,6 +44,15 @@ test("the strip is three steps, and the agent sandbox only while it is still to 
   assert.equal(landOn(READY, "done"), "done"); assert.equal(landOn(wall(false), "done"), "wall"); assert.equal(landOn(READING, "done"), "about");
 });
 
+test("a sandbox the installer set up is no step, one he set up stays ticked to the end, and it is called what it does", async () => {
+  const { stepsOf, wallToDo } = await import("../src/setupSteps.js");
+  const wall = (w) => ({ ...READY, wall: w, rail: [...READY.rail, { ...row("wall", w.walled), label: "Agent sandbox" }] }), keys = (...a) => stepsOf(...a).map((r) => r.key).sort();
+  const todo = wall({ walled: false, press: "Set up" }), up = wall({ walled: true, press: "" }), looking = wall({ walled: false, press: "" });
+  assert.ok(wallToDo(todo)); assert.equal(stepsOf(todo).find((r) => r.key === "wall").label, "Keep your passwords safe");
+  assert.deepEqual(keys(up), ["about", "ai", "mail"]); assert.deepEqual(keys(looking), ["about", "ai", "mail"], "still being looked at: nothing to press, so nothing to do");
+  for (const at of ["done", "dev"]) assert.deepEqual(keys(up, at, true), ["about", "ai", "mail", "wall"], `${at}: the strip does not lose a step as it is finished`);
+});
+
 test("every step has Back and Next; Back greys on the first; Next waits for the step to be done", async () => {
   const { navMoves, frontierOf, nextOf, openAt, prevOf } = await import("../src/setupSteps.js");
   const ids = (st, v) => navMoves(st, v).map((m) => m.id + (m.disabled ? "-" : ""));
@@ -54,7 +63,8 @@ test("every step has Back and Next; Back greys on the first; Next waits for the 
   assert.deepEqual(ids(READING, "mail"), ["back", "next"]);
   assert.deepEqual(ids(READING, "about"), ["back", "next-"]);
   // no Walk me through my tasks in setup: it is the day's move once setup is finished (the owner, 2026-10-15)
-  assert.deepEqual(ids(READY, "other"), ["back"], "off Setup complete: Back is the way there");
+  // ...off Setup complete, where nothing has to be done, Next is there at once: Developer mode had Back alone, and no way to be done with it (2026-12-31)
+  assert.deepEqual(ids(READY, "other"), ["back", "next"]); assert.deepEqual(ids(READY, "dev"), ["back", "next"]); assert.equal(nextOf("dev", READY), "done");
   assert.deepEqual(ids(READY, "done"), ["back"]); assert.equal(prevOf("done", READY), "about");
   // ...and reopened, no "Back to my day" on every step (the owner, 2026-11-03), and it opens where the AI or the mailbox is changed
   assert.deepEqual(ids(FINISHED, "mail"), ["back", "next"]);

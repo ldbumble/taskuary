@@ -46,6 +46,7 @@ import BrowserPane from "./BrowserPane.jsx";
 import { WAITING_META, waitingIn } from "./waitingMeta.js";
 import { browseSummary, CATALOGUE, NOT_SET_UP, PRESETS, cardState, cardStatus, dataStatus, reportUses, CONNECTED, connectedFirst, describe, neverSetUp, sectionName, matchCards, onceEach, oneCardPerSystem, oneCardPerType, oneOf, placedCard, cardNameFor, plannedFor, presetBody, presetOf, presetsLeft, repliesOf, repliesOn, waysOf } from "./connectorCatalog.js";
 import { lineOf } from "./connectorLines.js";
+import { FREE_KEY, KEY_AT } from "./aiShelf.js";
 import { settingsOf } from "./actionCard.js";
 import { isPollField, pollSecondsField } from "./pollFields.js";
 import { githubInboundValue } from "./githubInbound.js";
@@ -75,7 +76,7 @@ import { PEOPLE_MISSING } from "./peopleSearch.js";
 import ReasonPanel from "./ReasonNetwork.jsx";
 import { DESKTOP_HOW } from "./newTask.js";
 import SetupWithAi from "./SetupWithAi.jsx";
-import { CopyValue } from "./CopyCorner.jsx";
+import { CopyButton, CopyValue } from "./CopyCorner.jsx";
 import { guideName, stepParts } from "./guideValues.js";
 import { READ_META, READ_TYPES } from "./apiReads.js";
 import { cardKind, MAIL_CARDS } from "./connectSetup.js";
@@ -148,8 +149,8 @@ const META = {
       "Find the owner's UPN yourself when you can: on a domain-joined Windows machine run `whoami /upn`; otherwise ask - it is usually their work email. Add it with POST {base}/api/sources{hdr} and JSON {\"Channel\": \"teams\", \"Address\": \"<upn>\", \"ConnectorId\": {cid}, \"Active\": true}.",
       "Run Test (POST {base}/api/connectors/{cid}/test{hdr}). A 403 naming Chat.Read.All means the tenant has not been granted the protected API - report that as the blocker, it is not something to retry. Otherwise turn the connector on and say SETUP DONE."] },
   slack: { group: "Messaging", channel: "slack", srcLabel: "Channel IDs", srcPh: "C0123456789",
-    fields: [pollSecondsField("slack")], secretLabel: "bot token (xoxb-…)",
-    desc: "Ingest Slack channels with a bot token - messages come in and are sorted like everything else that comes in.",
+    fields: [pollSecondsField("slack")], secretLabel: "Slack bot token (a code that starts with xoxb-)",
+    desc: "Brings in the Slack channels you pick, with a code Slack gives you, called a bot token.",
     howto: ["Create a Slack app (api.slack.com/apps) → OAuth & Permissions → bot token scopes: channels:history, channels:read.",
       "Install the app to your workspace and invite the bot to the channels to ingest (/invite @yourbot).",
       "Paste the xoxb- bot token under Credentials (write-only).",
@@ -2215,7 +2216,7 @@ export const connCardOf = (c, sources, go, plain = false) => {
   const [state, said] = plain ? plainState(c) : [litOf(c), status];
   // the product's own logo wins over the channel glyph: five AI cards sharing one sparkle,
   // or Jira and Linear both wearing 'boards', tells you nothing about which is which
-  return { ...describe({ desc: said }, !plain && neverSetUp(c, srcs?.length) && lineOf(c.Type)), key: `c${c.ConnectorId}`, type: c.Type, title: c.Name, state, plain,
+  return { ...describe({ desc: said }, neverSetUp(c, srcs?.length) && lineOf(c.Type)), key: `c${c.ConnectorId}`, type: c.Type, title: c.Name, state, plain,
     channel: hasLogo(c.Type) ? c.Type : (m.channel || c.Type),
     haystack: `${c.Name} ${c.Type} ${m.desc || ""} ${(m.howto || []).join(" ")}`, go };
 };
@@ -3060,7 +3061,8 @@ function MacPermissions({ conn, test, busy, runTest }) {
 
 /* ── channel / AI connector detail: setup wizard + sources ─────────────── */
 // what the SIMPLE card asks for (the first run): the address and the server, never the optional calendar or TLS fields
-const SIMPLE_FIELDS = { gmail: ["address"], imap: ["address", "imap_host"] };
+// ...`last`, the boxes that stand after the password: an address and a password are his to know, the mail server is somebody else's (2026-12-31)
+const SIMPLE_FIELDS = { gmail: ["address"], imap: ["address", "imap_host"] }, SIMPLE_LAST = ["imap_host"];
 const KEYLESS_AI = ["ollama"];
 export const MAIL_READS = "Reads your inbox and sent mail. Never sends without you.";
 // a box the card runs without: it says optional, or what blank means, or its default - and never "required"
@@ -3069,12 +3071,28 @@ const SECRET_HELP = "Kept on this computer and never shown again.";      // firs
 // the simple card's one hint under the password, in words a first-time owner has: the full card's Guide says "under Credentials"
 // and "the imap->smtp pattern", which this screen has neither of (a fresh-home run, 2026-10-15)
 const SIMPLE_HINT = {
-  gmail: <>Not your normal password: Google makes a 16-letter App Password at{" "}
-    <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">myaccount.google.com/apppasswords</a>
-    {" "}- 2-Step Verification has to be on first.</>,
+  gmail: "The 16 letters from step 3. Not your normal Gmail password.",
   imap: "Usually your normal email password. Yahoo and iCloud want an app password from their account page instead.",
   hipaa_ai: "The code is yours alone - usage is counted against it.",
 };
+// Google's App Password, a step at a time, its page one press away (2026-12-31: it was one small line of a hint)
+const GmailSteps = () => (
+  <Box data-tq-gmail-steps="" sx={{ display: "flex", flexDirection: "column", gap: 1.5, alignItems: "flex-start" }}>
+    <Box component="ol" sx={{ m: 0, pl: 2.5, color: INK, fontSize: 14, lineHeight: 1.6, "& li": { mb: 0.5 }, "& a": { color: "var(--tq-link, #41525f)" } }}>
+      <li>Google asks for 2-Step Verification first. If yours is off, <a href="https://myaccount.google.com/signinoptions/twosv" target="_blank" rel="noreferrer">turn it on</a>.</li>
+      <li>Open Google's App Passwords page, type Taskuary as the name, and press Create.</li>
+      <li>Google shows 16 letters. Copy them and paste them below.</li>
+    </Box>
+    <Button variant="outlined" component="a" href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer" endIcon={<OpenInNewIcon sx={{ fontSize: 14 }} />}>Open Google's page</Button>
+  </Box>
+);
+// what a key is, for who has never had one: what it costs and where it comes from (aiShelf.KEY_AT)
+const KeyLine = ({ type }) => (
+  <Typography data-tq-key-line="" sx={{ fontSize: 14, color: INK, "& a": { color: "var(--tq-link, #41525f)" } }}>
+    A key is a long code that lets Taskuary use this AI. {FREE_KEY.includes(type) ? "Getting one is free." : "It is not part of a monthly plan: you or your company pay for what is used."}{" "}
+    {KEY_AT[type] && <>Get one at <a href={`https://${KEY_AT[type]}`} target="_blank" rel="noreferrer">{KEY_AT[type]}</a>, then paste it here.</>}
+  </Typography>
+);
 
 // a card made from a mailbox preset reads the provider's own steps over the IMAP card's (connectorCatalog.presetOf)
 const metaOf = (conn) => { const p = presetOf(conn), m = META[conn.Type];
@@ -3142,8 +3160,9 @@ export function ConnectionCard({ conn, sources, byType, inline = false, ...p }) 
 }
 
 // boxes two a row, the odd one the whole row: a card's both edges are kept however many it asks for
+const PLAIN_STEP = { Credentials: "Sign-in details", Test: "Check it works", Enable: "Turn it on" };       // ...the stepper's own names, in setup's words
 const PAIRS = { display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))" }, gap: 1.5, alignItems: "start", "& > :last-child:nth-child(odd)": { gridColumn: "1 / -1" } };
-export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, onBack: leave, onCreated, onNavigate, simple = false, embedded = false, problem = "", onConnected, chatsAsk = null }) {
+export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, onBack: leave, onCreated, onNavigate, simple = false, embedded = false, problem = "", onProblem = null, onConnected, chatsAsk = null }) {
   // EVERY FIELD SAVES ITSELF (ConnectorDraft.jsx): every control below draws from the draft and stages into it, and the draft saves it
   const draft = useCardDraft(savedConn, savedSources, reload);
   const { conn, sources } = draft;
@@ -3398,7 +3417,7 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
     // Microsoft is one sign-in, nothing to type; an AI card's key becomes the AI (firstrun.choose_key) - the same card either way
     if (conn.Type === "outlook") return (
       <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
-        <MsSignIn conn={conn} cfg={cfg} setCfg={setCfg} reload={reload} onSignedIn={onConnected} problem={problem} plain />
+        <MsSignIn conn={conn} cfg={cfg} setCfg={setCfg} reload={reload} onSignedIn={onConnected} problem={problem} onProblem={onProblem} plain />
         {foot}
       </Box>
     );
@@ -3411,23 +3430,31 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
       .filter((k) => !isAI || ((k !== "model" || keyless) && (k !== "base_url" || conn.Type === "hipaa_ai")));
     const ready = isAI ? (keyless ? !!(cfg.model || "").trim() : !!secret.trim()) && !needsGateway(conn, cfg)
       && (!listed || !!(cfg.model || "").trim()) : !!(cfg.address || "").trim() && !!secret.trim();
+    // ...what went wrong is the page's to say where it asks for it (`onProblem`, setup: under its heading, once), else the card's own line
+    const failed = (detail) => (onProblem ? onProblem(detail) : setTest({ ok: false, detail }));
     const connect = async () => {
-      setBusy("save"); setTest(null);
+      setBusy("save"); setTest(null); onProblem?.("", true);
       try {
         const { data } = isAI
           ? await api.post("/api/setup/first-run/key", { type: conn.Type, key: secret, cid: conn.ConnectorId, config: cfg }, { timeout: 200000 })
           : await api.post("/api/setup/first-run/mail",
             { type: conn.Type, cid: conn.ConnectorId, address: cfg.address || "", password: secret, host: cfg.imap_host || "" }, { timeout: 90000 });
         // a key that works but waits on its model is not a failure: the list and its heading say what is next
-        setTest(data.models ? null : { ok: data.ok, detail: data.why });
+        onProblem?.("");
+        if (data.ok) setTest({ ok: true, detail: data.why }); else if (!data.models) failed(data.why);
         if (data.models) { setListed(data.models); if (data.models.length === 1) setCfg((c) => ({ ...c, model: data.models[0] })); }
         // refused, the first run reads its state again so the Advisor's line says why at once - not at the next poll (2026-10-19)
         if (data.ok) { setSecret(""); onConnected?.(data); } else reload?.();
-      } catch (e) { setTest({ ok: false, detail: `${e?.response?.data?.detail || e?.message || "That didn't work."} Press Connect to try again.` }); }
+      } catch (e) { failed(`${e?.response?.data?.detail || e?.message || "That didn't work."} Press Connect to try again.`); }
       setBusy("");
     };
     // white is the box's, not its hint's: on the root it drew a white band under every field; the hint's link in the app's ink
     const boxSx = { "& .MuiInputBase-root": { bgcolor: "var(--tq-panel, #fff)" }, "& .MuiFormHelperText-root": { mx: 0 }, "& .MuiFormHelperText-root a": { color: "var(--tq-link, #41525f)" } };
+    const at_ = /@([^@\s]+\.[^@\s]+)$/.exec((cfg.address || "").trim())?.[1];       // ...left empty, firstrun.connect_mail tries the usual name for that address
+    const boxes_ = m.fields.filter(([, key]) => keep.includes(key)).map((f) => (f[1] !== "imap_host" ? f
+      : ["Mail server - your provider or IT person has this", "imap_host", "", `Leave it empty and Taskuary tries ${at_ ? `imap.${at_}` : "the usual one for your address"} first.`]));
+    const box = ([label, key, ph, helper]) => <TextField key={key} size="small" label={label} placeholder={ph || ""} value={cfg[key] || ""} sx={boxSx}
+      helperText={helper} onChange={(e) => setCfg({ ...cfg, [key]: e.target.value })} />;
     return (
       <Box data-tq-simple-mail={conn.Type} sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
         {conn.Type === "hipaa_ai" && <GatewayDiagnostics cfg={cfg} setCfg={setCfg} />}
@@ -3435,13 +3462,13 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
           <Typography variant="body2" sx={{ color: "var(--tq-danger, #6b2733)", fontWeight: 600 }}>
             That is a Microsoft mailbox - use the Microsoft 365 / Outlook card instead.</Typography>
         )}
+        {conn.Type === "gmail" && <GmailSteps />}
+        {isAI && m.secretLabel === "API key" && !keyless && <KeyLine type={conn.Type} />}
         <Box sx={PAIRS}>
-        {m.fields.filter(([, key]) => keep.includes(key)).map(([label, key, ph, helper]) => (
-          <TextField key={key} size="small" label={label} placeholder={ph || ""} value={cfg[key] || ""} sx={boxSx}
-            helperText={helper} onChange={(e) => setCfg({ ...cfg, [key]: e.target.value })} />
-        ))}
+        {boxes_.filter(([, key]) => !SIMPLE_LAST.includes(key)).map(box)}
         {m.secretLabel && <TextField size="small" type="password" label={conn.Type === "gmail" ? "App Password" : m.secretLabel} value={secret} sx={boxSx}
-          onChange={(e) => setSecret(e.target.value)} helperText={SIMPLE_HINT[conn.Type] || (isAI ? (m.howto || [])[0] : (m.howto || [])[1]) || ""} />}
+          onChange={(e) => setSecret(e.target.value)} helperText={SIMPLE_HINT[conn.Type] || (KEY_AT[conn.Type] ? "" : isAI ? (m.howto || [])[0] : (m.howto || [])[1]) || ""} />}
+        {boxes_.filter(([, key]) => SIMPLE_LAST.includes(key)).map(box)}
         {listed && <TextField select required size="small" label="Model" value={cfg.model || ""} sx={boxSx} data-tq-pick-model=""
           onChange={(e) => setCfg({ ...cfg, model: e.target.value })} helperText="The models your key lists - pick the one it should run.">
           {listed.map((x) => <MenuItem key={x} value={x} sx={{ fontSize: 13 }}>{x}</MenuItem>)}</TextField>}
@@ -3451,9 +3478,9 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
             {busy === "save" ? <CircularProgress size={14} sx={{ color: "#fff" }} /> : "Connect"}</Button>
           {/* the check says what it is doing and how long it takes: an empty grey spinner read as stuck (the UI audit, 2026-10-21) */}
           {busy === "save" && <Typography variant="body2" data-tq-checking="" sx={{ color: DIM }}>
-            {isAI ? "Checking your key works - it sorts one test email, a minute or two…" : "Signing in to your mailbox - a minute or so…"}</Typography>}
+            {isAI ? "Checking your key works - it sorts one test email, a minute or two. It is all right to wait." : "Signing in to your mailbox - a minute or so. It is all right to wait."}</Typography>}
         </Box>
-        <TestLine test={test || (problem && busy !== "save" ? { ok: false, detail: problem } : null)} mt={0} />
+        <TestLine test={test || (problem && !onProblem && busy !== "save" ? { ok: false, detail: problem } : null)} mt={0} />
         {foot}
       </Box>
     );
@@ -3463,6 +3490,9 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
     {/* a box left saves what its typing was waiting to save */}
     <Box sx={{ maxWidth: 980, mx: "auto" }} onBlur={draft.flush}>
       {note}
+      {/* IN SETUP it opens on what it is for and whose job it may be (2026-12-31: "Ingest Slack channels with a bot token" to somebody who has never made one) */}
+      {embedded && <Typography data-tq-setup-whose="" sx={{ fontSize: 14, color: INK, mb: 2 }}>The steps below are for whoever looks
+        after {conn.Name} at your company, and it may take them a few minutes. If that isn't you, press Show all and start with your email - you can add {conn.Name} later.</Typography>}
       {!embedded && <Crumb section="Connections" onBack={onBack} title={conn.Name} />}<AccountProfile conn={conn} reload={reload} />
       <ConnectorIdentity conn={conn} reload={reload} onCreated={onCreated} />
       {MS_ACCESS.includes(conn.Type) && <MsAccess conn={conn} />}
@@ -3482,7 +3512,7 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
       </GoogleCalendar>}
       {conn.Type === "gmail" && <GoogleFiles conn={conn} cfg={cfg} reload={reload} />}
       {conn.Type === "whatsapp" && <Box sx={{ mb: 2 }}><WaPair conn={conn} reload={reload} onStatus={setWaSt} onTurnedAway={openPicker} /></Box>}
-      <Typography variant="body2" sx={{ color: DIM, mb: 1.5 }}>{m.desc}</Typography>
+      {!embedded && <Typography variant="body2" sx={{ color: DIM, mb: 1.5 }}>{m.desc}</Typography>}
       <UnderTabs tabs={conn.Type === "whatsapp" ? ["Setup", "Guide"] : ["Setup", "Guide", "Agent"]} value={tab} onChange={setTab} />
       {tab === "Agent" && <AgentTab steps={m.agent} conn={conn} />}
       {tab === "Setup" && (
@@ -3490,7 +3520,7 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
           {/* a pick saved on the open step says so by the step's name: only the open step's body is drawn, so it is the pick's */}
           {steps.map((s, i) => (
             <Step key={s.label} completed={s.done}>
-              <StepButton onClick={() => setStep(i)}>{s.label}{i === step && <Tick st={draft.st} />}</StepButton>
+              <StepButton onClick={() => setStep(i)}>{(embedded && PLAIN_STEP[s.label]) || s.label}{i === step && <Tick st={draft.st} />}</StepButton>
               <StepContent>{s.body}</StepContent>
             </Step>
           ))}
@@ -5057,6 +5087,10 @@ const ChatGptSignIn = ({ conn, cfg, reload }) => {
 const NO_REPLY = /AADSTS900971/;
 export const msSays = (d) => NO_REPLY.test(d || "") ? "Microsoft stopped at your organisation's approval step (error AADSTS900971, \"No reply address provided\") - "
   + "ask your IT admin to check the Web redirect URI or grant consent in Microsoft Entra, then sign in again." : d;
+// a reason as setup says it: a sentence. What msauth has no words for comes back as Microsoft's own prose, its code first - told as what Microsoft said
+export const msPlain = (d) => { const s = String(d || "").trim(); if (!s) return "";
+  const m = /^(?:[\w ]+: )?(AADSTS\d+):?\s*([^\r\n]*)/.exec(s);
+  return m ? `Microsoft refused this sign-in. It said: ${m[2].replace(/\.?\s*(Trace ID.*)?$/, "")} (${m[1]}).` : `${s[0].toUpperCase()}${s.slice(1)}${/[.!?]$/.test(s) ? "" : "."}`; };
 const STALL_MS = 90 * 1000;
 // Publisher verification changes the starting choice only for unconfigured cards.
 export const msStartsShared = (conn, cfg) => conn.MsApp === "acropora" ||
@@ -5134,7 +5168,7 @@ const MsAccess = ({ conn }) => {
   );
 };
 // shared with the first-run card on the canvas (FirstRun.jsx) - one Microsoft sign-in, wherever it is drawn
-export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false, problem = "" }) => {
+export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false, problem = "", onProblem = null }) => {
   // {flow, mode: "browser", url} - the default, Microsoft's page in the browser coming back to this server - or {flow, mode: "code",
   // user_code, verification_uri, interval}, the device code the owner asks for when the browser cannot reach Taskuary on localhost
   const [flow, setFlow] = useState(null);
@@ -5142,6 +5176,7 @@ export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false, 
   const [detail, setDetail] = useState("");
   const [busy, setBusy] = useState(false);
   const [adminUrl, setAdminUrl] = useState("");   // the link IT clicks once; shown when Microsoft says "Need admin approval" or on request
+  const [blocked, setBlocked] = useState(false);  // ...said by Microsoft, not only possible
   const [stalled, setStalled] = useState(false);  // a browser sign-in not back in STALL_MS: the tenant likely stopped it on Microsoft's page
   const [files, setFiles] = useState(!!cfg.allow_files);   // Allow saving files: the next sign-in asks for Files.ReadWrite too (FileAccess.jsx)
   useEffect(() => { setFiles(!!cfg.allow_files); }, [cfg.allow_files]);
@@ -5162,6 +5197,13 @@ export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false, 
   const replacingShared = conn.MsApp === "acropora" && !shared;
   const app = replacingShared ? custom : cfg;
   const needsApp = !shared && msNeedsApp(conn, app);
+  // IN SETUP NEITHER APP IS PICKED FOR HIM (2026-12-31: six steps on Microsoft's site were the first thing a newcomer saw): the two choices alone, and what the
+  // picked one needs after it. Every other screen starts on the default (msStartsShared), and so does a card that has an app or a sign-in already
+  const undecided = plain && !!setCfg && choice === null && !!conn.MsAcropora && !conn.MsApp && !conn.HasSecret && !String(cfg.client_id || "").trim();
+  // ...and what went wrong, and whether a sign-in is under way, are the page's to say there (`onProblem`)
+  useEffect(() => { onProblem?.(state !== "error" ? "" : blocked
+    ? `Your company has to allow Taskuary before you can sign in. Send the link below to your IT person. Once they say it is done, press ${btnLabel("try_again")}.` : msPlain(detail), !!flow); },
+    [onProblem, state, detail, flow, blocked]);
   useEffect(() => { setAdminUrl(""); }, [shared, app.client_id, app.tenant_id]);
   // a Teams card signs in the same way for its own account's chats (msauth.TEAMS_SCOPES) - the words say chats, not mail
   const chats = conn.Type === "teams", what = chats ? "chats" : "mail";
@@ -5190,7 +5232,8 @@ export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false, 
         }
         else {
           setState("error"); setDetail(msSays(data.detail || "the sign-in did not complete"));
-          if (data.admin_consent_url) setAdminUrl(data.admin_consent_url); else if (NO_REPLY.test(data.detail || "")) adminLink();
+          setBlocked(!!data.admin_consent_url); if (data.admin_consent_url) setAdminUrl(data.admin_consent_url); else if (NO_REPLY.test(data.detail || "")) adminLink();
+          else if (plain && shared) adminLink(true);
         }
       } catch (e) { if (!alive) return; setFlow(null); setState("error"); setDetail(e?.response?.data?.detail || "the sign-in did not complete"); }
     };
@@ -5206,7 +5249,7 @@ export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false, 
       setFlow({ ...data, at: Date.now() }); reload?.();
       if (data.mode === "browser") window.open(data.url, "_blank", "noopener");
     }
-    catch (e) { setState("error"); setDetail(e?.response?.data?.detail || "could not start the sign-in"); }
+    catch (e) { setState("error"); setDetail(e?.response?.data?.detail || "could not start the sign-in"); if (plain && shared) adminLink(true); }
     setBusy(false);
   };
   // a cancelled round is forgotten on the server too, so a browser tab finished later signs nothing in
@@ -5221,10 +5264,11 @@ export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false, 
     catch (e) { setState("error"); setDetail(e?.response?.data?.detail || "it could not sign out"); }
     reload();
   };
-  const adminLink = async () => {
+  // `quiet`: fetched for a sign-in that failed, whose own reason stands - never replaced by this one's
+  const adminLink = async (quiet = false) => {
     const params = shared ? { acropora: true } : { client_id: app.client_id, tenant_id: app.tenant_id };
     try { const { data } = await api.get(`/api/connectors/${conn.ConnectorId}/ms/adminlink`, { params }); setAdminUrl(data.url); }
-    catch (e) { setState("error"); setDetail(e?.response?.data?.detail || "could not build the approval link"); }
+    catch (e) { if (quiet === true) return; setState("error"); setDetail(e?.response?.data?.detail || "could not build the approval link"); }
   };
   // A CORPORATE TENANT THAT WANTS AN ADMIN'S APPROVAL ends the round on Microsoft's own page ("Need admin approval" -> return
   // without consent -> AADSTS900971 "No reply address provided"): nothing ever comes back here, so the card says it after STALL_MS
@@ -5241,7 +5285,7 @@ export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false, 
       <UndoLine kinds={["signout"]} onRestored={reload} sx={{ mb: 0 }} />
       {/* the first-run card says it for someone who has never heard of a tenant (FirstRun.jsx) */}
       {!(plain && (flow || kept)) && <Typography variant={plain ? "body2" : "caption"} sx={{ color: DIM, lineHeight: 1.5 }}>
-        {plain ? (needsApp ? "Your own app is set up once on Microsoft's site - the steps are below. Then you sign in as usual." : "Press the button and sign in on Microsoft's page as usual. This page finishes by itself.")
+        {plain ? (undecided ? "Microsoft lets Taskuary read your mail through an “app” registered with them. Which one do you want to use?" : needsApp ? "Your own app is set up once on Microsoft's site - the steps are below. Then you sign in as usual." : "Press the button and sign in on Microsoft's page as usual. This page finishes by itself.")
           : chats ? <>Your own work account, your own chats — read here and answered as you, through Microsoft Graph.
         Each Teams card signs in its own account, so a second organisation is a second card.</>
           : <>Your own account, your own mailbox — mail, sending and calendar — with no client secret.</>}
@@ -5268,14 +5312,16 @@ export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false, 
             <Button size="small" onClick={() => { cancel(); start(files, true); }} sx={{ color: DIM }}>Sign in with a code instead</Button>
             <Button size="small" onClick={cancel} sx={{ color: DIM }}>Cancel</Button>
           </Box>
-          {/* a redirect the app does not list is refused ON Microsoft's page - it never comes back here, so the card says it ahead */}
-          <Box component="span" data-tq-ms-redirect-hint="" sx={{ flexBasis: "100%" }}>
-            Microsoft shows error AADSTS50011 instead? Your company's app does not list {MS_REDIRECT} yet - your IT adds it in that app under
-            Authentication → Mobile and desktop applications, then press Sign in again. AADSTS700016: the client or tenant ID on this card is wrong.</Box>
+          {/* a redirect the app does not list is refused ON Microsoft's page - it never comes back here, so the card has it ready, shut: codes read as a fault while nothing
+              was wrong (2026-12-31). Taskuary's own app lists it */}
+          {!shared && <Box component="details" data-tq-ms-redirect-hint="" sx={{ flexBasis: "100%" }}><summary style={{ cursor: "pointer" }}>Does Microsoft's page show an error?</summary>
+            Error AADSTS50011: Your company's app does not list {MS_REDIRECT} yet - your IT adds it in that app under
+            Authentication → Mobile and desktop applications, then press Sign in again. AADSTS700016: the client or tenant ID on this card is wrong.</Box>}
           {stalled && <Box component="span" data-tq-ms-stalled="" sx={{ flexBasis: "100%", color: INK, fontWeight: 600 }}>
-            The sign-in didn't come back. If your company asked for an admin's approval - or Microsoft showed an error like AADSTS900971
+            {plain ? "The sign-in hasn't come back. If Microsoft said it needs your company's approval, send the link below to your IT person. Once they say it is done, press Cancel and sign in again."
+              : <>The sign-in didn't come back. If your company asked for an admin's approval - or Microsoft showed an error like AADSTS900971
             ("No reply address provided") or "Need admin approval" - your IT admin approves Taskuary once with the link below; once they have,
-            Cancel and sign in again. Sign in with a code instead works too.</Box>}
+            Cancel and sign in again. Sign in with a code instead works too.</>}</Box>}
         </Typography>
       ) : flow ? (
         <Box sx={{ display: "flex", flexDirection: "column", gap: 0.75 }}>
@@ -5301,10 +5347,11 @@ export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false, 
             </Typography>
           )}
           {setCfg && (needsApp || legacy || !(signedOut || held)) && <Box sx={{ flexBasis: "100%" }}>
-            {conn.MsAcropora && <Box sx={{ mb: 1.5 }}><Choices label="Microsoft app" mark disabled={busy} value={shared}
-              options={[false, true].map(useShared => [useShared, useShared ? "Use Taskuary’s app" : "Use your own app"])}
+            {conn.MsAcropora && <Box sx={{ mb: undecided ? 0 : 1.5 }}><Choices label="Microsoft app" mark disabled={busy} value={undecided ? null : shared}
+              options={(plain ? [true, false] : [false, true]).map(useShared => [useShared, useShared ? "Use Taskuary’s app" : "Use your own app",
+                plain && (useShared ? "Just sign in. Some companies’ IT has to allow it first." : "Your IT team registers one with Microsoft. It takes about 10 minutes.")])}
               onChange={(v) => { setChoice(v); setAdminUrl(""); setDetail(""); setState(""); }} /></Box>}
-            {shared ? <Typography variant="body2" sx={{ color: DIM }}>
+            {undecided ? null : shared ? <Typography variant="body2" sx={{ color: DIM }}>
               Signing in doesn’t share your {chats ? "Teams chats" : "email"} with us.
               {conn.MsAcropora !== "verified" && " Microsoft hasn’t verified the publisher yet."}
             </Typography> : <MsOwnApp conn={replacingShared ? { ...conn, MsApp: "" } : conn}
@@ -5316,30 +5363,37 @@ export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false, 
               nothing is lost, and I'll catch up on everything that came in.
             </Typography>
           )}
-          {problem && <Typography variant="body2" role="status" data-tq-ms-held="" sx={{ color: INK, fontWeight: 600, flexBasis: "100%" }}>{problem}</Typography>}
+          {problem && !onProblem && <Typography variant="body2" role="status" data-tq-ms-held="" sx={{ color: INK, fontWeight: 600, flexBasis: "100%" }}>{problem}</Typography>}
+          {!undecided && <>
           <Button variant="contained" disableElevation disabled={busy || needsApp} onClick={() => start()}
             title={needsApp ? "Enter your app's Application (client) ID first - the steps are above" : undefined}>
-            {busy ? <CircularProgress size={14} sx={{ color: "#fff" }} /> : signedOut || legacy || held ? "Sign in again" : "Sign in with Microsoft"}</Button>
+            {busy ? <CircularProgress size={14} sx={{ color: "#fff" }} /> : plain && state === "error" ? btnLabel("try_again") : signedOut || legacy || held ? "Sign in again" : "Sign in with Microsoft"}</Button>
           {/* the device code is the second road, never the default: Conditional Access blocks it in many organisations */}
           <Button size="small" disabled={busy || needsApp} onClick={() => start(files, true)} sx={{ color: DIM }}
             title="For a Taskuary on another computer, or one this browser cannot reach: type a code on Microsoft's page instead">Sign in with a code instead</Button>
           {!plain && <AllowFiles checked={files} disabled={busy} hint={MS_FILES_HINT} onChange={setFiles} />}
           {/* the QUESTION is not the button. Asked and answered in one 48-character control, it was
               the widest thing on the card and read as a sentence somebody had made clickable. */}
+          </>}
           {held && <Button size="small" onClick={signout} sx={{ color: DIM }}>Sign out</Button>}
-          {!adminUrl && !signedOut && !held && !needsApp && (
+          {!adminUrl && !signedOut && !held && !needsApp && !undecided && (
             <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
-              <Typography variant="caption" sx={{ color: DIM }}>Does IT have to approve apps?</Typography>
-              <Button size="small" onClick={adminLink} sx={{ color: DIM }}>Get the admin link</Button>
+              <Typography variant="caption" sx={{ color: DIM }}>{plain ? "Does your IT have to allow apps first?" : "Does IT have to approve apps?"}</Typography>
+              <Button size="small" onClick={() => adminLink()} sx={{ color: DIM }}>{plain ? "Get the link for IT" : "Get the admin link"}</Button>
             </Box>
           )}
         </Box>
       )}
-      {detail && !(held && state === "ok") && <Typography variant="body2" sx={{ fontWeight: 600, color: state === "ok" ? "var(--tq-success, #47654a)" : "var(--tq-danger, #6b2733)" }}>
+      {detail && !(held && state === "ok") && !(onProblem && state === "error") && <Typography variant="body2" sx={{ fontWeight: 600, color: state === "ok" ? "var(--tq-success, #47654a)" : "var(--tq-danger, #6b2733)" }}>
         {state === "ok" ? "✓" : "✗"} {detail}</Typography>}
       {adminUrl && !signedIn && (
         <Box sx={{ p: 1.25, border: `1px dashed ${BORDER}`, borderRadius: 1.5, bgcolor: "var(--tq-panel, #fff)", display: "flex", flexDirection: "column", gap: 0.5 }}>
-          <Typography variant="body2" sx={{ fontWeight: 600, color: INK }}>Approval link for your Microsoft 365 admin</Typography>
+          {plain ? <>
+            <Typography sx={{ fontSize: 14, fontWeight: 600, color: INK }}>{blocked ? "Send this link to your IT person" : "Is this a work account? Send this link to your IT person"}</Typography>
+            <Typography sx={{ fontSize: 13, color: DIM }}>{blocked ? "Your company has" : "Some companies have"} to allow Taskuary once before anyone can sign in. Your IT person opens the link, signs in and presses Accept. If the page
+              after that says it can't connect, that is expected. When they say it is done, press {btnLabel("try_again")}.</Typography>
+            <Box><CopyButton value={adminUrl} /></Box>
+          </> : <><Typography variant="body2" sx={{ fontWeight: 600, color: INK }}>Approval link for your Microsoft 365 admin</Typography>
           <Typography variant="caption" sx={{ color: DIM, lineHeight: 1.5 }}>
             Forward this to whoever runs your Microsoft 365. They open the link, sign in, and click Accept - once, for everyone in your
             organisation. If the page after Accept says it can't connect, that's expected: the approval is done. Grant admin consent on the
@@ -5348,7 +5402,7 @@ export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false, 
           <Typography variant="caption" data-tq-ms-no-reply="" sx={{ color: DIM, lineHeight: 1.5 }}>
             For AADSTS900971, ask the app administrator to check the Web redirect URI (http://localhost/api/ms/callback)
             or grant consent in Microsoft Entra under API permissions.
-          </Typography>
+          </Typography></>}
           <Box sx={{ display: "flex", gap: 0.5, alignItems: "center" }}>
             <CopyValue value={adminUrl} label="Copy the link" style={{ flex: 1, minWidth: 0 }}><Typography component="span" sx={{ ...mono, fontSize: 11, color: INK, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{adminUrl}</Typography></CopyValue>
             <IconButton size="small" component="a" href={adminUrl} target="_blank" rel="noreferrer" title="open it (if you are the admin)"><OpenInNewIcon sx={{ fontSize: 15 }} /></IconButton>

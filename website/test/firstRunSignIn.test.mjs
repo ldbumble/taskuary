@@ -23,7 +23,7 @@ test("the card being checked, or the one whose fix is open, stands alone - unles
 test("while the sandbox is being set up no other AI is picked: the check after it would undo that pick and end its sign-in", () => {
   const src = fs.readFileSync(new URL("../src/FirstRun.jsx", import.meta.url), "utf8");
   assert.match(src, /const held = !!busy \|\| walling \|\| !!st\?\.checking;/);
-  for (const way of ["go: held ? undefined : () => { setPane(null); pick(ai); }", "go: held || planOn ? undefined", 'onAll={k !== "ai" ? (open ? shutCard : null) : held ? null', "!held && !signing"])
+  for (const way of ["go: held ? undefined : () => { setPane(null); pick(ai); }", "go: held || planOn ? undefined", 'onAll={k !== "ai" ? (open ? shutCard : null) : held || noWay ? null', "!held && !signing"])
     assert.ok(src.includes(way), way);
 });
 

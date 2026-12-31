@@ -10,7 +10,8 @@ import { DIM, INK } from "./theme.jsx";
 
 const COLORS = ["#4f6d5a", "#c08a3e", "#8a5a83", "#4a6a8a", "#b5523b", "#d8b45a"];
 
-function Confetti() {
+// OVER THE WHOLE WINDOW, AND NEVER OVER THE WORDS (2026-12-31: it fell across the line and was cut off at the box's edge): a piece is not drawn where `keep`, what is read and pressed, stands
+function Confetti({ keep }) {
   const ref = useRef(null);
   useEffect(() => {
     const c = ref.current;
@@ -24,11 +25,15 @@ function Confetti() {
     let id, until = performance.now() + 4500;
     const tick = (t) => {
       ctx.clearRect(0, 0, W(), H());
+      const boxes = [...(keep.current?.children || []), ...document.querySelectorAll(".tq-setup-dock .tq-ab")].filter((e) => e !== c).map((e) => e.getBoundingClientRect()), m = 14;
+      const top = document.querySelector("[data-tq-setup-steps]")?.getBoundingClientRect().bottom || 0;          // ...and under the steps' own names
+      const clear = (x, y) => y > top + 8 && boxes.every((k) => x < k.left - m || x > k.right + m || y < k.top - m || y > k.bottom + m);
       let live = 0;
       for (const b of bits) {
         b.x += b.vx + Math.sin(b.a) * 0.6; b.y += b.vy; b.a += b.va;
         if (b.y > H() && t < until) { b.y = -10; b.x = r() * W(); }   // it keeps falling for a few seconds, then lets the last ones land
         if (b.y <= H()) live += 1;
+        if (!clear(b.x / px, b.y / px)) continue;
         ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.a); ctx.fillStyle = b.col; ctx.fillRect(-b.w / 2, -b.h / 2, b.w, b.h); ctx.restore();
       }
       if (live) id = requestAnimationFrame(tick);
@@ -38,7 +43,7 @@ function Confetti() {
     return () => { cancelAnimationFrame(id); window.removeEventListener("resize", fit); };
   }, []);
   return <canvas ref={ref} data-tq-confetti="" aria-hidden="true"
-    style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none", zIndex: 0 }} />;
+    style={{ position: "fixed", inset: 0, width: "100%", height: "100%", pointerEvents: "none", zIndex: 0 }} />;
 }
 
 // `aiError`: the AI failing on the real mail. Then it is not complete: "reading and sorting your mail" with a big Go to my day stood over
@@ -50,6 +55,7 @@ function Confetti() {
 // `complete`: false when he left Is this you? to be answered later - then it is not called complete
 const over = { position: "relative", zIndex: 1 };
 export default function SetupDone({ onDay, onMore, onTask, task, complete = true, more = [], again = false, aiError = "", onChangeAi }) {
+  const keep = useRef(null);
   if (aiError) return (
     <Box data-tq-setup-done="ai-error" sx={{ minHeight: "56vh", display: "flex", flexDirection: "column", alignItems: "center",
       justifyContent: "center", gap: 2, textAlign: "center", px: 2 }}>
@@ -63,9 +69,9 @@ export default function SetupDone({ onDay, onMore, onTask, task, complete = true
   const has = !again && !!task?.tid, said = has ? saidOf(task) : null;
   if (!again && !task) return <Box data-tq-setup-done="reading" sx={{ minHeight: "56vh" }} />;
   return (
-    <Box data-tq-setup-done="" sx={{ position: "relative", minHeight: "56vh", display: "flex", flexDirection: "column", alignItems: "center",
+    <Box ref={keep} data-tq-setup-done="" sx={{ position: "relative", minHeight: "56vh", display: "flex", flexDirection: "column", alignItems: "center",
       justifyContent: "center", gap: has ? 1.75 : 2, textAlign: "center", px: { xs: 0, sm: 2 } }}>
-      {!again && complete && <Confetti />}
+      {!again && complete && <Confetti keep={keep} />}
       <Box sx={{ ...over, px: 1 }}>
         {has && complete && <Typography sx={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 0.5, fontSize: 13, fontWeight: 600, color: "var(--tq-success, #47654a)", mb: 0.75 }}>
           <CheckIcon sx={{ fontSize: 15 }} />Setup complete</Typography>}

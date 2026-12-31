@@ -3,6 +3,7 @@
 // of its own: it sits over the block's corner. `text` is a string or a function read at the press (a code block's own text).
 // CopyValue is the same press beside a value written inline.
 import React, { useEffect, useState } from "react";
+import { Button } from "@mui/material";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import DoneIcon from "@mui/icons-material/DoneRounded";
 import { label as btn } from "./buttons.js";
@@ -20,6 +21,12 @@ const useCopy = (text) => {
   };
   return [done, press];
 };
+
+// ...and as a button of its own, where copying it is the thing to do
+export function CopyButton({ value, ...p }) {
+  const [done, press] = useCopy(value);
+  return <Button variant="outlined" data-tq-copy="" onClick={press} {...p}>{done ? btn("copy", "done") : btn("copy")}</Button>;
+}
 
 export function CopyBlock({ text, children }) {
   return <div className="tq-copy-host tq-code-block">{children}<CopyCorner text={text} /></div>;

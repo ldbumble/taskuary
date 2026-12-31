@@ -8,7 +8,7 @@ export default function StepHead({ title, line = "", bad = false, room = false, 
   return (
     <Box data-tq-setup-head="" sx={{ display: "flex", flexDirection: "column", gap: 0.75 }}>
       {title && <Typography component="h2" sx={{ fontSize: 22, lineHeight: 1.3, fontWeight: 600, letterSpacing: -0.3, color: INK, m: 0 }}>{title}</Typography>}
-      {(line || room) && <Typography role="status" data-tq-setup-line="" sx={{ fontSize: 14, lineHeight: "21px", minHeight: room ? { xs: 63, sm: 42, md: 21 } : 0, color: bad ? "var(--tq-danger, #9b2c2c)" : DIM }}>{line}</Typography>}
+      {(line || room) && <Typography role="status" data-tq-setup-line="" sx={{ fontSize: 14, lineHeight: "21px", minHeight: room ? { xs: 63, sm: 42 } : 0, color: bad ? "var(--tq-danger, #9b2c2c)" : DIM }}>{line}</Typography>}
       {children}
     </Box>
   );

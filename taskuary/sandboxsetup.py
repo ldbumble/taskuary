@@ -307,7 +307,7 @@ def _elevate(args) -> str:
     from subprocess import list2cmdline
     e = SEI(cbSize=ctypes.sizeof(SEI), fMask=0x40, lpVerb='runas', lpFile=sys.executable, lpParameters=list2cmdline(args), nShow=0)
     if not ctypes.windll.shell32.ShellExecuteExW(ctypes.byref(e)):
-        return 'the admin prompt was declined' if ctypes.GetLastError() == 1223 else f'the setup could not start ({ctypes.FormatError()})'
+        return 'the permission Windows asked for was not given' if ctypes.GetLastError() == 1223 else f'the setup could not start ({ctypes.FormatError()})'
     k, rc = ctypes.windll.kernel32, w.DWORD()
     k.WaitForSingleObject(e.hProcess, 0xFFFFFFFF); k.GetExitCodeProcess(e.hProcess, ctypes.byref(rc)); k.CloseHandle(e.hProcess)
     return '' if rc.value == 0 else f'the setup stopped with code {rc.value}'

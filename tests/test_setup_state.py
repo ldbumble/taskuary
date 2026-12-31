@@ -102,8 +102,8 @@ def _rows(**st): return {r['key']: r for r in firstrun.rail(st)['rail']}
 def test_the_rail_says_what_is_done_and_what_waits():
     ai = _rows(step='ai')
     assert not ai['ai']['done'] and ai['ai']['open']
-    assert not ai['mail']['open'] and ai['mail']['sub'] == 'waits - pick an AI that works first'
-    assert not ai['about']['open'] and ai['about']['sub'] == 'waits - connect your main source first'
+    assert not ai['mail']['open'] and ai['mail']['sub'] == ''
+    assert not ai['about']['open'] and (ai['about']['sub'], ai['about']['need']) == ('', 'say it is you first'), 'a step not open yet says nothing under its name'
     assert ai['other']['open'], 'the optional ones never wait'
     reading = _rows(step='reading', about_done=False, brain={'name': 'Claude'}, empty=True)
     assert reading['ai']['sub'] == 'Claude' and reading['mail']['sub'] == 'connected - nothing new yet' and reading['about']['open']
@@ -114,6 +114,15 @@ def test_the_rail_says_what_is_done_and_what_waits():
     assert _rows(step='reading', about_done=False)['finish']['sub'] == 'after AI, your main source and your answers'
     assert _rows(step='reading', about_done=True)['finish']['sub'].startswith('ready')
     assert (_rows(more_connected=0, step='done')['other']['done'], _rows(more_connected=3, step='done')['other']['sub']) == (False, '3 connected')
+
+
+def test_setup_says_the_sandbox_in_words_a_newcomer_has():
+    from taskuary import sandbox, sandboxsetup
+    def line(**card):
+        with mock.patch.object(sandbox, 'on', lambda: True), mock.patch.object(sandboxsetup, 'card', return_value={'walled': False, 'press': '', 'line': '', **card}): return firstrun.wall()['line']
+    assert line(press='Set up', line=sandbox.NOT_YET) == 'not set up yet' and line(walled=True, line='agents are walled in') == 'set up'
+    assert line(press='Set up', line="the agents' user cannot sign on") == "the agents' user cannot sign on", 'a real reason is kept'
+    with mock.patch.dict(sandbox.BUILD, {'of': 9, 'left': 6}): assert line(building=True, line='the wall is still going') == 'Taskuary is still locking your folders away from your AI (3 of 9 done)'
 
 
 def test_the_rail_says_where_setup_opens_and_what_is_left():

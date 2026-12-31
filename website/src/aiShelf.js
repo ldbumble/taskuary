@@ -9,11 +9,25 @@ export const SETUP_AI = AI_SHELF.filter((t) => !["chatgpt", "typesafe", "subq"].
 // The organisation's AI card (HIPAA AI) cannot connect without its gateway's address unless this build ships one (the server's
 // GatewayBuiltIn): the address came with the access code, and a card that asked only for the code could never connect (2026-10-20)
 export const needsGateway = (conn, cfg) => conn?.Type === "hipaa_ai" && !conn.GatewayBuiltIn && !String(cfg?.base_url || "").trim();
+// SETUP'S FIRST SHELF IS WHAT ONE SIGNS IN TO, by the names people know; what takes a key has a shelf of its own after it (2026-12-31: a newcomer met "Anthropic
+// API" and "Azure OpenAI" before Claude). What is on this computer already leads, one this computer cannot have comes last - an order, never a pick: none is lit
+const SIGN_IN = ["cli-claude", "chatgpt", "cli-codex", "cli-gemini"], KNOWN = [...SIGN_IN, "cli-*", "hipaa_ai"];
+export const signInOrder = (cards) => {
+  const at = (c) => { const k = c.type || c.key, i = KNOWN.indexOf(k); return i < 0 ? KNOWN.indexOf("cli-*") : i; }, tier = (c) => (c.here ? 0 : c.cannot ? 2 : 1);
+  return [...cards].sort((a, b) => tier(a) - tier(b) || at(a) - at(b));
+};
+export const KEY_SHELF = SETUP_AI.filter((t) => t !== "hipaa_ai");
+// where each provider hands out its key, and the ones that ask no payment for one; Azure, Vertex and Bedrock keys come from the company's own cloud account
+export const KEY_AT = { anthropic: "console.anthropic.com", openai: "platform.openai.com", openrouter: "openrouter.ai", meta: "dev.meta.ai", groq: "console.groq.com",
+  cerebras: "cloud.cerebras.ai", gemini: "aistudio.google.com", deepseek: "platform.deepseek.com", mistral: "console.mistral.ai", together: "api.together.xyz",
+  xai: "console.x.ai", cohere: "dashboard.cohere.com", perplexity: "perplexity.ai", fireworks_ai: "app.fireworks.ai", nvidia_nim: "build.nvidia.com",
+  sambanova: "cloud.sambanova.ai", deepinfra: "deepinfra.com", novita: "novita.ai", hyperbolic: "app.hyperbolic.ai" };
+export const FREE_KEY = ["groq", "cerebras", "gemini"];
 // WHAT EACH KEY CARD IS, in one line under its state on Setup's shelf: HIPAA AI, Anthropic API, OpenAI API, Azure OpenAI… all said
 // only "Not set up", while the coding-tool cards beside them explained themselves (the setup sweep, 2026-10-28)
 export const AI_WHY = {
-  hipaa_ai: "your organisation's AI, from an access code", anthropic: "pay-as-you-go key from console.anthropic.com",
-  openai: "pay-as-you-go key from platform.openai.com", azure_openai: "your company's Azure deployment - endpoint and key",
+  hipaa_ai: "For health care staff whose organisation gave them an access code", anthropic: "pay-as-you-go key from console.anthropic.com",
+  openai: "pay-as-you-go key from platform.openai.com", azure_openai: "your company's Azure account - address and key",
   vertex_ai: "Gemini through Google Cloud - project and key", openrouter: "one key for many models, from openrouter.ai",
   meta: "Meta's models, key from dev.meta.ai", ollama: "free models on this computer - no key needed",
   groq: "fast open models, free key from console.groq.com", cerebras: "fast open models, free key from cloud.cerebras.ai",

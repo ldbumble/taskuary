@@ -893,12 +893,13 @@ api.get("/api/settings").then(({ data }) => loadTz(data.data || [])).catch(() =>
 // not the same size. it annoys me to no end"). The picked one is tinted and ringed, never filled: the filled button is the step's one move. `mark`: a dot in a ring
 export const Choices = ({ label, options, value, onChange, disabled = false, mark = false }) => (
   <Box role="group" aria-label={label} data-tq-choices="" sx={{ display: "grid", gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))`, gap: 1.5 }}>
-    {options.map(([v, words]) => { const on = v === value; return (
+    {options.map(([v, words, line]) => { const on = v === value; return (
       <Button key={words} variant="outlined" disabled={disabled} aria-pressed={on} onClick={() => onChange(v)}
-        sx={{ height: 40, minWidth: 0, px: 1, gap: 1, fontSize: 13, transition: "none", color: INK, bgcolor: on ? BRAND.tint : PANEL, borderColor: on ? BRAND.ink : BORDER, boxShadow: on ? `inset 0 0 0 1px ${BRAND.ink}` : "none",
+        sx={{ ...(line ? { minHeight: 64, py: 1.25, flexWrap: "wrap", alignContent: "flex-start" } : { height: 40 }), minWidth: 0, px: 1, gap: 1, fontSize: 13, transition: "none", color: INK, bgcolor: on ? BRAND.tint : PANEL, borderColor: on ? BRAND.ink : BORDER, boxShadow: on ? `inset 0 0 0 1px ${BRAND.ink}` : "none",
           "&:hover": { bgcolor: on ? BRAND.tint : PANEL, borderColor: BRAND.ink } }}>
         {mark && <Box component="span" aria-hidden="true" sx={{ width: 14, height: 14, flexShrink: 0, boxSizing: "border-box", borderRadius: "50%", border: `${on ? 4 : 1}px solid ${on ? BRAND.ink : FAINT}` }} />}
         <Box component="span" sx={{ overflow: "hidden", textOverflow: "ellipsis" }}>{words}</Box>
+        {line && <Box component="span" sx={{ flexBasis: "100%", fontSize: 12.5, lineHeight: 1.4, fontWeight: 400, color: DIM, textWrap: "balance" }}>{line}</Box>}
       </Button>); })}
   </Box>
 );

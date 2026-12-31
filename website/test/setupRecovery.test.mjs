@@ -78,7 +78,8 @@ const open = async (state, conns, gets = {}, posts = {}) => {
   Page.api.post = async (u, b) => { sent.push(u); const a = posts[u]; return { data: (typeof a === "function" ? a(now, b) : a) || {} }; };
   Page.publishFirstRun(state); ends = Page.draw(box); await beat();
   const button = (w) => [...box.querySelectorAll("button")].find((b) => b.textContent.trim() === w);
-  return { box, sent, now, button, press: async (el, ms) => { await Page.act(async () => el.click()); await beat(ms); }, card: (t) => [...box.querySelectorAll("[data-tq-card]")].find((c) => c.textContent.includes(t)) };
+  const type = async (el, words) => { await Page.act(async () => { Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set.call(el, words); el.dispatchEvent(new window.Event("input", { bubbles: true })); }); };
+  return { box, sent, now, button, type, line: () => box.querySelector("[data-tq-setup-line]").textContent, press: async (el, ms) => { await Page.act(async () => el.click()); await beat(ms); }, card: (t) => [...box.querySelectorAll("[data-tq-card]")].find((c) => c.textContent.includes(t)) };
 };
 
 test("a picked card and its setup are one box, and its two app choices one size", async () => {
@@ -86,17 +87,22 @@ test("a picked card and its setup are one box, and its two app choices one size"
   await p.press(p.card("Outlook mail"));
   const one = p.box.querySelectorAll("[data-tq-card]"); assert.equal(one.length, 1);
   assert.ok(one[0].contains(p.box.querySelector("[data-tq-setup-scope]")), "the setup is inside its card, not under it");
+  // NEITHER IS PICKED FOR HIM, and what a pick needs comes after it (2026-12-31: six steps on Microsoft's site were the first thing a newcomer saw)
+  assert.deepEqual([p.box.querySelector("[data-tq-ms-steps]"), p.box.querySelectorAll(".MuiButton-contained").length, p.box.querySelectorAll('[aria-pressed="true"]').length], [null, 0, 0]);
+  assert.equal(p.box.querySelectorAll("[data-tq-setup-lit]").length, 0, "nor lit as if it were");
   const group = p.box.querySelector('[aria-label="Microsoft app"]'), [a, b] = group.children;
   assert.equal(getComputedStyle(group).gridTemplateColumns, "repeat(2, minmax(0, 1fr))");
-  assert.equal(getComputedStyle(a).height, getComputedStyle(b).height); assert.equal(getComputedStyle(a).height, "40px");
-  await p.press(b); assert.equal(b.getAttribute("aria-pressed"), "true");
+  assert.equal(getComputedStyle(a).minHeight, getComputedStyle(b).minHeight);
+  const [mine, own] = ["Taskuary’s app", "your own app"].map((w) => [a, b].find((x) => x.textContent.includes(w)));
+  await p.press(own); assert.ok(p.box.querySelector("[data-tq-ms-steps]")); assert.ok(p.button("Sign in with Microsoft").disabled && !p.button("Sign in with Microsoft").hasAttribute("data-tq-setup-lit"), "greyed, it is not the move");
+  await p.press(mine); assert.equal(p.box.querySelector("[data-tq-ms-steps]"), null); assert.equal(mine.getAttribute("aria-pressed"), "true");
   assert.deepEqual([...one[0].querySelectorAll(".MuiButton-contained")].map((x) => x.textContent), ["Sign in with Microsoft"], "one filled button, the step's move");
 });
 
 test("a mailbox signed in with no mail in it keeps the step: why, once, and signing in again", async () => {
   const p = await open(at("email", { mail_error: HELD }), [SIGNED_IN]);
   assert.equal(p.box.textContent.split(HELD).length - 1, 1);
-  assert.ok(p.card("Outlook mail").textContent.includes(HELD));
+  assert.equal(p.line(), HELD); assert.ok(p.card("Outlook mail"), "under the heading, over its card");
   assert.deepEqual([...p.box.querySelectorAll(".MuiButton-contained")].map((x) => x.textContent), ["Sign in again"]);
   assert.ok(!p.sent.some((u) => u.includes("about/read")), "his mail is not read for Is this you? while the step is held");
   await p.press(p.button("Show all")); assert.ok(p.box.querySelectorAll("[data-tq-card]").length > 1 || p.box.querySelector("[data-tq-setup-grid]"), "and it stays shut once he shuts it");
@@ -108,7 +114,7 @@ test("a sign-in whose CLI ended says it stopped, with one press to start it agai
     { "/api/cli/setup": { sid: "s1" }, "/api/setup/first-run/ai": (now) => ({ ...now.state, ok: false, why: "Claude is not signed in." }) });
   await p.press(p.button("Sign in to Claude"), 2500);
   const said = p.box.querySelector("[data-tq-signin-stopped]"); assert.ok(said, p.box.textContent);
-  assert.match(said.textContent, /The sign-in stopped before it finished\./);
+  assert.match(p.line(), /^The sign-in stopped before it finished\./); assert.equal(p.box.textContent.split("stopped before it finished").length, 2, "said once");
   assert.deepEqual([...p.box.querySelectorAll(".MuiButton-contained")].map((x) => x.textContent), ["Try again"]);
   assert.ok(p.button("Pick a different AI") && p.button("Show details"));
   const n = p.sent.filter((u) => u === "/api/cli/setup").length; await p.press(p.button("Try again"));
@@ -116,7 +122,7 @@ test("a sign-in whose CLI ended says it stopped, with one press to start it agai
 });
 
 test("a sandbox that did not set up is tried again, and names no other AI: every AI's agents run in it", async () => {
-  const fix = { name: "claude", title: "Claude", setup: "claude", fix: "wall", why: "Claude needs the agent sandbox first." };
+  const fix = { name: "claude", title: "Claude", setup: "claude", fix: "wall", why: "One thing first. Press Set up." };
   const p = await open(at("ai", { fix }), [], {}, { "/api/cli/setup/wall": { error: "the admin prompt was declined" } });
   await p.press(p.box.querySelector(".MuiButton-contained"));
   const said = p.box.querySelector("[data-tq-setup-line]").textContent;
@@ -131,4 +137,80 @@ test("an AI this computer cannot have offers another one, never the same press a
   assert.deepEqual(filled(), ["Pick a different AI"]); assert.ok(!p.button("Try again"));
   assert.equal([...p.box.querySelectorAll("button")].filter((b) => b.textContent.trim() === "Pick a different AI").length, 1, "said once");
   await p.press(p.box.querySelector(".MuiButton-contained")); assert.ok(p.card("Claude"), "every AI is on the screen again");
+});
+
+// WHAT WENT WRONG IS SAID ONCE, under the heading, with the way past it (2026-12-31: "Microsoft did not accept that app" over the same button was a loop)
+const WALLED_IN = { "/api/connectors/7/ms/adminlink": { url: "https://login.example/adminconsent" } }, count = (p, w) => p.box.textContent.split(w).length - 1;
+test("Microsoft turning a sign-in down says why once, and hands over the link for IT", async () => {
+  const p = await open(at("email"), [OUTLOOK], WALLED_IN); const post = Page.api.post;
+  Page.api.post = async (u, b) => { if (u.endsWith("/ms/signin")) throw { response: { data: { detail: "AADSTS90999: Something was refused. Trace ID: 1" } } }; return post(u, b); };
+  await p.press(p.card("Outlook mail")); await p.press([...p.box.querySelectorAll("[aria-pressed]")].find((b) => b.textContent.includes("Taskuary’s app"))); await p.press(p.button("Sign in with Microsoft"));
+  assert.equal(p.line(), "Microsoft refused this sign-in. It said: Something was refused (AADSTS90999)."); assert.equal(count(p, "Something was refused"), 1);
+  assert.ok(p.box.querySelector('[data-tq-copy-value="https://login.example/adminconsent"]')); assert.ok(p.button("Try again") && !p.button("Sign in with Microsoft"));
+});
+
+test("a company that has to allow it first: the line says whose move it is, not to press the same button again now", async () => {
+  const p = await open(at("email"), [OUTLOOK], {}, { "/api/connectors/7/ms/signin": { flow: "f", mode: "browser", url: "https://login.example/" },
+    "/api/connectors/7/ms/poll": { status: "error", detail: "your company asked for an admin's approval", admin_consent_url: "https://login.example/adminconsent" } });
+  window.open = () => null;
+  await p.press(p.card("Outlook mail")); await p.press([...p.box.querySelectorAll("[aria-pressed]")].find((b) => b.textContent.includes("Taskuary’s app"))); await p.press(p.button("Sign in with Microsoft"));
+  for (let i = 0; i < 40 && !p.line().includes("IT person"); i++) await Page.act(async () => { await new Promise((r) => setTimeout(r, 100)); });
+  assert.equal(p.line(), "Your company has to allow Taskuary before you can sign in. Send the link below to your IT person. Once they say it is done, press Try again.");
+  assert.ok(p.button("Copy")); assert.equal(count(p, "admin's approval"), 0);
+});
+
+test("while a Microsoft sign-in is under way nothing on the screen reads as a fault", async () => {
+  const p = await open(at("email"), [OUTLOOK], {}, { "/api/connectors/7/ms/signin": { flow: "f", mode: "browser", url: "https://login.example/" }, "/api/connectors/7/ms/poll": { status: "pending" } });
+  window.open = () => null;
+  await p.press(p.card("Outlook mail")); await p.press([...p.box.querySelectorAll("[aria-pressed]")].find((b) => b.textContent.includes("Taskuary’s app"))); await p.press(p.button("Sign in with Microsoft"));
+  assert.match(p.box.textContent, /Finish signing in on Microsoft's page/); assert.doesNotMatch(p.box.textContent, /AADSTS/);
+});
+
+const IMAP = { ConnectorId: 9, Type: "imap", Name: "Any mailbox", ConfigJson: "{}" }, GMAIL = { ConnectorId: 8, Type: "gmail", Name: "Gmail", ConfigJson: "{}" }, SLACK = { ConnectorId: 5, Type: "slack", Name: "Slack", ConfigJson: "{}" };
+test("a mailbox asks for the address and the password before the mail server, and a refusal stands once under the heading", async () => {
+  const why = "Couldn't sign in to alex@northwind.example: the server said no.", p = await open(at("email", { source_types: ["imap"] }), [IMAP], {}, { "/api/setup/first-run/mail": { ok: false, why } });
+  await p.press(p.card("Any mailbox"));
+  const boxes = [...p.box.querySelectorAll("[data-tq-setup-scope] input")], names = boxes.map((i) => p.box.querySelector(`label[for="${i.id}"]`).textContent);
+  assert.match(names.join("|"), /^Email address\|Email password\|Mail server/); assert.doesNotMatch(names.join(), /IMAP|host/i);
+  await p.type(boxes[0], "alex@northwind.example"); assert.match(p.box.textContent, /tries imap\.northwind\.example first/);
+  await p.type(boxes[1], "pw"); assert.ok(!p.button("Connect").disabled, "the server is not asked for"); await p.press(p.button("Connect"));
+  assert.equal(p.line(), why); assert.equal(count(p, why), 1);
+});
+
+test("Gmail's App Password is steps with Google's page one press away; a chat names no button that is not on the screen", async () => {
+  const p = await open(at("email", { source_types: ["gmail", "slack"] }), [GMAIL, SLACK]);
+  assert.doesNotMatch(p.box.textContent, /Not set up/, "a card says what it is for");
+  await p.press(p.card("Gmail")); assert.equal(p.box.querySelectorAll("[data-tq-gmail-steps] li").length, 3);
+  assert.equal([...p.box.querySelectorAll("a.MuiButton-root")].find((a) => a.textContent.includes("Google")).href, "https://myaccount.google.com/apppasswords");
+  await p.press(p.button("Show all")); await p.press(p.card("Slack"));
+  assert.equal(p.line(), "Follow the steps on Slack below."); assert.ok(p.box.querySelector("[data-tq-setup-whose]"));
+});
+
+const KEYED = { ConnectorId: 3, Type: "anthropic", Name: "Anthropic API", ConfigJson: "{}" };
+test("the AI step has a way on for who has none, says what a key is, and its line names the first card", async () => {
+  const p = await open(at("ai"), [KEYED]);
+  assert.match(p.line(), /^Claude is already on this computer/); assert.ok(p.box.querySelector("[data-tq-card]").textContent.includes("Claude")); assert.ok(p.button("Set up later"));
+  assert.deepEqual([...p.box.querySelectorAll("[data-tq-setup-no-ai] a")].map((a) => new URL(a.href).host), ["chatgpt.com", "claude.com"]);
+  await p.press(p.card("Anthropic API")); const line = p.box.querySelector("[data-tq-key-line]");
+  assert.match(line.textContent, /long code/); assert.equal(line.querySelector("a").href, "https://console.anthropic.com/"); assert.ok(!p.button("Connect").hasAttribute("data-tq-setup-lit"));
+});
+
+test("an allowance used up is not a bug to report, and a finished step is not put off", async () => {
+  const fix = { name: "claude", title: "Claude", setup: "claude", fix: "limit", why: "Claude works, but your plan's allowance is used up for now. Try again later, or pick another AI." };
+  let p = await open(at("ai", { fix }), []);
+  assert.ok(p.button("Try again") && p.button("Pick a different AI")); assert.ok(!p.button("Report this bug"));
+  p = await open(at("email"), [OUTLOOK]); await Page.act(async () => window.dispatchEvent(new CustomEvent("tq-setup-go", { detail: "ai" }))); await beat();
+  assert.match(p.line(), /^Your AI is Claude/); assert.ok(!p.button("Set up later"));
+});
+
+// the walk's own video (2026-12-31): built, the step lit a Next for 80 ms and took it away again on Setup complete
+test("the sandbox built, its step reads as at work until Setup complete is up", async () => {
+  const rail = (up) => RAIL.map((key, j) => ({ key, label: key, done: j < 3 || up, open: true, sub: "" }));
+  const left = at("reading", { rail: rail(false), frontier: "wall", ready: true, wall: { walled: false, press: "Set up", line: "not set up yet" } });
+  const p = await open(left, [], {}, { "/api/cli/setup/wall": (now) => { now.state = { ...left, rail: rail(true), frontier: "done", wall: { walled: true, press: "", line: "set up" } }; return { walled: true }; } });
+  const get = Page.api.get; Page.api.get = async (u) => { if (u.endsWith("/task")) { await new Promise((r) => setTimeout(r, 80)); return { data: { state: "none" } }; } return get(u); };
+  let idle = 0; const look = () => { const t = p.box.textContent; if (t.includes("locked-down account") && !t.includes("Setting up…")) idle++; };
+  await p.press(p.button("Set up"), 0); const eye = new window.MutationObserver(look); eye.observe(p.box, { childList: true, subtree: true, characterData: true }); look();
+  await beat(200); eye.disconnect();
+  assert.match(p.box.textContent, /Setup complete/); assert.equal(idle, 0);
 });

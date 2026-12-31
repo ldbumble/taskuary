@@ -138,7 +138,7 @@ export function CliLogin({ pane, onVerify, onVerified, onCancel, onRestart, rest
     catch { setMessage("Could not reopen the browser. Use the link in the terminal or cancel and start again."); }
   };
   if (stopped) return <Box data-tq-signin-stopped="" sx={{ width: "100%", display: "flex", flexDirection: "column", gap: 1.5 }}>
-    <Typography role="status" sx={{ fontSize: 14 }}>The sign-in stopped before it finished.</Typography>
+    {!onVerify && <Typography role="status" sx={{ fontSize: 14 }}>The sign-in stopped before it finished.</Typography>}
     <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center" }}>
       <Button variant="contained" disableElevation disabled={restarting} onClick={onRestart}>{restarting ? "Opening…" : label("try_again")}</Button>
       <Button size="small" sx={{ color: DIM }} aria-expanded={details} onClick={() => setDetails((v) => !v)}>{details ? "Hide details" : "Show details"}</Button>

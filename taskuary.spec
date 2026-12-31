@@ -65,10 +65,20 @@ pyz = PYZ(a.pure)
 # runs, and nothing was on screen for that. The bootloader shows this image first; desktop.py says what it is doing on it and
 # closes it the moment the window is up.
 # no text line: the bootloader writes every file it unpacks there (botocore/data/...json.gz), which read as noise
-splash = Splash('assets/splash.png', binaries=a.binaries, datas=a.datas, minify_script=True, always_on_top=False)
+MAC = sys.platform == 'darwin'          # its bootloader has no splash; the window draws its own the moment it opens
+splash = None if MAC else Splash('assets/splash.png', binaries=a.binaries, datas=a.datas, minify_script=True, always_on_top=False)
 # TASKUARY_ONEDIR=1: the folder TaskuarySetup.exe installs (installer/taskuary.iss) - nothing unpacked to %TEMP% on each start.
 # Without it: the one-file Taskuary.exe, which installs made before the installer still update from.
-if os.getenv('TASKUARY_ONEDIR'):
+if MAC:
+    # Taskuary.app, for the disk image tools/mac_dmg.sh makes. Unsigned but for the ad-hoc signature Apple's own chips need to run anything.
+    from importlib.metadata import version
+    v = version('taskuary')
+    exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name='Taskuary', console=False, upx=False)
+    coll = COLLECT(exe, a.binaries, a.datas, name='Taskuary', upx=False)
+    app = BUNDLE(coll, name='Taskuary.app', icon=os.getenv('TASKUARY_ICNS'), bundle_identifier='com.taskuary.app', version=v,
+                 info_plist={'CFBundleVersion': v, 'NSHighResolutionCapable': True, 'LSMinimumSystemVersion': '12.0',
+                             'NSMicrophoneUsageDescription': 'Taskuary hears you when you press the microphone.'})
+elif os.getenv('TASKUARY_ONEDIR'):
     exe = EXE(pyz, a.scripts, splash, [], exclude_binaries=True, name='Taskuary', console=False, upx=False, icon='assets/taskuary.ico')
     coll = COLLECT(exe, a.binaries, a.datas, splash.binaries, name='Taskuary', upx=False)
 else:

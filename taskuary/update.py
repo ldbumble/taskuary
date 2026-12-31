@@ -5,13 +5,14 @@ skills - lives under ~/.taskuary (config.home()), never beside the program. So a
 only ever a program swap: nothing in the data folder is touched, and the new build opens the same
 database the old one closed. That is what makes "keep the connection and all the settings" free.
 
-Four ways Taskuary can be installed, four roads:
+Five ways Taskuary can be installed, five roads:
   setup   installed by TaskuarySetup.exe (the website's download since 2026-11-02): one folder under Programs, Start menu,
           an uninstall entry. The new installer is downloaded and run quietly after we exit; it replaces the folder and
           asks Windows for admin rights only when the app was installed for all users. Then the app is started again.
   exe     a one-file Taskuary.exe (the download before 2026-11-02, when the owner made the website's download only the
           installer). It moves into the installed app: the same TaskuarySetup.exe runs quietly for this user after we exit,
           into the install already there or the default one, the app starts from there, and the one-file exe is removed.
+  mac     Taskuary.app: the new disk image is downloaded, and after we exit the app in it takes the old one's place and opens.
   pip     a wheel in a venv: `pip install -U taskuary`, then relaunch the same command line.
   source  a checkout (`pip install -e .`, the developer's machine): updating means `git pull`,
           which is not ours to run in somebody's repository - say so instead.
@@ -21,7 +22,7 @@ installer it attaches at a fixed URL (releases/latest/download/TaskuarySetup.exe
 same file a person would download by hand. Taskuary.exe is still attached for a while: builds up to 0.3.10.20 download
 it by name, and that one-file build is what brings them onto this road.
 """
-import os, re, subprocess, sys, threading, time
+import os, platform, re, shlex, subprocess, sys, threading, time
 from pathlib import Path, PurePath
 
 import requests
@@ -33,6 +34,7 @@ REPO = 'ldbumble/taskuary'
 LATEST_API = f'https://api.github.com/repos/{REPO}/releases/latest'
 SETUP = 'TaskuarySetup.exe'
 SETUP_URL = f'https://github.com/{REPO}/releases/latest/download/{SETUP}'
+def mac_file() -> str: return f"Taskuary-Mac-{'Apple' if platform.machine() == 'arm64' else 'Intel'}.dmg"
 APP_ID = '{6306b40a-3228-4273-8f53-a5c04956d201}'      # installer/taskuary.iss's AppId: where Inno Setup records the install
 TIMEOUT = 20
 # How long the helper waits for the old program to go before deciding it never will. Unbounded
@@ -45,6 +47,7 @@ CACHE_S = 600                   # GitHub allows 60 anonymous calls an hour; the 
 def how() -> str:
     """'setup' | 'exe' | 'pip' | 'source' - which road an update takes on this install."""
     from . import spawn
+    if spawn.mac_app(): return 'mac'
     if getattr(sys, 'frozen', False): return 'setup' if spawn.onedir() else 'exe'
     if (Path(__file__).parent.parent / 'pyproject.toml').is_file(): return 'source'
     return 'pip'
@@ -73,11 +76,12 @@ def check(force: bool = False) -> dict:
         r.raise_for_status()
         j = r.json()
         tag = str(j.get('tag_name') or '').lstrip('v')
+        want = mac_file() if out['how'] == 'mac' else SETUP
         out.update({'latest': tag or None, 'newer': newer(tag, __version__), 'notes': j.get('html_url'),
                     'url': next((a.get('browser_download_url') for a in j.get('assets') or []
-                                 if str(a.get('name') or '').lower() == SETUP.lower()), SETUP_URL)})
+                                 if str(a.get('name') or '').lower() == want.lower()), SETUP_URL.replace(SETUP, want))})
         # a failed install reopens the old version with the same button lit: the card says why it failed (TQ-1397)
-        if out['newer'] and out['how'] in ('setup', 'exe'): out['failed'] = last_failure()
+        if out['newer'] and out['how'] in ('setup', 'exe', 'mac'): out['failed'] = last_failure()
     except Exception as e:
         # the reason is for the log; the card says what it means and what to do about it
         logger.warning(f'update check failed: {e}')
@@ -103,10 +107,14 @@ def _download(url: str, dest: Path, progress=None) -> int:
     if total and got != total:
         dest.unlink(missing_ok=True)
         raise RuntimeError(f'download stopped short: {got:,} of {total:,} bytes')
-    with open(dest, 'rb') as f: head = f.read(2)
-    if head != b'MZ':
+    # a Windows program begins MZ; a Mac disk image ends with a 512-byte block that begins koly
+    mac = dest.suffix == '.dmg'
+    with open(dest, 'rb') as f:
+        if mac: f.seek(-min(512, got), os.SEEK_END)
+        ok = f.read(4)[:4 if mac else 2] == (b'koly' if mac else b'MZ')
+    if not ok:
         dest.unlink(missing_ok=True)
-        raise RuntimeError('what came down is not a Windows program - the release asset may be missing')
+        raise RuntimeError(f"what came down is not a {'Mac disk image' if mac else 'Windows program'} - the release asset may be missing")
     return got
 
 
@@ -279,6 +287,7 @@ def last_failure() -> str:
     try: lines = (staging() / 'taskuary-update.log').read_text(encoding='utf-8', errors='replace').splitlines()
     except OSError: return ''
     why = next((l.split('FAILED:', 1)[1].strip() for l in reversed(lines) if l.startswith('FAILED:')), '')
+    if why and how() == 'mac': return f'The last update did not install - {why} - so this is still the old version. Press Update again.'
     return (f'The last update did not install - {why} - so this is still the old version. Close every Taskuary window and press Update '
             f'again; the installer\'s own log is {staging() / "taskuary-setup.log"}.') if why else ''
 
@@ -391,6 +400,35 @@ def _apply_exe(url: str, progress=None) -> dict:
 
 
 # ── the pip road ────────────────────────────────────────────────────────────────────────
+# THE NEW APP IS WHOLE BESIDE THE OLD ONE BEFORE EITHER MOVES: the old one is put back if the last step fails, and opened again whatever happens.
+def mac_script(dmg, app, pid: int) -> str:
+    "The shell lines that put the app in `dmg` where `app` is once `pid` is gone, and open it."
+    q = shlex.quote; new, old, mnt = f'{app}.new', f'{app}.old', f'{dmg}.mount'
+    return '\n'.join(['#!/bin/bash', f'exec >{q(str(staging() / "taskuary-update.log"))} 2>&1',
+        f'for i in $(seq {WAIT_S}); do kill -0 {pid} 2>/dev/null || break; sleep 1; done', f'kill -9 {pid} 2>/dev/null',
+        f'mkdir -p {q(mnt)}; rm -rf {q(new)} {q(old)}',
+        f'if hdiutil attach -nobrowse -readonly -mountpoint {q(mnt)} {q(str(dmg))} && ditto {q(mnt + "/Taskuary.app")} {q(new)} && [ -x {q(new + "/Contents/MacOS/Taskuary")} ]; then',
+        f'  if mv {q(str(app))} {q(old)} && mv {q(new)} {q(str(app))}; then rm -rf {q(old)}; else [ -e {q(str(app))} ] || mv {q(old)} {q(str(app))}; false; fi',
+        'else false; fi', '[ $? = 0 ] || echo "FAILED: the new version could not be put in place"',
+        f'hdiutil detach {q(mnt)} -force; rm -rf {q(new)} {q(str(dmg))} {q(str(marker()))}', f'open {q(str(app))}', ''])
+
+
+def _apply_mac(url: str, progress=None) -> dict:
+    from . import spawn
+    app, stage = spawn.mac_app(), staging()
+    # opened from the disk image, or where macOS runs a download it has not been told to keep: there is no app there to replace
+    if str(app).startswith('/Volumes/') or 'AppTranslocation' in str(app) or not os.access(app.parent, os.W_OK):
+        raise RuntimeError('drag Taskuary into your Applications folder and open it from there, then press Update again')
+    dmg, script = stage / mac_file(), stage / 'taskuary-update.sh'
+    dmg.unlink(missing_ok=True); size = _download(url, dmg, progress)
+    script.write_text(mac_script(dmg, app, os.getpid()), encoding='utf-8')
+    marker().write_text(time.strftime('%Y-%m-%d %H:%M:%S'), encoding='utf-8')
+    try: spawn.bare(['/bin/bash', str(script)], cwd=str(stage), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True, outlive=True)
+    except BaseException: marker().unlink(missing_ok=True); raise
+    logger.info(f'update: {size:,} bytes downloaded to {dmg.name}; {script.name} puts it in place when this process exits')
+    return {'how': 'mac', 'downloaded': size, 'restarting': True}
+
+
 def _apply_pip(progress=None) -> dict:
     from . import spawn
     if progress: progress(0, 0)
@@ -420,6 +458,7 @@ def apply(progress=None, info: dict = None) -> dict:
     """Do it. Returns what happened; the caller ends the process (exit_soon) when 'restarting'."""
     info = info or ready()
     h = how()
+    if h == 'mac': return _apply_mac(info['url'], progress)
     if h in ('setup', 'exe'): return (_apply_setup if h == 'setup' else _apply_exe)(info.get('url') or SETUP_URL, progress)
     return _apply_pip(progress)
 

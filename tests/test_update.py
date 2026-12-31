@@ -77,6 +77,28 @@ SETUP_EXE, ONE_FILE, HOME = (PureWindowsPath(r'C:\h\update\TaskuarySetup.exe'), 
 def migrate(args=(), also=()): return update.setup_script(SETUP_EXE, ONE_FILE, 4242, list(args), also=also, into=HOME)
 
 
+class TheMacApp(unittest.TestCase):
+    def test_its_update_is_the_disk_image_for_its_own_chip(self):
+        with mock.patch.object(update, 'how', return_value='mac'), mock.patch.object(update.requests, 'get') as get, mock.patch.object(update.platform, 'machine', return_value='arm64'):
+            get.return_value.json.return_value = {'tag_name': 'v99.0', 'assets': [{'name': n, 'browser_download_url': f'https://x.example/{n}'} for n in (update.SETUP, 'Taskuary-Mac-Intel.dmg', 'Taskuary-Mac-Apple.dmg')]}
+            self.assertEqual(update.check(force=True)['url'], 'https://x.example/Taskuary-Mac-Apple.dmg')
+
+    def test_the_old_app_moves_only_once_the_new_one_is_whole_beside_it_and_one_is_always_opened(self):
+        s = update.mac_script('/h/a b.dmg', '/Applications/Taskuary.app', 42)
+        self.assertIn("'/h/a b.dmg'", s, 'a path with a space is one word'); self.assertLess(s.index('ditto'), s.index('mv /Applications/Taskuary.app /Applications/Taskuary.app.old'))
+        self.assertIn('mv /Applications/Taskuary.app.old /Applications/Taskuary.app', s, 'put back if the last step fails'); self.assertEqual(s.strip().splitlines()[-1], 'open /Applications/Taskuary.app')
+
+    def test_a_page_in_place_of_the_disk_image_is_never_installed(self):
+        import tempfile
+        from pathlib import Path
+        for body, ok in ((b'<html>' * 200, False), (b'x' * 1000 + b'koly' + b'\0' * 508, True)):
+            with tempfile.TemporaryDirectory() as d, mock.patch.object(update.requests, 'get') as get:
+                r = get.return_value.__enter__.return_value; r.headers = {}; r.iter_content.return_value = [body]; p = Path(d) / 'T.dmg'
+                if ok: self.assertEqual(update._download('u', p), len(body))
+                else:
+                    with self.assertRaisesRegex(RuntimeError, 'not a Mac disk image'): update._download('u', p)
+
+
 class TheMigrationScript(unittest.TestCase):
     def test_it_waits_installs_for_this_user_into_the_install_starts_it_and_removes_the_one_file_exe(self):
         s = migrate(['--port', '7787', '--debug'])

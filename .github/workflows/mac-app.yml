@@ -1,0 +1,52 @@
+name: mac-app
+# Taskuary.app built, put in Applications from its disk image, opened as a person opens it, set up with every AI, and updated in place - on real Macs.
+on:
+  workflow_dispatch:
+  push: { branches: ['mac-app/**'] }
+permissions: { contents: read }
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-15, macos-15-intel, macos-latest] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    env: { PYTHONUTF8: '1', AI_INSTALL_PROOF: '1' }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with: { python-version: '3.12' }
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with: { node-version: 22 }
+      - run: cd website && npm ci && npx vite build
+      - run: pip install -e '.[mssql,desktop,build,bundle]'
+      - run: bash tools/mac_dmg.sh
+      - name: Put it in Applications from its disk image
+        run: |
+          hdiutil attach -nobrowse -readonly -mountpoint /tmp/tq dist/Taskuary-Mac-*.dmg
+          ls -la /tmp/tq; ditto /tmp/tq/Taskuary.app /Applications/Taskuary.app; hdiutil detach /tmp/tq
+          du -sh /Applications/Taskuary.app dist/*.dmg
+      - name: Open it as a person does, and see its window
+        run: |
+          open /Applications/Taskuary.app
+          for i in $(seq 60); do curl -sf http://127.0.0.1:7787/api/health && break; sleep 2; done
+          curl -sf http://127.0.0.1:7787/api/health; sleep 12; screencapture -x window.png || true
+          osascript -e 'tell application "System Events" to get name of every window of process "Taskuary"' || true
+      - name: Update it in place
+        run: |
+          pid=$(pgrep -f 'Taskuary.app/Contents/MacOS/Taskuary' | head -1); echo "running as $pid"
+          touch /Applications/Taskuary.app/Contents/old-one; cp dist/Taskuary-Mac-*.dmg /tmp/new.dmg
+          python -c "import sys; from taskuary import update; print(update.mac_script('/tmp/new.dmg', '/Applications/Taskuary.app', int(sys.argv[1])))" "$pid" > /tmp/up.sh
+          bash /tmp/up.sh & sleep 3; kill "$pid"; wait
+          cat ~/.taskuary/update/taskuary-update.log
+          [ ! -e /Applications/Taskuary.app/Contents/old-one ] && [ ! -e /Applications/Taskuary.app.old ] && [ ! -e /tmp/new.dmg ]
+          for i in $(seq 60); do curl -sf http://127.0.0.1:7787/api/health && break; sleep 2; done
+          curl -sf http://127.0.0.1:7787/api/health; new=$(pgrep -f 'Taskuary.app/Contents/MacOS/Taskuary' | head -1); [ "$new" != "$pid" ]
+          kill "$new"; sleep 15; ! pgrep -fl 'Taskuary.app/Contents/MacOS/Taskuary'
+      - name: Set it up with every AI
+        run: cd /tmp && python "$GITHUB_WORKSPACE/tools/setup_proof.py" /Applications/Taskuary.app/Contents/MacOS/Taskuary
+      - if: always()
+        run: cp ~/.taskuary/taskuary.log ~/.taskuary/desktop-error.log . 2>/dev/null || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with: { name: "mac-${{ matrix.os }}", path: "window.png\ntaskuary.log\ndesktop-error.log\ndist/*.dmg", retention-days: 5 }

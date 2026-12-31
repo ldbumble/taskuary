@@ -44,10 +44,18 @@ def meipass() -> str:
     return os.path.realpath(m) if m else ''
 
 
+def mac_app():
+    "The Taskuary.app this runs from, as a Path - None when it does not run from one."
+    from pathlib import Path
+    p = Path(os.path.realpath(sys.executable))
+    return p.parents[2] if getattr(sys, 'frozen', False) and sys.platform == 'darwin' and len(p.parts) > 3 and p.parents[2].suffix == '.app' else None
+
+
 def onedir() -> bool:
     """The installed build (TaskuarySetup.exe, taskuary.spec's one-folder mode): its bundle is the _internal folder beside
     Taskuary.exe, never unpacked to %TEMP% - so there is no bootloader parent and no unpack folder to sweep."""
     m = meipass()
+    if m and mac_app(): return True             # Taskuary.app: its bundle is Contents/Frameworks, beside Contents/MacOS
     return bool(m) and os.path.normcase(os.path.dirname(m)) == os.path.normcase(os.path.dirname(os.path.realpath(sys.executable)))
 
 

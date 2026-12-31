@@ -2275,7 +2275,7 @@ def test_a_cloud_cli_on_his_cards_sign_in_runs_its_looks_and_holds_its_changes(t
         [(argv, env)] = ran
         assert argv[1:] == ['s3', 'ls', 's3://exports'] and env['AWS_SECRET_ACCESS_KEY'] == KEY and env['AWS_ACCESS_KEY_ID'] == 'AKIDEXAMPLE', env
         assert not s._rows("SELECT * FROM review WHERE TaskId=?", (tid,)), 'a look is no card'
-        r = sg.host_run(s, tid, 'run1', ['aws', 's3', 'cp', 'report.csv', 's3://exports/'], str(tmp_path))
+        r = sg.host_run(s, tid, 'run1', ['aws', 's3', 'cp', 'report.csv', 's3://exports/'], str(tmp_path), waits=False)
         assert r['rc'] == 1 and len(ran) == 1, 'a change never ran unpressed'
         assert s._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (tid,)), 'it is his card'
 
@@ -2310,7 +2310,7 @@ def test_az_gcloud_and_kubectl_sign_in_with_their_cards_in_taskuarys_home(tmp_pa
         assert len(logins) == 1 and '--username=app-1' in logins[0] and '--tenant=tenant-1' in logins[0], ran
         assert all(e['AZURE_CONFIG_DIR'].startswith(str(config.home()).replace('\\', '/')) for _, e in ran)
         n = len(ran)
-        assert sg.host_run(s, tid, 'run1', ['kubectl', 'delete', 'pod', 'web-1'], str(tmp_path))['rc'] == 1 and len(ran) == n, 'a change waits'
+        assert sg.host_run(s, tid, 'run1', ['kubectl', 'delete', 'pod', 'web-1'], str(tmp_path), waits=False)['rc'] == 1 and len(ran) == n, 'a change waits'
 
 
 def test_a_delete_a_snippet_only_writes_as_text_is_no_delete(tmp_path):
@@ -2333,7 +2333,7 @@ def test_vercel_cli_uses_only_the_api_connection_and_holds_deployments(tmp_path)
     api = s.get_connector_by_type('vercel_api')
     s.save_connector({'ConnectorId': mcp['ConnectorId'], 'Active': 1, 'Secret': 'mcp-only'}, 't')
     def run(*args):
-        return sg.host_run(s, tid, 'run1', ['vercel', *args], str(tmp_path))
+        return sg.host_run(s, tid, 'run1', ['vercel', *args], str(tmp_path), waits=False)
     real, ran = spawn.run, []
     def execute(argv, *args, **kwargs):
         if str(argv[0]) != 'vercel.cmd': return real(argv, *args, **kwargs)

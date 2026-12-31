@@ -80,7 +80,14 @@ def _waiter(at, rids, gone):
     with _LOCK:
         _N[0] += 1
         for k in ks: _HELD.setdefault(k, []).append((at[0], int(at[1]), gone))
-    try: yield heard
+    try:
+        # ...A PRESS OF HIS THAT WAITED FOR THIS TURN RUNS NOW (the owner's live task, 2026-12-31: "Saysing it's still mergeing"): the turn stands at
+        # a card, so it works in no folder - and that card is drawn only once the pressed one is over, so each waited for the other for good.
+        # Whichever wait it stands in: a card its call raised (hold), or a line held for his press (wait)
+        if at:
+            from . import verdicts
+            verdicts.after_turn(*at)
+        yield heard
     finally:
         with _LOCK:
             _N[0] -= 1
@@ -263,11 +270,6 @@ def hold(rids, settled, gone=None, timeout: float = None, at=None) -> bool:
     from .workerstate import STOP
     rids = [r if isinstance(r, str) else int(r) for r in rids]
     with _waiter(at, rids, gone) as heard:
-        # ...A PRESS OF HIS THAT WAITED FOR THIS TURN RUNS NOW (the owner's live task, 2026-12-31: "Saysing it's still mergeing"): the turn stands at
-        # a card, so it works in no folder - and that card is drawn only once the pressed one is over, so each waited for the other for good
-        if at:
-            from . import verdicts
-            verdicts.after_turn(*at)
         timeout = capped(timeout)
         end, todo = None if timeout is None else time.time() + timeout, list(rids) if at else []
         while True:

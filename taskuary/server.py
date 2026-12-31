@@ -7451,14 +7451,17 @@ async def agent_gate(body: dict, request: Request):
 
 
 @app.post('/api/agent/host-cli')
-def agent_host_cli(body: dict, request: Request):
-    """A walled agent's `gh` / `glab` (gate.host): judged as its shell line, run here with the connected card's sign-in (shellgate.host_run)."""
+async def agent_host_cli(body: dict, request: Request):
+    """A walled agent's `gh` / `glab` (gate.host): judged as its shell line, run here with the connected card's sign-in (shellgate.host_run).
+    Held, it waits for his press on a thread of its own, and no longer than its shell does (_attended)."""
     from . import shellgate
     tid = int(body.get('task') or 0) if str(body.get('task') or '').isdigit() else 0
     _own_task_only(request, tid)
-    if not tid or not store.get_task(tid): raise HTTPException(404, 'no such task')
     argv = [str(a) for a in body.get('argv') or []]
-    return shellgate.host_run(store, tid, str(body.get('sid') or ''), argv, str(body.get('cwd') or ''))
+    def go():
+        if not tid or not store.get_task(tid): raise HTTPException(404, 'no such task')
+        return shellgate.host_run(store, tid, str(body.get('sid') or ''), argv, str(body.get('cwd') or ''))
+    return await _attended(request, go)
 
 
 @app.post('/api/agent/propose')

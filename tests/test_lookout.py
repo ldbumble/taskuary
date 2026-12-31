@@ -1036,3 +1036,31 @@ def test_it_queries_a_connected_system_live_and_only_to_read(monkeypatch):
     for name, q in (('ledger_write', '{"a": 1}'), ('mssql', '{"query": "DELETE FROM ledger"}'), ('nothing_here', '{"a": 1}')):
         assert lookout.read(s, rd('system', name=name, q=q), seen, {}).startswith(f'system {name}: ')
     assert len(ran) == 1, 'nothing but the read ran'
+
+def six_months(*a):
+    def m(sub, day, body=''): return {'subject': sub, 'receivedDateTime': (datetime.now() - timedelta(days=day)).strftime('%Y-%m-%dT%H:%M:%SZ'), 'conversationId': f'{sub}{day}', 'mailbox': 'alex@northwind.example'} | (
+        {'toRecipients': [{'emailAddress': {'address': 'erin@northwind.example'}}], 'body': {'content': body}} if body else {'from': {'emailAddress': {'address': 'reports@vendor.example', 'name': 'Payworth'}}})
+    return [m('Weekly census file', d, 'Here is the census file again, typed up by hand') for d in range(3, 170, 7)], [m('Import failed', d) for d in range(5, 60, 5)], 1, 'Graph'
+
+
+def test_a_new_computers_first_look_waits_for_setup_then_reads_the_mailboxs_six_months(monkeypatch):
+    from taskuary import firstrun, histgen
+    s = MemoryStore(); s.set_setting('owner_email', 'alex@northwind.example', 'test'); f = Factory(s)
+    f.message(channel='email', from_email='erin@northwind.example', subject='Lunch', sent_at=ago(days=1))
+    s.set_setting(firstrun.DISMISSED, '0', 'test'); monkeypatch.setattr(histgen, 'sent_mail', six_months)
+    asked = []
+    def llm(system, user, **k): asked.append(user); return json.dumps({'reads': [], 'ideas': []})
+    assert lookout.tick(s, llm)['skipped'] == 'setup is not finished' and not asked and not s.get_setting(lookout.LAST_KEY), "the day's one look is not spent on an empty mailbox"
+    firstrun.finish(s)
+    assert lookout.tick(s, llm)['ran'] and len(asked) == 1
+    line = next(l for l in asked[0].splitlines() if 'Weekly census file' in l)
+    assert line.startswith('- mailbox ') and '24 message(s)' in line and 'the owner wrote 24' in line and 'typed up by hand' in line and 'erin@northwind.example' in line
+    assert '"Import failed": 11 message(s)' in asked[0] and 'Payworth x11' in asked[0]
+    assert 'typed up by hand' in lookout.seen_of(asked[0])['mailbox'], 'an idea may quote it'
+
+
+def test_an_install_with_weeks_of_its_own_mail_reads_no_mailbox_again(monkeypatch):
+    from taskuary import histgen
+    s = MemoryStore(); Factory(s).message(channel='email', from_email='erin@northwind.example', subject='Old one', sent_at=ago(days=30))
+    monkeypatch.setattr(histgen, 'sent_mail', lambda *a: pytest.fail('read again'))
+    assert 'LAST SIX MONTHS' not in lookout.window(s)[0]

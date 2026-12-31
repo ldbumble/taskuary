@@ -102,10 +102,9 @@ SPLASH = """<!doctype html>
 <meta charset="utf-8">
 <title>Taskuary</title>
 <style>
-  :root { color-scheme: light dark }
+  :root { color-scheme: light }
   body { margin:0; height:100vh; display:grid; place-items:center; background:#faf9f7; color:#3a3a38;
          font:14px/1.5 -apple-system,"Segoe UI",system-ui,sans-serif }
-  @media (prefers-color-scheme: dark) { body { background:#1b1b1a; color:#e7e5e1 } }
   .b { text-align:center }
   .t { font-size:15px; font-weight:600; letter-spacing:.01em }
   .s { margin-top:6px; opacity:.6 }
@@ -246,10 +245,9 @@ ASK = """<!doctype html>
 <meta charset="utf-8">
 <title>Taskuary</title>
 <style>
-  :root { color-scheme: light dark }
+  :root { color-scheme: light }
   body { margin:0; height:100vh; display:grid; place-items:center; background:#faf9f7; color:#3a3a38;
          font:14px/1.5 -apple-system,"Segoe UI",system-ui,sans-serif }
-  @media (prefers-color-scheme: dark) { body { background:#1b1b1a; color:#e7e5e1 } button { background:#262624; color:inherit } }
   .b { text-align:center; max-width:440px; padding:0 16px }
   .t { font-size:15px; font-weight:600; letter-spacing:.01em }
   .s { margin-top:6px; opacity:.7 }

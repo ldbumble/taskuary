@@ -48,14 +48,14 @@ class SectionWalkTests(unittest.TestCase):
         for p in self.patches:
             p.start(); self.addCleanup(p.stop)
 
-    def test_a_section_pick_opens_its_first_row(self):
+    def test_a_section_pick_opens_what_next_would_show_of_it(self):
         from taskuary import railwalk
         opened = []
         def open_(store, key, actor='owner', press=None, **k):
             opened.append(key); return {'say': f'shown {key}', 'item': {'key': key}}
         with mock.patch.object(railwalk, 'open', side_effect=open_):
-            self.assertEqual(ra.run_act(self.s, {'t': 'section', 'section': 'fyi'}, None).splitlines()[0], 'shown msg:3')
-        self.assertEqual(opened, ['msg:3'])
+            self.assertEqual(ra.run_act(self.s, {'t': 'section', 'section': 'fyi'}, None).splitlines()[0], 'shown fyis:msg:3,msg:4')
+        self.assertEqual(opened, ['fyis:msg:3,msg:4'], 'FYI by the handful, as Next brings them')
 
     def test_next_after_a_section_pick_goes_on_from_the_row_on_the_table(self):
         seen = []

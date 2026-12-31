@@ -426,9 +426,10 @@ def returned(store, tid: int, llm=None) -> bool:
     """An agent he set going from this conversation has stopped: the coordinator has a turn and says what it makes of it - "it is being done" was the last he heard, and it was done
     a minute later (the ninth new user, 2026-12-31). Once for each time his words went to it, and never over what stands before him: its next turn has it among the rest."""
     kind = metachat.of_seat(metachat.LINE)
-    ops = store._rows("SELECT * FROM operation WHERE TargetKind=? AND Status='done' AND (TargetId=? OR json_extract(ParamsJson,'$.made')=?) AND json_extract(ParamsJson,'$.back') IS NULL", (kind, int(tid), int(tid)))
+    with store.lock:          # ...read and taken in one: two ends of one stop (its turn, its session) each found it untold, and both went on to speak
+        ops = store._rows("SELECT * FROM operation WHERE TargetKind=? AND Status='done' AND (TargetId=? OR json_extract(ParamsJson,'$.made')=?) AND json_extract(ParamsJson,'$.back') IS NULL", (kind, int(tid), int(tid)))
+        for op in ops: store.update_operation(op['OpId'], {'ParamsJson': json.dumps({**metachat._params(op), 'back': True})})
     if not ops: return False
-    for op in ops: store.update_operation(op['OpId'], {'ParamsJson': json.dumps({**metachat._params(op), 'back': True})})
     if standing(store): return False
     _on(store); advance(store, llm, back=f'BACK JUST NOW: the agent of {task_ref(tid)} "{(store.get_task(tid) or {}).get("Title") or ""}", which they set going here, has stopped.\n\n')
     return True

@@ -27,7 +27,7 @@ class OwnerOneDoorTests(unittest.TestCase):
         def claims(store, c):
             store.save_source({'Channel': 'email', 'Address': 'alex.doyle@northwind.example', 'ConnectorId': c, 'Active': 0}, 't')
             return {'ok': True, 'detail': 'logged in'}
-        with mock.patch('taskuary.channels.test_connector', side_effect=claims):
+        with mock.patch('taskuary.channels.test_connector', side_effect=claims), mock.patch('taskuary.imapmail.mail_counts', return_value={'inbox': 1, 'sent': 1}), mock.patch('taskuary.imapmail.sends', return_value=''):
             self.assertTrue(firstrun.connect_mail(s, 'gmail', 'alex.doyle@northwind.example', 'abcd efgh ijkl mnop')['ok'])
         self.assertEqual(s.owner()['owner'], 'Alex Doyle')
         self.assertFalse(docs_hold_template_owner(s))

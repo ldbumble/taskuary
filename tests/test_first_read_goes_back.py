@@ -53,6 +53,33 @@ class FirstReadTests(unittest.TestCase):
             self.press()                                                  # an ordinary read now: from the watermark
         self.assertEqual(self.subjects(), sorted(f'mail {h}' for h in AGES if h < 72))
 
+    def test_mail_from_before_the_card_was_connected_is_history_and_work_starts_with_what_arrives_after(self):
+        cid = self.s.get_connector_by_type('outlook')['ConnectorId']
+        self.s.save_connector({'ConnectorId': cid, 'Active': 1, 'Secret': 'S', 'Roles': 'trigger', 'ConfigJson': json.dumps({'tenant_id': 'T', 'client_id': 'C'})}, 't')
+        self.s.save_source({'Channel': 'email', 'Address': 'alex@northwind.example', 'ConnectorId': cid, 'Active': 1}, 't')
+        now, inbox = datetime.now(timezone.utc), []
+        inbox += [graph_mail(h, now - timedelta(hours=h)) for h in AGES[:2]]
+        fake, asked = FakeGraph({'inbox': inbox}), []
+        def llm(system, user, **k): asked.append(user); return '{"intent": "fyi", "why": "x"}'
+        def rows(): return {r['Subject']: r['Status'] for r in self.s._rows("SELECT Subject, Status FROM message WHERE IFNULL(Direction,'in')<>'out'")}
+        with mock.patch.object(channels, 'graph_token', return_value='T'), mock.patch.object(channels, 'mark_mail_read') as marked, \
+             mock.patch.object(channels.requests, 'get', fake.history_get), mock.patch.object(channels, '_body', side_effect=lambda m: m['body']['content']), \
+             mock.patch.object(channels, '_addrs', return_value=[]), mock.patch.object(channels, '_mail_msgs', side_effect=RuntimeError('down')):
+            channels.poll_channels(self.s)                                       # the first try fails: the moment he connected it stands
+        self.assertTrue(self.s.get_setting(f'first_read_from:{cid}'))
+        self.s.set_setting(f'first_read_from:{cid}', (datetime.now() - timedelta(hours=2)).isoformat(sep=' ', timespec='seconds'), 't')
+        inbox.append(graph_mail(1, now - timedelta(hours=1)))                      # ...and one came while it was down
+        with mock.patch.object(channels, 'graph_token', return_value='T'), mock.patch.object(channels, '_mail_msgs', fake), mock.patch.object(channels, 'mark_mail_read') as marked, \
+             mock.patch.object(channels.requests, 'get', fake.history_get), mock.patch.object(channels, '_body', side_effect=lambda m: m['body']['content']), \
+             mock.patch.object(channels, '_addrs', return_value=[]), mock.patch('taskuary.llm.build_llm', return_value=llm):
+            channels.poll_channels(self.s)
+        got = rows()
+        self.assertEqual({got[f'mail {h}'] for h in AGES[:2]}, {'history'}, 'read or not, it was there before Taskuary')
+        self.assertNotIn(got['mail 1'], ('history', 'feed'), 'what came after he connected it is sorted')
+        self.assertFalse(any(f'mail {h}' in str(c.args) for h in AGES[:2] for c in marked.call_args_list))
+        self.assertFalse(self.s.list_tasks(active_only=False) and any('mail 12' in str(t.get('Title')) for t in self.s.list_tasks(active_only=False)))
+        self.assertFalse(self.s.get_setting(f'first_read_from:{cid}'), 'through: the next read is an ordinary one')
+
     # HOW FAR BACK IS THE CARD'S OWN CHOICE (the owner, 2026-11-10: "first sync should be 3 days.. or you can make drop down"): a week chosen
     # on the card while it is connected reaches its first read; unset, the catch-up window (3 days as shipped)
     def test_the_cards_chosen_period_reaches_its_first_read_and_unset_it_is_the_catch_up_window(self):

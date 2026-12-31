@@ -794,10 +794,13 @@ def test_no_word_of_his_presses_what_is_no_email(w, pressed):
     metawalk.bring_up(s, tid=tid, why='x'); metachat.turn(s, 'l1', 'yes do it', llm=brain(does('approve', on=metachat.task_ref(tid)), 'That one is yours to press.')); assert not pressed
 
 
-def test_an_agent_he_set_going_here_is_spoken_of_when_it_is_back_and_once(w):
+def test_an_agent_he_set_going_here_is_spoken_of_when_it_is_back_and_once(w, monkeypatch):
     "Told 'it is under way', he was never told it was done; it had been, within the minute."
     from taskuary import metawalk
-    s, c = w; tid = task(s, 'Badges'); metachat.turn(s, 'l1', 'badges for both', llm=brain(call(tid, 'x'))); heard = []
+    s, c = w; tid = task(s, 'Badges'); heard = []
+    monkeypatch.setattr('taskuary.general.GeneralSession._send_prompt', lambda *a, **k: None)       # ...its own end is the test's to say, not its thread's
+    metachat.turn(s, 'l1', 'badges for both', llm=brain(call(tid, 'x')))
+    monkeypatch.setattr('taskuary.general.working', lambda *a, **k: False)       # ...and it has stopped, as turnend._tells finds it
     def ai(system, user, **kw): heard.append(user); return 'The badges are ordered.'
     assert metawalk.returned(s, tid, ai) and 'BACK JUST NOW' in heard[0] and 'Badges' in heard[0] and 'The badges are ordered.' in json.dumps(read(c)['talk'])
     assert not metawalk.returned(s, tid, ai) and len(heard) == 1, 'once for his words'

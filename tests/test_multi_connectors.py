@@ -131,7 +131,7 @@ class TwoMailboxesInSetup(unittest.TestCase):
         first = store.get_connector_by_type('gmail')['ConnectorId']
         store.save_connector({'ConnectorId': first, 'Active': 1, 'Secret': 'pw-one', 'ConfigJson': json.dumps({'address': A})}, 'test')
         second = store.save_connector({'Type': 'gmail', 'Name': 'Second Gmail'}, 'test')
-        with mock.patch('taskuary.channels.test_connector', return_value={'ok': True}):
+        with mock.patch('taskuary.channels.test_connector', return_value={'ok': True}), mock.patch('taskuary.imapmail.mail_counts', return_value={'inbox': 1, 'sent': 1}), mock.patch('taskuary.imapmail.sends', return_value=''):
             out = firstrun.connect_mail(store, 'gmail', B, 'pw two', cid=second)
         self.assertTrue(out['ok'], out)
         one, two = store.get_connector(first, with_secret=True), store.get_connector(second, with_secret=True)

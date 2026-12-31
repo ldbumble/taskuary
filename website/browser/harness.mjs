@@ -474,3 +474,9 @@ export async function waitForBody(page, text, timeout = 10000) {
     throw new Error(`did not render ${JSON.stringify(text)} at ${page.url()}\n${rendered}`, { cause: error });
   }
 }
+
+// light or dark as a person picks it: the app no longer follows the computer's own setting (appTheme.js, 2026-12-31)
+export const inTheme = (page, theme) => page.evaluate((v) => {
+  localStorage.setItem("taskuary.theme", v);
+  window.dispatchEvent(new StorageEvent("storage", { key: "taskuary.theme", newValue: v, storageArea: localStorage }));
+}, theme);

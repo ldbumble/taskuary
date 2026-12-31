@@ -40,6 +40,8 @@ import { UndoLine, removeNow } from "./Removed.jsx";
 import { AllowFiles, GoogleFiles, MS_FILES_HINT } from "./FileAccess.jsx";
 import { GoogleCalendar } from "./GoogleCalendar.jsx";
 import { hasLogo, Logo } from "./logos.jsx";
+import NumberedSteps, { StepMark } from "./NumberedSteps.jsx";
+import { keySteps } from "./aiSteps.js";
 import { CliConnectionsPage } from "./AgentsPanel.jsx";
 import { TerminalPane } from "./TerminalView.jsx";
 import BrowserPane from "./BrowserPane.jsx";
@@ -835,14 +837,14 @@ const META = {
       `Then pick it as a brain under ${placeName("sorting")}. It is text only: screenshots are not sent, and it has no tools.`,
       "Set or raise the weekly cap for Taskuary in ChatGPT's settings. When the cap is used up the brain stops and says so - it does not fall back to paid credits unless you allow that in ChatGPT.",
       "Test runs a real round trip on your plan."] },
-  typesafe: { group: "AI — agents & models", channel: "ai", srcLabel: null,
+  typesafe: { group: "AI — agents & models", channel: "ai", srcLabel: null, job: "judge_ai",
     fields: [], secretLabel: "API key",
     desc: "TypeSafe's Jev — answers typed questions with calibrated probabilities instead of words. It can decide where a finished report goes; it cannot write one.",
     howto: ["Create a key at typesafe.ai → API keys.",
       "Paste it under Credentials. Test asks Jev one real question and reports the confidence it came back with — there is no completion to run.",
       `Then pick it under ${placeName("sorting")} → Where reports go. It appears in no other AI picker, on purpose.`,
       "Before you trust it: open a report with an AI routing line and press try it on the last 5 runs, with and without this chosen. That replays both judges over the same real runs."] },
-  subq: { group: "AI — agents & models", channel: "ai", srcLabel: null,
+  subq: { group: "AI — agents & models", channel: "ai", srcLabel: null, job: "judge_ai",
     fields: [["chat model (Savant - writes)", "model"], ["decision model (Snap - decides; blank = subq-snap-latest)", "decision_model", "subq-snap-latest"]],
     secretLabel: "API key",
     desc: "SubQ's models on one key: Savant writes like any chat model, and Snap decides - typed questions answered with calibrated probabilities, for where a finished report goes and the order of what you pick as you type.",
@@ -1965,13 +1967,16 @@ const parse = (s) => { try { return JSON.parse(s || "{}"); } catch { return {}; 
 // AN AI CARD SWITCHED ON DOES NOTHING BY ITSELF (the owner, 2026-12-04: "connectors don't automatically do anything"): its line says what his
 // settings picked it for (server PickedFor, dependents.picked_for), and where nothing, where to pick it
 // ...and where nothing, the next step is a link to where it is picked (the owner, 2026-12-04: "we need thing on bottom to tell you what to do next")
-export const onFor = (jobs) => jobs?.length ? `On — the ${jobs.join(", the ")}.`
-  : <>On — picked for nothing yet. <a data-tq-pick-it="" href={place("sorting").href}>Choose what it does under {placeName("sorting")}</a>.</>;
+// ...and every AI card links to ITS OWN ROW there, picked or not (the owner, 2026-12-31: "for decision api providers ai have link to that setting.. same
+// for regualr ai models"): a voice card's is the voice row, a decision card's where reports go (`job` on its entry above)
+export const PickIt = ({ job = "", children }) => <a data-tq-pick-it={job} style={{ color: "var(--tq-link, #41525f)", fontWeight: 600 }} href={`${place("sorting").href}${job ? `&key=${job}` : ""}`}>{children} under {placeName("sorting")}</a>;
+export const onFor = (jobs, job = "") => jobs?.length ? <>On — the {jobs.join(", the ")}. <PickIt job={job}>Change it</PickIt>.</>
+  : <>On — picked for nothing yet. <PickIt job={job}>Choose what it does</PickIt>.</>;
 // ...A VOICE CARD DOES ONE JOB, AND ITS OWN CARD GIVES IT (the owner, 2026-12-30, of a Deepgram card whose line sent him to "Which AI does what",
 // where no voice is picked: "it should be choosable instead of groq"): it says who hears him now, and one press makes it this one
-export const HearsLine = ({ conn, onUse, busy }) => (conn.Hears.mine ? <span data-tq-hears="mine">On — it hears your microphone and voice notes.</span>
+export const HearsLine = ({ conn, onUse, busy }) => (conn.Hears.mine ? <span data-tq-hears="mine">On — it hears your microphone and voice notes. <PickIt job="voice_ai">Change it</PickIt>.</span>
   : <span data-tq-hears="other">On — {conn.Hears.by ? `${conn.Hears.by} hears your voice now.` : "nothing hears your voice yet."}{" "}
-    <Button size="small" data-tq-use-voice="" disabled={busy} onClick={onUse}>Use {conn.Name || "this"} instead</Button></span>);
+    <Button size="small" data-tq-use-voice="" disabled={busy} onClick={onUse}>Use {conn.Name || "this"} instead</Button> <PickIt job="voice_ai">See every choice</PickIt>.</span>);
 // a card's value is there - in its config, or saved write-only and never sent back (guard.WRITE_ONLY_CONFIG: ConfigSaved)
 const savedOn = (c, key) => !!(parse(c?.ConfigJson)[key] || (c?.ConfigSaved || []).includes(key));
 // ONE FIELD OF A CARD'S CONFIG, drawn the same on every card: a write-only one (an app's client secret, a refresh token) is masked
@@ -2092,6 +2097,12 @@ const WaStatusLine = ({ st, cid, onTurnedAway, fixes = ["start", "restart", "pai
 };
 const WA_FIX = { start: "Start bridge", restart: "Restart bridge", pair: "Pair again" };
 
+// WHAT THE LAST TEST SAID, until there is a newer word (the owner, 2026-12-31: "it still shows old error (if prior key did not work) then turns green. It's a
+// new key so don't show the old error until you check"): gone the moment a new key is typed or saved, or a test is running
+export const LastTest = ({ conn, test = null, fresh = false, typed = false, busy = false, mt = 0, children = null }) => busy
+  ? <Typography variant="body2" data-tq-testing="" sx={{ mt, color: DIM }}>Checking…</Typography>
+  : test ? null : fresh || typed ? <Typography variant="body2" data-tq-saved-test="" sx={{ mt, color: DIM }}>{fresh && !typed ? "Saved - press" : "Press"} Test to check it.</Typography>
+  : conn.LastError ? <><Typography variant="body2" sx={{ mt, color: "var(--tq-danger, #6b2733)" }}>✗ {conn.LastErrorPlain || conn.LastError}</Typography>{children}</> : null;
 const TestLine = ({ test, mt = 1, cid }) => {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState("");
@@ -3031,7 +3042,7 @@ function MacPermissions({ conn, test, busy, runTest }) {
               {openErr.full_disk_access && ` · ${openErr.full_disk_access}`}
             </Typography>
             <TestLine test={test} mt={1} />
-            {!test && conn.LastError && <Typography variant="body2" sx={{ mt: 1, color: "var(--tq-danger, #6b2733)" }}>✗ {conn.LastErrorPlain || conn.LastError}</Typography>}
+            <LastTest conn={conn} test={test} busy={busy === "test"} mt={1} />
           </Card>
           <Card title="Send Messages" sub="Automation: Messages" ok={sendOk}>
             <Typography variant="caption" sx={{ color: DIM, display: "block", mb: 1 }}>
@@ -3162,7 +3173,7 @@ export function ConnectionCard({ conn, sources, byType, inline = false, ...p }) 
 // boxes two a row, the odd one the whole row: a card's both edges are kept however many it asks for
 const PLAIN_STEP = { Credentials: "Sign-in details", Test: "Check it works", Enable: "Turn it on" };       // ...the stepper's own names, in setup's words
 const PAIRS = { display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))" }, gap: 1.5, alignItems: "start", "& > :last-child:nth-child(odd)": { gridColumn: "1 / -1" } };
-export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, onBack: leave, onCreated, onNavigate, simple = false, embedded = false, problem = "", onProblem = null, onConnected, chatsAsk = null }) {
+export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, onBack: leave, onCreated, onNavigate, simple = false, embedded = false, problem = "", onProblem = null, onStepFailed = null, onConnected, chatsAsk = null }) {
   // EVERY FIELD SAVES ITSELF (ConnectorDraft.jsx): every control below draws from the draft and stages into it, and the draft saves it
   const draft = useCardDraft(savedConn, savedSources, reload);
   const { conn, sources } = draft;
@@ -3201,7 +3212,7 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
     } });
   const [fresh, setFresh] = useState(false);     // saved since the last Test: its old failure is not said under the new save
   const runTest = async () => {
-    setBusy("test"); setFresh(false);
+    setBusy("test"); setFresh(false); setTest(null);
     try {
       const { data } = await api.post(`/api/connectors/${conn.ConnectorId}/test`, onScreen(conn, cfg, cfgSaved, secret));
       setTest(data);
@@ -3246,6 +3257,8 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
   const removeSrc = async (s) => { await run(() => removeNow(() => api.delete(`/api/sources/${s.SourceId}`), "source", s.Address), { ok: "", lead: "Not removed — " }); reload(); };
   const setActive = (on) => draft.ctx.stageConn({ ConnectorId: conn.ConnectorId, Active: on });   // saves on the press (splitNow)
   const [hearing, setHearing] = useState(false);
+  // what this AI card does for him, and the link to where that is picked - null while it is off, or has no model to run
+  const doesOf = (none) => (!conn.Active || none ? null : conn.Hears ? <HearsLine conn={conn} busy={hearing} onUse={useVoice} /> : isAI || conn.PickedFor ? onFor(conn.PickedFor, m.job) : null);
   const useVoice = () => { setHearing(true); api.patch("/api/settings", { name: "voice_ai", value: `connector:${conn.ConnectorId}` })
     .then(() => { window.dispatchEvent(new Event("taskuary-voice-choice")); return reload(); }).finally(() => setHearing(false)); };
   // "12 turned away" opens the chat picker - the sources step, right after Credentials and Test - where each has its switch
@@ -3258,6 +3271,7 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
   // ...and the steps after it are not ticked before it is: Inbound and More roles stood ticked over empty Credentials (the setup sweep,
   // 2026-10-28)
   const noModel = isAI && !!conn.NeedsModel && !(cfg.model || "").trim();      // ConfigField's model box says why
+  const does = doesOf(noModel);
   const creds = credsDone(conn, cfg, m) && !noModel;
   const steps = [
     // ticked once a Test has PASSED on them: "saved" ticked a key the service had just refused (the 2026-10-19 UI walk)
@@ -3300,7 +3314,7 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
         {conn.ReadsBack > 0 && !isAI && (
           <TextField select size="small" label="How far back to bring in" value={String(cfg.first_days || conn.ReadsBack)} data-tq-first-days=""
             onChange={(e) => setCfg({ ...cfg, first_days: Number(e.target.value) })} InputProps={{ endAdornment: boxes.tick("first_days") }}
-            sx={{ bgcolor: "var(--tq-panel, #fff)", maxWidth: 260 }} helperText="Its first sync brings this much in; after that it keeps up from there.">
+            sx={{ bgcolor: "var(--tq-panel, #fff)", maxWidth: 260 }} helperText="Kept as background your agents can read. Only what arrives from now on is sorted and can become a task.">
             {backChoices(conn.ReadsBack).map(([d, l]) => <MenuItem key={d} value={String(d)} sx={{ fontSize: 13 }}>{l}</MenuItem>)}</TextField>
         )}
       </Box>
@@ -3313,10 +3327,7 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
         <Button variant="contained" disableElevation disabled={busy === "test" || noModel} onClick={runTest}
           startIcon={busy === "test" ? <CircularProgress size={12} sx={{ color: "#fff" }} /> : <BoltIcon sx={{ fontSize: 15 }} />}>Test</Button>
         <TestLine test={test} mt={1} cid={conn.ConnectorId} />
-        {!test && (fresh ? <Typography variant="body2" data-tq-saved-test="" sx={{ mt: 1, color: DIM }}>Saved - press Test to check it.</Typography>
-          : conn.LastError && <>
-            <Typography variant="body2" sx={{ mt: 1, color: "var(--tq-danger, #6b2733)" }}>✗ {conn.LastErrorPlain || conn.LastError}</Typography>
-            <BridgeRestart cid={conn.ConnectorId} text={conn.LastError} /></>)}
+        <LastTest conn={conn} test={test} fresh={fresh} typed={!!secret} busy={busy === "test"} mt={1}><BridgeRestart cid={conn.ConnectorId} text={conn.LastError} /></LastTest>
       </Box>
     )},
     ...(m.srcLabel ? [{ label: m.srcLabel, done: mine.some((s) => s.Active), body: (
@@ -3390,7 +3401,7 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
           <Typography variant="body2" sx={{ color: DIM }}>
             {noModel ? (conn.Active ? "On — but it runs nothing until its model is picked above." : "Off — pick its model above first.")
               : conn.Active
-              ? conn.Hears ? <HearsLine conn={conn} busy={hearing} onUse={useVoice} /> : (isAI || conn.PickedFor ? onFor(conn.PickedFor) : "On — polling on schedule and via Sync now.")
+              ? does && !embedded ? "On" : does || "On — polling on schedule and via Sync now."
               : "Off — flip on once Test passes."}
           </Typography>)}
         {/* another model answers this card's calls (brainroute.fell_line): the bell's own line, said where the card is */}
@@ -3431,9 +3442,10 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
     const ready = isAI ? (keyless ? !!(cfg.model || "").trim() : !!secret.trim()) && !needsGateway(conn, cfg)
       && (!listed || !!(cfg.model || "").trim()) : !!(cfg.address || "").trim() && !!secret.trim();
     // ...what went wrong is the page's to say where it asks for it (`onProblem`, setup: under its heading, once), else the card's own line
-    const failed = (detail) => (onProblem ? onProblem(detail) : setTest({ ok: false, detail }));
+    // ...but an AI's is on its own step (keySteps)
+    const failed = (detail) => { onStepFailed?.(!!isAI); return onProblem && !isAI ? onProblem(detail) : setTest({ ok: false, detail }); };
     const connect = async () => {
-      setBusy("save"); setTest(null); onProblem?.("", true);
+      setBusy("save"); setTest(null); onStepFailed?.(false); onProblem?.("", true);
       try {
         const { data } = isAI
           ? await api.post("/api/setup/first-run/key", { type: conn.Type, key: secret, cid: conn.ConnectorId, config: cfg }, { timeout: 200000 })
@@ -3459,8 +3471,8 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
       plain_ = m.fields.filter(([, key]) => keep.includes(key) && !boxes_.some((b) => b[1] === key));
     const box = ([label, key, ph, helper]) => <TextField key={key} size="small" label={label} placeholder={ph || ""} value={cfg[key] || ""} sx={boxSx}
       helperText={helper} onChange={(e) => setCfg({ ...cfg, [key]: e.target.value })} />;
-    return (
-      <Box data-tq-simple-mail={conn.Type} sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
+    const saying = (words) => <Typography variant="body2" data-tq-checking="" sx={{ color: DIM }}>{words}</Typography>;
+    const form = <>
         {conn.Type === "hipaa_ai" && <GatewayDiagnostics cfg={cfg} setCfg={setCfg} />}
         {conn.Type === "imap" && /@(outlook|hotmail|live|msn)\.|office365|outlook\.office/i.test(`${cfg.address || ""} ${cfg.imap_host || ""}`) && (
           <Typography variant="body2" sx={{ color: "var(--tq-danger, #6b2733)", fontWeight: 600 }}>
@@ -3471,7 +3483,7 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
         <Box sx={PAIRS}>
         {plain_.map(box)}
         {m.secretLabel && <TextField size="small" type="password" label={conn.Type === "gmail" ? "App Password" : m.secretLabel} value={secret} sx={boxSx}
-          onChange={(e) => setSecret(e.target.value)} helperText={SIMPLE_HINT[conn.Type] || (KEY_AT[conn.Type] ? "" : isAI ? (m.howto || [])[0] : (m.howto || [])[1]) || ""} />}
+          onChange={(e) => { setSecret(e.target.value); if (test && !test.ok) { setTest(null); onStepFailed?.(false); } }} helperText={SIMPLE_HINT[conn.Type] || (KEY_AT[conn.Type] ? "" : isAI ? (m.howto || [])[0] : (m.howto || [])[1]) || ""} />}
         {boxes_.map(box)}
         {listed && <TextField select required size="small" label="Model" value={cfg.model || ""} sx={boxSx} data-tq-pick-model=""
           onChange={(e) => setCfg({ ...cfg, model: e.target.value })} helperText="The models your key lists - pick the one it should run.">
@@ -3481,10 +3493,14 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
           <Button variant="contained" disableElevation disabled={busy === "save" || !ready} onClick={connect}>
             {busy === "save" ? <CircularProgress size={14} sx={{ color: "#fff" }} /> : "Connect"}</Button>
           {/* the check says what it is doing and how long it takes: an empty grey spinner read as stuck (the UI audit, 2026-10-21) */}
-          {busy === "save" && <Typography variant="body2" data-tq-checking="" sx={{ color: DIM }}>
-            {isAI ? "Checking your key works - it sorts one made-up email, a minute or two. It is all right to wait." : "Signing in to your mailbox - a minute or so. It is all right to wait."}</Typography>}
+          {busy === "save" && !isAI && saying("Checking your mailbox: signing in, opening your mail and trying your outgoing server. A minute or so - it is all right to wait.")}
         </Box>
-        <TestLine test={test || (problem && !onProblem && busy !== "save" ? { ok: false, detail: problem } : null)} mt={0} />
+    </>;
+    return (
+      <Box data-tq-simple-mail={conn.Type} sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
+        {isAI ? <NumberedSteps running={busy === "save"} rows={keySteps({ name: conn.Name, keyless, listed: !!listed, busy: busy === "save", why: test && !test.ok ? test.detail : "",
+          form: <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>{form}</Box> })}>{busy === "save" && saying("It sorts one made-up email, a minute or two. It is all right to wait.")}</NumberedSteps> : form}
+        {!(isAI && test && !test.ok) && <TestLine test={test || (problem && !onProblem && busy !== "save" ? { ok: false, detail: problem } : null)} mt={0} />}
         {foot}
       </Box>
     );
@@ -3516,7 +3532,9 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
       </GoogleCalendar>}
       {conn.Type === "gmail" && <GoogleFiles conn={conn} cfg={cfg} reload={reload} />}
       {conn.Type === "whatsapp" && <Box sx={{ mb: 2 }}><WaPair conn={conn} reload={reload} onStatus={setWaSt} onTurnedAway={openPicker} /></Box>}
-      {!embedded && <Typography variant="body2" sx={{ color: DIM, mb: 1.5 }}>{m.desc}</Typography>}
+      {!embedded && <Typography variant="body2" sx={{ color: DIM, mb: does ? 0.75 : 1.5 }}>{m.desc}</Typography>}
+      {/* ...at the top, whichever step is open: folded in Enable it was never seen (the owner, 2026-12-31: "deepgram does not have link to the page to set it???") */}
+      {!embedded && does && <Typography data-tq-card-does="" variant="body2" sx={{ mb: 1.5 }}>{does}</Typography>}
       <UnderTabs tabs={conn.Type === "whatsapp" ? ["Setup", "Guide"] : ["Setup", "Guide", "Agent"]} value={tab} onChange={setTab} />
       {tab === "Agent" && <AgentTab steps={m.agent} conn={conn} />}
       {tab === "Setup" && (
@@ -3524,7 +3542,7 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
           {/* a pick saved on the open step says so by the step's name: only the open step's body is drawn, so it is the pick's */}
           {steps.map((s, i) => (
             <Step key={s.label} completed={s.done}>
-              <StepButton onClick={() => setStep(i)}>{(embedded && PLAIN_STEP[s.label]) || s.label}{i === step && <Tick st={draft.st} />}</StepButton>
+              <StepButton onClick={() => setStep(i)} icon={<StepMark n={i + 1} state={s.done ? "done" : i === step ? "now" : "todo"} />}>{(embedded && PLAIN_STEP[s.label]) || s.label}{i === step && <Tick st={draft.st} />}</StepButton>
               <StepContent>{s.body}</StepContent>
             </Step>
           ))}
@@ -3603,7 +3621,7 @@ function MssqlConnection({ conn, drivers, reload }) {
     onSaved: (data, keys) => { reload(); if (keys.includes("Secret")) setStep(1); } });
   const box = (k) => ({ onBlur: boxes.flush, InputProps: { endAdornment: boxes.tick(k) } });
   const runTest = async () => {
-    setBusy("test");
+    setBusy("test"); setTest(null);
     try { setTest((await api.post(`/api/connectors/${conn.ConnectorId}/test`)).data); }
     catch (e) { setTest({ ok: false, detail: e?.response?.data?.detail || "test call failed" }); }
     setBusy(""); reload();
@@ -3645,7 +3663,7 @@ function MssqlConnection({ conn, drivers, reload }) {
           <Button variant="contained" disableElevation disabled={busy === "test"} onClick={runTest}
             startIcon={busy === "test" ? <CircularProgress size={12} sx={{ color: "#fff" }} /> : <BoltIcon sx={{ fontSize: 15 }} />}>Test</Button>
           <TestLine test={test} mt={1} />
-          {!test && conn.LastError && <Typography variant="body2" sx={{ mt: 1, color: "var(--tq-danger, #6b2733)" }}>✗ {conn.LastErrorPlain || conn.LastError}</Typography>}
+          <LastTest conn={conn} test={test} busy={busy === "test"} mt={1} />
         </StepContent>
       </Step>
     </Stepper>
@@ -3685,7 +3703,7 @@ function DesktopDetail({ conn: savedConn, reload, onBack, onCreated }) {
     api.get("/api/cli/detect").then(({ data }) => setTool((data.tools || []).find((t) => t.name === "agent-desktop") || {})).catch(() => setTool({}));
   }, []);
   const runTest = async () => {
-    setBusy("test");
+    setBusy("test"); setTest(null);
     try { setTest((await api.post(`/api/connectors/${conn.ConnectorId}/test`)).data); }
     catch (e) { setTest({ ok: false, detail: e?.response?.data?.detail || "test call failed" }); }
     setBusy(""); reload();
@@ -3842,7 +3860,7 @@ function WinrmDetail({ conn, reload, onBack, onCreated }) {
   const boxes = useBoxesSave({ cid: conn?.ConnectorId, cfg, setCfg, base, rebase: setBase, extra: { Active: true }, onSaved: () => reload() });
   if (!conn) return null;
   const runTest = async () => {
-    setBusy("test");
+    setBusy("test"); setTest(null);
     try { setTest((await api.post(`/api/connectors/${conn.ConnectorId}/test`)).data); }
     catch (e) { setTest({ ok: false, detail: e?.response?.data?.detail || "test call failed" }); }
     setBusy(""); reload();
@@ -3868,7 +3886,7 @@ function WinrmDetail({ conn, reload, onBack, onCreated }) {
               startIcon={busy === "test" ? <CircularProgress size={12} sx={{ color: "#fff" }} /> : <BoltIcon sx={{ fontSize: 15 }} />}>Test</Button>
           </Box>
           <TestLine test={test} mt={0} />
-          {!test && conn.LastError && <Typography variant="body2" sx={{ color: "var(--tq-danger, #6b2733)" }}>✗ {conn.LastErrorPlain || conn.LastError}</Typography>}
+          <LastTest conn={conn} test={test} busy={busy === "test"} />
         </Box>
       )}
       <AiSetup conn={conn} steps={WINRM_HOWTO} fields={[["machine name", "host"]]} agentSteps={WINRM_AGENT} reload={reload} />
@@ -4226,7 +4244,7 @@ function DataDetail({ conn: savedConn, meta, sources: savedSources = [], reload,
   };
 
   const runTest = async () => {
-    setBusy("test"); setFresh(false);
+    setBusy("test"); setFresh(false); setTest(null);
     try {
       const t = (await api.post(`/api/connectors/${conn.ConnectorId}/test`, onScreen(conn, cfg, parse(conn.ConfigJson), secret))).data;
       setTest(t);
@@ -4304,8 +4322,7 @@ function DataDetail({ conn: savedConn, meta, sources: savedSources = [], reload,
           {meta.search && <KbVectors conn={conn} cfg={cfg} setCfg={setCfg} boxes={boxes} />}
           {meta.search && <KbSearch conn={conn} />}
           <TestLine test={test} mt={0} />
-          {!test && (fresh ? <Typography variant="body2" data-tq-saved-test="" sx={{ color: DIM }}>Saved - press Test to check it.</Typography>
-            : conn.LastError && <Typography variant="body2" sx={{ color: "var(--tq-danger, #6b2733)" }}>✗ {conn.LastErrorPlain || conn.LastError}</Typography>)}
+          <LastTest conn={conn} test={test} fresh={fresh} typed={!!secret} busy={busy === "test"} />
         </Box>
       )}
       {tab === "Setup" && meta.discovers && (
@@ -4809,20 +4826,12 @@ const WaPair = ({ conn, reload, onStatus, onTurnedAway }) => {
     </Box>
   );
   const pair = waPair(st), reconnect = st.reconnect || {};
-  const StepLine = ({ n, label, state }) => (
-    <Box data-tq-wa-step={state} sx={{ display: "flex", alignItems: "center", gap: 1, mt: 0.5 }}>
-      <Box sx={{ width: 18, height: 18, borderRadius: "50%", fontSize: 11, fontWeight: 600, display: "grid", placeItems: "center",
-        bgcolor: state === "done" ? "#47654a" : state === "now" ? "#55697a" : "var(--tq-inset, #e6e2dc)", color: state === "todo" ? DIM : "#fff" }}>{state === "done" ? "✓" : n}</Box>
-      <Typography variant="body2" sx={{ fontSize: 13, fontWeight: state === "now" ? 700 : 500, color: state === "todo" ? DIM : INK }}>{label}</Typography>
-      {state === "now" && pair.busy && <CircularProgress size={11} sx={{ color: DIM }} />}
-    </Box>
-  );
   const stateOf = (n) => (n < pair.step ? "done" : n === pair.step ? "now" : "todo");
   return (
     <Box sx={{ p: 1.5, border: `1px solid ${BORDER}`, borderRadius: 2, bgcolor: PANEL2, display: "flex", gap: 2, alignItems: "flex-start", flexWrap: "wrap" }}>
       <Box sx={{ flex: 1, minWidth: 240 }}>
         <Typography sx={{ fontWeight: 600, fontSize: 13, color: INK }}>Pair with your phone</Typography>
-        {!st.connected && <Box sx={{ mb: 1 }}>{pair.steps.map((label, i) => <StepLine key={i} n={i + 1} label={label} state={stateOf(i + 1)} />)}</Box>}
+        {!st.connected && <Box sx={{ mb: 1 }}><NumberedSteps running={!!pair.busy} rows={pair.steps.map((label, i) => ({ key: i + 1, label, state: stateOf(i + 1) }))} /></Box>}
         {/* ONE LINE AND ONE BUTTON, whatever state the bridge is in (waStatus.waPair) - the same line the card's Enable step says. A bridge that
             wedged is fixed HERE: the log's "start it: cd taskuary/whatsapp && node bridge.mjs" sent people to a shell for a button's worth of
             work. The pairing survives a restart: it lives in the auth folder, not the process. */}

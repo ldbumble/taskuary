@@ -858,14 +858,6 @@ export function IdeaCard({ card, onOpenTask, onTimeline, onNavigate, onDone, tab
     catch (e) { setErr(failOf(e)); }
     setBusy(false);
   };
-  // A WORKSTREAM THE ADVISOR FOUND (the owner, 2026-11-01: after setup, new or changed workstreams are confirmed through an Advisor card):
-  // Add it keeps it; No is the chips' Not ours, as on every idea - and it never asks again
-  const addWorkstream = async () => {
-    setBusy(true); setErr("");
-    try { await api.post(`/api/assistant/ideas/${card.idea}/accept`, {}); onDone?.(a.added ? "Keep it" : "Add it"); }
-    catch (e) { setErr(failOf(e)); }
-    setBusy(false);
-  };
   // THE REPORT PROPOSES, THE CARD HAS THE DOORS (the assistant-runs-the-app design, 2026-09-18): a
   // system to connect opens its card on the Connections tab; a health finding opens the tab that fixes
   // it. Putting it down is the chips' Not ours, the same word every idea carries (C5, 2026-09-27).
@@ -890,7 +882,6 @@ export function IdeaCard({ card, onOpenTask, onTimeline, onNavigate, onDone, tab
   const own = card.idea_kind === "connect" && a.connector_type ? { verb: "connect", label: `${a.planned ? "See" : "Connect"} ${a.title || a.connector_type}`, onClick: () => go("Connections", `connector=${a.connector_type}`),
       then: <><b>{a.planned ? "See" : "Connect"}</b> opens its card on Connections - nothing changes until you finish there.</> }
     : card.idea_kind === "health" && a.tab ? { verb: "open_tab", label: `Open ${a.tab}`, onClick: () => go(a.tab, a.hash || ""), then: <><b>Open {a.tab}</b> takes you to the tab that fixes it.</> }
-    : card.idea_kind === "workstream" && a.slug ? { verb: "workstream", label: busy ? "Adding…" : a.added ? "Keep it" : "Add it", disabled: busy, onClick: addWorkstream }
     // TASKUARY ITSELF FAILING AGAIN (reportideas.py): the one Report popup, drafted from what the Advisor counted - scrubbed, the owner's Submit
     : card.idea_kind === "report" && a.report ? { verb: "report_bug", label: btn("report_bug", "ask"), onClick: () => openBugReport(a.report),
       then: <><b>{btn("report_bug", "ask")}</b> drafts it for Taskuary's tracker with names and mail taken out - you read it and submit it on GitHub.</> }
@@ -908,8 +899,7 @@ export function IdeaCard({ card, onOpenTask, onTimeline, onNavigate, onDone, tab
     <CardShell card={card} kicker={<>{ideaWord(card.idea_kind)}<span className="tq-card-chip">{chip}</span></>} title={card.title}>
       {suggest && <div className="tq-card-lead">{suggest}</div>}
       {facts.length > 0 && <div className="tq-card-facts">{facts.map(([k, v]) => <React.Fragment key={k}><div>{k}</div><div>{v}</div></React.Fragment>)}</div>}
-      <Foot verb={own && <Button size="small" variant="contained" disableElevation sx={primary} disabled={!!own.disabled} onClick={own.onClick}
-          data-tq-workstream-add={own.verb === "workstream" ? a.slug : undefined}>{own.label}</Button>}
+      <Foot verb={own && <Button size="small" variant="contained" disableElevation sx={primary} disabled={!!own.disabled} onClick={own.onClick}>{own.label}</Button>}
         then={own?.then || null}
         where={<Where card={{ ...card, tid: a.tid || card.tid, mid: a.mid || card.mid }} onOpenTask={onOpenTask} onTimeline={onTimeline} />} />
       <CardErr err={err} />

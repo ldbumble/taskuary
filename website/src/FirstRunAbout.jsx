@@ -188,9 +188,10 @@ export default function FirstRunAbout({ onSaved, onLeave, onBack, onSource, sour
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 1.5 }}>
           {field("name", "Your name")}{field("role", "Your job title")}
           <Box sx={{ gridColumn: { sm: "1 / -1" } }}>{field("org", "Your organisation")}</Box>
-          <Box sx={{ gridColumn: { sm: "1 / -1" }, minWidth: 0 }}>{field("signature", "Your email signature", { multiline: true, minRows: 4,
-            helperText: "Your agents can use this in email drafts. You can edit it before sending." })}
-            <AgentSignature value={a.signature} profile={a} onUse={(v) => change("signature", v)} />
+          <Box sx={{ gridColumn: { sm: "1 / -1" }, minWidth: 0 }} data-tq-you-signature="">{label("signature", "Your email signature")}
+            <AgentSignature bare value={a.signature} profile={a} onUse={(v) => change("signature", v)}
+              plain={<TextField size="small" fullWidth id="tq-you-signature" value={a.signature} onChange={set("signature")} multiline minRows={4}
+                sx={{ mb: 0.5, "& .MuiInputBase-root": { fontSize: 14.5 } }} helperText="Your agents put this under the emails they write. You can change it before one is sent." />} />
           </Box>
         </Box>
         <Box>

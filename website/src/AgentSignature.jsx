@@ -39,7 +39,7 @@ export function SignatureTable({ table, pet, agent, first, base, look, tone }) {
   );
 }
 
-function SignaturePreview({ pet, agent, first, base, plain, look, tone, saved = false, children }) {
+function SignaturePreview({ pet, agent, first, base, plain, look, tone, saved = false, bare = false, children }) {
   const [animated, setAnimated] = useState(true);
   const table = useRef(null);
   const [status, setStatus] = useState("");
@@ -77,10 +77,10 @@ function SignaturePreview({ pet, agent, first, base, plain, look, tone, saved = 
       "@container signature (max-width: 700px)": { display: "grid", gridTemplateColumns: "auto 1fr",
         "& > [role=status], & > [role=alert], & > button:last-child": { gridColumn: "1 / -1" } } }}>
       <Typography role="status" sx={{ fontSize: 12.5, color: DIM, flex: "1 1 265px" }}>
-        {status || "Check the animated signature on the email card before sending."}
+        {status || (bare ? "This goes under the emails your agents write. You see it on each one before it is sent." : "Check the animated signature on the email card before sending.")}
       </Typography>
       {children}
-      <Button size="small" variant="outlined" onClick={copy}>Copy animated signature</Button>
+      {!bare && <Button size="small" variant="outlined" onClick={copy}>Copy animated signature</Button>}
     </Box>
   </>;
 }
@@ -132,7 +132,9 @@ function personalDetails(block, profile) {
   return details;
 }
 
-export default function AgentSignature({ value, profile = {}, onUse, disabled, children }) {
+// ONE SIGNATURE ON THE SCREEN (the owner, 2026-12-31, on "Is this you?": "why 2 signatures?"): the box to type in (`plain`), or the one with the agent in it as
+// it will look - never the same lines twice. `bare`: setup's, without what is only for pasting it somewhere else
+export default function AgentSignature({ value, profile = {}, onUse, disabled, children, plain = null, bare = false }) {
   const [open, setOpen] = useState(false);
   const [pet, setPet] = useState("pip");
   const [outfit, setOutfit] = useState("");
@@ -163,17 +165,18 @@ export default function AgentSignature({ value, profile = {}, onUse, disabled, c
     setOutfit(savedAgent && savedArt?.look || "");
     setOpen(true);
   };
-  if (!open && savedAgent) return <SignaturePreview saved pet={savedPet} agent={savedAgent} first={!!top?.[2]}
+  if (!open && savedAgent) return <SignaturePreview saved bare={bare} pet={savedPet} agent={savedAgent} first={!!top?.[2]}
     base={block} plain={value} look={savedArt?.look || crew[savedPet][3]} tone={savedArt?.tone || crew[savedPet][4]}>
     {children}
-    <Button size="small" variant="contained" disableElevation disabled={disabled} onClick={start}>Edit agent signature</Button>
+    <Button size="small" disabled={disabled} onClick={() => onUse(block)}>{`Remove ${savedAgent}`}</Button>
+    <Button size="small" variant="contained" disableElevation disabled={disabled} onClick={start}>{bare ? "Edit signature" : "Edit agent signature"}</Button>
   </SignaturePreview>;
-  if (!open) return <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+  if (!open) return <>{plain}<Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
     <Button size="small" disabled={disabled} onClick={start} sx={{ gap: 0.75 }}>
-      <Portrait pet="pip" />Create an agent signature
+      <Portrait pet="pip" />{bare ? "Add your agent to it" : "Create an agent signature"}
     </Button>
     {children}
-  </Box>;
+  </Box></>;
 
   const agent = name.trim() || crew[pet][0];
   const preview = (first ? `Prepared by ${agent} · Taskuary AI assistant\n${base.trim()}`
@@ -222,7 +225,7 @@ export default function AgentSignature({ value, profile = {}, onUse, disabled, c
     </Box>
       <TextField size="small" label="Agent name" placeholder={crew[pet][0]} value={name} onChange={(e) => setName(e.target.value)} inputProps={{ maxLength: 32 }} />
     </Box>
-    <SignaturePreview pet={pet} agent={agent} first={first} base={base} plain={preview} look={look} tone={tone}>
+    <SignaturePreview bare={bare} pet={pet} agent={agent} first={first} base={base} plain={preview} look={look} tone={tone}>
     {tooLong && <Typography color="error" role="alert" sx={{ fontSize: 12 }}>Shorten your signature to 6 lines, 70 characters per line and 300 total including separators.</Typography>}
       <Button size="small" onClick={() => setOpen(false)}>Cancel</Button>
       <Button size="small" variant="contained" disableElevation disabled={disabled || tooLong}

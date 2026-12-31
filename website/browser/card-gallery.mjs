@@ -10,6 +10,7 @@
 // press that fails, a restart then his press), every painted frame read: each card's height from its first draw, and where the chat stood.
 // SIZE.txt is the table: kind x settle -> each card's heights seen, frames in which the last card's foot stood below the view, moves up.
 // RECORD=1 (or REC=1) with SIZE=1: each settle filmed too (recorder.mjs) under <out>/rec/<kind>-<settle>.
+import { inTheme } from "./harness.mjs";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -438,7 +439,7 @@ try {
   // ...the task opened as he opens it: from the Assistant, at this window and theme
   const open = async (tid, w = 1440, theme = "light") => {
     await page.evaluate(() => { location.hash = ""; }); await sleep(250);
-    await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: theme }]); await page.setViewport({ width: w, height: 1000 }); await sleep(300);
+    await inTheme(page, theme); await page.setViewport({ width: w, height: 1000 }); await sleep(300);
     await page.mouse.move(0, 0);       // ...the pointer off the page: left where the last viewer's picture was, it hovered the next card in its shot
     for (const again of [false, true]) {
       if (again) { await page.goto(`${h.ui}/#task=${tid}`, { waitUntil: "domcontentloaded" }); await page.reload({ waitUntil: "domcontentloaded" }); }

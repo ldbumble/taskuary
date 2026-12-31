@@ -111,6 +111,28 @@ const Slot = ({ slot, brains, agents, judgeOptions, onSave, onGo }) => {
   );
 };
 
+// WHO HEARS HIM is a job like the others: speech is not a brain, so its picker holds the voice cards alone (voice.slot), and one with none on says where they are
+export const VoiceSlot = ({ voice, onSave, onGo }) => (
+  <Box data-tq-knob="voice_ai" data-tq-slot="voice_ai" sx={{ ...card, p: 2, mb: 1.5, bgcolor: "var(--tq-panel, #fff)" }}>
+    <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.25 }}>
+      <Box sx={{ width: 7, height: 7, borderRadius: "50%", bgcolor: ACCENT2, flexShrink: 0 }} />
+      <Typography sx={{ color: INK, fontWeight: 600, fontSize: 14 }}>Your voice into text</Typography>
+    </Box>
+    <Typography variant="body2" sx={{ color: DIM, mb: 1.5 }}>Hears the microphone in every box, and the voice notes people send you.</Typography>
+    <Typography variant="caption" sx={head}>which AI</Typography>
+    <Select size="small" displayEmpty value={voice.value} disabled={!voice.options.length} data-tq-slot-brain="voice_ai" onChange={(e) => onSave(e.target.value)}
+      sx={{ minWidth: 250, fontSize: 12.5, bgcolor: "var(--tq-panel, #fff)" }}>
+      <MenuItem value="" sx={{ fontSize: 12.5 }}>{voice.options.length ? "the first one that is on" : "none is on yet"}</MenuItem>
+      {voice.options.map((o) => <MenuItem key={o.value} value={o.value} disabled={!o.ready} sx={{ fontSize: 12.5 }}>{o.label}{o.ready ? "" : " — no key saved"}</MenuItem>)}
+    </Select>
+    <Box sx={{ mt: 1.5, pt: 1.25, borderTop: `1px solid ${BORDER}`, display: "flex", gap: 1, alignItems: "baseline", flexWrap: "wrap" }}>
+      <Typography variant="caption" sx={{ color: FAINT, fontWeight: 600 }}>Runs</Typography>
+      <Typography sx={{ fontSize: 12.5, color: INK, fontWeight: 600 }} data-tq-slot-runs="">{voice.runs || "your computer's own voice typing"}</Typography>
+      <Typography component="button" type="button" variant="caption" onClick={() => onGo("connections")} sx={link}>{voice.options.length ? "Add another" : "Add one"} under Connections →</Typography>
+    </Box>
+  </Box>
+);
+
 // a read that failed is tried again by itself - a server still starting, a slow first answer - and says why with a button meanwhile
 export const RETRY_MS = [1500, 4000, 10000];
 
@@ -136,6 +158,11 @@ export default function AiDefaults({ brains, onGo, onSlots = null }) {
     catch (e) { setSay(e?.response?.data?.detail || "could not save that"); }
   };
 
+  const saveVoice = async (value) => {
+    try { setSay(""); await api.patch("/api/settings", { name: "voice_ai", value }); window.dispatchEvent(new Event("taskuary-voice-choice")); load(); }
+    catch (e) { setSay(e?.response?.data?.detail || "could not save that"); }
+  };
+
   if (!state && !err) return <CircularProgress size={20} sx={{ m: 2 }} />;
   const slots = state?.slots || [];
   return (
@@ -155,6 +182,7 @@ export default function AiDefaults({ brains, onGo, onSlots = null }) {
         ? <RouteRules key="levels" />
         : <Slot key={s.key} slot={s} brains={brains} agents={state.agent_options || []}
           judgeOptions={state.judge_options || []} onSave={(patch) => save(s, patch)} onGo={onGo} />))}
+      {state?.voice && <VoiceSlot voice={state.voice} onSave={saveVoice} onGo={onGo} />}
     </Box>
   );
 }

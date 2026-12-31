@@ -8063,10 +8063,10 @@ def _pile_along(only: str = None, include_surfaced: bool = False, exclude: str =
         logger.debug(f'the pile did not ride along: {e}'); return None
 
 @app.get('/api/funnel/old')
-def funnel_old(days: int = 14):
-    "What clearing everything older than `days` would close, mark read and leave - and the very rows, which the press names (concierge.old_items)."
+def funnel_old(hours: int = 24):
+    "What clearing everything older than `hours` would close, mark read and leave - and the very rows, which the press names (concierge.old_items)."
     from . import concierge, funnel
-    return concierge.old_items(store, max(1, days) * 24, pipe=funnel.pile(store, quiet=True).get('items') or [])          # ...the rail as kept: a count builds nothing
+    return concierge.old_items(store, max(1, hours), pipe=funnel.pile(store, quiet=True).get('items') or [])          # ...the rail as kept: a count builds nothing
 
 
 @app.get('/api/funnel/pile')
@@ -11358,7 +11358,7 @@ def first_run_finish():
     from . import firstrun, reports
     # never closed on a day that will not fill: no AI, or no mailbox, is said with what to do instead (firstrun.unfinished)
     if (why := firstrun.unfinished(store)): raise HTTPException(409, why)
-    firstrun.finish(store)
+    firstrun.finish(store); _ADVISOR_AT[0] = float('-inf')      # ...the Advisor's first look is at the clock's next tick, not a quarter hour on
     # ...and the opener's Morning digest is written now, once the mail is sorted - it says it waits, then that it writes
     try: firstrun.first_digest(store, lambda src: reports.run_one(store, src, _llm(), trigger='manual'))
     except Exception as e: logger.warning(f'setup: no first Morning digest - {e}')
@@ -12717,7 +12717,7 @@ def catch_up_on_startup():
         try: learning.reflect_if_due(store)
         except Exception as e: logger.warning(f'reflection failed: {e}')
         # ...and the workstreams kept current, once a week: each section from its last two weeks, a quiet one put by, and the hat a new
-        # connector or GitHub project brought noticed - added when sure, else an Advisor card (wsboot.tick, the owner 2026-11-01)
+        # connector or GitHub project brought noticed - added when sure (wsboot.tick, the owner 2026-11-01)
         from . import wsboot
         wsboot.tick(store)
     t = threading.Thread(target=_catch_up, daemon=True)

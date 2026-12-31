@@ -2576,7 +2576,7 @@ def _poll_one(store, c, file_only, backfill_hours, llm) -> int:
                                           **links_meta((m.get('body') or {}).get('content'))}}, llm=llm)
                         # a duplicate is still mail the hub has read - the flag may just be
                         # older than the switch, and skipping it would strand those bold rows
-                        if read_it and not m.get('isRead'):
+                        if read_it and not m.get('isRead') and out['status'] != 'history':
                             try: mark_mail_read(tok, s['Address'], m['id'])
                             except Exception as e: logger.warning(f"marking mail {m['id']} read failed: {e}")
                         # ...but only for mail that STAYED. A skip policy's mail is never shown, so the
@@ -2851,10 +2851,16 @@ def _card_read(store, c, backfill_hours):
     "it says connected but it's not going back"). A first read that failed half-way is still a first read, and says nothing yet."""
     first, since = reads_back(store, c), c.get('LastSyncAt') or ''
     got, start = {'n': 0, 'convs': set()}, datetime.now().isoformat(sep=' ', timespec='seconds')
-    tok = LANDING_HERE.set(got)
+    # ...the moment it was first tried stands until a read is through: a mail that came while a first read kept failing is new work, not history
+    from .ingest import BEFORE
+    key = f"first_read_from:{c['ConnectorId']}"
+    before = (store.get_setting(key) or start) if first else ''
+    if first and before == start: store.set_setting(key, start, 'system')
+    tok, old = LANDING_HERE.set(got), BEFORE.set(before)
     try: yield
-    finally: LANDING_HERE.reset(tok)
+    finally: LANDING_HERE.reset(tok); BEFORE.reset(old)
     hours, done = max(first_read_hours(store, c), backfill_hours) if first else backfill_hours, first and not reads_back(store, c)
+    if done: store.set_setting(key, '', 'system')
     patch = {**({'first_read': {'hours': hours, 'n': got['n'], 'at': start}} if done else {}),
              **({'last_read': {'n': got['n'], 'chats': len(got['convs']), 'since': '' if first else since, 'hours': hours, 'at': start,
                                'convs': sorted(got['convs'])}} if got['n'] else {})}

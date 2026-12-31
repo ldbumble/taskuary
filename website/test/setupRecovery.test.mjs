@@ -115,28 +115,48 @@ test("a sign-in whose CLI ended says it stopped, with one press to start it agai
     { "/api/cli/setup": { sid: "s1" }, "/api/setup/first-run/ai": (now) => ({ ...now.state, ok: false, why: "Claude is not signed in." }) });
   await p.press(p.button("Sign in to Claude"), 2500);
   const said = p.box.querySelector("[data-tq-signin-stopped]"); assert.ok(said, p.box.textContent);
-  assert.match(p.line(), /^The sign-in stopped before it finished\./); assert.equal(p.box.textContent.split("stopped before it finished").length, 2, "said once");
+  assert.match(p.box.querySelector("[data-tq-step-why]").textContent, /^The sign-in stopped before it finished\./); assert.equal(p.box.textContent.split("stopped before it finished").length, 2, "said once");
   assert.deepEqual([...p.box.querySelectorAll(".MuiButton-contained")].map((x) => x.textContent), ["Try again"]);
   assert.ok(p.button("Pick a different AI") && p.button("Show details"));
   const n = p.sent.filter((u) => u === "/api/cli/setup").length; await p.press(p.button("Try again"));
   assert.equal(p.sent.filter((u) => u === "/api/cli/setup").length, n + 1);
 });
 
-const walked = (p) => [...p.box.querySelectorAll("[data-tq-ai-step]")].map((x) => `${x.dataset.tqAiStep} ${x.dataset.state}`);
+const walked = (p) => [...p.box.querySelectorAll("[data-tq-setup-step]")].map((x) => `${x.dataset.tqSetupStep} ${x.dataset.state}`);
 test("getting an AI working is one list on one page: a first sign-in is its next step, never a fault", async () => {
   const fix = { name: "claude", title: "Claude", setup: "claude", fix: "signin", why: "Claude is installed. Next, sign in to it once. Press Sign in to Claude." };
   const p = await open(at("ai", { fix, wall: { walled: true, press: "", line: "set up" } }), []);
   assert.deepEqual(walked(p), ["install done", "wall done", "signin now", "check todo"]);
-  assert.ok(p.box.querySelector('[data-tq-ai-step="signin"]').contains(p.button("Sign in to Claude")), "its button stands under its own step");
+  assert.ok(p.box.querySelector('[data-tq-setup-step="signin"]').contains(p.button("Sign in to Claude")), "its button stands under its own step");
   assert.doesNotMatch(p.box.querySelector("[data-tq-setup-line]").getAttribute("style") || getComputedStyle(p.box.querySelector("[data-tq-setup-line]")).color, /danger/);
   const q = await open(at("ai", { fix: { ...fix, wrong: true, why: "Claude's sign-in didn't finish." } }), []); assert.deepEqual(walked(q), ["install done", "signin bad", "check todo"], "one that did not finish is said as that");
+});
+
+// "any failures will be on that step" (the owner, 2026-12-31): said there and nowhere else
+test("a failure is said on the step that failed, and the head only says what is being set up", async () => {
+  const fix = { name: "claude", title: "Claude", setup: "claude", fix: "retry", why: "Claude is signed in but did not answer." };
+  const p = await open(at("ai", { fix, wall: { walled: true, press: "", line: "set up" } }), []);
+  assert.deepEqual(walked(p), ["install done", "wall done", "signin done", "check bad"]);
+  assert.match(p.box.querySelector('[data-tq-setup-step="check"] [data-tq-step-why]').textContent, /signed in but did not answer/);
+  assert.equal(p.box.textContent.split("did not answer").length, 2, "said once"); assert.match(p.line(), /^Setting up Claude\. One step needs another try\./);
+});
+
+test("an AI that takes a key is numbered steps too: the key, then the check, which says why it failed", async () => {
+  const key = { ConnectorId: 31, Type: "openai", Name: "OpenAI", Active: 0, ConfigJson: "{}", HasSecret: 0 };
+  const p = await open(at("ai", { keys: [{ type: "openai", title: "OpenAI", sub: "", cid: 31 }] }), [key], {}, { "/api/setup/first-run/key": { ok: false, why: "OpenAI did not accept that key." } });
+  await p.press(p.card("OpenAI")); assert.deepEqual(walked(p), ["key now", "check todo"]);
+  const box = p.box.querySelector('[data-tq-setup-step="key"] input[type="password"]'); assert.ok(box, "its box is under its step");
+  await Page.act(async () => { Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set.call(box, "sk-something-long-enough"); box.dispatchEvent(new window.Event("input", { bubbles: true })); });
+  await p.press(p.button("Connect"));
+  assert.deepEqual(walked(p), ["key done", "check bad"]); assert.match(p.box.querySelector('[data-tq-setup-step="check"] [data-tq-step-why]').textContent, /did not accept that key/);
+  assert.equal(p.box.textContent.split("did not accept that key").length, 2, "said once"); assert.ok(p.button("Connect"), "the key is still there to change");
 });
 
 test("an install walks its steps where it stands: the tool, its connector, then the sign-in", async () => {
   const codex = { name: "codex", title: "Codex", setup: "codex", installed: false, install: "codex", runs: true, connects: true }, phase = { phase: "installing", step: "" };
   const p = await open(at("ai", { ais: [codex] }), [], { "/api/cli/install/state": phase }, { "/api/setup/first-run/ai": (now) => (now.state = { ...now.state, ok: false, why: "Next, sign in to it once.",
     ais: [{ ...codex, installed: true }], fix: { name: "codex", title: "Codex", setup: "codex", fix: "signin", why: "Codex is installed. Next, sign in to it once." } }) });
-  await p.press(p.card("Codex")); assert.deepEqual(walked(p), ["install now", "link todo", "signin todo", "check todo"]); assert.ok(p.box.querySelector('[data-tq-ai-step="install"] [role="progressbar"]'), "the spinner is on its step");
+  await p.press(p.card("Codex")); assert.deepEqual(walked(p), ["install now", "link todo", "signin todo", "check todo"]); assert.ok(p.box.querySelector('[data-tq-setup-step="install"] [role="progressbar"]'), "the spinner is on its step");
   Object.assign(phase, { step: "link" }); await beat(2700); assert.deepEqual(walked(p), ["install done", "link now", "signin todo", "check todo"]);
   Object.assign(phase, { phase: "done", step: "", linked: true }); await beat(2700); assert.deepEqual(walked(p), ["install done", "link done", "signin now", "check todo"]);
   assert.ok(p.button("Sign in to Codex")); assert.equal(p.box.querySelector('[role="alert"]'), null);

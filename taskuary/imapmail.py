@@ -472,6 +472,24 @@ def _quoted(s: str, bare: bool = True) -> str:
     return s if bare and _ATOM.fullmatch(s) else '"' + s.replace('\\', '\\\\').replace('"', '\\"') + '"'
 
 
+def mail_counts(c) -> dict:
+    "How much mail this mailbox holds, both folders opened: {inbox, sent} - or {error}, why they would not open. msauth.mail_counts says the same of Microsoft's."
+    try:
+        M, _user = _login(c)
+        try:
+            typ, data = M.select('INBOX', readonly=True)
+            if typ != 'OK': return {'error': 'its inbox did not open'}
+            out, box = {'inbox': int((data or [0])[0] or 0), 'sent': 0}, sent_folder(M)
+            if box:
+                typ, data = M.select(_quoted(box), readonly=True)
+                if typ == 'OK': out['sent'] = int((data or [0])[0] or 0)
+            return out
+        finally:
+            try: M.logout()
+            except Exception: pass
+    except Exception as e: return {'error': str(e)[:200]}
+
+
 def sent_history(store, days: int, cap: int = 300, progress=None) -> list:
     """Every IMAP/Gmail card's Sent folder for the window. The card list is the point: an install
     can have two mailboxes, and the owner writes the same way in both."""

@@ -59,7 +59,7 @@ class TheVideoConverterShipsTests(unittest.TestCase):
         file of imageio_ffmpeg.binaries, which only collect_all (data files and submodules, as PyInstaller's own
         imageio_ffmpeg hook takes) brings along."""
         self.assertIn('imageio-ffmpeg', (ROOT / 'pyproject.toml').read_text(encoding='utf-8'))
-        call = re.search(r'^datas, bins, hidden = _collect\((.+?)\)$', (ROOT / 'taskuary.spec').read_text(encoding='utf-8'), re.M)
+        call = re.search(r'^datas, bins, hidden = _collect\((.+?)\)(?:\s*#.*)?$', (ROOT / 'taskuary.spec').read_text(encoding='utf-8'), re.M)
         self.assertTrue(call, 'taskuary.spec no longer collects its packages in one _collect call')
         self.assertIn("'imageio_ffmpeg'", call.group(1))
 

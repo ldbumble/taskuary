@@ -142,7 +142,7 @@ class RecipientsOffTheWireTests(unittest.TestCase):
         cid = s.get_connector_by_type('outlook')['ConnectorId']
         s.save_connector({'ConnectorId': cid, 'Secret': 'tok', 'Active': 1,
                           'ConfigJson': '{"tenant_id": "t", "client_id": "c"}'}, 't')
-        s.save_source({'Channel': 'email', 'Address': ME, 'ConnectorId': cid, 'Active': 1}, 't')
+        s.touch_source(s.save_source({'Channel': 'email', 'Address': ME, 'ConnectorId': cid, 'Active': 1}, 't'))
         self.assertIn('ccRecipients', channels.MAIL_SELECT)      # it was never even requested before
         seen = {}
         def classify(msg, **kw):
@@ -167,7 +167,7 @@ class RecipientsOffTheWireTests(unittest.TestCase):
         s = MemoryStore()
         cid = s.get_connector_by_type('outlook')['ConnectorId']
         s.save_connector({'ConnectorId': cid, 'Secret': 'tok', 'Active': 1, 'ConfigJson': '{"tenant_id": "t", "client_id": "c"}'}, 't')
-        s.save_source({'Channel': 'email', 'Address': ME, 'ConnectorId': cid, 'Active': 1}, 't')
+        s.touch_source(s.save_source({'Channel': 'email', 'Address': ME, 'ConnectorId': cid, 'Active': 1}, 't'))
         self.assertIn('replyTo', channels.MAIL_LIST_SELECT.split(','))
         mail = {**_mail([ME], []), 'replyTo': [{'emailAddress': {'name': 'Dana', 'address': 'dana.r@vendor-mail.example'}}]}
         with mock.patch.object(channels, 'graph_token', return_value='tok'), \
@@ -185,7 +185,7 @@ class RecipientsOffTheWireTests(unittest.TestCase):
         cid = s.get_connector_by_type('outlook')['ConnectorId']
         s.save_connector({'ConnectorId': cid, 'Secret': 'tok', 'Active': 1,
                           'ConfigJson': '{"tenant_id": "t", "client_id": "c"}'}, 't')
-        s.save_source({'Channel': 'email', 'Address': ME, 'ConnectorId': cid, 'Active': 1}, 't')
+        s.touch_source(s.save_source({'Channel': 'email', 'Address': ME, 'ConnectorId': cid, 'Active': 1}, 't'))
         seen = {}
         def classify(msg, **kw):
             seen.update(msg)

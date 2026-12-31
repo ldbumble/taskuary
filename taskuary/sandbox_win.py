@@ -15,7 +15,7 @@ ACEs at every start (one read each) and adds what is missing - as him, who may c
 A start is CreateProcessWithLogonW as that user, suspended, into a job of its own (spawn._OWN), then let go: on a window station and
 desktop of its own, so it cannot read his clipboard or send a key or a message to his windows.
 """
-import ctypes, ctypes.wintypes as W, os, secrets, shutil, subprocess, sys, threading, time
+import ctypes, ctypes.wintypes as W, os, secrets, shutil, stat, subprocess, sys, threading, time
 from pathlib import Path
 from .sandbox import NOT_YET
 
@@ -376,6 +376,7 @@ def install(policy: dict = None, pw: str = None) -> dict:
         f = config.home() / 'wall.new'
         try: pw = f.read_text(encoding='utf-8').strip()
         finally: f.unlink(missing_ok=True)
+    if left := sweep_homes(name): print('an earlier install left', *left)
     _make_user(name, pw); _hide(name)
     for p in (policy['home'], *(b for b, w in policy['back'] if w)): Path(p).mkdir(parents=True, exist_ok=True)
     s = sid(name)
@@ -393,6 +394,31 @@ def install(policy: dict = None, pw: str = None) -> dict:
 def end_all(name: str):
     "Every program the agents' user still runs, ended: Windows keeps a user, and its folder, for as long as one of its programs is open."
     subprocess.run(['taskkill', '/F', '/FI', f'USERNAME eq {name}'], capture_output=True, creationflags=0x08000000, timeout=30)
+
+def _live_homes() -> set:
+    "The profile folders Windows still has an account for, lower case."
+    import winreg
+    out, root = set(), r'SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList'
+    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, root, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as k:
+        for i in range(winreg.QueryInfoKey(k)[0]):
+            with winreg.OpenKey(k, winreg.EnumKey(k, i)) as p:
+                try: out.add(os.path.normcase(os.path.expandvars(winreg.QueryValueEx(p, 'ProfileImagePath')[0])))
+                except FileNotFoundError: pass
+    return out
+
+# AN EARLIER INSTALL'S FOLDER IS TAKEN AWAY (the owner, 2026-12-31, on a new machine's C:\\Users: "why 2 users??"): one account, but the uninstall before had
+# left its folder, so Windows made the next one's as <name>.<COMPUTER> beside it - and the uninstall only ever looked for <name>
+def sweep_homes(name: str, users: Path = None) -> list:
+    "Every folder of the agents' user no account has any more, deleted (admin); the ones that would not go."
+    users, live, left = users or Path(os.environ.get('SystemDrive', 'C:') + '\\') / 'Users', _live_homes(), []
+    def again(f, p, _e):
+        try: os.chmod(p, stat.S_IWRITE); f(p)
+        except OSError: pass
+    for d in users.iterdir():
+        if not (d.name.lower() == name.lower() or d.name.lower().startswith(name.lower() + '.')) or os.path.normcase(str(d)) in live: continue
+        shutil.rmtree(d, onerror=again)
+        if d.is_dir(): left.append(str(d))
+    return left
 
 def uninstall(policy: dict = None) -> dict:
     "Take it all back (elevated): our ACEs off every place, the user and its profile gone, the key deleted."
@@ -417,9 +443,7 @@ def uninstall(policy: dict = None) -> dict:
             time.sleep(1)
         code = _dll('netapi32').NetUserDel(None, name)
         if code not in (0, 2221): left.append(f'Windows kept the user {name} (error {code})')
-        home = os.path.join(os.environ.get('SystemDrive', 'C:') + '\\', 'Users', name)
-        if os.path.isdir(home): shutil.rmtree(home, ignore_errors=True)
-        if os.path.isdir(home): left.append(f'its folder stays, something still uses it: {home}')
+    left += [f'its folder stays, something still uses it: {d}' for d in sweep_homes(name)]
     _hide(name, False)
     _key_file().unlink(missing_ok=True); _KEY.clear()
     return {'user': name, 'removed': bool(s), 'left': left}

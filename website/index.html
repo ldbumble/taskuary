@@ -8,8 +8,7 @@
       (() => {
         let choice;
         try { choice = localStorage.getItem("taskuary.theme"); } catch { /* storage disabled */ }
-        const mode = choice === "light" || choice === "dark" ? choice
-          : window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        const mode = choice === "dark" ? "dark" : "light";
         document.documentElement.dataset.theme = mode;
         document.documentElement.style.colorScheme = mode;
       })();

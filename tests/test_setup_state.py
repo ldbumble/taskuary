@@ -106,7 +106,7 @@ def test_the_rail_says_what_is_done_and_what_waits():
     assert not ai['about']['open'] and (ai['about']['sub'], ai['about']['need']) == ('', 'say it is you first'), 'a step not open yet says nothing under its name'
     assert ai['other']['open'], 'the optional ones never wait'
     reading = _rows(step='reading', about_done=False, brain={'name': 'Claude'}, empty=True)
-    assert reading['ai']['sub'] == 'Claude' and reading['mail']['sub'] == 'connected - nothing new yet' and reading['about']['open']
+    assert reading['ai']['sub'] == 'Claude' and reading['mail']['sub'] == 'connected - sorts new messages as they arrive' and reading['about']['open']
     assert _rows(step='email', dismissed=True)['finish']['done'] is False, 'put away is not finished'
     # ...nor open: put away over no main source, the Finish row opened while the top bar said "connect your main source" (2026-11-20)
     assert _rows(step='email', dismissed=True)['finish']['open'] is False
@@ -122,7 +122,7 @@ def test_setup_says_the_sandbox_in_words_a_newcomer_has():
         with mock.patch.object(sandbox, 'on', lambda: True), mock.patch.object(sandboxsetup, 'card', return_value={'walled': False, 'press': '', 'line': '', **card}): return firstrun.wall()['line']
     assert line(press='Set up', line=sandbox.NOT_YET) == 'not set up yet' and line(walled=True, line='agents are walled in') == 'set up'
     assert line(press='Set up', line="the agents' user cannot sign on") == "the agents' user cannot sign on", 'a real reason is kept'
-    with mock.patch.dict(sandbox.BUILD, {'of': 9, 'left': 6}): assert line(building=True, line='the wall is still going') == 'Taskuary is still locking your folders away from your AI (3 of 9 done)'
+    with mock.patch.dict(sandbox.BUILD, {'of': 9, 'left': 6}): assert line(building=True, line='the wall is still going') == 'Taskuary is still locking your folders away from your AI (3 of 9 done) - it can take a few minutes, and goes on if you leave this page'
 
 
 def test_the_rail_says_where_setup_opens_and_what_is_left():

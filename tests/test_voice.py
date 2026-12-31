@@ -664,3 +664,12 @@ class HintIsNotHeard(unittest.TestCase):
                 self.assertEqual(voice.transcribe(s, b'OggS', 'audio/ogg', 'note.ogg')['text'], kept, said)
         with mock.patch.object(voice.requests, 'post', return_value=R(200, {'text': 'Northwind, Erin Blake, Payworth, PTO'})):
             self.assertTrue(voice.note_body(s, b'OggS', 'audio/ogg', 'note.ogg')[0].startswith('(nothing audible)'))
+
+
+def test_the_page_offers_every_voice_card_that_is_on_and_says_which_one_hears_him():
+    from taskuary import aidefaults, config
+    s = MemoryStore(); cid = {t: s.get_connector_by_type(t)['ConnectorId'] for t in ('groq_stt', 'deepgram')}
+    assert voice.slot(s) == {'value': '', 'options': [], 'runs': ''}
+    for i in cid.values(): s.save_connector({'ConnectorId': i, 'Active': 1, 'Secret': 'k'}, 'o')
+    s.set_setting('voice_ai', f"connector:{cid['deepgram']}", 'owner'); got = aidefaults.state(s, config.load())['voice']
+    assert got['value'] == f"connector:{cid['deepgram']}" and got['runs'] == 'Deepgram' and len(got['options']) == 2 and all(o['ready'] for o in got['options'])

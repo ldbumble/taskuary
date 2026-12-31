@@ -2,14 +2,14 @@
 // GitHub and the installer are stood in for at the page's own requests: nothing is downloaded and nothing is swapped.
 import path from "node:path";
 import { mkdir } from "node:fs/promises";
-import { startHarness } from "./harness.mjs";
+import { inTheme, startHarness } from "./harness.mjs";
 
 const OUT = process.argv[2] || path.resolve("update-popup-out"), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const h = await startHarness({ fresh: true });
 let bad = 0; const ok = (what, yes, more = "") => { if (!yes) bad += 1; console.log(`${yes ? "ok" : "!!"} ${what} ${more}`); };
 const world = { version: "0.5.0.60", started: "2026-12-22 09:00:00", latest: "0.5.0.67", how: "setup", error: null, post: null, posts: 0 };
 const opened = async (w, ht, theme = "light") => {
-  const page = await h.newPage(); await page.setViewport({ width: w, height: ht }); await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: theme }]);
+  const page = await h.newPage(); await page.setViewport({ width: w, height: ht }); await inTheme(page, theme);
   page.removeAllListeners("request"); await page.setRequestInterception(true);      // ...the harness answers every request itself: this page's are answered here
   page.on("request", (r) => {
     const p = new URL(r.url()).pathname, say = (body, status = 200) => r.respond({ status, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" }, body: JSON.stringify(body) });

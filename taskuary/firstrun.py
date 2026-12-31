@@ -12,7 +12,7 @@ under each question are the Connections page's own (the owner, 2026-10-15: "Don'
 connections but just show them/tell what to do next") - this file says which step, and the one line on top.
 """
 import json, re, threading, time, weakref
-from datetime import datetime
+from datetime import datetime, timedelta
 from functools import wraps
 from . import buttons, redact, sandboxsetup
 from loguru import logger
@@ -210,7 +210,7 @@ def state(store) -> dict:
                          f"email is the usual one: {(store.get_connector_by_type('outlook') or {}).get('Name') or 'Outlook mail'} takes a one-time Microsoft set-up, "
                          "then one sign-in.",
            'reading': (f"{name or 'Your AI'} isn't sorting what comes in - {ai_error}. Change AI picks one that does." if ai_error
-                       else "Connected - nothing new to sort yet. Any other connection you'd like to set up?" if empty
+                       else "Connected. New messages are sorted as they arrive. Any other connection you'd like to set up?" if empty
                        else f"Sorting {plural(sorting, 'item')} now. Any other connection you'd like to set up while it reads?"
                        if sorting else "Reading what came in now. Any other connection you'd like to set up while it reads?"),
            'done': "You're set up. Anything else you connect is optional."}[step]
@@ -291,7 +291,7 @@ def rail(st: dict) -> dict:
     # your main source" on the top bar - the same fact said two ways. Put away early, the way out is the sidebar; Finish waits for the three
     opens = {**{k: k not in PREV or done[PREV[k]] for k in done}, 'finish': ready}
     sub = {'ai': (st.get('brain') or {}).get('name') or '' if ai else '',
-           'mail': ('connected - nothing new yet' if st.get('empty') else 'connected - sorting what came in') if step == 'reading' else 'connected' if mail else '',
+           'mail': ('connected - sorts new messages as they arrive' if st.get('empty') else 'connected - sorting what came in') if step == 'reading' else 'connected' if mail else '',
            'about': 'saved' if about_done else '', 'wall': wall.get('line') or '', 'dev': 'on' if dev else 'off - every job goes to a general agent',
            'github': 'connected' if gh else 'optional - a coding agent runs without it', 'other': f'{more} connected' if more else 'optional',
            'finish': 'ready' if ready else ('after AI, your main source, your answers and the agent sandbox' if wall
@@ -848,7 +848,8 @@ def mailbox_seen(store, cid: int, account: str, counts: dict):
     empty = not counts.get('error') and not counts.get('inbox') and not counts.get('sent')
     again = empty and was.get('empty') and (was.get('account') or '').lower() == (account or '').lower()
     logger.info(f"mailbox {account[:1]}***@{account.rpartition('@')[2]}: " + (f"not read - {counts['error']}" if counts.get('error') else f"{counts['inbox']} in its inbox, {counts['sent']} sent"))
-    store.set_setting(MAILBOX, json.dumps({'cid': cid, 'account': account, 'empty': empty, 'kept': again, 'error': counts.get('error') or ''}), 'system')
+    store.set_setting(MAILBOX, json.dumps({'cid': cid, 'account': account, 'empty': empty, 'kept': again, 'error': counts.get('error') or '',
+                                          'no_send': was.get('no_send') or ''}), 'system')
 
 
 def _mailbox(store) -> dict:
@@ -918,12 +919,20 @@ def _connect_mail(store, typ: str, address: str, secret: str, host: str = '', ci
                 else ' Type the password again. If it is right, ask your IT person for the name of the mail server.')
         if typ == 'imap' and not host: hint += f" Taskuary tried {conf['imap_host']} as the mail server; if yours has another name, type it in the mail server box."
         return {'ok': False, 'why': f"Couldn't sign in to {address}: {said}.{hint}"}
-    # ...the outgoing server he typed is tried too: a wrong one was first heard of when a reply he had approved did not go. One worked out for him is not held against him
-    if typ == 'imap' and (out_host or out_port):
-        from . import imapmail
-        if no := imapmail.sends(store.get_connector(c['ConnectorId'])):
-            store.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 0}, 'owner')
-            return {'ok': False, 'why': f'Your incoming mail works, but sending does not: {no}. Check the outgoing server and its port, then press Connect.'}
+    # THE MAILBOX IS SOLID BEFORE SETUP GOES ON (the owner, 2026-12-31: "SHouldn't the mailbox page spin ensuring the connection is solid thne go to next
+    # page?"): signed in was all it asked. Its mail is opened and its way out is tried, while Connect still says it is connecting - and a wrong outgoing
+    # server is heard of here, never when a reply he approved does not go. The same press again is his answer: he goes on with what works
+    from . import imapmail
+    full = store.get_connector(c['ConnectorId'], with_secret=True)
+    def held(why): store.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 0}, 'owner'); return {'ok': False, 'why': why}
+    had = imapmail.mail_counts(full); mailbox_seen(store, c['ConnectorId'], address, had); m = _mailbox(store)
+    if had.get('error'): return held(f"Signed in to {address}, but its mail could not be read: {had['error'].rstrip('.')}. Press Connect to try again.")
+    if m['empty'] and not m['kept']: return held(f'Signed in to {address}, but there is no mail in it. Check the address. If it is right, press Connect again.')
+    out_at = f"{address}|{conf.get('smtp_host') or ''}|{conf.get('smtp_port') or ''}".lower()
+    if m.get('no_send') != out_at and (no := imapmail.sends(full)):
+        store.set_setting(MAILBOX, json.dumps({**m, 'no_send': out_at}), 'system')
+        return held(f"Your incoming mail works, but sending does not: {no}. {'Check the outgoing server and its port, then press Connect.' if typ == 'imap' else 'Press Connect to try again.'} "
+                    'To go on with reading only, press Connect again without changing anything.')
     for s in store.list_sources(active_only=False):                 # the test claimed the mailbox; make sure it is ON
         if s['Channel'] == 'email' and (s['Address'] or '').lower() == address.lower() and not s.get('Active'):
             store.save_source({**s, 'Active': 1, 'ConnectorId': c['ConnectorId']}, 'owner')
@@ -932,7 +941,7 @@ def _connect_mail(store, typ: str, address: str, secret: str, host: str = '', ci
         guess = ' '.join(w.capitalize() for w in address.split('@')[0].replace('.', ' ').replace('_', ' ').split()) or address
         from . import store as store_mod
         store_mod.set_owner(store, guess, address, 'owner')    # through the one door, or the docs keep saying John Smith
-    return {'ok': True, 'why': f'Connected {address} - reading it now.'}
+    return {'ok': True, 'why': f"Connected {address}: {had['inbox']:,} in the inbox, {had['sent']:,} sent. Reading it now."}
 
 # ABOUT YOUR WORK (the owner, 2026-10-15: "a few short question on setup screen to fill out soul.md and job.md (though you can generate
 # as much as possible from history) ... we only have repo's in the soul.md not what other corporate system connectors they have for
@@ -1056,10 +1065,15 @@ def read_me(store, ans: dict = None) -> dict:
     def go():
         out = {}
         try:
-            _await_first_read(store)
+            # ...from his Sent folder and the first mail in, not the whole mailbox (the owner, 2026-12-31: "the about you page took 3 minutes"). The systems he
+            # works in are read off who writes to him, so they are asked for again once all of it is in
+            _await_first_read(store, some=True); whole = first_read_done(store)
             out = suggest_about(store)
             if not out.get('error'): _keep(store, guess={**out, 'read': here})
             if docs: learn(store, {}, docs=docs, replace_edits=False)
+            if not whole:
+                _await_first_read(store); more = suggest_about(store)
+                if not more.get('error'): out = {**more, **{k: v for k, v in out.items() if v and k != 'systems'}}; out.pop('error', None); _keep(store, guess={**out, 'read': here})
         except Exception as e: out = {'error': str(e)[:240]}
         # ...last, once the drafts say they are being written: read before that, the page saw nothing under way and stopped looking
         finally:
@@ -1184,10 +1198,6 @@ def learn(store, ans: dict, wait: bool = False, docs=DRAFTS, *, replace_edits=Tr
         n = max(0, 1 - ds['_on'] if wait else min(LANES - ds['_on'], len(ds['_q']))); ds['_on'] += n
     def go():
         from . import histgen
-        try:
-            _await_first_read(store)
-        except Exception:
-            logger.warning('Setup could not check sync status. Using available history.')
         while True:
             with _LOCK:
                 # ...but who you are reads the job, so it is taken once that is written: by the lane that wrote it, which looks again as it ends
@@ -1195,6 +1205,10 @@ def learn(store, ans: dict, wait: bool = False, docs=DRAFTS, *, replace_edits=Tr
                 if d is None: ds['_on'] -= 1; return
                 ds['_q'].remove(d)
             st = ds[d]
+            # ...how he writes is read from his Sent folder alone: the others wait for what he received
+            if d != 'style':
+                try: _await_first_read(store)
+                except Exception: logger.warning('Setup could not check sync status. Using available history.')
 
             def write(st_store, name, body, actor):
                 with _LOCK:
@@ -1238,9 +1252,15 @@ def first_read_done(store) -> bool:
     return all(c.get('LastError') or not channels.reads_back(store, c) for c in cards)
 
 
-def _await_first_read(store):
+def _some_read(store) -> bool:
+    "Enough has come in to say who he is and who writes to him: IN_MAILS received."
+    since = (datetime.now() - timedelta(days=90)).strftime('%Y-%m-%d %H:%M:%S')
+    return sum(m.get('Status') != 'context' for m in store.scan_messages(since=since, include_body=False)) >= IN_MAILS
+
+
+def _await_first_read(store, some: bool = False):
     t0 = time.monotonic()
-    while not first_read_done(store) and time.monotonic() - t0 < FIRST_WAIT: time.sleep(FIRST_TICK)
+    while not first_read_done(store) and not (some and _some_read(store)) and time.monotonic() - t0 < FIRST_WAIT: time.sleep(FIRST_TICK)
 
 
 # A MAILBOX CONNECTED BUT NOT READ is not "connect a mailbox" (the setup sweep, 2026-10-28): histgen finds no history until the first sync

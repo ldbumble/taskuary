@@ -4,6 +4,7 @@ can generate as much as possible from history) ... we only have repo's in the so
 they have for non technical people ... forgot to ask for their name ... we should be able to dismiss the walk through and then the
 morning digest screen will show up")."""
 import json, unittest
+from datetime import datetime
 from unittest import mock
 
 import pytest
@@ -413,12 +414,12 @@ class AboutTests(unittest.TestCase):
         from taskuary import histgen
         with mock.patch('taskuary.histgen.generate', side_effect=gen), mock.patch.object(firstrun, 'FIRST_TICK', 0.02), \
              mock.patch.object(firstrun, 'first_read_done', side_effect=lambda st: read['done']):
-            firstrun.learn(s, {'name': 'Alex Doyle'}, docs=('job', 'style'))
+            firstrun.learn(s, {'name': 'Alex Doyle'}, docs=('job', 'soul'))
             self.assertTrue(stays(lambda: not asked, .3))
-            self.assertEqual((asked, firstrun.drafts(s)['job']['state'], firstrun.drafts(s)['style']['state']), ([], 'running', 'running'))
+            self.assertEqual((asked, firstrun.drafts(s)['job']['state'], firstrun.drafts(s)['soul']['state']), ([], 'running', 'running'))
             read['done'] = True
-            until(lambda: firstrun.drafts(s)['style']['state'] == 'ready', 5)
-        self.assertEqual(sorted(asked), ['job', 'style'])
+            until(lambda: firstrun.drafts(s)['soul']['state'] == 'ready', 5)
+        self.assertEqual(asked, ['job', 'soul'])
 
     def test_the_drafts_are_written_side_by_side_and_who_you_are_once_the_job_is(self):
         """2026-12-22: setup stood on "being written" for half an hour - up to fifteen minutes on the first read, then four drafts one after
@@ -439,13 +440,46 @@ class AboutTests(unittest.TestCase):
         self.assertEqual(sorted(at), ['job', 'soul', 'style', 'workstreams'])
         self.assertEqual({d['state'] for k, d in firstrun._drafts(s).items() if k in firstrun.DRAFTS} - {'ready'}, set())
 
+    def test_who_he_is_comes_from_the_first_mail_in_and_his_systems_again_once_all_of_it_is(self):
+        """2026-12-31: "the about you page took 3 minutes" - his name and signature are in his Sent folder, and waited for the whole mailbox."""
+        s, read, says = MemoryStore(), {'some': False, 'all': False}, [{**self.MAIL, 'systems': ['Workday']}, {**self.MAIL, 'name': 'Somebody else', 'systems': ['Workday', 'ADP']}]
+        with mock.patch.object(firstrun, 'FIRST_TICK', .01), mock.patch.object(firstrun, 'first_read_done', side_effect=lambda st: read['all']), \
+             mock.patch.object(firstrun, '_some_read', side_effect=lambda st: read['some']), mock.patch.object(firstrun, 'learn'), \
+             mock.patch.object(firstrun, 'suggest_about', side_effect=lambda st: dict(says.pop(0))):
+            firstrun.read_me(s); self.assertTrue(stays(lambda: not firstrun.guess(s), .1))
+            read['some'] = True; self.assertTrue(until(lambda: firstrun.about(s)['name'] == 'Alex Doyle', 5)); self.assertEqual(firstrun.about(s)['systems'], ['Workday'])
+            read['all'] = True; self.assertTrue(until(lambda: firstrun._reading(s)['state'] == 'ready', 5))
+        a = firstrun.about(s); self.assertEqual((a['name'], a['systems']), ('Alex Doyle', ['Workday', 'ADP']))
+
+    def test_enough_mail_is_what_he_received_not_what_he_sent(self):
+        s = MemoryStore()
+        for i in range(firstrun.IN_MAILS):
+            self.assertFalse(firstrun._some_read(s)); s.add_message({'Channel': 'email', 'ExternalId': f'x{i}', 'Subject': 'Report', 'FromEmail': 'erin@northwind.example', 'BodyText': 'x', 'Status': 'new', 'SentAt': datetime.now().strftime('%Y-%m-%d %H:%M:%S')})
+        self.assertTrue(firstrun._some_read(s))
+
+    def test_how_he_writes_does_not_wait_for_what_he_received(self):
+        s, asked, read = MemoryStore(), [], {'done': False}
+        with mock.patch('taskuary.histgen.generate', side_effect=lambda st, name, days=90, **kw: asked.append(name)), mock.patch.object(firstrun, 'FIRST_TICK', .01), \
+             mock.patch.object(firstrun, 'first_read_done', side_effect=lambda st: read['done']):
+            firstrun.learn(s, {'name': 'Alex Doyle'}, docs=('job', 'style'))
+            self.assertTrue(until(lambda: asked == ['style'], 5)); self.assertTrue(stays(lambda: asked == ['style'], .1))
+            read['done'] = True; self.assertTrue(until(lambda: firstrun._drafts(s)['_on'] == 0, 5))
+        self.assertEqual(asked, ['style', 'job'])
+
+    def test_the_sent_folder_is_read_once_for_the_whole_page_and_a_failed_read_is_asked_again(self):
+        s, n, one = MemoryStore(), [], {'subject': 'Close', 'mailbox': 'alex@northwind.example'}
+        with mock.patch.object(histgen, '_read_sent', side_effect=lambda st, days: (n.append(days), ([], [], 1, 'IMAP') if len(n) == 1 else ([one], [], 1, 'IMAP'))[1]):
+            self.assertEqual(histgen.sent_mail(s, 90)[0], []); got = histgen.sent_mail(s, 90)[0]; got.clear()
+            self.assertEqual(histgen.sent_mail(s, 90)[0], [one], 'one reader never changes what the next is handed'); self.assertEqual(n, [90, 90])
+            histgen.sent_mail(s, 30); self.assertEqual(n, [90, 90, 30], 'another window is another read')
+
     def test_a_first_read_that_goes_on_holds_the_drafts_two_minutes_at_most(self):
         s, asked = MemoryStore(), []
         self.assertLessEqual(firstrun.FIRST_WAIT, 120)
         with mock.patch('taskuary.histgen.generate', side_effect=lambda store, name, days=90, **kw: asked.append(name)), mock.patch.object(firstrun, 'FIRST_TICK', .01), \
              mock.patch.object(firstrun, 'FIRST_WAIT', .1), mock.patch.object(firstrun, 'first_read_done', return_value=False):
-            firstrun.learn(s, {'name': 'Alex Doyle'}, docs=('style',))
-            self.assertTrue(until(lambda: asked == ['style'], 5))
+            firstrun.learn(s, {'name': 'Alex Doyle'}, docs=('job',))
+            self.assertTrue(until(lambda: asked == ['job'], 5))
 
     def test_the_first_read_is_in_when_every_source_card_was_read_through_or_failed(self):
         s = MemoryStore()

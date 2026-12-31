@@ -4,6 +4,7 @@
    WIDTHS, driving the page as he does, writes what the page recorded to a file and hands it to `python -m evals rules`, whose table and exit
    code are this run's.   node browser/rule-checks.mjs [rule id ...] [--out results.json] [--data scenes.json]
    A row that fails is a regression of something he ruled on: fix the product, never the row. */
+import { inTheme } from "./harness.mjs";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
@@ -112,7 +113,7 @@ const SCENES = {
   async themes(ctx, run) {
     const tid = ctx.chats.find((c) => c.card).tid; run.themes = {};
     for (const theme of ["dark", "light"]) {
-      await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: theme }]); await load(); await open(tid);
+      await inTheme(page, theme); await load(); await open(tid);
       run.themes[theme] = await page.evaluate(probe("theme", tid));
     }
   },

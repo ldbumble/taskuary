@@ -196,6 +196,12 @@ def why_not(store, look: bool = False) -> str:
     data is never skipped for facts that look the same. Never more than MAX_OPEN waiting - the rail read last."""
     last, tried, now = store.get_setting(LAST_KEY) or '', store.get_setting(TRIED_KEY) or '', _ts(_now())
     if tried and tried > _ago(hours=RETRY_H): return f'the last pass started at {tried[11:16]} - the next one {RETRY_H} hours after it'
+    # THE FIRST LOOK IS AT A MAILBOX THAT WAS READ (the owner, 2026-12-31: "for first time it should come up with real advisor ideas after seeing their
+    # system"): run while setup was still open it saw no mail, and the day's one pass was spent
+    if not last:
+        from . import firstrun
+        if store.get_setting(firstrun.DISMISSED) == '0': return 'setup is not finished'
+        if not firstrun.first_read_done(store): return 'the first read of the mail is not in yet'
     every = _every(store)
     new_day = not last or (last[:10] < now[:10] and (_now().hour >= MORNING_H or last <= _ago(days=1)) if every <= 1 else last <= _ago(days=every))
     if not new_day:
@@ -251,6 +257,31 @@ def group_line(x) -> str:
     who = ', '.join(f"{w} x{n}" if n > 1 else w for w, n in x['who'].most_common(4))
     return (f"- \"{x['subject']}\": {x['n']} message(s) {x['first']}..{x['last']}" + (f", the owner wrote {x['own']}" if x['own'] else '')
             + (f"; from {who}" if who else '') + f"; ids {' '.join(f'msg{i}' for i in ids)}" + (f"; last said: {x['gist']}" if x['gist'] else ''))
+
+
+NEW_DAYS, PAST_GROUPS, PAST_CHARS = 14, 40, 14000
+def past(store, rows: list) -> list:
+    """WHAT HIS MAILBOX HELD BEFORE TASKUARY (2026-12-31): a new install stores three days of mail, and nobody's real pains show in three
+    days. While its oldest message is under NEW_DAYS old, the mailboxes' own six months are read (wsboot's one read of them) and counted by
+    subject, his own first. Not stored, so cited as `mailbox`. Nothing personal, as everywhere."""
+    if rows and str(rows[0]['SentAt']) < _ago(days=NEW_DAYS): return []
+    from . import workstreams as W
+    from .wsboot import DAYS as SIX_MONTHS, _mailbox_rows, _own, _recipients
+    ps, ws = W.personal(store), W.streams(store)
+    ms = sorted((m for m in _mailbox_rows(store, SIX_MONTHS) if not (ps and W.by_signals(ws, m)[0] in ps)), key=lambda m: m['SentAt'])
+    to, said = defaultdict(Counter), {}
+    for m in ms:
+        if _own(m): k = _subj(m['Subject']); to[k].update(_recipients(m)); said[k] = _one(m.get('BodyText'), GIST)
+    def line(x):
+        k = _subj(x['subject'])
+        return (f"- mailbox \"{x['subject']}\": {x['n']} message(s) {x['first']}..{x['last']}" + (f", the owner wrote {x['own']}" if x['own'] else '')
+                + (f"; from {', '.join(f'{w} x{n}' for w, n in x['who'].most_common(3))}" if x['who'] else '')
+                + (f"; to {', '.join(a for a, _ in to[k].most_common(3))}" if to[k] else '') + (f"; he last wrote: {said[k]}" if said.get(k) else ''))
+    out, room = [], PAST_CHARS
+    for l in map(line, sorted(groups(store, ms), key=lambda x: (-x['own'], -x['n']))[:PAST_GROUPS]):
+        if (room := room - len(l)) < 0: break
+        out.append(l)
+    return out
 
 
 def people(store, rows) -> list:
@@ -614,6 +645,8 @@ def window(store, days: int = DAYS, due_only: bool = False) -> tuple:
              (said := "BEFORE - what you raised and how the owner answered (raise more like what they took up, nothing like what they turned down):\n"
                       + ('\n'.join(before(store)) or '- nothing yet')), (lead := _leads_block(store)),
              f"SINCE YOUR LAST LOOK - mail in and the owner's own sent mail ({len(ll)}):\n" + ('\n'.join(ll) or '- nothing'),
+             ("HIS MAILBOX'S LAST SIX MONTHS, from before Taskuary was here, by subject (cite as mailbox; the mailbox read opens one):\n" + '\n'.join(old)
+              if (old := past(store, wide)) else ''),
              "TASKS:\n" + '\n'.join(tl),
              # ...and what already runs for him, as every list of them says it (workflows.setups) - the window named none, so a report he has was
              # a thing to build (his live app, 2026-12-07)

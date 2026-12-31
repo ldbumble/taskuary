@@ -369,6 +369,23 @@ def test_a_walled_agent_reaches_a_vendors_mcp_server_only_at_taskuarys_door_and_
 
 
 @pytest.mark.skipif(os.name != 'nt', reason='Windows ACLs')
+def test_an_earlier_installs_folder_goes_and_a_live_accounts_never_does(tmp_path, monkeypatch):
+    """A new machine's C:\\\\Users, 2026-12-31: two folders for the one agents' user - an old uninstall's, and the one Windows then made as <name>.<COMPUTER>."""
+    for d in ('tq-agent-alex', 'tq-agent-alex.DESKTOP-1', 'tq-agent-alexa', 'alex'): (tmp_path / d / 'AppData').mkdir(parents=True)
+    f = tmp_path / 'tq-agent-alex' / 'AppData' / 'kept.txt'; f.write_text('x'); os.chmod(f, 0o444)
+    monkeypatch.setattr(sw, '_live_homes', lambda: {os.path.normcase(str(tmp_path / 'tq-agent-alex.DESKTOP-1'))})
+    assert sw.sweep_homes('tq-agent-alex', tmp_path) == []
+    assert sorted(d.name for d in tmp_path.iterdir()) == ['alex', 'tq-agent-alex.DESKTOP-1', 'tq-agent-alexa']
+    monkeypatch.setattr(sw, '_live_homes', set); sw.sweep_homes('tq-agent-alex', tmp_path)
+    assert sorted(d.name for d in tmp_path.iterdir()) == ['alex', 'tq-agent-alexa']
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Windows profiles')
+def test_windows_names_the_profiles_that_still_have_an_account():
+    assert any(os.path.isdir(h) and os.path.basename(os.path.dirname(h)) == 'users' for h in sw._live_homes())
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Windows ACLs')
 def test_the_uninstall_takes_a_folders_ace_off_without_walking_what_is_under_it(tmp_path, monkeypatch):
     """A fresh-machine uninstall, 2026-12-21: past his admin yes it stood at "Uninstalling Taskuary..." - taking his profile's inherited ACE
     back made Windows rewrite every file of his profile. The uninstall's REVOKE writes each place alone; its user is deleted next."""

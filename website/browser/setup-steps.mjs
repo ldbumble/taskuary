@@ -128,6 +128,7 @@ const SHOTS = {
     go: async (p) => { await card(p, "Outlook mail"); await pressOn(p, "Use Taskuary’s app"); await pressOn(p, "Sign in with Microsoft"); await sleep(4000); } },
   "about-1-being-read": { step: "reading", about: { ...ABOUT, name: "", role: "", org: "", signature: "", systems: [], reading: { state: "running" }, drafts: {} } },
   "about-2-ready": { step: "reading" },
+  "about-3-agent-in-the-signature": { step: "reading", about: { ...ABOUT, signature: `${ABOUT.signature}\nDrafted with Miso, my Taskuary AI assistant` } },
   "wall-1-to-set-up": { step: "reading", more: WALL_LEFT },
   "wall-2-said-no": { step: "reading", more: WALL_LEFT, answer: { "/setup/wall": { body: { error: "the permission Windows asked for was not given" } } }, go: (p) => pressOn(p, "Set up") },
   "wall-3-still-going": { step: "reading", more: { ...WALL_LEFT, wall: { walled: false, press: "", building: true, line: "Taskuary is still locking your folders away from your AI (3 of 9 done)" } } },

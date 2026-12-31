@@ -1859,8 +1859,8 @@ def clock(store):
     if not (src and src.get('Active')): return
     from . import brainroute, wsboot
     if brainroute.auto_held(store): return
-    # ...THE ADVISOR NOTICES A NEW HAT (the owner, 2026-11-01): a connector or GitHub project whose traffic no workstream places is judged,
-    # added when sure, else an Advisor card - and each section kept current once a week (cheap when nothing is new)
+    # ...A NEW HAT IS NOTICED (the owner, 2026-11-01): a connector or GitHub project whose traffic no workstream places is judged,
+    # added when sure - and each section kept current once a week (cheap when nothing is new)
     wsboot.tick(store)
     job_ideas(store)
 
@@ -2151,7 +2151,7 @@ def _run(store, llm, instruction, watch_source_ids, watch_sources, systems_only=
 # (snooze: back on its day), and done - handled some other way, which is what the rail's Done writes. Next is the
 # walk's own and touches nothing. Draft follow-up, Discuss and the talk-back chat are gone: a task's agent drafts.
 # ...and a rule question's yes (promote.py): the rule it proposed is made, through the one create path
-VERBS = ('task', 'agent', 'dismiss', 'dismiss_kind', 'snooze', 'done', 'rule', 'accept')   # accept: a workstream card's Add it (2026-11-01)
+VERBS = ('task', 'agent', 'dismiss', 'dismiss_kind', 'snooze', 'done', 'rule')
 # WHAT THE OWNER DID WITH AN IDEA, kept where the Advisor reads it (the owner, 2026-10-02: "feedback on assistant ideas even on
 # desktop does it teach it anything? we should have that"). The idea row's status said dismissed or done - and done covered a
 # task made from it and a line merely handled alike - and a dismissed row ages out of ALREADY SAID with the rest. This log is
@@ -2302,11 +2302,6 @@ def act(store, idea_id: int, verb: str, actor: str = 'owner', days: int = 1, unt
         store.set_idea_status(idea_id, 'snoozed', actor, at)
         store.audit('idea', idea_id, verb, actor, detail={'until': at})
         return out | {'until': at, 'remindAt': at, 'when': remind.when(at)}
-    # A WORKSTREAM CARD (wsboot.card; the owner, 2026-11-01): Add it keeps it - its section into JOB.md - and No takes it out, once and for good
-    if i.get('Kind') == 'workstream':
-        from . import wsboot
-        if verb in ('accept', 'done', 'dismiss', 'dismiss_kind'): out |= wsboot.answer_card(store, i, verb in ('accept', 'done'), actor)
-    elif verb == 'accept': raise ValueError('only a workstream card is added')
     # PRESSED TWICE (a double click, the desk and the phone a beat apart): the idea was taken up already, and its task is still open - the
     # second press finds it and starts nothing. Put to the agent again, the brief went in twice; taught again, the verdict counted twice
     # ...and so is its rule: made twice, it was two rules for one sender and the ledger's "ignored" counted twice

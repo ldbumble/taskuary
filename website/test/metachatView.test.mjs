@@ -422,7 +422,7 @@ test("old open tasks stand together with the advice on each: his to change, one 
 
 test("a line pressed while its file uploads moves on from what stood there then, and a card's press is said until it is heard", { timeout: 60000 }, async (t) => {
   fresh(); world.decisions = []; world.status = {}; world.lists = {}; world.posts = []; world.talk = null; world.rev += 1;
-  const idea = (n) => ({ item: { key: `idea:${n}`, kind: "idea", idea_kind: "workstream", idea: n, title: `Venue ${n}`, action: { slug: "venue" } } });
+  const idea = (n) => ({ item: { key: `idea:${n}`, kind: "idea", idea_kind: "rule", idea: n, title: `Venue ${n}`, action: { policy: { sender: "venue.example" } } } });
   world.queue = [idea(3), idea(4)]; const page = (await mount())(() => {}), { el } = page; t.after(() => { page.close(); fresh(); world.answer = null; });
   fire(await until(() => $(el, "[data-tq-meta-begin]")), "click"); await until(() => $(el, '[data-tq-meta-item="idea:3"] [data-tq-meta-move]')); const first = world.walk.focus;
   let up; world.answer = (url) => (url === "/api/prompt-file" ? new Promise((r) => { up = () => r({ path: "/tmp/plan.txt" }); }) : { ok: true });
@@ -431,7 +431,7 @@ test("a line pressed while its file uploads moves on from what stood there then,
   // ...another tab moves on while it uploads
   world.shown = world.shown.map((r) => (r.id === first ? { ...r, came: { did: "gone" } } : r)); put(world.queue.shift()); push("feed-changed"); await until(() => $(el, '[data-tq-meta-item="idea:4"] [data-tq-meta-move]'));
   up(); await until(() => lines().length === 1); assert.equal(lines()[0].at, first);
-  world.answer = null; const now = world.walk.focus, card = $(el, '[data-tq-meta-item="idea:4"]'); await until(() => /Add it/.test(card.textContent)); world.fails = 1; press(card, "Add it");
+  world.answer = null; const now = world.walk.focus, card = $(el, '[data-tq-meta-item="idea:4"]'); await until(() => /Make it a rule/.test(card.textContent)); world.fails = 1; press(card, "Make it a rule");
   await until(() => world.steps.filter(([x]) => x === "did").length === 1); await sleep(3300); assert.deepEqual(world.steps.filter(([x]) => x === "did"), [["did", now], ["did", now]]);
 });
 
@@ -439,14 +439,14 @@ test("a card that did what he pressed is no move on, a turn after it changes not
   fresh(); world.decisions = []; world.status = {}; world.lists = {}; world.posts = []; world.talk = null; world.rev += 1;
   const said = (id, text) => ({ kind: "turn", id, state: "done", steps: [{ k: "said", id: `${id}s`, text }], cards: [] });
   world.lists[7] = { items: [said("t:9", "The ledger is reconciled."), said("t:10", "The export is attached.")], asked: {}, asking: null };
-  world.queue = [{ turn: "t:9", item: { key: "task:7", kind: "agentdone", tid: 7, ref: "TQ-0007", title: "Reconcile the ledger", summary: "Done" } }, { item: { key: "idea:3", kind: "idea", idea_kind: "workstream", idea: 3, title: "A venue workstream", action: { slug: "venue" } } }];
+  world.queue = [{ turn: "t:9", item: { key: "task:7", kind: "agentdone", tid: 7, ref: "TQ-0007", title: "Reconcile the ledger", summary: "Done" } }, { item: { key: "idea:3", kind: "idea", idea_kind: "rule", idea: 3, title: "File the venue's newsletters", action: { policy: { sender: "venue.example" } } } }];
   const page = (await mount())(() => {}), { el } = page; t.after(() => { page.close(); fresh(); world.lists = {}; });
   fire(await until(() => $(el, "[data-tq-meta-begin]")), "click"); const done = await until(() => /The ledger is reconciled/.test($(el, '[data-tq-meta-item="task:7"]')?.textContent) && $(el, '[data-tq-meta-item="task:7"]'));
   assert.doesNotMatch(done.textContent, /The export is attached/, "the turn that finished it then");
   // ...typed, his move on says which thing this tab shows
   type(box(el), "Move on"); sendIt(el); await until(() => lines().length === 1); assert.equal(lines()[0].at, world.walk.focus); await until(() => !$(el, "[data-tq-meta-move]").disabled);
   fire($(el, "[data-tq-meta-move]"), "click"); const idea = await until(() => $(el, '[data-tq-meta-item="idea:3"]')), at = world.walk.focus;
-  assert.ok(await until(() => /Add it/.test(idea.textContent)), idea.textContent); press(idea, "Add it"); await until(() => world.steps.some(([x]) => x === "did")); assert.deepEqual(world.steps.at(-1), ["did", at]); assert.equal(world.steps.filter(([x]) => x === "move").length, 1);
+  assert.ok(await until(() => /Make it a rule/.test(idea.textContent)), idea.textContent); press(idea, "Make it a rule"); await until(() => world.steps.some(([x]) => x === "did")); assert.deepEqual(world.steps.at(-1), ["did", at]); assert.equal(world.steps.filter(([x]) => x === "move").length, 1);
   // ...the next one did not come at the first asking: asked again, with nothing written meanwhile
   world.queue = [{ item: { key: "task:8", kind: "agentdone", tid: 7, turn: "t:9", ref: "TQ-0008", title: "Send the export" } }]; world.fails = 1; world.shown = world.shown.map((r) => (r.id === at ? { ...r, came: { did: "gone" } } : r));
   push("feed-changed"); await until(() => world.steps.at(-1)[0] === "on"); assert.ok(!$(el, '[data-tq-meta-item="task:8"]')); await sleep(3300); assert.ok(await until(() => $(el, '[data-tq-meta-item="task:8"]')));

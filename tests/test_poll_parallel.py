@@ -16,8 +16,8 @@ def arm(s, typ, address=None):
     s.save_connector({'ConnectorId': cid, 'Secret': 'tok', 'Active': 1}, 't')
     ch = channels.CH2SRC[typ]
     addr = address or ('me@x.example' if ch == 'email' else 'C1')
-    s.save_source({'Channel': ch, 'Address': addr, 'Owner': 'me', 'Active': 1,
-                   'ConnectorId': cid}, 't')
+    s.touch_source(s.save_source({'Channel': ch, 'Address': addr, 'Owner': 'me', 'Active': 1,
+                                  'ConnectorId': cid}, 't'))      # read before: what comes is new work, not a first read's history
     return cid
 
 

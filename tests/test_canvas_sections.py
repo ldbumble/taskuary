@@ -83,7 +83,8 @@ class SectionWalkTests(unittest.TestCase):
         w = RowWalk(MemoryStore(), items); self.addCleanup(w.close)
         self.assertEqual(w.key(w.rw.section(w.s, 'reports')), 'r')
         self.assertEqual(w.next(), 'fyis:a,c', 'on down the rail, out of Reports, with no stop - FYI a handful at a time')
-        self.assertEqual(w.key(w.rw.section(w.s, 'fyi')), 'a', 'triaging is not ready to walk')
+        with mock.patch.object(w.rw, 'open', side_effect=lambda s, k, *a: {'item': {'key': k}}):
+            self.assertEqual(w.key(w.rw.section(w.s, 'fyi')), 'fyis:a,c', 'the handful Next brings - one still triaging is not ready to walk')
         self.assertIsNone(w.key(w.rw.section(w.s, 'ideas')))
 
     def test_a_section_that_runs_out_says_so_in_its_own_words(self):

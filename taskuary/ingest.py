@@ -79,6 +79,8 @@ _DEFER_DEPTH = 0
 _DEFER_LOCK = threading.Lock()
 _PENDING = {}        # MessageId -> the message as it arrived (images, no_auto...), for drain in this process
 _PENDING_LOCK = threading.Lock()
+# WHEN THE CARD BEING READ FOR THE FIRST TIME WAS CONNECTED ('' on every other read; channels._card_read): older mail and chat is what he had before Taskuary
+BEFORE = contextvars.ContextVar('before', default='')
 LANDING = contextvars.ContextVar('landing', default=None)     # set by a poll reader's thread: called once per message it brings in
 # ONE CONVERSATION'S ARRIVALS ARE JUDGED ONE AT A TIME: two copies of one mail 3 s apart each found no task on the thread and each made
 # one - two tasks, two agents, one question asked twice (walk 11).
@@ -1047,6 +1049,13 @@ def _ingest(store, msg: dict, actor: str, llm, file_only: bool) -> dict:
     # an in-memory match, cheap enough to make twice
     pol = evaluate(msg, store.list_policies(), store.known_sender(msg.get('from_email')))
     if fresh:
+        # WORK STARTS WITH WHAT ARRIVES FROM NOW ON (the owner, 2026-12-31: "why is it going back 3 days. if they are already read/sent it makes no sense. IT
+        # should just go forward for triage and agents no?"): what a first read brings from before the card was connected is kept as its thread's history -
+        # searched, read by whoever works a later mail on it - and never sorted. A tracker's open issue is still open work, so it comes in as ever
+        if pol['action'] != 'skip' and (since := BEFORE.get()) and (is_chat(msg) or msg.get('channel') == 'email') and (at := str(msg.get('sent_at') or '').replace('T', ' ')) and at < since:
+            mid = _land(store, msg, None, 'history')
+            store.add_route(mid, None, 'file', None, 'from before this was connected - kept as history, never sorted', [], 'ingest')
+            return {'status': 'history', 'task_id': None, 'message_id': mid}
         if pol['action'] in ('skip', 'ignore'):
             # skip = stored for dedupe but NEVER shown (flood senders); ignore = shown, no task
             mid = store.add_message({**_fields(msg, None), 'Status': 'skipped' if pol['action'] == 'skip' else 'ignored'})

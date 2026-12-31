@@ -120,7 +120,7 @@ def test_about_you_changes_what_you_work_on_later_and_a_left_out_one_comes_back(
     assert {w['slug'] for w in W.streams(s)} == {'northwind-finance-systems', 'ledger-app', 'personal'} and W.personal(s) == {'personal'}
 
 
-def test_a_new_sources_hat_is_added_when_sure_and_asked_on_a_card_when_not():
+def test_how_a_new_source_is_filed_is_never_an_advisor_idea_and_one_left_by_an_older_build_goes():
     s = world()
     wsboot.propose(s, namer()); wsboot.confirm(s, [{'slug': 'northwind-finance-systems'}, {'slug': 'personal', 'keep': False}])
     # the Ledger crew's chat came in after setup: no workstream places it
@@ -128,11 +128,11 @@ def test_a_new_sources_hat_is_added_when_sure_and_asked_on_a_card_when_not():
     assert ('whatsapp', 'My phone') in wsboot.new_sources(s)
     done = dict(wsboot.judge_sources(s, namer(sure=False)))
     assert done.get('ledger-app') == 'proposed'
-    i = s._one("SELECT * FROM idea WHERE Key='idea:workstream-ledger-app'")
-    assert i and i['Kind'] == 'workstream' and i['Text'].startswith('Is Ledger app a separate workstream')
+    assert not s._rows('SELECT * FROM idea'), 'he is asked nothing about the app\'s own filing'
     assert ('whatsapp', 'My phone') not in wsboot.new_sources(s)   # judged once
-    assistant.act(s, i['IdeaId'], 'accept')
-    assert W.get(s, 'ledger-app')['status'] == 'active' and 'bug reports become coding tasks' in W.section(s, 'ledger-app')
+    old = s.upsert_idea({'key': 'idea:workstream-ledger-app', 'kind': 'workstream', 'text': 'New workstream added: Ledger app', 'action': {'type': 'workstream', 'slug': 'ledger-app'}}, ago())
+    wsboot.tick(s, namer())
+    assert s.get_idea(old['IdeaId'])['Status'] == 'done'
 
 
 def test_taskuarys_own_reports_are_never_a_new_hat():
@@ -141,16 +141,6 @@ def test_taskuarys_own_reports_are_never_a_new_hat():
     for i in range(6): f.message(channel='report', source_name='Taskuary at a glance', from_email='taskuary@northwind.example', subject=f'At a glance {i}', sent_at=ago(days=i))
     assert not [c for c, _ in wsboot.new_sources(s) if c == 'report']
     assert not any('taskuary at a glance' in t['sources'] for t in wsboot.gather(s))
-
-
-def test_no_on_a_card_takes_it_out_and_it_never_asks_again():
-    s = world()
-    wsboot.propose(s, namer(sure=False))
-    i = wsboot.card(s, 'ledger-app')
-    assistant.act(s, i['IdeaId'], 'dismiss')
-    assert W.get(s, 'ledger-app') is None
-    W.upsert(s, {'name': 'Ledger app', 'status': 'proposed'})
-    assert wsboot.card(s, 'ledger-app') is None
 
 
 def test_the_weekly_refresh_rewrites_a_section_and_a_quiet_workstream_is_put_by():

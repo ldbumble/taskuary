@@ -8,7 +8,7 @@ whatever Taskuary has ingested (context replies, approved drafts, message outcom
 The Shared voice vocabulary page has the same button: history -> the names, systems and acronyms a
 speech recogniser gets wrong, merged into the one list every voice connector reads (voice.py).
 """
-import re
+import re, threading, time, weakref
 from contextvars import ContextVar
 from collections import Counter
 from datetime import datetime, timedelta
@@ -150,7 +150,26 @@ def _imap_sent(store, days):
              'body': {'contentType': 'text', 'content': m.get('body') or ''}} for m in rows]
 
 
+# ONE READ OF THE SENT FOLDER FOR ALL OF SETUP'S PAGE (the owner, 2026-12-31: "the about you page took 3 minutes"): who he is, his signature, his job, how he
+# writes and what he works on each fetched the same mail from the server again, side by side. A read that failed or came back empty is never held.
+_SENT, _SENT_LOCK, SENT_HOLD = weakref.WeakKeyDictionary(), threading.Lock(), 300
+
+
 def sent_mail(store, days):
+    """What _read_sent says, read once for everyone who asks within SENT_HOLD seconds."""
+    with _SENT_LOCK: held = _SENT.setdefault(store, {'lock': threading.Lock()})
+    key = (days, tuple(sorted(str(b.get('address') or '') for b in mailboxes(store))))
+    with held['lock']:
+        if held.get('key') != key or time.monotonic() - held['at'] > SENT_HOLD:
+            before = _history_error.get(); _history_error.set(False)
+            got = _read_sent(store, days); bad = _history_error.get(); _history_error.set(before or bad)
+            if bad or not got[0]: held.pop('key', None); return got
+            held.update(key=key, at=time.monotonic(), got=got)
+        sent, inbox, n, how = held['got']
+        return list(sent), list(inbox), n, how
+
+
+def _read_sent(store, days):
     """(sent, inbox, mailboxes, where they came from) across EVERY mailbox: Graph's, which also pairs the inbox, and each Gmail and
     IMAP card's Sent folder. An Outlook card used to end the read there, so a second mailbox on IMAP never reached the job (the
     owner, 2026-10-20: JOB.md is written from every connected mailbox, not only the first)."""

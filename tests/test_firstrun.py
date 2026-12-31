@@ -280,7 +280,11 @@ class ChooseAiTests(unittest.TestCase):
 
 
 class KeyAndMailTests(unittest.TestCase):
-    def setUp(self): p = mock.patch.object(firstrun, '_prove', return_value=''); p.start(); self.addCleanup(p.stop)
+    def setUp(self):                         # an AI that answers, and a mailbox that opens, holds mail and can send
+        p = mock.patch.object(firstrun, '_prove', return_value=''); p.start(); self.addCleanup(p.stop)
+        for k, v in (('mail_counts', {'inbox': 12, 'sent': 3}), ('sends', '')):
+            p = mock.patch(f'taskuary.imapmail.{k}', return_value=v); p.start(); self.addCleanup(p.stop)
+
 
     def test_a_key_that_works_is_the_brain_and_one_that_does_not_is_switched_back_off(self):
         s = MemoryStore()
@@ -377,11 +381,27 @@ class KeyAndMailTests(unittest.TestCase):
             self.assertTrue(go('mail.host.example', port='1993', out_host='out.host.example', out_port='465')['ok'])
             self.assertEqual([conf().get(k) for k in ('imap_host', 'imap_port', 'smtp_host', 'smtp_port')], ['mail.host.example', 1993, 'out.host.example', 465]); tried.assert_called_once()
             self.assertTrue(go('mail.host.example:993', out_host='out.host.example:587')['ok']); self.assertEqual((conf()['imap_port'], conf()['smtp_port']), (993, 587), 'as IT writes it')
-            tried.reset_mock(); self.assertTrue(go()['ok']); tried.assert_not_called()
+            tried.reset_mock(); self.assertTrue(go()['ok']); tried.assert_called_once()
             self.assertEqual((conf()['imap_host'], [k for k in ('imap_port', 'smtp_host', 'smtp_port') if k in conf()]), ('imap.northwind.example', []), 'an emptied box is the usual one again')
             self.assertIn('"abc" is not a port', go('mail.host.example', port='abc')['why'])
             tried.return_value = 'out.host.example did not accept the address and password'; no = go('mail.host.example', out_host='out.host.example')
         self.assertFalse(no['ok']); self.assertIn('incoming mail works, but sending does not: out.host.example', no['why']); self.assertFalse(s.get_connector_by_type('imap')['Active'])
+
+    def test_setup_goes_on_only_once_the_mailbox_opens_holds_mail_and_can_send(self):
+        """2026-12-31: a sign-in that went through was all Connect asked; "Is this you?" then had nothing to read, and a reply could not go."""
+        s = MemoryStore()
+        from taskuary import imapmail
+        go = lambda **k: firstrun.connect_mail(s, 'imap', 'alex@northwind.example', 'pw', 'mail.host.example', **k)
+        on = lambda: bool(s.get_connector_by_type('imap')['Active'])
+        with mock.patch('taskuary.channels.test_connector', return_value={'ok': True}), mock.patch.object(imapmail, 'mail_counts') as had, mock.patch.object(imapmail, 'sends', return_value='') as sends:
+            had.return_value = {'error': 'its inbox did not open'}; no = go()
+            self.assertFalse(no['ok']); self.assertIn('could not be read: its inbox did not open', no['why']); self.assertFalse(on())
+            had.return_value = {'inbox': 0, 'sent': 0}; no = go()
+            self.assertFalse(no['ok']); self.assertIn('there is no mail in it', no['why']); self.assertTrue(go()['ok'], 'the same empty one again is his answer')
+            had.return_value = {'inbox': 1204, 'sent': 88}; sends.return_value = 'smtp.northwind.example, port 587, did not answer'
+            no = go(); self.assertFalse(no['ok']); self.assertIn('sending does not: smtp.northwind.example', no['why']); self.assertFalse(on())
+            yes = go(); self.assertTrue(yes['ok'], 'pressed again as it stands: he goes on reading'); self.assertIn('1,204 in the inbox, 88 sent', yes['why']); self.assertTrue(on())
+            self.assertFalse(go(out_host='other.host.example')['ok'], 'another outgoing server is tried for itself')
 
     def test_any_ai_card_with_its_own_fields_can_be_the_brain(self):
         """More AI shows every Connections AI card; one with an endpoint (Azure) saves its fields with the key."""
@@ -719,7 +739,7 @@ class NonCoderAuditTests(unittest.TestCase):
         self.s._exec('UPDATE connector SET LastSyncAt=? WHERE ConnectorId=?', ('2026-10-17 09:00:00', g['ConnectorId']))
         a, b, c, d = self.at()
         with a, b, c, d: st = firstrun.state(self.s)
-        self.assertTrue(st['empty']); self.assertIn('nothing new to sort yet', st['next'])
+        self.assertTrue(st['empty']); self.assertIn('New messages are sorted as they arrive', st['next'])
         self.s.set_setting('ingest_status', json.dumps({'state': 'running'}), 'system')
         with a, b, c, d: self.assertFalse(firstrun.state(self.s)['empty'], 'still reading is not empty')
 

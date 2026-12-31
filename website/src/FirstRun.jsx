@@ -24,7 +24,7 @@ import { focusOf } from "./firstRunFocus.js";
 import FirstRunAbout from "./FirstRunAbout.jsx";
 import SetupDone from "./SetupDone.jsx";
 import StepHead from "./StepHead.jsx";
-import AiSteps from "./AiSteps.jsx";
+import NumberedSteps from "./NumberedSteps.jsx";
 import { aiSteps, isNext } from "./aiSteps.js";
 import { openAppLink } from "./appLinks.js";
 import { moving, stillShown, worked } from "./firstTask.js";
@@ -186,9 +186,9 @@ function SetupFlow({ onFinish, onChanged, revisit = false, hidden = false }) {
   const [busy, setBusy] = useState(""), [said, setSaid] = useState("");     // a pick in flight says so under its card
   const [open, setOpen] = useState(null);                                   // {id, simple}: a card's own setup, below its shelf
   // WHAT AN OPEN CARD SAYS WENT WRONG IS SAID AT THE HEAD OF THE PAGE, ONCE (2026-12-31: under the button, on the card and in the line, three places): `busy`, it is at work
-  const [cardSays, setCardSays] = useState({ bad: "", busy: false });
+  const [cardSays, setCardSays] = useState({ bad: "", busy: false }), [keyBad, setKeyBad] = useState(false);
   const onProblem = useCallback((bad = "", busy = false) => setCardSays((s) => (s.bad === bad && s.busy === busy ? s : { bad, busy })), []);
-  useEffect(() => { if (!open) onProblem(); }, [open, onProblem]);
+  useEffect(() => { if (!open) { onProblem(); setKeyBad(false); } }, [open, onProblem]);
   const [browse, setBrowse] = useState(false);                              // "Pick a different AI": every card again
   const [signing, setSigning] = useState(null);                             // {cid, flow, url}: ChatGPT's browser sign-in under way
   const [signFail, setSignFail] = useState(null);                           // {cid}: the last ChatGPT sign-in ENDED without signing in
@@ -566,7 +566,7 @@ function SetupFlow({ onFinish, onChanged, revisit = false, hidden = false }) {
   const problem = conn && q === "mail" && (!heldBox || heldBox.ConnectorId === conn.ConnectorId) ? st.mail_error || "" : "";
   const detail = conn && (
     <Box sx={open.simple ? PRESSES : undefined}>
-      <ChannelDetail key={conn.ConnectorId} conn={conn} sources={sources} reload={reload} simple={open.simple} embedded problem={problem} onProblem={onProblem}
+      <ChannelDetail key={conn.ConnectorId} conn={conn} sources={sources} reload={reload} simple={open.simple} embedded problem={problem} onProblem={onProblem} onStepFailed={setKeyBad}
         onBack={shutCard} onConnected={(data) => {
           if (!data?.ok || !data.step) return reload();
           ++revision.current;
@@ -584,7 +584,7 @@ function SetupFlow({ onFinish, onChanged, revisit = false, hidden = false }) {
   // the mail is sorted in the background: setup never waits on it, and says so (the owner, 2026-10-15: "it never says emails 45 are
   // processed, moving on or doing it in background as no need to wait") - and a mailbox read with nothing in it says that (st.empty)
   const sortingLine = st.step === "reading" ? (st.sorting ? ` What came in is being sorted in the background - ${plural(st.sorting, "item")} to go; no need to wait.`
-    : st.empty ? " Connected - nothing new to sort yet." : " What came in is being read in the background - no need to wait.") : "";
+    : st.empty ? " Connected. New messages are sorted as they arrive." : " What came in is being read in the background - no need to wait.") : "";
   // the brain failing on the real mail, said the same on every step - the server's own line only came with its "reading" step
   const aiErr = st.ai_error ? `${st.brain?.name || "Your AI"} isn't sorting what comes in - ${st.ai_error}.` : "";
   // THE PICKED CARD STANDS ALONE with its one next step under it (the owner, 2026-10-15: "i clicked chat gpt the other boxes should
@@ -723,12 +723,17 @@ ${fix.detail || ""}`, screen: "Setup",
     line = `${line} ${litCard ? `Pick ${named}.` : `Press ${named}.`}`;
   // ...a sign-in that stopped is that, never the check's three instructions in red (the owner's new machine, 2026-12-30)
   if (stopped && !browse && !busy) line = `The sign-in stopped before it finished. Press ${btnLabel("try_again")}.`;
+  // A FAILURE IS SAID ON THE STEP THAT FAILED (the owner, 2026-12-31: "any failures will be on that step"), never over the list as well: the head says what is being set up
+  const failedStep = !browse && steps.find((s) => s.state === "bad"), keyCard = q === "ai" && open?.simple && conn;
+  const stepWhy = failedStep && line ? line : "";
+  if (stepWhy) line = `Setting up ${onCli?.title || "ChatGPT"}. One step needs another try.`;
+  else if (keyCard && keyBad) line = `Setting up ${conn.Name}. One step needs another try.`;
   // ONE WAY OUT, and only while there is something to put off (the owner, 2026-11-20: "Skip these questions" and "Set up later" stood
   // together while the email was being read): Is this you? has its own Do this later, and nothing is offered while a step runs
   const canLater = onFinish && !["done", "about"].includes(q) && !st.ready && !doneOf(st, q) && !held && !signing;
   const shelf = (k, cards, more, group = null) => q === k && (
     <Shelf cards={cards} more={more} opened={(open && `c${open.id}`) || (k === "ai" && focus) || null} group={group} none={k === "ai" && st.step === "ai" ? <NoAi /> : null}
-      detail={<Box data-tq-setup-scope="" sx={open ? undefined : PRESSES}>{open ? detail : steps.length && k === "ai" ? <AiSteps rows={steps} running={working}>{cliDetail}</AiSteps> : cliDetail}</Box>} allLabel={k === "ai" ? "Pick a different AI" : "Show all"}
+      detail={<Box data-tq-setup-scope="" sx={open ? undefined : PRESSES}>{open ? detail : steps.length && k === "ai" ? <NumberedSteps rows={steps.map((s) => (s === failedStep ? { ...s, why: stepWhy } : s))} running={working}>{cliDetail}</NumberedSteps> : cliDetail}</Box>} allLabel={k === "ai" ? "Pick a different AI" : "Show all"}
       onAll={k !== "ai" ? (open ? shutCard : null) : held || noWay ? null : pickOther} />
   );
   const afterAbout = async () => onward(await reload());

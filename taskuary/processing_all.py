@@ -194,11 +194,14 @@ def wait_settled(store, wait: float = SETTLE_WAIT) -> bool:
     if status is None or worker is None: return True   # nobody to wait for: tests, bare stores
     # ...and woken, not waited for: asleep between ticks, it cost every build after a write ~half its 0.25 s interval (perf 2026-11-06)
     if (st := status())['dirty_generation'] <= st['reconciled_generation'] or st.get('status') == 'conflicted': return True
+    # ...FOR WHAT WAS WRITTEN BEFORE THIS READ, never for what goes on being written: two agents at work wrote faster than the worker caught up, so every
+    # rail waited out SETTLE_WAIT twice - 3.4 s at the median, 150 reads in 50 minutes ("my taskuary is really slow now", the owner, 2026-12-31)
+    asked = st['dirty_generation']
     if (kick := getattr(worker, 'kick', None)): kick()
     deadline, tick = time.monotonic() + wait, 0.002              # a woken reconcile takes milliseconds: look again soon, then less often
     while True:
         st = status()
-        if st['dirty_generation'] <= st['reconciled_generation'] or st.get('status') == 'conflicted': return True
+        if asked <= st['reconciled_generation'] or st.get('status') == 'conflicted': return True
         if time.monotonic() >= deadline: return False
         time.sleep(tick); tick = min(SETTLE_TICK, tick * 2)
 

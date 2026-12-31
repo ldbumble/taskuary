@@ -949,7 +949,8 @@ def build(store, *, now=None, live_state=None, include_read=False, only=None,
     # `rail`: the rail's own rows made again by their keys (funnel._patched) - a rail, which waits: read before the census lands, the next read
     # found the census's own writes and built the rail again (3x the statements of a rail read under an agent)
     for attempt in ((0, 1, 2) if keys is not None and not rail else (1, 2)):
-        if attempt: processing_all.wait_settled(store)
+        # ...settled for this read, what is still pending was written after it: one build, never two (the owner's slow rail, 2026-12-31)
+        settled = bool(attempt) and processing_all.wait_settled(store)
         snapshot = store.processing_inventory_snapshot(
             fixed_now=now.isoformat(), live_state=live_state, display_only=True,
             history_days=window, lookup=(query['days'], keys) if looked else None)
@@ -960,7 +961,7 @@ def build(store, *, now=None, live_state=None, include_read=False, only=None,
         leads = processing_all.stamped_leads(snapshot['items'])     # one count serves the rows and the review cards (card_for)
         try:
             rows, coverage, counts = processing_all.compact_inventory(
-                snapshot, query, include_excluded=include_read, degraded_ok=attempt != 1, keep=keep, leads=leads)
+                snapshot, query, include_excluded=include_read, degraded_ok=settled or attempt != 1, keep=keep, leads=leads)
             # ...and waits only where the census was behind: settled, nothing found is the answer, never a second read of the same rows
             if attempt == 0 and not rows and (snapshot['coverage'].get('processing_reconciliation') or {}).get('pending', True): continue
             break

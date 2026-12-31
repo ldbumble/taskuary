@@ -39,3 +39,18 @@ class SettleThroughTheLag(unittest.TestCase):
         s.set_funnel_state = mock.Mock(side_effect=ValueError('processing context changed since confirmation was proposed'))
         with self.assertRaisesRegex(ValueError, 'context changed'): self.settle(s)
         self.assertEqual(s.set_funnel_state.call_count, 1)
+
+
+class WaitedForNoLongerThanAsked(unittest.TestCase):
+    def test_a_read_waits_for_what_was_written_before_it_not_for_what_goes_on_being_written(self):
+        "Two agents at work wrote faster than the worker caught up: every rail waited its whole limit out, twice (the owner, 2026-12-31: 'really slow now')."
+        import time
+        gen, kicks = {'dirty': 10, 'done': 9}, []
+        def status():          # ...each look finds one more write, and the worker always one behind
+            gen['dirty'] += 1; gen['done'] += 1
+            return {'dirty_generation': gen['dirty'], 'reconciled_generation': gen['done'], 'status': 'pending'}
+        s = mock.Mock(processing_reconcile_status=status, membership_worker=mock.Mock(kick=lambda: kicks.append(1)))
+        t0 = time.monotonic(); self.assertTrue(processing_all.wait_settled(s, wait=5.0)); self.assertLess(time.monotonic() - t0, 2.0); self.assertEqual(kicks, [1])
+        stuck = mock.Mock(processing_reconcile_status=lambda: {'dirty_generation': 5, 'reconciled_generation': 4, 'status': 'pending'}, membership_worker=mock.Mock())
+        self.assertFalse(processing_all.wait_settled(stuck, wait=0.05), 'what was asked for never landed: said, not claimed')
+

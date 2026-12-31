@@ -142,7 +142,7 @@ export const CliConnectionsPage = ({ onBack }) => {
         {onCard(cli) && <Alert data-tq-install-note="" severity={note.bad ? "error" : "success"} sx={{ mt: 1 }}>{note.text}</Alert>}
         {tests[cli.name] && !tests[cli.name].busy && <Alert severity={tests[cli.name].ok ? "success" : "error"} sx={{ mt: 1 }}>{tests[cli.name].ok ? tests[cli.name].result || "Connection works" : tests[cli.name].error}</Alert>}
         {ofPane(cli) && <Box data-tq-setup-pane="" sx={{ mt: 2 }}>
-          <CliLogin key={pane.sid} pane={pane} onCancel={doneSetup}
+          <CliLogin key={pane.sid} pane={pane} onCancel={doneSetup} restarting={!!opening} onRestart={() => openSetup({ ...cli, login: true })}
             onVerified={() => { setSetupNote({ text: `${pane.name} answered the test.` }); doneSetup(); }} />
           <Button size="small" sx={{ mt: 1 }} onClick={doneSetup}>Back to all AI apps</Button>
         </Box>}

@@ -796,8 +796,11 @@
 .tq-setup-dock .tq-arow-verbs > .tq-cl-next:only-child { margin-right: auto; }
 /* ...and SETUP'S BAR IS AS WIDE AS SETUP'S PAGE (the owner, 2026-11-06: "if it's that big center the buttons. it looks insane"): with no box
    beside it the dock ran the whole window - its line ~1800px across a 1920 screen and Back/Next at its far left, far from the cards. It
-   takes the step's own width (FirstRun's 980px column), centred, so its line and Back/Next sit under the cards */
-.tq-dock.tq-setup-dock { width: min(980px, 100%); margin-inline: auto; }
+   takes the step's own width (FirstRun's column), centred, so its line and Back/Next sit under the cards */
+/* ...ONE COLUMN FOR EVERY STEP (the owner, 2026-12-30: "so it looks symeterical"): the shelf was 980px wide, an opened card 520 or 720, "Is this you?" 720 */
+:root { --tq-setup-w: 880px; }
+.tq-dock.tq-setup-dock { width: min(var(--tq-setup-w), 100%); margin-inline: auto; }
+.tq-foot:has(> .tq-setup-dock) { margin-left: 0; margin-right: 0; }   /* a narrow window sets the foot in 12px: setup's bar keeps the cards' edges there too */
 /* ...and with nothing on its row (Setup complete's own big button) no empty frame stands under the page (2026-11-20) */
 .tq-dock.tq-setup-dock:not(:has(.tq-arow)) { display: none; }
 .tq-arow-verbs.tight > .tq-cl:not(.tq-cl-next) { flex-shrink: 1; }

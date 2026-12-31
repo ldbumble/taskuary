@@ -9,6 +9,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { Box, Button, Checkbox, Chip, CircularProgress, TextField, Typography } from "@mui/material";
 import api from "./api";
 import AgentSignature from "./AgentSignature.jsx";
+import StepHead from "./StepHead.jsx";
 import { DIM, FAINT, INK } from "./theme.jsx";
 import { useVerbs } from "./actionRow.js";
 import { Md } from "./md.jsx";
@@ -176,14 +177,12 @@ export default function FirstRunAbout({ onSaved, onLeave, onBack, onSource, sour
       : "This is what your mail says about you. Fix anything that's wrong, then press Looks right.";
   const names = sources.map((s) => s.address || s.title).filter(Boolean);
   return (
-    <Box data-tq-firstrun-about={going ? "writing" : "ready"} sx={{ display: "flex", flexDirection: "column", gap: 1.75, maxWidth: 720, width: "100%", mx: "auto" }}>
-      <Box>
-        <Typography component="h2" sx={{ fontSize: 22, fontWeight: 700, letterSpacing: -0.3, color: INK, m: 0 }}>Is this you?</Typography>
-        <Typography role="status" data-tq-setup-line="" sx={{ color: DIM, fontSize: 14, mt: 0.5 }}>{line}{why && !going && <Button size="small" sx={{ ...quiet, ml: 0.5, py: 0 }} onClick={read}>Read it again</Button>}</Typography>
-        <Typography sx={{ color: FAINT, fontSize: 12.5, mt: 0.5, overflowWrap: "anywhere" }}>{names.length ? `Read from ${names.join(", ")}` : "Nothing is connected yet"}{" · "}
+    <Box data-tq-firstrun-about={going ? "writing" : "ready"} sx={{ display: "flex", flexDirection: "column", gap: 2, width: "100%" }}>
+      <StepHead title="Is this you?" line={<>{line}{why && !going && <Button size="small" sx={{ ...quiet, ml: 0.5, py: 0 }} onClick={read}>Read it again</Button>}</>}>
+        <Typography sx={{ color: FAINT, fontSize: 12.5, overflowWrap: "anywhere" }}>{names.length ? `Read from ${names.join(", ")}` : "Nothing is connected yet"}{" · "}
           <Box component="button" type="button" data-tq-about-source="" onClick={onSource} sx={{ border: 0, bgcolor: "transparent", p: 0, font: "inherit", color: DIM, cursor: "pointer", textDecoration: "underline", textUnderlineOffset: 2,
             "&:hover": { color: INK } }}>Add another source</Box></Typography>
-      </Box>
+      </StepHead>
       {err && <Typography role="alert" sx={{ color: BAD, fontSize: 13 }}>{err}</Typography>}
       <Box component="section" aria-label="About you" sx={{ border: `1px solid ${LINE}`, borderRadius: 2.5, bgcolor: PANEL, px: { xs: 1.75, sm: 2.25 }, py: 1.75, display: "flex", flexDirection: "column", gap: 1.5 }}>
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 1.5 }}>

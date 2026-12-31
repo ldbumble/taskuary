@@ -7,6 +7,8 @@ import api from "./api";
 import { lazyView } from "./lazyView.jsx";
 const terminal = () => import("./TerminalView.jsx"), SessionPane = lazyView(terminal, (m) => m.SessionPane), ThemeHint = lazyView(terminal, (m) => m.ThemeHint);
 import { canSetup, setupTitle, watchLogin } from "./cliSetup.js";
+import { label } from "./buttons.js";
+import { DIM } from "./theme.jsx";
 
 export { canSetup, setupTitle };
 
@@ -65,14 +67,18 @@ export const CliPane = ({ pane, height = "46vh", hint = true, onExit }) => (pane
 
 // Keep the CLI's own terminal for code entry and device authorization. No provider URL,
 // code or terminal text is needed by the progress check.
-export function CliLogin({ pane, onVerify, onVerified, onCancel, height = "46vh" }) {
+// A CLI THAT ENDED WITHOUT SIGNING IN (the owner's new machine, 2026-12-30: "Follow the terminal instructions" stood over a crash): one that signed in ends too, so
+// it is checked first; failed, the card says it stopped, with one press to start again (`onRestart`) and what the terminal said folded away. `pane.over`: the
+// caller made that check itself (the first run's, which tests the AI)
+export function CliLogin({ pane, onVerify, onVerified, onCancel, onRestart, restarting = false, height = "46vh" }) {
   const [state, setState] = useState({});
   const [closed, setClosed] = useState(false);
   const [generation, reconnect] = useState(0);
   const [message, setMessage] = useState("");
   const [canceling, setCanceling] = useState(false);
   const [checking, setChecking] = useState(false);
-  const watcher = useRef(null), verify = useRef(null);
+  const [stopped, setStopped] = useState(!!pane.over), [details, setDetails] = useState(false);
+  const watcher = useRef(null), verify = useRef(null), dead = useRef(false);
   const live = useRef(true), checkingRef = useRef(false);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   const path = `/api/cli/setup/${pane.sid}`;
@@ -80,7 +86,7 @@ export function CliLogin({ pane, onVerify, onVerified, onCancel, height = "46vh"
   // installed CLI and never adopt it as the default or save a connection implicitly.
   verify.current = async () => {
     if (checkingRef.current || !live.current) return;
-    if (onVerify) return onVerify();
+    if (onVerify) return onVerify(dead.current);
     checkingRef.current = true;
     setChecking(true);
     setMessage("");
@@ -88,18 +94,22 @@ export function CliLogin({ pane, onVerify, onVerified, onCancel, height = "46vh"
       const { data } = await api.post(`${path}/verify`, {}, { timeout: 75000 });
       if (!live.current) return;
       if (data.ok) onVerified();
-      else setMessage("The CLI didn't answer the test. Finish signing in or choosing a model, then check again. If the terminal stopped, cancel and start again.");
+      else if (dead.current) setStopped(true);
+      else setMessage("It didn't answer the test. Finish signing in or choosing a model, then check again. If the terminal stopped, cancel and start again.");
     } catch {
-      if (live.current) setMessage("Taskuary couldn't check the CLI. Try again or cancel and start a new sign-in.");
+      if (live.current && dead.current) setStopped(true);
+      else if (live.current) setMessage("Taskuary couldn't check the sign-in. Try again or cancel and start a new sign-in.");
     } finally {
       checkingRef.current = false;
       if (live.current) setChecking(false);
     }
   };
   useEffect(() => {
-    if (canceling) return;
-    const w = watchLogin(async () => (await api.get(`${path}/progress`, { timeout: 5000 })).data,
-      setState, () => verify.current());
+    if (canceling || stopped) return;
+    const w = watchLogin(async () => {
+      try { const { data } = await api.get(`${path}/progress`, { timeout: 5000 }); dead.current = data.alive === false && !data.ready; return data; }
+      catch (e) { if (e?.response?.status === 404) dead.current = true; throw e; }
+    }, setState, () => verify.current());
     watcher.current = w;
     window.addEventListener("focus", w.poll);
     document.addEventListener("visibilitychange", w.poll);
@@ -108,7 +118,7 @@ export function CliLogin({ pane, onVerify, onVerified, onCancel, height = "46vh"
       window.removeEventListener("focus", w.poll);
       document.removeEventListener("visibilitychange", w.poll);
     };
-  }, [path, canceling]);
+  }, [path, canceling, stopped]);
   const cancel = async () => {
     watcher.current?.stop();
     setCanceling(true);
@@ -127,9 +137,17 @@ export function CliLogin({ pane, onVerify, onVerified, onCancel, height = "46vh"
     try { await api.post(`${path}/reopen`, {}, { timeout: 5000 }); }
     catch { setMessage("Could not reopen the browser. Use the link in the terminal or cancel and start again."); }
   };
+  if (stopped) return <Box data-tq-signin-stopped="" sx={{ width: "100%", display: "flex", flexDirection: "column", gap: 1.5 }}>
+    <Typography role="status" sx={{ fontSize: 14 }}>The sign-in stopped before it finished.</Typography>
+    <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center" }}>
+      <Button variant="contained" disableElevation disabled={restarting} onClick={onRestart}>{restarting ? "Opening…" : label("try_again")}</Button>
+      <Button size="small" sx={{ color: DIM }} aria-expanded={details} onClick={() => setDetails((v) => !v)}>{details ? "Hide details" : "Show details"}</Button>
+    </Box>
+    {details && <CliPane pane={pane} height="28vh" hint={false} />}
+  </Box>;
   return <Box sx={{ width: "100%" }}>
     <Typography role="status" sx={{ fontSize: 13 }}>
-      {canceling ? "Closing sign-in..." : checking ? "Checking that the CLI answers..." : message || (state.lost ? "Reconnecting to Taskuary. You can still check your sign-in."
+      {canceling ? "Closing sign-in..." : checking ? "Checking that it answers..." : message || (state.lost ? "Reconnecting to Taskuary. You can still check your sign-in."
         : state.failed ? "The browser didn't open. Try again or use the link in the terminal."
         : closed ? "The terminal disconnected. Taskuary is still checking your sign-in."
         : "Follow the terminal instructions. If the browser says you're done and this screen stays open, choose Check sign-in.")}

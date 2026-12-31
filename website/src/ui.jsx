@@ -61,7 +61,7 @@ import { FOCUS_RING, pressable } from "./pressable.js";
 import { readContacts } from "./contacts.js";
 import { personLine, runSearch, withFound } from "./peopleSearch.js";
 export { agentAssignee, assignedAgent, assigneeLabel } from "./agentIdentity.js";
-import { ROLES, ACTION_COLORS, TAGS, ASSISTANT, ALERT, BORDER, CATPPUCCIN, TASK_STATUS_COLORS, mono, DIM, FAINT, INK, PANEL, ACCENT2, PANEL2, breathe, label, PICKED, REST } from "./theme.jsx";
+import { ROLES, ACTION_COLORS, TAGS, ASSISTANT, ALERT, BORDER, BRAND, CATPPUCCIN, TASK_STATUS_COLORS, mono, DIM, FAINT, INK, PANEL, ACCENT2, PANEL2, breathe, label, PICKED, REST } from "./theme.jsx";
 import StateGlyph from "./StateGlyph.jsx";
 import { MESSAGE, shownAgent } from "./kinds.js";
 import { codingChoice, codingChoices } from "./brainOptions.js";
@@ -889,6 +889,20 @@ export const loadTz = (settings) => { setTz((settings.find((s) => s.Name === "ti
 api.get("/api/settings").then(({ data }) => loadTz(data.data || [])).catch(() => {});   // once per page load
 
 // ── Stripe-style two-level navigation atoms (Settings/Docs/Connectors share these) ──
+// ONE OF A FEW, SIDE BY SIDE: every choice the same width and height, however long its words (the owner, 2026-12-30: "use your own app/use taskuary app are
+// not the same size. it annoys me to no end"). The picked one is tinted and ringed, never filled: the filled button is the step's one move. `mark`: a dot in a ring
+export const Choices = ({ label, options, value, onChange, disabled = false, mark = false }) => (
+  <Box role="group" aria-label={label} data-tq-choices="" sx={{ display: "grid", gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))`, gap: 1.5 }}>
+    {options.map(([v, words]) => { const on = v === value; return (
+      <Button key={words} variant="outlined" disabled={disabled} aria-pressed={on} onClick={() => onChange(v)}
+        sx={{ height: 40, minWidth: 0, px: 1, gap: 1, fontSize: 13, transition: "none", color: INK, bgcolor: on ? BRAND.tint : PANEL, borderColor: on ? BRAND.ink : BORDER, boxShadow: on ? `inset 0 0 0 1px ${BRAND.ink}` : "none",
+          "&:hover": { bgcolor: on ? BRAND.tint : PANEL, borderColor: BRAND.ink } }}>
+        {mark && <Box component="span" aria-hidden="true" sx={{ width: 14, height: 14, flexShrink: 0, boxSizing: "border-box", borderRadius: "50%", border: `${on ? 4 : 1}px solid ${on ? BRAND.ink : FAINT}` }} />}
+        <Box component="span" sx={{ overflow: "hidden", textOverflow: "ellipsis" }}>{words}</Box>
+      </Button>); })}
+  </Box>
+);
+
 export const Crumb = ({ section, onBack, title }) => (
   <Box sx={{ mb: 2.5 }}>
     <Typography variant="caption" onClick={onBack}

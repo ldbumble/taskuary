@@ -35,7 +35,7 @@ import { removeWords, usedBy } from "./connectorUses.js";
 import { nothingMatches } from "./searchHits.js";
 import { NoCard } from "./NoCard.jsx";
 import { PANEL, PANEL2, BORDER, DIM, FAINT, INK, RISE, label, mono } from "./theme.jsx";
-import { ChannelIcon, StatusDot, timeAgo, Crumb, UnderTabs, Empty, FilterPills, SideRail, Confirm, ConfirmDelete } from "./ui.jsx";
+import { ChannelIcon, Choices, StatusDot, timeAgo, Crumb, UnderTabs, Empty, FilterPills, SideRail, Confirm, ConfirmDelete } from "./ui.jsx";
 import { UndoLine, removeNow } from "./Removed.jsx";
 import { AllowFiles, GoogleFiles, MS_FILES_HINT } from "./FileAccess.jsx";
 import { GoogleCalendar } from "./GoogleCalendar.jsx";
@@ -2119,6 +2119,30 @@ const TestLine = ({ test, mt = 1, cid }) => {
   );
 };
 
+const CardLogo = ({ c }) => (
+  <Box sx={{ width: 30, height: 30, borderRadius: 2, bgcolor: "var(--tq-inset, #e9e3d8)", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
+    {c.channel === "cli" ? <TerminalIcon sx={{ fontSize: 17, color: "var(--tq-link, #55697a)" }} /> : <ChannelIcon channel={c.channel} sx={{ fontSize: 17 }} />}
+  </Box>
+);
+// A CARD OPENED IS ONE BOX WITH ITS SETUP (the owner, 2026-12-30: "Card stays on top in half sized box while detail is below"): its logo, name and state head it, as wide
+// as the shelf it came from. `aside`: the quiet way back to the others, at the head's end
+export const OpenCard = ({ c, aside = null, children }) => (
+  <Box component="section" aria-label={c.title} data-tq-card={c.key} data-tq-card-open="" sx={{ border: `1px solid ${BORDER}`, borderRadius: 2.5, bgcolor: PANEL }}>
+    <Box sx={{ display: "flex", alignItems: "center", gap: 1.25, px: { xs: 1.75, sm: 2.5 }, py: 1.5, borderBottom: `1px solid ${BORDER}` }}>
+      <CardLogo c={c} />
+      <Box sx={{ flex: 1, minWidth: 0 }}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          <Typography noWrap component="h3" data-tq-setup-label="" sx={{ color: INK, fontWeight: 600, fontSize: 15, lineHeight: "20px", m: 0 }}>{c.title}</Typography>
+          <Box sx={{ width: 7, height: 7, borderRadius: "50%", bgcolor: connDot(c), flexShrink: 0 }} />
+        </Box>
+        <Typography noWrap title={c.desc} sx={{ color: FAINT, fontSize: 12, lineHeight: "18px" }}>{c.desc}</Typography>
+      </Box>
+      {aside}
+    </Box>
+    <Box sx={{ px: { xs: 1.75, sm: 2.5 }, py: 2 }}>{children}</Box>
+  </Box>
+);
+
 // EVERY CARD THE SAME SIZE (the owner, 2026-10-01: "the size of the connection card gets bigger if connected ... keep the connector
 // card the same size. check them all"): a connected card's 2px border and a one-line status against a two-line description made
 // three heights on one wall. The border is always 1px - a live or failing card's extra weight is drawn INSIDE it, taking no room -
@@ -2134,11 +2158,7 @@ export const ConnCard = ({ c }) => {
         transition: "border-color .15s, box-shadow .15s",
         ...(c.planned ? {} : { "&:hover": { boxShadow: [ring, RISE].filter(Boolean).join(", ") } }) }}>
       <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-        <Box sx={{ width: 30, height: 30, borderRadius: 2, bgcolor: "var(--tq-inset, #e9e3d8)", flexShrink: 0,
-          display: "flex", alignItems: "center", justifyContent: "center" }}>
-          {c.channel === "cli" ? <TerminalIcon sx={{ fontSize: 17, color: "var(--tq-link, #55697a)" }} />
-            : <ChannelIcon channel={c.channel} sx={{ fontSize: 17 }} />}
-        </Box>
+        <CardLogo c={c} />
         {/* THE NAME STANDS WHOLE (2026-12-26: "Amazon (Seller Central &...", "North..." beside its pill): what does not fit beside it - its own brackets,
             then the pill its border and its line already say - drops to a second row this one does not show */}
         <Box sx={{ flex: 1, minWidth: 0, height: 20, overflow: "hidden", display: "flex", flexWrap: "wrap", alignItems: "center", alignContent: "flex-start", rowGap: 1 }}>
@@ -3121,7 +3141,9 @@ export function ConnectionCard({ conn, sources, byType, inline = false, ...p }) 
     {card}</Box>);
 }
 
-export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, onBack: leave, onCreated, onNavigate, simple = false, onConnected, chatsAsk = null }) {
+// boxes two a row, the odd one the whole row: a card's both edges are kept however many it asks for
+const PAIRS = { display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))" }, gap: 1.5, alignItems: "start", "& > :last-child:nth-child(odd)": { gridColumn: "1 / -1" } };
+export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, onBack: leave, onCreated, onNavigate, simple = false, embedded = false, problem = "", onConnected, chatsAsk = null }) {
   // EVERY FIELD SAVES ITSELF (ConnectorDraft.jsx): every control below draws from the draft and stages into it, and the draft saves it
   const draft = useCardDraft(savedConn, savedSources, reload);
   const { conn, sources } = draft;
@@ -3367,15 +3389,17 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
   // (the owner, 2026-10-14: "it should show the settings page for email in connectors. reuse our component but make it simple")
   if (simple) {
     // a mailbox card keeps the Connections page's own Add another, so a second account of the same kind has a way in from setup too
-    const another = MAIL_CARDS.includes(conn.Type) && <ConnectorIdentity conn={conn} reload={reload} onCreated={onCreated} addOnly />;
-    // ...and SAYS WHAT IT READS before the owner hands a mailbox over (the setup sweep, 2026-10-28) - drafts wait for their press
-    const reads = MAIL_CARDS.includes(conn.Type) && <Typography variant="body2" data-tq-mail-reads="" sx={{ color: DIM }}>{MAIL_READS}</Typography>;
+    // ...and SAYS WHAT IT READS before the owner hands a mailbox over (the setup sweep, 2026-10-28) - drafts wait for their press. Both at the card's foot, under its one move
+    const foot = MAIL_CARDS.includes(conn.Type) && (
+      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 1, minHeight: 30, pt: 1.5, mt: 0.5, borderTop: `1px solid ${BORDER}` }}>
+        <Typography variant="body2" data-tq-mail-reads="" sx={{ color: DIM }}>{MAIL_READS}</Typography>
+        <ConnectorIdentity conn={conn} reload={reload} onCreated={onCreated} addOnly />
+      </Box>);
     // Microsoft is one sign-in, nothing to type; an AI card's key becomes the AI (firstrun.choose_key) - the same card either way
     if (conn.Type === "outlook") return (
-      <Box sx={{ display: "flex", flexDirection: "column", gap: 1.25, maxWidth: 720 }}>
-        <MsSignIn conn={conn} cfg={cfg} setCfg={setCfg} reload={reload} onSignedIn={onConnected} plain />
-        {reads}
-        {another}
+      <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
+        <MsSignIn conn={conn} cfg={cfg} setCfg={setCfg} reload={reload} onSignedIn={onConnected} problem={problem} plain />
+        {foot}
       </Box>
     );
     // an AI card asks only what it cannot run without - its key first; then, on a provider whose model must be named, a model from the
@@ -3403,24 +3427,25 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
       setBusy("");
     };
     // white is the box's, not its hint's: on the root it drew a white band under every field; the hint's link in the app's ink
-    const boxSx = { "& .MuiInputBase-root": { bgcolor: "var(--tq-panel, #fff)" }, "& .MuiFormHelperText-root a": { color: "var(--tq-link, #41525f)" } };
+    const boxSx = { "& .MuiInputBase-root": { bgcolor: "var(--tq-panel, #fff)" }, "& .MuiFormHelperText-root": { mx: 0 }, "& .MuiFormHelperText-root a": { color: "var(--tq-link, #41525f)" } };
     return (
-      <Box data-tq-simple-mail={conn.Type} sx={{ display: "flex", flexDirection: "column", gap: 1.25, maxWidth: 520 }}>
+      <Box data-tq-simple-mail={conn.Type} sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
         {conn.Type === "hipaa_ai" && <GatewayDiagnostics cfg={cfg} setCfg={setCfg} />}
         {conn.Type === "imap" && /@(outlook|hotmail|live|msn)\.|office365|outlook\.office/i.test(`${cfg.address || ""} ${cfg.imap_host || ""}`) && (
           <Typography variant="body2" sx={{ color: "var(--tq-danger, #6b2733)", fontWeight: 600 }}>
             That is a Microsoft mailbox - use the Microsoft 365 / Outlook card instead.</Typography>
         )}
+        <Box sx={PAIRS}>
         {m.fields.filter(([, key]) => keep.includes(key)).map(([label, key, ph, helper]) => (
           <TextField key={key} size="small" label={label} placeholder={ph || ""} value={cfg[key] || ""} sx={boxSx}
             helperText={helper} onChange={(e) => setCfg({ ...cfg, [key]: e.target.value })} />
         ))}
-        {m.secretLabel && <TextField size="small" type="password" label={m.secretLabel} value={secret} sx={boxSx}
+        {m.secretLabel && <TextField size="small" type="password" label={conn.Type === "gmail" ? "App Password" : m.secretLabel} value={secret} sx={boxSx}
           onChange={(e) => setSecret(e.target.value)} helperText={SIMPLE_HINT[conn.Type] || (isAI ? (m.howto || [])[0] : (m.howto || [])[1]) || ""} />}
         {listed && <TextField select required size="small" label="Model" value={cfg.model || ""} sx={boxSx} data-tq-pick-model=""
           onChange={(e) => setCfg({ ...cfg, model: e.target.value })} helperText="The models your key lists - pick the one it should run.">
           {listed.map((x) => <MenuItem key={x} value={x} sx={{ fontSize: 13 }}>{x}</MenuItem>)}</TextField>}
-        {reads}
+        </Box>
         <Box sx={{ display: "flex", alignItems: "center", gap: 1.25, flexWrap: "wrap" }}>
           <Button variant="contained" disableElevation disabled={busy === "save" || !ready} onClick={connect}>
             {busy === "save" ? <CircularProgress size={14} sx={{ color: "#fff" }} /> : "Connect"}</Button>
@@ -3428,8 +3453,8 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
           {busy === "save" && <Typography variant="body2" data-tq-checking="" sx={{ color: DIM }}>
             {isAI ? "Checking your key works - it sorts one test email, a minute or two…" : "Signing in to your mailbox - a minute or so…"}</Typography>}
         </Box>
-        <TestLine test={test} mt={0} />
-        {another}
+        <TestLine test={test || (problem && busy !== "save" ? { ok: false, detail: problem } : null)} mt={0} />
+        {foot}
       </Box>
     );
   }
@@ -3438,7 +3463,7 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
     {/* a box left saves what its typing was waiting to save */}
     <Box sx={{ maxWidth: 980, mx: "auto" }} onBlur={draft.flush}>
       {note}
-      <Crumb section="Connections" onBack={onBack} title={conn.Name} /><AccountProfile conn={conn} reload={reload} />
+      {!embedded && <Crumb section="Connections" onBack={onBack} title={conn.Name} />}<AccountProfile conn={conn} reload={reload} />
       <ConnectorIdentity conn={conn} reload={reload} onCreated={onCreated} />
       {MS_ACCESS.includes(conn.Type) && <MsAccess conn={conn} />}
       {/* WhatsApp has no agent box: there is nothing for an agent to do that the pairing box does not do
@@ -5064,12 +5089,14 @@ const MsOwnApp = ({ conn, cfg, setCfg }) => {
             unless it is a single-tenant company app. Then sign in - in the browser, or with a code.</li>
         </Box>
       )}
+      <Box sx={PAIRS}>
       <TextField size="small" label="Application (client) ID" value={cfg.client_id || ""} sx={box} required={!install}
         inputProps={{ spellCheck: false, autoComplete: "off" }} onChange={(e) => setCfg({ ...cfg, client_id: e.target.value.trim() })}
         helperText={conn.MsApp === "outlook" ? "Blank uses your Outlook card's app - the same sign-in." : install ? "Blank uses the app this install was set up with." : "Your app, from its Overview page in Entra ID."} />
       <TextField size="small" label="Directory (tenant) ID" value={cfg.tenant_id || ""} sx={box}
         inputProps={{ spellCheck: false, autoComplete: "off" }} onChange={(e) => setCfg({ ...cfg, tenant_id: e.target.value.trim() })}
         helperText="Blank for an Outlook.com account or an app open to any account. A single-tenant company app: the same Overview page." />
+      </Box>
     </Box>
   );
 };   // a browser sign-in this long without coming back: say what a tenant's admin approval looks like
@@ -5107,7 +5134,7 @@ const MsAccess = ({ conn }) => {
   );
 };
 // shared with the first-run card on the canvas (FirstRun.jsx) - one Microsoft sign-in, wherever it is drawn
-export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false }) => {
+export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false, problem = "" }) => {
   // {flow, mode: "browser", url} - the default, Microsoft's page in the browser coming back to this server - or {flow, mode: "code",
   // user_code, verification_uri, interval}, the device code the owner asks for when the browser cannot reach Taskuary on localhost
   const [flow, setFlow] = useState(null);
@@ -5120,11 +5147,14 @@ export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false }
   useEffect(() => { setFiles(!!cfg.allow_files); }, [cfg.allow_files]);
   // a stored token is not a sign-in: Microsoft lets one lapse, and this said "Signed in" over hours of unread mail
   // (problems.signed_out, from the card's last poll)
-  const signedOut = cfg.auth === "user" && conn.HasSecret && conn.SignedOut;
+  // ...the saved config beside the boxes: a sign-in just finished is on the row before the boxes are drawn from it again
+  const saved = parse(conn.ConfigJson), auth = cfg.auth || saved.auth, who = saved.account || cfg.account;
+  const signedOut = auth === "user" && conn.HasSecret && conn.SignedOut;
   // a card signed in through the Microsoft app Taskuary used to ship has a token and no app: it reads nothing until the company's own
   // app is on it and it signs in again (msauth.NO_APP) - so it is not drawn as signed in
-  const legacy = cfg.auth === "user" && conn.HasSecret && conn.MsApp === "";
-  const signedIn = cfg.auth === "user" && conn.HasSecret && !signedOut && !legacy;
+  const legacy = auth === "user" && conn.HasSecret && conn.MsApp === "";
+  // ...nor one setup still waits on (`problem`: signed in, and no mail in that account): signing in is the move there, said with why
+  const kept = auth === "user" && conn.HasSecret && !signedOut && !legacy, signedIn = kept && !problem, held = kept && !!problem;
   const [choice, setChoice] = useState(null);
   // Keep the selection local. Cancelling Microsoft sign-in must leave the saved app untouched.
   const shared = choice ?? msStartsShared(conn, cfg);
@@ -5206,20 +5236,20 @@ export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false }
     return () => clearTimeout(id);
   }, [flow]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <Box sx={{ p: 1.5, border: `1px solid ${BORDER}`, borderRadius: 2, bgcolor: PANEL2, display: "flex", flexDirection: "column", gap: 1 }}>
-      <Typography sx={{ fontWeight: 600, fontSize: 13, color: INK }}>Sign in with Microsoft</Typography>
+    <Box data-tq-ms-signin="" sx={{ display: "flex", flexDirection: "column", ...(plain ? { gap: 1.5 } : { gap: 1, p: 1.5, border: `1px solid ${BORDER}`, borderRadius: 2, bgcolor: PANEL2 }) }}>
+      {!plain && <Typography sx={{ fontWeight: 600, fontSize: 13, color: INK }}>Sign in with Microsoft</Typography>}
       <UndoLine kinds={["signout"]} onRestored={reload} sx={{ mb: 0 }} />
       {/* the first-run card says it for someone who has never heard of a tenant (FirstRun.jsx) */}
-      <Typography variant="caption" sx={{ color: DIM, lineHeight: 1.5 }}>
-        {plain ? "Press the button and sign in on Microsoft's page as usual. This page finishes by itself."
+      {!(plain && (flow || kept)) && <Typography variant={plain ? "body2" : "caption"} sx={{ color: DIM, lineHeight: 1.5 }}>
+        {plain ? (needsApp ? "Your own app is set up once on Microsoft's site - the steps are below. Then you sign in as usual." : "Press the button and sign in on Microsoft's page as usual. This page finishes by itself.")
           : chats ? <>Your own work account, your own chats — read here and answered as you, through Microsoft Graph.
         Each Teams card signs in its own account, so a second organisation is a second card.</>
           : <>Your own account, your own mailbox — mail, sending and calendar — with no client secret.</>}
-      </Typography>
+      </Typography>}
       {!flow && signedIn ? (
         <Box sx={{ display: "flex", gap: 1.5, alignItems: "center", flexWrap: "wrap" }}>
-          <Typography variant="body2" sx={{ color: "var(--tq-success, #47654a)", fontWeight: 600 }}>✓ Signed in as {cfg.name ? `${cfg.name} · ` : ""}{cfg.account}{conn.MsApp === "acropora" && " · Taskuary’s app"}</Typography>
-          <Button size="small" variant="outlined" onClick={signout}
+          <Typography variant="body2" sx={{ color: "var(--tq-success, #47654a)", fontWeight: 600 }}>✓ Signed in as {saved.name || cfg.name ? `${saved.name || cfg.name} · ` : ""}{who}{conn.MsApp === "acropora" && " · Taskuary’s app"}</Typography>
+          <Button size="small" variant={plain ? "text" : "outlined"} sx={plain ? { color: DIM } : undefined} onClick={signout}
             title={`${chats ? "Teams chats" : "Mail and calendar"} stop syncing until you sign in again - Undo puts it back. Nothing already here is lost.`}>Sign out</Button>
           {/* choosing it signs in again with the one more permission (or without it) - Microsoft's page opens for it */}
           {!plain && <AllowFiles checked={files} disabled={busy} hint={MS_FILES_HINT} onChange={(v) => { setFiles(v); start(v); }} />}
@@ -5231,11 +5261,13 @@ export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false }
           )}
         </Box>
       ) : flow?.mode === "browser" ? (
-        <Typography variant="caption" sx={{ color: DIM, display: "flex", alignItems: "center", gap: 0.75, flexWrap: "wrap" }}>
-          <CircularProgress size={11} /> Finish signing in on Microsoft's page in the browser tab that opened - this page completes by itself.
+        <Typography variant={plain ? "body2" : "caption"} component="div" sx={{ color: DIM, display: "flex", alignItems: "center", gap: 0.75, flexWrap: "wrap" }}>
+          <CircularProgress size={plain ? 14 : 11} /> Finish signing in on Microsoft's page in the browser tab that opened - this page completes by itself.
           <a href={flow.url} target="_blank" rel="noreferrer">Open it again</a>
-          <Button size="small" onClick={() => { cancel(); start(files, true); }} sx={{ fontSize: 11.5, color: DIM }}>Sign in with a code instead</Button>
-          <Button size="small" onClick={cancel} sx={{ fontSize: 11.5, color: DIM }}>Cancel</Button>
+          <Box sx={{ flexBasis: "100%", display: "flex", gap: 1, flexWrap: "wrap", ml: -0.6 }}>
+            <Button size="small" onClick={() => { cancel(); start(files, true); }} sx={{ color: DIM }}>Sign in with a code instead</Button>
+            <Button size="small" onClick={cancel} sx={{ color: DIM }}>Cancel</Button>
+          </Box>
           {/* a redirect the app does not list is refused ON Microsoft's page - it never comes back here, so the card says it ahead */}
           <Box component="span" data-tq-ms-redirect-hint="" sx={{ flexBasis: "100%" }}>
             Microsoft shows error AADSTS50011 instead? Your company's app does not list {MS_REDIRECT} yet - your IT adds it in that app under
@@ -5253,12 +5285,12 @@ export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false }
           <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
             <CopyValue value={flow.user_code} label="Copy the code"><Typography component="span" sx={{ ...mono, fontSize: 26, fontWeight: 600, letterSpacing: 3, color: INK, px: 1.5, py: 0.5,
               bgcolor: "var(--tq-panel, #fff)", border: `1px solid ${BORDER}`, borderRadius: 1.5 }}>{flow.user_code}</Typography></CopyValue>
-            <Button size="small" variant="contained" disableElevation component="a" href={flow.verification_uri} target="_blank" rel="noreferrer"
+            <Button variant="contained" disableElevation component="a" href={flow.verification_uri} target="_blank" rel="noreferrer"
               endIcon={<OpenInNewIcon sx={{ fontSize: 14 }} />}>Open the sign-in page</Button>
           </Box>
           <Typography variant="caption" sx={{ color: DIM, display: "flex", alignItems: "center", gap: 0.75 }}>
             <CircularProgress size={11} /> 2. Sign in with your Microsoft account and accept — this page finishes by itself.
-            <Button size="small" onClick={cancel} sx={{ fontSize: 11.5, color: DIM }}>Cancel</Button>
+            <Button size="small" onClick={cancel} sx={{ color: DIM }}>Cancel</Button>
           </Typography>
         </Box>
       ) : (
@@ -5268,16 +5300,10 @@ export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false }
               Choose a Microsoft app below and sign in again to reconnect this account.
             </Typography>
           )}
-          {setCfg && (needsApp || legacy || !signedOut) && <Box sx={{ flexBasis: "100%" }}>
-            {conn.MsAcropora && <Box role="group" aria-label="Microsoft app" sx={{ display: "flex", gap: 1, flexWrap: "wrap", mb: 1.25 }}>
-              {[false, true].map(useShared => (
-                <Button key={String(useShared)} size="small" disabled={busy} aria-pressed={shared === useShared}
-                  variant={shared === useShared ? "contained" : "outlined"} disableElevation
-                  onClick={() => { setChoice(useShared); setAdminUrl(""); setDetail(""); setState(""); }}>
-                  {useShared ? "Use Taskuary’s app" : "Use your own app"}
-                </Button>
-              ))}
-            </Box>}
+          {setCfg && (needsApp || legacy || !(signedOut || held)) && <Box sx={{ flexBasis: "100%" }}>
+            {conn.MsAcropora && <Box sx={{ mb: 1.5 }}><Choices label="Microsoft app" mark disabled={busy} value={shared}
+              options={[false, true].map(useShared => [useShared, useShared ? "Use Taskuary’s app" : "Use your own app"])}
+              onChange={(v) => { setChoice(v); setAdminUrl(""); setDetail(""); setState(""); }} /></Box>}
             {shared ? <Typography variant="body2" sx={{ color: DIM }}>
               Signing in doesn’t share your {chats ? "Teams chats" : "email"} with us.
               {conn.MsAcropora !== "verified" && " Microsoft hasn’t verified the publisher yet."}
@@ -5286,28 +5312,30 @@ export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false }
           </Box>}
           {signedOut && (
             <Typography variant="body2" sx={{ color: INK, fontWeight: 600, flexBasis: "100%" }}>
-              Microsoft signed you out{cfg.account ? ` of ${cfg.account}` : ""}. I can't see your {what} until you sign in again —
+              Microsoft signed you out{who ? ` of ${who}` : ""}. I can't see your {what} until you sign in again —
               nothing is lost, and I'll catch up on everything that came in.
             </Typography>
           )}
+          {problem && <Typography variant="body2" role="status" data-tq-ms-held="" sx={{ color: INK, fontWeight: 600, flexBasis: "100%" }}>{problem}</Typography>}
           <Button variant="contained" disableElevation disabled={busy || needsApp} onClick={() => start()}
             title={needsApp ? "Enter your app's Application (client) ID first - the steps are above" : undefined}>
-            {busy ? <CircularProgress size={14} sx={{ color: "#fff" }} /> : signedOut || legacy ? "Sign in again" : "Sign in with Microsoft"}</Button>
+            {busy ? <CircularProgress size={14} sx={{ color: "#fff" }} /> : signedOut || legacy || held ? "Sign in again" : "Sign in with Microsoft"}</Button>
           {/* the device code is the second road, never the default: Conditional Access blocks it in many organisations */}
-          <Button size="small" disabled={busy || needsApp} onClick={() => start(files, true)} sx={{ fontSize: 11.5, color: DIM }}
+          <Button size="small" disabled={busy || needsApp} onClick={() => start(files, true)} sx={{ color: DIM }}
             title="For a Taskuary on another computer, or one this browser cannot reach: type a code on Microsoft's page instead">Sign in with a code instead</Button>
           {!plain && <AllowFiles checked={files} disabled={busy} hint={MS_FILES_HINT} onChange={setFiles} />}
           {/* the QUESTION is not the button. Asked and answered in one 48-character control, it was
               the widest thing on the card and read as a sentence somebody had made clickable. */}
-          {!adminUrl && !signedOut && !needsApp && (
+          {held && <Button size="small" onClick={signout} sx={{ color: DIM }}>Sign out</Button>}
+          {!adminUrl && !signedOut && !held && !needsApp && (
             <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
               <Typography variant="caption" sx={{ color: DIM }}>Does IT have to approve apps?</Typography>
-              <Button size="small" onClick={adminLink} sx={{ fontSize: 11.5, color: DIM }}>Get the admin link</Button>
+              <Button size="small" onClick={adminLink} sx={{ color: DIM }}>Get the admin link</Button>
             </Box>
           )}
         </Box>
       )}
-      {detail && <Typography variant="body2" sx={{ fontWeight: 600, color: state === "ok" ? "var(--tq-success, #47654a)" : "var(--tq-danger, #6b2733)" }}>
+      {detail && !(held && state === "ok") && <Typography variant="body2" sx={{ fontWeight: 600, color: state === "ok" ? "var(--tq-success, #47654a)" : "var(--tq-danger, #6b2733)" }}>
         {state === "ok" ? "✓" : "✗"} {detail}</Typography>}
       {adminUrl && !signedIn && (
         <Box sx={{ p: 1.25, border: `1px dashed ${BORDER}`, borderRadius: 1.5, bgcolor: "var(--tq-panel, #fff)", display: "flex", flexDirection: "column", gap: 0.5 }}>

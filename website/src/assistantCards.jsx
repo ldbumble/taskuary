@@ -1603,7 +1603,7 @@ export function WalkCard({ card, at, total, onNavigate, onNext, onBack, onRestar
         <div style={{ marginTop: 8 }}>
           <SetupButton cli={cli} opening={opening} onOpen={openSetup} />
           {note && <div className="tq-card-note">{note.text}</div>}
-          {pane && <CliLogin key={pane.sid} pane={pane} height="38vh" onCancel={() => setPane(null)}
+          {pane && <CliLogin key={pane.sid} pane={pane} height="38vh" onCancel={() => setPane(null)} restarting={!!opening} onRestart={() => openSetup({ ...cli, login: true })}
             onVerified={() => { setNote({ text: `${pane.name} answered the test.` }); setPane(null); onSaved?.(); }} />}
         </div>
       )}

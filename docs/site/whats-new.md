@@ -2,6 +2,32 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.52 - 2026-12-30
+
+- Each phone message is its own, and a pick answers the list it was made on
+- A resumed Codex conversation is shown the picture, and a note that never came down is answered
+- Live words stand in the turn they answer, and no machine text flashes in them
+- A phone turn delivers what it recorded, and is answered once across a restart
+- Resume holds what stood there against its record as it is now
+- What a pick did is said whatever comes next, and only what was shown is read
+- One place acts at a time, and a pick is checked before it takes the conversation
+- No conversation is handed another's connection, and none waits for another
+- A phone message handed over again after a restart is not answered again
+- The box is greyed from its footer, its own seat left as it was
+- MetaChat and the phone clear what is old too: counted first, one press for the very rows counted
+- A phone message's line is named by a uuid of it
+- The count of what is old says what the press will do, not what was done
+- MetaChat and the phone act only on what he was shown
+- The very card he asked for comes up, and only what is still so is said
+- Next on a closed task takes it off while its agent says its last words
+- SEO work finds the tool catalogue that sells it
+- Back in the walk goes one further each press, and a brought-back line says who wrote
+- The window never freezes when a sign-in finishes, and a page that dies is drawn again
+- A new computer's setup: the AI step always comes first and is passed only by an AI that answered its test
+- A finished task stays off after Next, even where its agent's run failed while he read it
+- Gemini gets a folder of its own in the agents' sandbox
+- The freeze watch is not counted among the app's own workers
+
 ## 0.5.1.51 - 2026-12-30
 
 - Old items go together from the filter's menu, counted before anything does

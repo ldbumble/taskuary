@@ -220,13 +220,13 @@ class TheInstallerScript(unittest.TestCase):
 
     def test_it_installs_for_this_user_unless_asked_and_never_touches_the_data(self):
         self.assertIn('PrivilegesRequired=lowest', self.s)
-        self.assertIn('PrivilegesRequiredOverridesAllowed=dialog commandline', self.s)   # the update passes /CURRENTUSER or /ALLUSERS
+        self.assertIn('PrivilegesRequiredOverridesAllowed=commandline', self.s)   # the update passes /CURRENTUSER or /ALLUSERS; nobody is asked
         # ...his data only ever by the uninstaller, as its window says before anything is touched (2026-12-21: an uninstall that left ~\.taskuary said
         # it removed everything; the owner, 2026-12-30: "just make unisntall remove everything like a normal company"), never by a silent one unasked
         before, un = self.s.split('procedure CurUninstallStepChanged', 1)
         self.assertNotIn('.taskuary', before.split('[Setup]', 1)[1])
         self.assertIn('Data.Checked := True', before); self.assertIn('if ShowModal = mrCancel then Abort', before)
-        self.assertIn("{param:DELETEDATA|0}", before)
+        self.assertIn("{param:DELETEDATA|0}", before); self.assertIn('/SILENT /NORESTART /ASKED=1', before)
         self.assertIn("and DataGone then begin\n    Gone(Home + '\\.taskuary');", un.replace('\r\n', '\n'))
         self.assertLess(un.index('CloseTaskuary()'), un.index('taskuary.uninstall'), 'Taskuary is closed first')
         self.assertNotIn('yourself', un, 'nothing is left for him to do by hand')

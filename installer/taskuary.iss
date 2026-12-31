@@ -26,7 +26,8 @@ DefaultGroupName=Taskuary
 DisableProgramGroupPage=yes
 DisableDirPage=auto
 PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog commandline
+; ...and never a question about it: "for me or for all users" was the first thing a new person was asked (2026-12-30); an install made with /ALLUSERS keeps it
+PrivilegesRequiredOverridesAllowed=commandline
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\dist
@@ -85,10 +86,20 @@ var
 function SetEnvironmentVariable(Name, Value: String): Boolean; external 'SetEnvironmentVariableW@kernel32.dll stdcall';
 function DropEnvironmentVariable(Name: String; NoValue: Cardinal): Boolean; external 'SetEnvironmentVariableW@kernel32.dll stdcall';
 
+{ ONE WINDOW: Inno's own "are you sure" box comes before any page of ours can, and is left out only of a /SILENT run - so the uninstaller starts
+  itself again as one, /ASKED, and its window below asks instead }
+function Asked(): Boolean;
+begin
+  Result := ExpandConstant('{param:ASKED|0}') = '1';
+end;
+
 function InitializeUninstall(): Boolean;
+var
+  Code: Integer;
 begin
   SetEnvironmentVariable('PYINSTALLER_SUPPRESS_SPLASH_SCREEN', '1');
-  Result := True;
+  Result := UninstallSilent;
+  if not Result then Exec(ExpandConstant('{uninstallexe}'), '/SILENT /NORESTART /ASKED=1', '', SW_SHOWNORMAL, ewNoWait, Code);
 end;
 
 { '' when the build in Dir can start: its Taskuary.exe, its Python DLL, and every file its list (installer/bundle_files.py) names. }
@@ -234,7 +245,7 @@ var
   WasResult: Integer;
 begin
   DataGone := ExpandConstant('{param:DELETEDATA|0}') = '1';
-  if UninstallSilent then exit;
+  if not Asked() then exit;
   with UninstallProgressForm do begin
     Page := TNewNotebookPage.Create(UninstallProgressForm);
     Page.Notebook := InnerNotebook; Page.Parent := InnerNotebook; Page.Align := alClient;
@@ -305,7 +316,7 @@ begin
         Code := -1;
       end;
       { only a No to Windows' own question leaves it, and that is asked again here - never a chore handed to him }
-      if (Code <> 0) and not UninstallSilent then
+      if (Code <> 0) and Asked() then
         Again := MsgBox('The Windows user the agents run as is still on this computer. Windows needs your permission to remove it.', mbConfirmation, MB_RETRYCANCEL) = IDRETRY;
     until not Again;
   end;
@@ -313,4 +324,5 @@ begin
     Gone(Home + '\.taskuary');
     Gone(Home + '\.taskuary-agent');
   end;
+  if (CurUninstallStep = usDone) and Asked() then MsgBox('Taskuary is removed from this computer.', mbInformation, MB_OK);
 end;

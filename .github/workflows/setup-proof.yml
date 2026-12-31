@@ -68,7 +68,7 @@ jobs:
       - name: Install it, pressed through as a person does
         shell: pwsh
         run: |
-          ./tools/drive_setup.ps1 dist\TaskuarySetup.exe install '*Setup*Taskuary*'
+          ./tools/drive_setup.ps1 dist\TaskuarySetup.exe install
           if (-not (Test-Path "$env:LOCALAPPDATA\Programs\Taskuary\Taskuary.exe")) { throw 'Taskuary is not installed' }
           Start-Sleep 5; Get-Process Taskuary -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 3
       - name: Set it up with every AI
@@ -94,7 +94,7 @@ jobs:
           Start-Process python -ArgumentList '-c','"import time; from taskuary import sandbox; p = sandbox.popen([''ping'', ''-n'', ''9999'', ''127.0.0.1'']); time.sleep(9999)"' -WindowStyle Hidden
           Start-Process "$env:LOCALAPPDATA\Programs\Taskuary\Taskuary.exe"; Start-Sleep 25
           "its programs: $(@(Get-Process -IncludeUserName | Where-Object UserName -like "*$agent").Name -join ', ')"
-          ./tools/drive_setup.ps1 "$env:LOCALAPPDATA\Programs\Taskuary\unins000.exe" uninstall '*Uninstall*'
+          ./tools/drive_setup.ps1 "$env:LOCALAPPDATA\Programs\Taskuary\unins000.exe" uninstall
           Start-Sleep 5; $left = @()
           if (Get-LocalUser | Where-Object Name -eq $agent) { $left += "the Windows user $agent" }
           foreach ($d in @("C:\Users\$agent", "$env:LOCALAPPDATA\Programs\Taskuary", "$env:USERPROFILE\.taskuary", "$env:USERPROFILE\.taskuary-agent")) { if (Test-Path $d) { $left += $d; Get-ChildItem $d -Recurse -Force -ErrorAction SilentlyContinue | Select-Object -First 8 FullName } }
@@ -109,7 +109,7 @@ jobs:
   unix:
     strategy:
       fail-fast: false
-      matrix: { os: [macos-14, macos-15, macos-latest, ubuntu-22.04, ubuntu-24.04], data: [new, old] }
+      matrix: { os: [macos-15, macos-15-intel, macos-latest, ubuntu-22.04, ubuntu-24.04], data: [new, old] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     env: { PYTHONUTF8: '1', AI_INSTALL_PROOF: '1', NO_WINDOW: '1', OLD_SETUP: "${{ matrix.data == 'old' && '1' || '0' }}" }

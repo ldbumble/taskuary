@@ -807,10 +807,28 @@ def test_an_agent_he_set_going_here_is_spoken_of_when_it_is_back_and_once(w, mon
     other = task(s, 'Nothing of his here'); assert not metawalk.returned(s, other, ai)
 
 
-def test_an_agent_that_is_back_never_speaks_over_what_waits_before_him(w):
+def test_an_agent_that_is_back_never_speaks_over_what_waits_before_him(w, monkeypatch):
     from taskuary import metawalk
-    s, c = w; tid, on = task(s, 'Badges'), task(s, 'Offsite'); metachat.turn(s, 'l1', 'badges for both', llm=brain(call(tid, 'x'))); waits(s, c, on); n = len(read(c)['talk'])
+    s, c = w; tid, on = task(s, 'Badges'), task(s, 'Offsite'); monkeypatch.setattr('taskuary.general.GeneralSession._send_prompt', lambda *a, **k: None); at_it = [True]; monkeypatch.setattr('taskuary.general.working', lambda st, t, *a, **k: at_it[0] and int(t) == tid)
+    metachat.turn(s, 'l1', 'badges for both', llm=brain(call(tid, 'x'))); waits(s, c, on); at_it[0] = False; n = len(read(c)['talk'])
     assert not metawalk.returned(s, tid, lambda *a, **k: pytest.fail('asked')) and len(read(c)['talk']) == n
+    # ...and it is not lost: his next line has it, once
+    seen = []; metachat.turn(s, 'l2', 'and?', llm=lambda system, user, **k: seen.append(user) or 'Badges are done.')
+    assert 'BACK JUST NOW' in seen[0] and 'Badges' in seen[0]
+    metachat.turn(s, 'l3', 'ok', llm=lambda system, user, **k: seen.append(user) or 'Good.'); assert 'BACK JUST NOW' not in seen[-1]
+
+
+def test_forget_that_email_asked_as_a_close_is_told_what_their_words_do(w):
+    s, c = w; tid = task(s, 'Office closed on Friday?'); email(s, c, tid, 'paula@northwind.example', '09:00'); heard = []
+    asks = iter(['CALL: ' + json.dumps({'kind': 'close', 'params': {'ref': metachat.task_ref(tid)}}), 'CALL: ' + json.dumps({'kind': 'not_ours', 'params': {'on': metachat.task_ref(tid)}}), 'Put down.'])
+    metachat.turn(s, 'l1', 'forget that email, I will tell Paula myself', llm=lambda system, user, **k: heard.append(user) or next(asks))
+    assert 'put down (`not_ours`) at their word' in heard[1] and not [d for d in metachat.decisions_of(s, tid) if d['kind'] == metachat.APPROVAL]
+
+
+def test_a_new_chat_still_knows_what_he_told_it_today(w):
+    s, c = w; from taskuary import metawalk; task(s, 'Offsite'); metachat.turn(s, 'l1', 'I have the number of Payworth already', llm=lambda *a, **k: 'Good.')
+    metawalk.fresh(s); heard = []; metachat.turn(s, 'l2', 'where are we', llm=lambda system, user, **k: heard.append(user) or 'One open.')
+    assert 'I have the number of Payworth already' in heard[0] and not [r for r in read(c)['talk'] if 'Payworth' in str(r.get('text'))]
 
 
 def test_the_coordinator_reads_an_agents_whole_chat(w):

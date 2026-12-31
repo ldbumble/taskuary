@@ -440,6 +440,10 @@ def buttons_of(store, tid: int) -> list:
 def _aloud(store, tid: int) -> str: return f". Its buttons: {', '.join(names)}" if (names := buttons_of(store, tid)) else ''
 
 
+def _at_their_word(store, tid: int) -> str:
+    "...and of those, what their words do: 'forget that email' asked for the task to be closed, and he was told to press Dismiss (the tenth new user, 2026-12-31)."
+    d = next((d for d in decisions_of(store, tid) if d['kind'] == APPROVAL and len(d['rids']) == 1), None)
+    return ". The email that waits there is sent (`approve`) or put down (`not_ours`) at their word, by your CALL" if d and next(iter(card.his(store, tid)))['kind'] == card.SEND else ''
 PRESSES = {'approve': 'approve', 'not_ours': 'reject'}          # ...the decisions that are his own press on an email, said: "send that one", "forget that email"
 def _by_word(store, kind: str, on: dict | None, before: int | None):
     """HIS WORDS PRESS THE EMAIL HE WAS SHOWN (the owner, 2026-12-31: "yes on send that one espeically with voice", and "forget that email ... should mean ignore"). What he means
@@ -469,7 +473,7 @@ def gate(store, kind: str, p: dict, said: str = '') -> dict | None:
     if MAY.get(kind) == SHOW: return None
     if kind == 'next' and p.get('rows') and metawalk.named(p['rows'], said): return {'say': said, 'options': [], 'chips': [], 'decision': None}
     # ...several he wants gone are the list he goes through together, each his to press: what clears a set puts nothing down here by itself
-    if kind in ('pipe.remove', 'pipe.clear') and (rows := metawalk.rows_of((p.get('select') or {}).get('keys') if isinstance(p.get('select'), dict) else None)) and metawalk.named(rows, said): return {'say': said, 'options': [], 'chips': [], 'decision': None}
+    if kind in ('pipe.remove', 'pipe.clear') and (rows := metawalk.rows_of((p.get('select') or {}).get('keys') if isinstance(p.get('select'), dict) else None) or not (p.get('select') or {}).get('older_than_hours') and metawalk.rows_in(store, p.get('select'))) and metawalk.named(rows, said): return {'say': said, 'options': [], 'chips': [], 'decision': None}
     # ...what is old goes together, counted first: the count comes up with its one press
     if kind in ('pipe.close', 'pipe.clear') and isinstance(sel := p.get('select'), dict) and sel.get('older_than_hours') and not sel.get('keys'):
         return {'say': '', 'options': [], 'chips': [], 'decision': None} if metawalk.offer_old(store, kind.split('.')[1], sel) else _says(store, 'Nothing that old can go.')
@@ -593,7 +597,7 @@ def _shown(store, kind: str, p: dict, on: dict | None, typed: str) -> dict:
     elif about in ('memory', 'person') or kind == 'remember': to = places.href('memory'), 'Memory'
     elif kind == 'agents.stop': to = '#board', 'the Board'
     if kind == 'next': return linked(store, *to, '', '') if to else _says(store, 'Nothing else is waiting.')
-    if to and on and on.get('tid'): to = *to, _aloud(store, int(on['tid']))
+    if to and on and on.get('tid'): to = *to, _aloud(store, int(on['tid'])) + _at_their_word(store, int(on['tid']))
     raise HisPress(*to) if to else concierge.CallMiss('it names nothing that is here. Nothing was done')
 
 

@@ -1130,3 +1130,11 @@ def test_words_on_two_things_he_asked_for_are_said_once_and_not_after_one_is_set
         return got
     metachat.turn(s, 'l1', 'what waits?', llm=ai); assert str(read(c)['talk']).count('both wait') == 1 and on(c)['d']['tid'] == a
     settle.append(r2); metachat.turn(s, 'l2', 'and now?', at=on(c)['id'], llm=ai); assert str(read(c)['talk']).count('both wait') == 1 and on(c)['d']['tid'] == a
+
+
+def test_the_fyis_he_wants_read_by_what_they_are_come_up_with_their_one_press(w, monkeypatch):
+    "'I'd mark all eight as read' - 'ok' - 'I couldn't mark the eight FYIs as read': asked for by what they are and not by their rows, they were nowhere (the tenth new user, 2026-12-31)."
+    s, c = w; over(monkeypatch)
+    for i in range(3): mail(s, f'Notice {i}', f'c-notice{i}', status='unread')
+    metachat.turn(s, 'l1', 'ok', llm=lambda system, user, **k: 'These three can go.\nCALL: ' + json.dumps({'kind': 'pipe.clear', 'params': {'select': {'kind': 'fyi'}, 'scope': 'all'}}))
+    assert len(on(c)['news']) == 3 and on(c)['why'] == 'These three can go.'

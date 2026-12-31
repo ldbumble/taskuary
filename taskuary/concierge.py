@@ -718,6 +718,7 @@ def parse_decision(text: str) -> tuple[str, dict | None]:
         return text[:m.start()].strip(), None
     if verb not in toolcatalog.DECISIONS or verb not in VERBS or not isinstance(p, dict): return (text or '').strip(), None
     d = {'verb': verb, 'text': str(p.get('text') or '').strip()}
+    if str(p.get('title') or '').strip(): d['title'] = str(p['title']).strip()       # ...what it calls the job: dropped here, the task was named by a paragraph
     if str(p.get('as') or '').strip(): d['as'] = str(p['as']).strip().lower()       # the worker or repository - checked, never trusted
     # the decision is about ANOTHER item, named (PW-121) - in `ref` too, as HOW YOU ACT says a task the owner names goes: a live "mark it
     # done" called close with ref TQ-0004 and the ref was thrown away (2026-11-02)

@@ -777,7 +777,7 @@ def test_a_letter_to_somebody_new_is_work_begun_and_no_blank_form(w, kind, p):
     assert made == [('oh, and get Omar to call Lakeview', 'general', 'Ask Omar to call Lakeview')], 'his words go; the job is called what it is'
 
 
-def does(kind, **p): return 'CALL: ' + json.dumps({'kind': kind, 'params': p})
+def does(kind_, **p): return 'CALL: ' + json.dumps({'kind': kind_, 'params': p})
 def test_two_things_asked_in_one_line_are_both_done_and_he_is_answered(w):
     "'Get Omar to call Helen today, and sort the insurance' started the one, said nothing of the other, and showed him a third."
     s, c = w; heard, made = [], []; line = 'get omar to call helen, and sort the insurance'
@@ -820,6 +820,52 @@ def test_remind_me_at_nine_does(w):
     metachat.turn(s, 'l1', 'remind me at 9', llm=lambda system, user, **kw: heard.append(user) or ai(system, user, **kw))
     assert '09:00' in str(s.get_task(tid)['RemindAt']) and 'comes back' in heard[1] and said(c)[-1] == ('assistant', 'It is back at nine.')
     metachat.turn(s, 'l2', 'remind me some time', llm=brain(does('task.defer', on=ref), 'When?')); assert said(c)[-1] == ('assistant', 'When?')
+
+
+def test_a_reminder_of_something_that_is_no_task_leaves_what_stands_before_him(w):
+    "'Remind me at 1:45 to ring Helen' put away the letter to Erin he was looking at."
+    s, c = w; tid = task(s, 'Safety training'); rid = email(s, c, tid, 'erin@northwind.example', '09:00'); c.post('/api/metachat/focus', json={'do': 'show', 'key': f'{tid}:rv{rid}'})
+    metachat.turn(s, 'l1', 'remind me at 1:45 to ring helen', llm=brain(does('task.defer', until='tomorrow 1:45pm'), does('task.create_from_text', kind='todo', text='Ring Helen', until='tomorrow 1:45pm'), 'I will bring it up at 1:45.'))
+    t = s._one("SELECT * FROM task WHERE Title='Ring Helen'"); assert '13:45' in t['RemindAt'] and not s.get_task(tid)['RemindAt'] and said(c)[-1][1] == 'I will bring it up at 1:45.'
+
+
+def test_the_agent_hears_what_he_was_looking_at_with_his_words(w):
+    "'Well change it then' reached an agent that had never heard what was wrong with its letter."
+    from taskuary import events
+    s, c = w; tid = task(s, 'Invoice export'); rid = email(s, c, tid, 'gail@northwind.example', '09:00'); from taskuary import metawalk
+    metawalk.bring_up(s, tid=tid, why='The letter says the fix is live, which nobody confirmed.'); at_ = metawalk.state(s)['focus']; notes = []; real = events.note
+    with mock.patch.object(events, 'note', lambda st, t, text: (notes.append((t, text)), real(st, t, text))[1]): metachat.turn(s, 'l1', 'well change it then', at=at_, llm=brain(call(tid, 'x'), 'It is being changed.'))
+    assert lines(s, tid) == ['well change it then'], 'his words stay his'; assert len(notes) == 1 and notes[0][0] == tid and 'which nobody confirmed' in notes[0][1]
+
+
+def test_a_job_is_named_by_a_few_words_never_by_its_letter(w):
+    s, c = w; made = []; long = 'Hi Bob, have you got a spare van and driver available on Monday? If so, what would you charge for the whole day? Thanks, Alex'
+    def handoff(store, text, k, *a, title=None, **kw): made.append(title); return {'taskId': task(store, title)}
+    with mock.patch.object(concierge, 'handoff_task', handoff): metachat.turn(s, 'l1', 'ask bob about a van on monday', llm=brain(does('regular_agent', text=long, new=True), does('regular_agent', text=long, title='Van hire for Monday', new=True), 'Bob is being asked.'))
+    assert made == ['Van hire for Monday']
+
+
+def test_can_you_sort_it_over_a_message_begins_the_work(w):
+    "Insurance that ran out that night: he was told to press Send to agent, which was nowhere on his screen."
+    s, c = w; made = []; mid = s.add_message({'Channel': 'email', 'FromEmail': 'cover@harbour.example', 'FromName': 'Harbour', 'Subject': 'Your cover ends tonight', 'BodyText': 'Sign today.', 'Status': 'fyi', 'Direction': 'in'})
+    mid = mid if isinstance(mid, int) else mid['MessageId']
+    def handoff(store, text, k, *a, about='', title=None, **kw): made.append((title, about)); return {'taskId': task(store, title)}
+    with mock.patch.object(concierge, 'handoff_task', handoff): metachat.turn(s, 'l1', 'can you sort it?', llm=brain(does('regular_agent', on=f'm{mid}', text='x', title='Renew the cover'), 'I am on it.'))
+    assert made and made[0][0] == 'Renew the cover' and f'm{mid}' in made[0][1]
+
+
+def test_what_is_his_press_is_said_with_the_buttons_that_are_there(w):
+    "Told to forget a letter, it said 'press Mark done' over a card with Send and Don't send."
+    s, c = w; tid = task(s, 'Van hire'); email(s, c, tid, 'bob@swiftvans.example', '09:00'); heard = []; ai = brain(does('task.complete', ref=metachat.task_ref(tid)), 'It is yours to drop.')
+    from taskuary import card          # ...a mailbox connected: its Send is on the card
+    with mock.patch.object(card, 'presses', lambda *a, **k: ('approve',)): metachat.turn(s, 'l1', 'forget bob', llm=lambda system, user, **kw: heard.append(user) or ai(system, user, **kw))
+    assert "Its buttons: Send, Don't send" in heard[1]
+
+
+def test_what_he_put_away_is_still_among_what_he_has(w):
+    "A cover that ends tonight, put away until nine: asked what else he was missing, it said nothing urgent."
+    from taskuary import metawalk, remind
+    s, c = w; tid = task(s, 'Cover ends tonight'); remind.set_reminder(s, tid, 'tomorrow 9am', 'owner'); assert 'Cover ends tonight' in metawalk.hand(s) and '09:00' in metawalk.hand(s)
 
 
 def test_next_shows_the_row_under_his_place_and_reads_nothing(w):

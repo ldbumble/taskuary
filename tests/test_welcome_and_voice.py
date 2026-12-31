@@ -268,7 +268,7 @@ class MissedTests(unittest.TestCase):
         s._exec('UPDATE connector SET LastError=?, LastErrorAt=? WHERE ConnectorId=?', ('signed out', ago(1), cid))
         with brain_ready():
             answer = welcome.missed_says(welcome.missed(s))
-        self.assertTrue(answer.startswith('Nothing urgent.'), answer)
+        self.assertTrue(answer.startswith('No open task is marked urgent.'), answer)
         self.assertIn('One person is still waiting on an answer from you: Erin', answer)
         self.assertIn('Payworth still hasn\'t answered you about "Invoice 114"', answer)
         # an hour ago is yesterday in the first hour after midnight (CI runs on UTC)
@@ -278,12 +278,12 @@ class MissedTests(unittest.TestCase):
     def test_nothing_missed_says_so(self):
         with brain_ready():
             self.assertEqual(welcome.missed_says(welcome.missed(store())),
-                             "Nothing urgent. Nobody is waiting on you, and you aren't waiting on anybody.")
+                             "No open task is marked urgent. Nobody is waiting on you, and you aren't waiting on anybody.")
 
     def test_with_nothing_to_read_with_it_says_so_instead_of_nobody(self):
         # no AI: promises and asks of the owner's cannot be read, so "you aren't waiting on anybody" would be a guess (2026-10-11)
         with brain_ready(False): answer = welcome.missed_says(welcome.missed(store()))
-        self.assertEqual(answer, "Nothing urgent. Nobody is waiting on you. Nothing reads your sent mail for me yet, so I can't keep "
+        self.assertEqual(answer, "No open task is marked urgent. Nobody is waiting on you. Nothing reads your sent mail for me yet, so I can't keep "
                                  "track of what you promised or asked people for.")
         self.assertEqual(banned(answer), [])
 

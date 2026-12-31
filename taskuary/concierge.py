@@ -6049,6 +6049,7 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
                       + (f"{shown_files(images)}\n" if images else '')
                       # ...and WHAT A FILE SAYS, read here (attachtext): the API brain cannot open a path, and the CLI one runs with its tools off
                       + (f"{said}\n" if images and (said := attachtext.block(attachtext.of_paths(images), 'WHAT THE ATTACHED FILES SAY')) else ''))
+        if meta and not own_cli: table = asked          # ...a brain that keeps no conversation of its own is told all of it at every round: after a look-up it had the answer and nothing he has
         raw, call = parse_call(str(llm(system, asked, max_tokens=MAX_TOKENS) or '').strip())
         if not meta: rail_read(llm, tid, rail, rail_sent)
         # A LOOK-UP runs at once and comes straight back, because it changes nothing and waits for
@@ -6132,7 +6133,7 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
                 if isinstance(out, metachat.Done):
                     if not out: call = None; break          # ...asked for a second time: it is done, and those are its words
                     did.append(f"{call['kind']}: {out}"); miss = None
-                    ask = f"{table if own_cli else asked}\n\nDONE BY YOUR CALLS THIS TURN:\n" + '\n'.join(f'- {d}' for d in did) + f'\n\nThe owner said: {text}\nThey have seen none of it. Another CALL does what else they asked for; words alone are your answer to them.'
+                    ask = f"{table}\n\nDONE BY YOUR CALLS THIS TURN:\n" + '\n'.join(f'- {d}' for d in did) + f'\n\nThe owner said: {text}\nThey have seen none of it. Another CALL does what else they asked for; words alone are your answer to them.'
                     raw = str(llm(system, ask, max_tokens=MAX_TOKENS) or '').strip()
                     raw, call = parse_call(raw); raw, decision = parse_decision(raw); reply, options = parse_options(raw); call, decision = as_call(call, decision)
                     if not call: break

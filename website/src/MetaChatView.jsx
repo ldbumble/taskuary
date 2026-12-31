@@ -21,7 +21,7 @@ import { chatCard } from "./chatCard.jsx";
 import { closeoutOf } from "./reviewProposal.js";
 import { VIEW_PLACED } from "./chatStream.js";
 import { onLive } from "./live.js";
-import { began, adviceOf, agentsOf, askIn, cameOf, chose, cardIn, firstOf, headline, heard, isDown, isOver, keepChose, laid, landedOver, newsBy, receiptOf, retryIn, saidOf, settledIn, slotsOf, taskOf, titleOf, wants, wordStands } from "./metachat.js";
+import { began, adviceOf, agentsOf, askIn, cameOf, chose, choicesSaid, cardIn, firstOf, headline, heard, isDown, isOver, keepChose, laid, landedOver, newsBy, receiptOf, retryIn, saidOf, settledIn, slotsOf, taskOf, titleOf, wants, wordStands } from "./metachat.js";
 import { Md } from "./md.jsx";
 import { looksMd } from "./mdText.js";
 import { useNewest } from "./newest.js";
@@ -185,7 +185,7 @@ function Sweep({ r, focus, at, move, onWord, onSettle, onReopen, onOpenTask }) {
           options={[{ value: "wanted", label: "Keep it open" }, { value: "over", label: label("close") }, { value: "later", label: label("defer") }]} />
           {w.is === "later" && <input type="date" aria-label={`The day ${x.title} comes back`} value={w.until} disabled={off} onChange={(e) => set(x.tid, { until: e.target.value })} style={field} />}
         {r.came && <Came beside r={{ id: r.id, came }} onReopen={() => onReopen(r, x.tid)} />}</Box>; })}
-    <Press tone="p" word="approve" state="action" disabled={off || !wordStands(word)} data-tq-meta-settle="" onClick={settle} style={{ marginTop: 8 }} />
+    <Press tone="p" word="approve" state="sweep" disabled={off || !wordStands(word)} data-tq-meta-settle="" onClick={settle} style={{ marginTop: 8 }} />
     <Moves r={r} move={move} />
   </Box>;
 }
@@ -297,7 +297,7 @@ export default function MetaChatView({ onOpenTask, active = true }) {
         : x.again ? <>{x.again.why && <p className="tq-mt-words">{x.again.why}</p>}<p className="tq-mt-words tq-mt-past" data-tq-meta-up-again={x.again.d?.id || x.again.id}>{titleOf(x.again)} came up again further down.</p></>
         : x.shown.news && !x.shown.news.length ? <Says r={x.shown} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onClear={(r) => go1("clear_old", r.id, { said: `Clear ${r.old.n}` })} />
         : x.shown.news ? <News r={x.shown} active={active} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onReopen={(r) => go1("reopen", r.id)} onOpenTask={onOpenTask} />
-        : x.shown.sweep ? <Sweep r={x.shown} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onWord={(r, word) => tell(r.id, "word", { word }).then(async (ok) => ok && (await go(), true))} onSettle={(r, word) => go1("settle", r.id, { word, said: label("approve", "action") })} onReopen={(r, tid) => go1("reopen", r.id, { tid })} onOpenTask={onOpenTask} />
+        : x.shown.sweep ? <Sweep r={x.shown} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onWord={(r, word) => tell(r.id, "word", { word }).then(async (ok) => ok && (await go(), true))} onSettle={(r, word) => go1("settle", r.id, { word, said: choicesSaid(r, word) })} onReopen={(r, tid) => go1("reopen", r.id, { tid })} onOpenTask={onOpenTask} />
         : x.shown.item ? <Item r={x.shown} active={active} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onDid={(r) => did(r.id)} onReopen={(r) => go1("reopen", r.id)} onOpenTask={onOpenTask} />
         : isDown(x.shown, table?.id, waits, settled) ? <Passed d={x.shown.d} why={x.shown.why} onShow={(said) => show(x.shown.d, said)} />
         : <Decision d={x.shown.d} why={x.shown.why} does={waits.find((w) => w.id === x.shown.d.id)} open={waits.some((w) => w.id === x.shown.d.id)} active={active} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onSettled={settle} onOpenTask={onOpenTask} onSend={send} />);

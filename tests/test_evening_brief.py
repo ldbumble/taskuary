@@ -172,7 +172,7 @@ class TheDayAsItWasTests(unittest.TestCase):
         s.decide_review(rv, 'approved', None, 'owner')
         self.assertTrue(ledger.went(s, rv, {'url': 'http://chirp.test/p/1'}))
         for line in (ledger.of_task(s, tid)[0], evening.stands(s, s.get_task(tid), _ago(8))):
-            self.assertIn('went live: Publish your post on Chirp - http://chirp.test/p/1', line)
+            self.assertIn('done: Publish your post on Chirp - http://chirp.test/p/1', line)
             self.assertNotIn('waits for your press', line); self.assertNotIn('held before', line)
         # ...and a row written before keeps the hold's reason in its record: it is said as the act all the same
         ledger.write(s, 'act', reason, '', 'went', 'rv0', tid, None, {'what': reason})

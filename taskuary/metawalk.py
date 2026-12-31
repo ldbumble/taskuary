@@ -89,8 +89,8 @@ def _pick(store, st, waits, rows, pick={}):
 
 
 def _back(store, st, waits) -> dict | None:
-    "What he was taken from last and is not through with: one thing over another comes back in its turn."
-    return next((r for b in reversed(st['back']) if not _over(store, r := _row(store, b), waits) and ('sweep' not in r or _same(store, r)) and (not r.get('news') or _mine(railwalk._rows(store), r))), None)
+    "What he was taken from last and is not through with: one thing over another comes back in its turn - never words alone, said once."
+    return next((r for b in reversed(st['back']) if any((_row(store, b) or {}).get(k) for k in ('d', 'item', 'sweep', 'news', 'week')) and not _over(store, r := _row(store, b), waits) and ('sweep' not in r or _same(store, r)) and (not r.get('news') or _mine(railwalk._rows(store), r))), None)
 def _same(store, f) -> list:
     "Those of a list of old tasks nothing was said on since it was made: its advice is of them."
     return [x for x in f['sweep'] if _stands(store, x['tid']) == x['stands']]
@@ -183,7 +183,9 @@ _SAID = {}           # a conversation -> its store, the rows last asked about an
 def _facts(store, r) -> dict:
     state = lanes.word((r.get('State') or {}).get('key') or r['lane'])
     return {k: v for k, v in {'ref': r.get('tid') and task_ref(r['tid']), 'section': lanes.SECTION_WORDS[lanes.level_of(r)], 'state': state, 'urgent': lanes.stamped_band(r) == lanes.URGENT['band'],
-                              **{k: r.get(k) for k in ('title', 'who', 'why', 'preview', 'since')}, 'last_letter': _letter(store, r['tid']) if r.get('tid') else ''}.items() if v}
+                              **{k: r.get(k) for k in ('title', 'who', 'why', 'preview', 'since')}, 'last_letter': _letter(store, r['tid']) if r.get('tid') else '',
+                              # ...its answer to a line of his, with no card to it, was in its own chat and nowhere here: "withdrawn for correction", and nobody was correcting it
+                              'its_agent_said_last': _agent_said(store, r['tid'])[-700:] if r.get('tid') else ''}.items() if v}
 def _agent_said(store, tid) -> str: return str(json.loads((chatlog._newest_turn(store, tid) or {}).get('Body') or '{}').get('text') or '').strip()
 def _asks_him(store, d) -> dict:
     "What waits for his press, with what its task is about, what its agent said last and what is on its card: enough to say what he decides, coming from other work."

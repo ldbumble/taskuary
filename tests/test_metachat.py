@@ -879,6 +879,26 @@ def test_an_open_task_off_the_rail_is_still_told_of_with_who_wrote_last(w):
     with mock.patch.object(metawalk, '_has', return_value=([], {})): assert 'Cover ends tonight' not in metawalk.hand(s)
 
 
+def test_what_he_has_is_there_after_a_look_up_too(w):
+    "After a look-up its model had the answer and his question, and nothing of what he has."
+    from taskuary import metawalk
+    s, c = w; tid = task(s, 'Cover ends tonight'); heard = []; ai = brain(does('missed.check'), 'The cover ends tonight.')
+    metachat.turn(s, 'l1', 'hi. what am i missing', llm=lambda system, user, **kw: heard.append(user) or ai(system, user, **kw))
+    assert len(heard) == 2 and all('Cover ends tonight' in h for h in heard) and 'Nothing urgent' not in heard[1]
+
+
+def test_what_an_agent_answered_him_in_its_own_chat_is_known_here(w):
+    "'Which one is it?' went to the agent, which answered there; here it was 'withdrawn for correction', and nobody was correcting it."
+    from taskuary import metawalk
+    s, c = w; tid = task(s, 'Invoice export')
+    with mock.patch.object(metawalk, '_agent_said', lambda st, t: 'The letter overstated it. Nothing was sent.' if t == tid else ''): assert 'The letter overstated it. Nothing was sent.' in metawalk.hand(s)
+
+
+def test_a_merge_is_told_as_done_never_as_live(w):
+    from taskuary import ledger
+    assert ledger.SAY['act']({'detail': {'what': 'Merge pull request #42'}, 'Value': '', 'At': '05:04'}).startswith('done: ')
+
+
 def test_each_agent_is_told_which_of_two_things_is_its_own(w):
     "'Do the badges and get the handbook going': the handbook's agent wrote the badges letter too."
     from taskuary import events

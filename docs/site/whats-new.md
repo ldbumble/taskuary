@@ -2,6 +2,16 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.58 - 2026-12-31
+
+- An open task is shown to triage with who joined it and what they wrote under
+- Taskuary.app for the Mac: a disk image to drag from, and an update in place
+- The daily disk cleanup is a process of its own, and never takes a task's files for the cap
+- Next and All read, next never wait: lit through a move that is out, and pressed on the next row they are a step of their own
+- The Mac build: PyInstaller's BUNDLE is no longer hidden behind our list of the same name
+- What triage is told of who joined an open task is capped over the whole list
+- MetaChat sends a draft it sees is wrong back to the agent that wrote it, once, before asking him to send it
+
 ## 0.5.1.57 - 2026-12-31
 
 - MetaChat hears that a task waits on him before it says his words went there

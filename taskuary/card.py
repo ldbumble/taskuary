@@ -435,6 +435,8 @@ def did(store, c: dict, verb: str = None) -> str:
     if st == 'set_aside' and err: return f"{'Maybe sent' if r.get('DeliveryState') == 'unknown' else 'Not sent' if letter else 'Not done'} - {err}."
     if st == 'set_aside': return f'Greyed - the chat moved past {what}; nothing went.'
     if st == 'withdrawn': return f'Taken back - {what} will not go.'
+    from .verdicts import QUEUED, queued
+    if st == 'pressed' and queued(r.get('ReviewId')): return QUEUED       # ...nothing runs yet (the owner's live task, 2026-12-31: it read "Running…" for good)
     if st == 'pressed': return f"Posting on {cq.tab(store, r) or 'the site'} in the browser…" if cq.posting(r) else f"{'Sending' if letter else 'Doing'} {what}…"
     v = c.get('verb') or {'approve': 'yes', 'edit': 'edited', 'reject': 'no', 'no_reply': 'no', 'close_unsent': 'no', 'merge_anyway': 'yes'}.get(verb or '')
     if st == 'pending' and c.get('error') and not verb:
@@ -491,12 +493,13 @@ def view(store, r: dict, off=None) -> dict:
     mark: approved | copied | dismissed | failed | handed | aside | withdrawn | '' (not pressed yet); waits: his to press now (pending, not moved
     past, not queued behind another); lit: a press of his drawn lit on it; aside: why it stands greyed. `off`: the task's rows that do not
     stand for his press (store.off_table), read once for many rows; doubt: a Send that may have gone (doubt); send: its delivery (delivery)."""
+    from .verdicts import queued
     c = of_review(store, r); st = c['state']
     waits = st == 'pending' and r.get('Status') == 'pending' and not execution(r) and r['ReviewId'] not in (
         off if off is not None else store.off_table(r['TaskId']) if r.get('TaskId') and hasattr(store, 'off_table') else ())
     mark = ('copied' if c['verb'] == 'copy' else 'dismissed' if c['verb'] == 'no' else 'approved') if st == 'done' else MARKS.get(st, '')
     return {'id': c['id'], 'state': st, 'verb': c['verb'], 'words': did(store, c), 'mark': mark, 'error': c['error'], 'url': _url(r),
-            **({'execution': phase} if (phase := execution(r)) else {}),
+            **({'execution': phase} if (phase := execution(r)) else {}), **({'queued': True} if st == 'pressed' and queued(r['ReviewId']) else {}),
             'presses': list(c['presses']), 'waits': waits, 'lit': waits and any(p != 'copy' for p in c['presses']), 'aside': _aside(store, r, mark), 'auto': auto(r),
             'doubt': doubt(r), 'send': delivery(r), 'post': cq.post_state(r), **unbacked(r), **({'run': run} if (run := run_of(r)) else {})}
 
@@ -548,9 +551,9 @@ def drawn(r) -> dict:
 
 def view_of(store, rid) -> dict | None:
     """Review `rid`'s view, read once while nothing is written (cardqueue.fresh): the chat asks it of every card that still waits, at every poll.
-    ...and read again as its press is claimed or let go (verdicts.under_way), which is no write: its `pressed` is drawn at the claim."""
-    from .verdicts import under_way
-    return cq.fresh(store, ('view', int(rid), under_way(int(rid))), lambda: (rv := store.get_review(int(rid))) and view(store, rv))
+    ...and read again as its press is claimed or let go (verdicts.under_way), which is no write: its `pressed` is drawn at the claim, and queued till it runs."""
+    from .verdicts import queued, under_way
+    return cq.fresh(store, ('view', int(rid), under_way(int(rid)), queued(int(rid))), lambda: (rv := store.get_review(int(rid))) and view(store, rv))
 
 
 # ── A SETTLED CARD IS WRITTEN ONCE, WHERE IT STOOD (the owner, 2026-12-02: "Once we are past cards old cards mean nothing. we don't need status..

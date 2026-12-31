@@ -138,3 +138,15 @@ test("a process's one line: a bulk run's count, a command's own counter - one ba
   assert.equal(commandBar({ ...run, progress: null }).value, null, "nothing countable: a moving bar");
   assert.deepEqual(commandBar({ ...run, phase: "failed", running: false, exit: 1, secs: 30 }), { shown: true, value: 60, said: "Failed · exit 1 · 30 s" });
 });
+
+// THE OWNER, 2026-12-31: a press queued behind its agent's turn read "Running…" for good, nothing running. It says it waits, and for what, till it runs
+test("a press queued behind the agent's turn says so, and reads running only once it runs", async () => {
+  const { JSDOM } = await import("jsdom"), held = await drawHeld(), said = "Queued - it runs as soon as the agent's turn in that folder ends.";
+  const row = (id, view) => step(id, 4, "git push origin deploy", "Push the branch", "pending", { view: { state: "pressed", mark: "", ...view } });
+  const look = (...rs) => new JSDOM(`<body>${held(rs)}</body>`).window.document, press = (d) => d.querySelector("[data-tq-held-approve]");
+  const q = look(row(1, { queued: true, words: said }));
+  assert.match(press(q).textContent, /Queued/); assert.doesNotMatch(q.body.textContent, /Running/); assert.ok(press(q).disabled, "a second press has nothing to do");
+  assert.equal(q.querySelector("[data-tq-held-queued]").textContent, said);
+  const r = look(row(1, { words: "Doing it…" }), row(2, { queued: true, words: said }));
+  assert.match(press(r).textContent, /Running/, "one of its steps runs"); assert.equal(r.querySelector("[data-tq-held-queued]"), null);
+});

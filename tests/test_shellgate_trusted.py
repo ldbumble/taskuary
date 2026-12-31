@@ -249,11 +249,11 @@ class _Host(_Git):
         return mock.Mock(returncode=0, stdout=b'{"state":"MERGED"} token ' + KEY.encode(), stderr=b'')
 
 
-def _run(s, tid, line, cwd='C:/work/ledger'):
+def _run(s, tid, line, cwd='C:/work/ledger', waits=False):          # ...`waits` False: answered as a call whose wait is over is
     import shlex
     host = _Host()
     with mock.patch('taskuary.spawn.run', side_effect=host), mock.patch.object(shellgate.shutil, 'which', lambda n: f'C:/tools/{n}.exe'):
-        return shellgate.host_run(s, tid, 's1', shlex.split(line), cwd), host.ran
+        return shellgate.host_run(s, tid, 's1', shlex.split(line), cwd, waits), host.ran
 
 
 def test_a_walled_agents_gh_read_runs_with_his_connected_cards_key_and_raises_no_card():
@@ -302,6 +302,48 @@ def test_his_press_on_a_held_gh_line_runs_it_with_the_cards_key(tmp_path):
     assert seen['env']['GH_TOKEN'] == KEY
 
 
+@pytest.mark.parametrize('verb', ['approve', 'reject'])
+def test_a_held_gh_line_waits_at_its_card_and_his_press_is_that_calls_answer(verb):
+    """The owner's live task, 2026-12-31: a walled agent's `gh pr merge` was answered "held" at once where its `git push` waits, so its agent worked on
+    past the card, his Approve was queued behind that turn, and the script's next line ran as if the merge had been tried. Locked rule 3: a card
+    holds its call - his press runs it here, once, and what came of it is that call's answer, told nowhere else."""
+    import threading
+    from taskuary import card, events, verdicts
+    s, tid = _connected('admin'); got = {}
+    with mock.patch.object(shellgate, '_tell') as tell, mock.patch.object(shellgate, '_no') as no:
+        t = threading.Thread(target=lambda: got.update(r=_run(s, tid, 'gh pr merge 25 --squash', waits=True)), daemon=True); t.start()
+        for _ in range(100):
+            if (rows := s._rows("SELECT * FROM review WHERE TaskId=? AND Status='pending'", (tid,))): break
+            threading.Event().wait(.05)
+        t.join(.3)
+        assert t.is_alive() and not got, 'the call waits at its card'
+        assert verdicts.decide(s, rows[0], verb)['ok']
+        t.join(10); assert not t.is_alive()
+    out, ran = got['r']; row = s.get_review(rows[0]['ReviewId'])
+    assert not tell.called and not no.called, 'its own call heard it'
+    if verb == 'approve':
+        assert out['rc'] == 0 and '"state":"MERGED"' in out['out'] and [a[1:] for a, _ in ran] == [['pr', 'merge', '25', '--squash']]
+        assert (row['Status'], card.result_state(row)) == ('approved', 'done')
+    else: assert out['rc'] == 1 and ran == [] and 'NOT' in out['err'] and row['Status'] == 'rejected'
+    assert not [e for e in events.pending(s, tid) if e['kind'] == 'card'], 'told once: never again as news at its next turn'
+    assert len(_cards(s, tid)) <= 1
+
+
+def test_a_gh_line_whose_shell_is_gone_waits_no_longer_and_its_card_stands():
+    "Its CLI gave the command up (its own time limit): nobody waits at the card any more, and his later press runs the line itself and wakes the agent."
+    import contextvars, threading
+    from taskuary import agenttools, presswait
+    s, tid = _connected('admin'); left, got = threading.Event(), {}
+    def call(): agenttools.LEFT.set(left); got.update(r=_run(s, tid, 'gh pr merge 25 --squash', waits=True))
+    t = threading.Thread(target=lambda: contextvars.copy_context().run(call), daemon=True); t.start()
+    for _ in range(100):
+        if _cards(s, tid) and presswait.holding(at=(s, tid)): break
+        threading.Event().wait(.05)
+    assert presswait.holding(at=(s, tid)); left.set(); t.join(10)
+    assert not t.is_alive() and got['r'][0]['rc'] == 1 and got['r'][1] == [] and not presswait.holding(at=(s, tid))
+    assert s._rows("SELECT 1 AS x FROM review WHERE TaskId=? AND Status='pending'", (tid,)), 'the card stands for his press'
+
+
 def test_the_walled_shells_gh_is_the_launcher_that_asks_its_own_tasks_door():
     "Every card that names its CLI gets the gate's launcher by that name, and its door answers a session on its own task only."
     from fastapi.testclient import TestClient
@@ -348,7 +390,7 @@ def _sql(s, tid, line, cwd):
     import shlex
     db = _Sql()
     with mock.patch('taskuary.spawn.run', side_effect=db), mock.patch.object(shellgate.shutil, 'which', lambda n: f'C:/tools/{n}.exe'):
-        return shellgate.host_run(s, tid, 's1', shlex.split(line), cwd), db.ran
+        return shellgate.host_run(s, tid, 's1', shlex.split(line), cwd, waits=False), db.ran
 
 
 def _no_pw_under(*roots):

@@ -38,3 +38,10 @@ test("a turn with no start claims no time, however often it is drawn and however
   t.mock.timers.tick(4000);
   assert.equal(draw(began), "9:30 AM · 11s");
 });
+
+test("the way to stop a turn stands by itself, for a turn held at a card, whose clock does not run", async () => {
+  const { StopCtx, StopRun } = await build(); let stops = 0;
+  assert.equal(StopRun(), null, "nothing to stop here");
+  StopCtx.v = () => stops++;
+  const x = StopRun(); assert.equal(x.props["aria-label"], "Stop the agent"); x.props.onClick(); assert.equal(stops, 1);
+});

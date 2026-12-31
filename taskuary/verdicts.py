@@ -285,12 +285,17 @@ _QUEUED: dict = {}                                      # task id -> [(review id
 _OVER = contextvars.ContextVar('turn_over', default=None)  # the task whose turn has ended: its queued presses run now (after_turn)
 
 
+def queued(rid) -> bool:
+    "Is his press on review `rid` waiting for its agent's turn to end - pressed, and nothing running yet? Its card says that (card.did)."
+    return any(q[0] == rid for held in list(_QUEUED.values()) for q in list(held))
+
+
 def _queue(store, rv, verb, final_text, actor, fields) -> dict:
     rid = rv['ReviewId']
     if not _claim_act(store, rid): return _act_busy(store, rid)
     with _RUNNING_LOCK: _QUEUED.setdefault(int(rv['TaskId']), []).append((rid, verb, final_text, actor, fields))
     store.audit('review', rid, 'act_queued', actor, detail=_sealed(rv['TaskId'], rid, verb, final_text, fields))
-    store._review_changed(rid)                         # ...said on its card at once: working (card.state_of reads the claim)
+    store._review_changed(rid)                         # ...said on its card at once: pressed, and queued (card.view)
     return {'ok': True, 'status': 'pending', 'sent': None, 'queued': QUEUED, 'send_error': None}
 
 

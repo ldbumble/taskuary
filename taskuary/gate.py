@@ -942,7 +942,8 @@ def post(cmd: str, wait: float = WAIT, mark: str = MARK, **more) -> dict:
 def host(name: str, args: list) -> int | None:
     """A card's CLI from an agent's shell: the server judges the line and runs it with the card's sign-in (shellgate.host_run) - what it said,
     here; None where the server says the line is his own client's (a database client with no card, or naming a server of its own): it runs here."""
-    try: r = post(shlex.join([name, *args]), 660, HOST, argv=[name, *args])
+    from .hooks import PRESS_WAIT               # ...held at his card, it waits there as every call of an agent does (shellgate._AtCard)
+    try: r = post(shlex.join([name, *args]), PRESS_WAIT, HOST, argv=[name, *args])
     except Exception as e: print(f'{name} was not run - Taskuary could not be asked ({str(e)[:160]})', file=sys.stderr); return 1
     if r.get('own'): return None
     for k, f in (('out', sys.stdout), ('err', sys.stderr)):

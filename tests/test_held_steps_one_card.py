@@ -124,26 +124,35 @@ class HeldStepsOneCard(unittest.TestCase):
             self.assertTrue(out['ok'], out); self.assertEqual(out['queued'], verdicts.QUEUED); self.assertNotIn('press it again', json.dumps(out))
             r = self.s.get_review(rv['ReviewId']); self.assertEqual((r['Status'], card.state_of(r)), ('pending', 'pressed')); self.assertFalse(r.get('ActError'))
             self.assertEqual((ran, told), ([], []), 'nothing ran yet, nothing to tell')
+            # ...and its card says that, never that it runs (the owner's live task, 2026-12-31: "Running..." for good, nothing running)
+            v = card.view_of(self.s, rv['ReviewId']); self.assertEqual((v['words'], v.get('queued')), (verdicts.QUEUED, True))
             busy.busy = False
             self.ended()
         self.assertEqual(ran, ['git push origin deploy'])
         r = self.s.get_review(rv['ReviewId']); self.assertEqual(r['Status'], 'approved'); self.assertNotEqual(card.state_of(r), 'pressed')
+        self.assertNotIn('queued', card.view_of(self.s, rv['ReviewId']))
 
     def test_a_press_queued_behind_a_turn_runs_when_that_turn_stops_at_its_next_card(self):
         """The owner's live task, 2026-12-31: his Approve on a merge waited for the agent's turn to end, and the turn stood at its next card, kept
-        behind the merge's - "Running..." for good, nothing running. A turn that stands at a card is waited out: the press runs, once."""
+        behind the merge's - "Running..." for good, nothing running. A turn that stands at a card is waited out: the press runs, once - whether
+        that card is one its call raised (hold) or a line held for his press (wait: a `git push`, a `gh` of its shell)."""
+        for road in ('hold', 'wait'):
+            with self.subTest(road): self.setUp(); self.queued_then_stands(road)
+    def queued_then_stands(self, road):
         import threading
         from taskuary import presswait
         rv, ran, let = self.hold('git push origin deploy'), [], threading.Event()
         def run(argv, **k):
-            if 'push' in ' '.join(map(str, argv)): ran.append(argv[-1])
+            if str(argv[-1]).startswith('git push'): ran.append(argv[-1])
             return SimpleNamespace(returncode=0, stdout='pushed' if k.get('text') else b'pushed', stderr='' if k.get('text') else b'')
         ses = SimpleNamespace(alive=True, busy=True, sid='run1', task_id=self.tid)
         with mock.patch.dict('taskuary.terminal.SESSIONS', {'run1': ses}), mock.patch.object(sg.subprocess, 'run', run), ran_by(run), \
              mock.patch.object(sg.os.path, 'isdir', lambda p: p == HELD), mock.patch.object(sg, 'git_bash', return_value='bash'), \
              mock.patch.object(general, 'to_agent', lambda *a, **k: 'told'):
             self.assertEqual(verdicts.decide(self.s, rv, 'approve')['queued'], verdicts.QUEUED); self.assertEqual(ran, [])
-            t = threading.Thread(target=lambda: presswait.hold([rv['ReviewId'] + 1], let.is_set, timeout=15, at=(self.s, self.tid)), daemon=True); t.start()
+            nxt = sg.check(self.s, self.tid, 'run1', 'git push origin master', 'Bash', HELD, waits=True)['wait'] if road == 'wait' else ''
+            stand = (lambda: presswait.wait(nxt, 15, gone=let.is_set)) if nxt else lambda: presswait.hold([rv['ReviewId'] + 1], let.is_set, timeout=15, at=(self.s, self.tid))
+            t = threading.Thread(target=stand, daemon=True); t.start()
             for _ in range(150):
                 if self.s.get_review(rv['ReviewId'])['Status'] == 'approved': break
                 threading.Event().wait(.1)

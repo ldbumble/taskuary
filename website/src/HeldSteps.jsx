@@ -69,11 +69,11 @@ export default /* @__PURE__ */ React.memo(function HeldSteps({ reviews, onChange
         {!live && !took && <Box className="tq-tk-row" data-tq-kept-row="" aria-hidden="true"><KeptPresses shown asWaited press={KEPT} /></Box>}
         <Box data-tq-held-row="" className="tq-tk-row">
         {live ? <>
-          {!says && !!c.said && <Typography className="tq-tk-said" sx={{ fontSize: 12.5, color: FAINT }}>{c.said}</Typography>}
+          {going && !!c.queued ? <Typography noWrap role="status" data-tq-held-queued="" className="tq-tk-said" title={c.queued} sx={{ fontSize: 12.5, color: FAINT }}>{c.queued}</Typography> : !says && !!c.said && <Typography className="tq-tk-said" sx={{ fontSize: 12.5, color: FAINT }}>{c.said}</Typography>}
           {scope.label && <Button size="small" disabled={going} onClick={() => go("approve")}>Run once</Button>}
           <Button size="small" variant="contained" disableElevation data-tq-held-approve="" disabled={going} onClick={() => go("approve", !!scope.label)}
-            {...busyButton(running, "Running command")}>
-            {running ? <BusyLabel>Running…</BusyLabel> : scope.label || (scope.once ? "Approve once" : btn("approve", "action"))}</Button>
+            {...busyButton(running, c.queued ? "Queued" : "Running command")}>
+            {running ? <BusyLabel>{c.queued ? "Queued" : "Running…"}</BusyLabel> : scope.label || (scope.once ? "Approve once" : btn("approve", "action"))}</Button>
           {/* ...while Approve runs it is the row: Dismiss steps out of it, unseen in its place (card-design-2), so nothing moves */}
           <Button size="small" color="inherit" disabled={going} data-tq-held-dismiss="" {...busyButton(busy === "reject", "Dismissing")} onClick={() => go("reject")} {...(running ? { "aria-hidden": "true", tabIndex: -1, style: { visibility: "hidden" } } : {})}>Dismiss</Button>
         </> : <>

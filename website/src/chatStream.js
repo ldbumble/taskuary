@@ -322,6 +322,7 @@ export const turnHeads = (items, at = null, shared = false) => {
     if (a && !named.get(head)) named.set(head, a);
     out[i] = { head, ran: 0, live: false };
     out[head].ran += Number(x.ran) || 0; if (LIVE_ROW(x)) out[head].live = x;
+    if (x.state === "waiting") out[head].held = true;      // ...on, and held at a card (the server's WAITS): its head keeps the stop
   });
   return out;
 };

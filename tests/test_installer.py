@@ -227,7 +227,9 @@ class TheInstallerScript(unittest.TestCase):
         self.assertNotIn('.taskuary', before.split('[Setup]', 1)[1])
         self.assertIn('Data.Checked := True', before); self.assertIn('if ShowModal = mrCancel then Abort', before)
         self.assertIn("{param:DELETEDATA|0}", before); self.assertIn('/SILENT /NORESTART /ASKED=1', before)
-        self.assertIn("and DataGone then begin\n    Gone(Home + '\\.taskuary');", un.replace('\r\n', '\n'))
+        # ...and while its window stands: Inno closes it before usPostUninstall, and the data went with nothing on screen (0.5.1.59's clean-machine run)
+        self.assertIn("if DataGone then begin", un); self.assertLess(un.index("Gone(Home + '\\.taskuary');"), un.index('ProgressBar.Style := npbstNormal'))
+        self.assertNotIn('CurUninstallStep = usPostUninstall', un)
         self.assertLess(un.index('CloseTaskuary()'), un.index('taskuary.uninstall'), 'Taskuary is closed first')
         self.assertNotIn('yourself', un, 'nothing is left for him to do by hand')
 

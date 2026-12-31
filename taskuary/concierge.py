@@ -2862,9 +2862,9 @@ def cleared_words(o: dict) -> str:
 
 def old_words(o: dict, sel: dict) -> tuple:
     "A count of old_items as he reads it, wherever he is asked -> (what the press does, what comes of it)."
-    said = [f"{plural(o['tasks'], 'task')} closed"] * bool(o['tasks']) + [f"{plural(o['notices'], 'item')} marked read"] * bool(o['notices'])
+    said = [f"closes {plural(o['tasks'], 'task')}"] * bool(o['tasks']) + [f"marks {plural(o['notices'], 'item')} read"] * bool(o['notices'])          # ...what it will do: nothing has gone yet
     stay = f". {o['stay']} {'stays' if o['stay'] == 1 else 'stay'}: an agent or your own answer is on {'it' if o['stay'] == 1 else 'them'}" if o['stay'] else ''
-    return f"Clear {plural(len(o['select']['keys']), 'item')} {_set_words(sel)}", ', '.join(said) + stay
+    return f"Clear {plural(len(o['select']['keys']), 'item')} {_set_words(sel)}", 'This ' + ' and '.join(said) + stay
 
 
 def _ask_old(store, tid: int, item: dict | None, kind: str, sel: dict, actor: str) -> dict | None:

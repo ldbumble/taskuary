@@ -944,6 +944,7 @@ async def run() -> None:
                 if "JSON" in system.split("\n")[0]: return "{}"
                 said = user.rsplit(concierge.OWNER_SAYS.strip(), 1)[-1].strip().split("\n")[0]; there = next((r for r in rows if r.get("stands_before_them_now")), {})
                 if there.get("the_question_whole") and "?" not in said and "tired of" not in said: return 'CALL: {"kind": "agent.answer", "params": {"text": "x"}}'
+                if "older than" in said: return 'CALL: {"kind": "pipe.clear", "params": {"select": {"older_than_hours": 24}}}'
                 if "from the beginning" in said and press: return brings([press[0]["row"]], how_so(press[0]))
                 if "tired of" in said and news: return brings(news[:1], "Fair enough. Something else, then.")
                 return "All right. Nothing was closed."

@@ -405,7 +405,7 @@ def offer_old(store, st, waits, verb: str, sel: dict) -> bool:
     from . import concierge
     o = concierge.old_items(store, sel['older_than_hours'], verb, sel)
     if not o['select']['keys']: return False
-    _aside(store, st, waits); st['focus'] = _add(store, {'news': [], 'marks': {}, 'sort': '', 'why': ': '.join(concierge.old_words(o, sel)) + '.', 'old': {'verb': verb, 'n': len(o['select']['keys']), 'select': o['select']}})
+    _aside(store, st, waits); st['focus'] = _add(store, {'news': [], 'marks': {}, 'sort': '', 'why': '? '.join(concierge.old_words(o, sel)) + '.', 'old': {'verb': verb, 'n': len(o['select']['keys']), 'select': o['select']}})
     return True
 @_moving
 def clear_old(store, st, waits, fid: str, said=None):

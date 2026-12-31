@@ -28,14 +28,29 @@ and its tools disabled, MCP servers included. A CLI with no known way to disable
 picked as the triage brain at all (Cursor, Copilot, Kimi, OpenCode and custom commands).
 
 **Every agent runs inside a wall.** On Windows an agent runs as a Windows user of its own, on macOS inside a
-Seatbelt profile. The wall keeps it from Taskuary's own data folder and from the places your sign-ins and keys
+Seatbelt profile, on Linux inside a [bubblewrap](https://github.com/containers/bubblewrap) sandbox. The wall keeps it from Taskuary's own data folder and from the places your sign-ins and keys
 are kept (your browsers' profiles, your mail, the credential stores); everything else of yours it reads and
 writes as you would. There is no setting that turns it off. On Windows the installer asks for one admin yes at
 its end to set the wall up; say no and an agent's first start waits, its line saying why, with **Set up** on
 **Connections → AI CLI agents** - once it is set up, the start goes on by itself. A folder of yours the wall does
 not reach is one card; your yes keeps it open to every agent, listed under **Settings → Agent permissions**
-with **Remove**. On Linux agents do not run yet: the wall is not built there, so an agent start is refused
-in one line, and mail, the rail and reports work as before.
+with **Remove**.
+
+**On Linux the wall is bubblewrap**, a small program your system's package manager has (`sudo apt install bubblewrap`,
+`sudo dnf install bubblewrap` or `sudo pacman -S bubblewrap`). Until it is there an agent's first start waits, its line
+naming the command for your system; run it, press **Set up**, and the start goes on. Ubuntu 24.04 also lets only
+programs with an AppArmor profile build a sandbox, and has one for bubblewrap in its `apparmor-profiles` package: the
+line gives that command too. Nothing system-wide is switched off. Agents there also see no process but their own, and
+not your desktop session's bus, your ssh agent or the Docker socket. The limits to know:
+
+- A sign-in saved or replaced while an agent runs is covered within about a second, not at once. One in a CLI's own
+  folder, such as `~/.claude/.credentials.json`, is never there at all. With a bubblewrap older than 0.8 (Ubuntu 22.04)
+  a program that opens a namespace of its own first can still read the new one.
+- On an X11 desktop a program can still reach your screen and keyboard if your desktop lets every program of yours in.
+  Wayland is closed.
+- An agent cannot start a sandbox of its own inside the wall, so a Chrome it starts itself needs `--no-sandbox`.
+- In a container that allows no user namespaces, Docker's default, the wall cannot be built: agents do not run there,
+  and mail, the rail and reports work as before.
 
 **A stranger does not start an agent.** A message opens a task, but an agent starts on it by itself
 only when the sender passes **Settings → Coding agent → Who may start a worker without you**: your own

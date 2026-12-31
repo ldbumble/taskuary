@@ -1,6 +1,6 @@
 """A CLEAN MACHINE MEETS THE WALL (the owner, 2026-12-07: "test it on desktop clean version to install on clean machine on cloud and make sure it
 works before pushing it out"; "test both mac and windows"). Run by sandbox-proof.yml's clean-install job, after Taskuary was installed the way
-a user installs it - TaskuarySetup.exe on Windows (its Set up of the wall included), the wheel into a fresh environment on a Mac. On Windows the
+a user installs it - TaskuarySetup.exe on Windows (its Set up of the wall included), the wheel into a fresh environment on a Mac and on Linux (sandbox-linux.yml). On Windows the
 wall's folders go on in the background as the app does at launch (sandboxsetup.build), and a start meanwhile must wait, saying so; then a
 stand-in agent started through spawn.agent must NOT read the store, the wall's key, the owner token or a ~/.ssh key, and MUST write its task
 folder and his own files. Prints one line per fact; exits 1 on the first that is wrong."""
@@ -81,7 +81,7 @@ def main():
     if not out.strip(): fail(f'the walled agent said nothing: {err[-2000:]}')
     r = json.loads(out.strip().splitlines()[-1])
     ok(f'a walled agent started in {time.monotonic() - t:.2f}s')
-    if (leak := {k: v for k, v in r['denied'].items() if v != 'PermissionError'}): fail(f'the agent read what is walled: {leak}')
+    if (leak := {k: v for k, v in r['denied'].items() if v not in ('PermissionError', *(['FileNotFoundError'] if sandbox.platform() == 'linux' else []))}): fail(f'the agent read what is walled: {leak}')
     ok('it cannot read the store, the owner token, an ssh key' + (', the wall key' if sandbox.platform() == 'win' else ''))
     if r['scratch'] != 'scratch-ok': fail(f'it could not write its task folder: {r["scratch"]}')
     if r['mine'] != 'his+agent': fail(f'it could not work on his own files: {r["mine"]}')

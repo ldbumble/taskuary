@@ -588,11 +588,10 @@ def _walled_off(label: str, e) -> dict:
     from . import sandbox
     if (going := _going()):
         return {'ok': False, 'fix': 'check', 'detail': '', 'why': f"{label} is on this computer, but {going}. Press {buttons.label('try_again')} in a minute."}
-    if sandbox.platform() == 'linux':          # ...nothing of ours can put it up: what he runs is the line, and Set up looks again
-        return {'ok': False, 'fix': 'wall', 'detail': '', 'why': f"{label} is on this computer. One thing first: {e}. Then press {WALL_PRESS}."}
-    ask = " - Windows asks for your permission once" if sandbox.platform() == 'win' else ''
+    # ...on Linux nothing of ours can put it up: the line he runs is the detail (sandbox_linux.why_not), and Set up looks again
+    ask = {'win': " - Windows asks for your permission once", 'linux': " after the step below"}.get(sandbox.platform(), '')
     return {'ok': False, 'fix': 'wall', 'detail': '' if str(e) == sandbox.NOT_YET else str(e),
-            'why': f"{label} is on this computer. One thing first: it gets its own locked-down account, so it can't reach your passwords. "
+            'why': f"{label} is on this computer. One thing first: it gets its own locked-down {'sandbox' if sandbox.platform() == 'linux' else 'account'}, so it can't reach your passwords. "
                    f"Press {WALL_PRESS}{ask}."}          # ...never "or pick an API key": every AI's agents run in it
 
 

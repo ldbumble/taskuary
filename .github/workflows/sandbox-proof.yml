@@ -43,6 +43,10 @@ jobs:
           ts=$(ls tests/test_sandbox*.py 2>/dev/null || true)
           if [ -n "$ts" ]; then python -m pytest -v -o faulthandler_timeout=120 $ts; else echo "no sandbox tests found"; exit 1; fi
 
+  # ...and Linux's, on Ubuntu 22.04 and 24.04: a workflow of its own, minutes long, which a pull request that touches the wall runs too
+  linux:
+    uses: ./.github/workflows/sandbox-linux.yml
+
   # A CLEAN MACHINE, INSTALLED AS A USER INSTALLS IT (the owner, 2026-12-07: "test it on desktop clean version to install on clean machine on
   # cloud and make sure it works before pushing it out"; "test both mac and windows"): Windows runs the real TaskuarySetup.exe built from this
   # commit, quietly as an update runs it - its Set up of the wall included - then the app's background wall and a stand-in agent through it

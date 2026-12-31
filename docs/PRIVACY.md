@@ -74,10 +74,10 @@ Where it runs: what Taskuary sends to a hosted model, a background agent run, an
 - **A stranger does not start an agent.** On work from people you know, agents start by themselves by default. You can
   turn that off in **Settings**, and set a daily limit on AI calls (none is set at first). Work from anyone else waits
   until you press **Trust**.
-- **Agents run inside a sandbox.** On Windows an agent runs as a separate Windows user, and on macOS inside a Seatbelt
-  profile. It can't read Taskuary's own data folder, your browser profiles or your saved keys. Inside that sandbox a
+- **Agents run inside a sandbox.** On Windows an agent runs as a separate Windows user, on macOS inside a Seatbelt
+  profile, and on Linux inside bubblewrap. It can't read Taskuary's own data folder, your browser profiles or your saved keys. Inside that sandbox a
   coding agent on your own task has a shell and its CLI's permission prompts are off, so it can read and change your
-  other files as you can. Agents don't run on Linux yet. See [Security](https://taskuary.com/docs/security) for the full list of limits.
+  other files as you can. In a Docker container agents don't run. See [Security](https://taskuary.com/docs/security) for the full list of limits.
 - **Code repositories work differently.** On a GitHub or GitLab repository you connect, a coding agent can push, comment and
   open pull requests without asking; a merge or a release waits for your press. Set that connection to *read* and each of those
   waits for your press. A force-push always waits. On a repository you haven't connected, a push to the default branch waits too.

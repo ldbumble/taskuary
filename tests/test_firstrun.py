@@ -151,13 +151,13 @@ class ChooseAiTests(unittest.TestCase):
         finally: sandbox.BUILD.update(left=0, of=0)
         self.assertEqual(out['fix'], 'check'); self.assertIn('3 of 24 done', out['why']); self.assertNotIn('sign in', out['why'])
 
-    def test_on_linux_no_cli_is_installed_or_signed_in_to_only_to_be_refused(self):
+    def test_where_no_wall_can_be_built_no_cli_is_installed_or_signed_in_to_only_to_be_refused(self):
         from taskuary import sandbox, spawn
         with mock.patch.object(spawn, 'agent_ready', side_effect=sandbox.NoWall(sandbox.NO_WALL)):
             with detect(installed=False): row = next(a for a in firstrun.state(self.s)['ais'] if a['name'] == 'codex')
             with detect(): out = firstrun.choose_cli(self.s, self.cfg, 'codex')
         self.assertEqual((row['runs'], row['install']), (False, ''), 'no Install press for a CLI that could not run')
-        self.assertEqual((out['ok'], out['fix']), (False, '')); self.assertIn("can't run on Linux yet", out['why']); self.assertIn('ChatGPT', out['why'])
+        self.assertEqual((out['ok'], out['fix']), (False, '')); self.assertIn("can't run here", out['why']); self.assertIn('ChatGPT', out['why'])
 
     def test_failed_sign_in_uses_only_app_owned_text_in_the_response_and_saved_state(self):
         from types import SimpleNamespace
@@ -907,8 +907,8 @@ class FirstTaskTests(unittest.TestCase):
         self.assertEqual((self.read()['state'], self.read()['tid']), ('held', tid))
 
     def test_nothing_new_and_a_computer_where_no_agent_runs_say_so(self):
-        with mock.patch.object(firstrun, 'no_cli_here', return_value="agents don't run on Linux yet"): got = self.read()
-        self.assertEqual((got['state'], got['came'], got['why']), ('none', 0, "agents don't run on Linux yet"))
+        with mock.patch.object(firstrun, 'no_cli_here', return_value="agents don't run here"): got = self.read()
+        self.assertEqual((got['state'], got['came'], got['why']), ('none', 0, "agents don't run here"))
 
     def test_reading_it_asks_no_ai_and_writes_nothing(self):
         tid = self.task('September overtime'); self.turn(tid); self.reply(tid); self.read()

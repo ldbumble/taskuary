@@ -35,7 +35,10 @@ export const landOn = (st, v) => (!st || (v === "done" ? requiredDone(st) : reac
 export const frontierOf = (st) => (!st?.frontier ? "ai" : st.frontier === "other" ? "done" : st.frontier);
 // REOPENED, it opens where the work is (the owner, 2026-10-16: the survey sat two Nexts past Your AI, unseen); with every step done,
 // on Your AI - reopening is how the AI or the mailbox gets changed
-export const openAt = (st, reopened = false) => { const f = frontierOf(st); return reopened && f === "done" ? "ai" : f; };
+export const openAt = (st, reopened = false) => {
+  const f = frontierOf(st);
+  return reopened && f === "done" ? "ai" : f;
+};
 export const doneOf = (st, v) => !!st && (rowOf(st, v)?.done ?? true);
 // whether a step can be opened yet: the email after a working AI, his answers after the email; the AI and what is optional always
 export const reachable = (st, v) => rowOf(st, v)?.open ?? true;

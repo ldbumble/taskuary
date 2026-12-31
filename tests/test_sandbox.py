@@ -134,6 +134,7 @@ class ThePolicy(unittest.TestCase):
         with mock.patch.dict(os.environ, his):
             env = sandbox.walled_env(None)
             self.assertFalse({'GITHUB_TOKEN', guard.AGENT_ENV, 'TASKUARY_GOOGLE_CLIENT_SECRET'} & set(env))
+            self.assertEqual(env['GEMINI_CLI_HOME'], str(home / 'gemini'), 'his ~/.gemini is denied: Gemini without its own could never start on a Mac')
             self.assertEqual((env['CODEX_HOME'], env['CLAUDE_CONFIG_DIR'], env['TMP']), (str(home / 'codex'), str(home / 'claude'), str(home / 'tmp')))
             self.assertEqual(env['PATH'], os.environ['PATH'])
             self.assertEqual(env['GH_CONFIG_DIR'], str(home / 'gh'), "gh reads its own config, never his sign-in (the walled push test: 'Access is denied')")

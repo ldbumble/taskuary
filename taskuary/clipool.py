@@ -15,7 +15,7 @@ started again - resumed by its id - on the next message, and all of them closed 
 closes its conversation's process (close()); a caller that asks to resume a different conversation, or none,
 gets a fresh one. Started through spawn.py, so Windows never opens a console window for it.
 """
-import atexit, json, queue, subprocess, threading, time
+import atexit, json, queue, subprocess, threading, time, weakref
 from loguru import logger
 
 from . import spawn
@@ -173,7 +173,10 @@ class Live:
 
 
 _POOL: dict[str, Live] = {}
-_LOCK = threading.Lock()
+_LOCK = threading.Lock()                       # ...held to read and change the pool, never while a process starts or ends: that is one conversation's wait
+_STARTING = weakref.WeakValueDictionary()      # key -> the lock its own opening is made under
+def _opening(key: str):
+    with _LOCK: return _STARTING.setdefault(key, threading.Lock())
 
 
 # A FULL POOL CLOSES ONLY WHAT IS AT REST, AND HOLDS UP NO START (walk 9, 2026-11-23: three agents "died mid-turn" at once - it closed those just
@@ -181,21 +184,25 @@ _LOCK = threading.Lock()
 # work. With none at rest the pool runs over its size until one is: a start used to wait here, and as a turn held at its card keeps its lock,
 # six agents waiting on him left every later task at "Preparing a reply" for good (2026-12-22). How many work at once is ingest.has_room's
 def _proc(v) -> bool: return getattr(getattr(v, 'client', None), 'p', v) is not None
-def _room(key: str):
+def _room(key: str) -> list:
+    "What makes room for `key`, out of the pool - its caller's to close, with no lock held."
+    gone = []
     while sum(map(_proc, _POOL.values())) >= MAX_LIVE:
         now = time.time()
         out = next((k for k, v in _POOL.items() if not v.alive()), None) or min(
             (k for k, v in _POOL.items() if k != key and _proc(v) and not v.lock.locked() and now - v.used > REST), key=lambda k: _POOL[k].used, default=None)
-        if not out: return
-        _POOL.pop(out).close(); logger.info(f'clipool: closed {out}, at rest, to make room - {MAX_LIVE} processes were open')
+        if not out: break
+        gone.append(_POOL.pop(out)); logger.info(f'clipool: closed {out}, at rest, to make room - {MAX_LIVE} processes were open')
+    return gone
 
 
 def _sweep():
     now = time.time()
     with _LOCK:
         idle = [k for k, lv in _POOL.items() if not lv.lock.locked() and (now - lv.used > GRACE or not lv.alive())]
-        for k in idle: _POOL.pop(k).close()
+        gone = [_POOL.pop(k) for k in idle]
         dead = [k for k, lv in _SPARES.items() if k in _STARTS and not lv.alive()]
+    for lv in gone: lv.close()
     for k in idle: logger.debug(f'clipool: closed {k} (idle or gone)')
     for k in dead: ahead(k, _STARTS[k])              # ...one kept ready that died is started again, never handed out (_spare)
 
@@ -282,25 +289,26 @@ threading.Thread(target=_reap, daemon=True, name='clipool-reaper').start()
 def _take(key: str, cmd: list, cwd, env, resume, sig: tuple, swap: bool = False) -> Live | None:
     """The live process for this conversation, opened (or reopened) as the caller's resume id requires. `swap`: only one that is
     live and idle is replaced - None, and nothing started, when there is none or a turn is under way on it."""
-    with _LOCK:
-        lv = _POOL.get(key)
-        if swap and (lv is None or lv.lock.locked()): return None
-        # a fresh conversation where one was going (New chat), another conversation named, different launch
-        # settings (a model or brain changed), or a process that died: close it and start again
-        why = '' if lv is None else ('its process ended' if not lv.alive() else 'its launch settings changed' if lv.sig != sig
-                                     else 'a fresh conversation' if not resume and lv.turns > 0
-                                     else 'another conversation' if resume and lv.sid and resume != lv.sid else '')
-        if why:
-            _POOL.pop(key).close(); lv = None
-        if lv is None:
-            if spawn.closing(): raise OSError('Taskuary is closing - no agent opens now')    # quit is final (spawn.CLOSING)
-            _room(key)
-            # ...WHY A PROCESS STARTS, said once (a follow-up a few minutes after an answer read as a cold start, 2026-11-16): new, or what made the
-            # warm one unusable - the one line that tells a slow follow-up from a warm one
-            logger.info(f'clipool: starting {key}{" on " + resume if resume else ""} - {why or "none was open"}')
-            lv = Live(key, cmd + INPUT + (['--resume', resume] if resume else []), cwd, env, sig)
-            if resume: lv.sid = resume
-            _POOL[key] = lv
+    with _opening(key):
+        with _LOCK:
+            lv = _POOL.get(key)
+            if swap and (lv is None or lv.lock.locked()): return None
+            # a fresh conversation where one was going (New chat), another conversation named, different launch
+            # settings (a model or brain changed), or a process that died: close it and start again
+            why = '' if lv is None else ('its process ended' if not lv.alive() else 'its launch settings changed' if lv.sig != sig
+                                         else 'a fresh conversation' if not resume and lv.turns > 0
+                                         else 'another conversation' if resume and lv.sid and resume != lv.sid else '')
+            if lv is not None and not why: return lv
+            gone = [_POOL.pop(key)] if why else []
+            if not spawn.closing(): gone += _room(key)
+        for x in gone: x.close()
+        if spawn.closing(): raise OSError('Taskuary is closing - no agent opens now')    # quit is final (spawn.CLOSING)
+        # ...WHY A PROCESS STARTS, said once (a follow-up a few minutes after an answer read as a cold start, 2026-11-16): new, or what made the
+        # warm one unusable - the one line that tells a slow follow-up from a warm one
+        logger.info(f'clipool: starting {key}{" on " + resume if resume else ""} - {why or "none was open"}')
+        lv = Live(key, cmd + INPUT + (['--resume', resume] if resume else []), cwd, env, sig)
+        if resume: lv.sid = resume
+        with _LOCK: _POOL[key] = lv
         return lv
 
 
@@ -474,30 +482,36 @@ def _stale(lv, sig, resume) -> str:
 
 def _put(key: str, lv):
     with _LOCK:
-        old = _POOL.get(key)
-        if old is not None and old is not lv: _POOL.pop(key).close()
-        if _proc(lv): _room(key)
+        old = _POOL.get(key); gone = [_POOL.pop(key)] if old is not None and old is not lv else []
+        if _proc(lv): gone += _room(key)
         _POOL[key] = lv
+    for x in gone: x.close()
 
 
 def take(key: str, sig: tuple, open_conn, resume=None):
-    "The live ACP conversation for `key`: the open one when it still fits (same launch, same conversation), else `open_conn()`."
-    with _LOCK:
-        lv, why = _POOL.get(key), 'none was open'
-        if lv is not None and (why := _stale(lv, sig, resume) or 'none was open') != 'none was open' and not lv.lock.locked(): _POOL.pop(key).close(); lv = None
-    if lv is not None: return lv
-    if spawn.closing(): raise OSError('Taskuary is closing - no agent opens now')        # quit is final (spawn.CLOSING)
-    logger.info(f'clipool: opening {key}{" on " + resume if resume else ""} - {why}')
-    t0 = time.time(); lv = open_conn(); _put(key, lv)
-    logger.info(f'clipool: {key} open in {time.time() - t0:.1f}s')          # ...the start-up a first turn waits on, said beside its reason
-    return lv
+    """The live ACP conversation for `key`: the open one when it still fits (same launch, same conversation), else `open_conn()`. One that does not fit and is at work is
+    waited for, then replaced - never handed back: what was asked of one conversation was said into another."""
+    with _opening(key):
+        while True:
+            with _LOCK:
+                lv = _POOL.get(key); why = _stale(lv, sig, resume) if lv is not None else 'none was open'
+                if lv is not None and not why: return lv
+                if (busy := lv is not None and lv.lock.locked()) is False and lv is not None: _POOL.pop(key)
+            if not busy: break
+            with lv.lock: pass
+        if lv is not None: lv.close()
+        if spawn.closing(): raise OSError('Taskuary is closing - no agent opens now')        # quit is final (spawn.CLOSING)
+        logger.info(f'clipool: opening {key}{" on " + resume if resume else ""} - {why}')
+        t0 = time.time(); lv = open_conn(); _put(key, lv)
+        logger.info(f'clipool: {key} open in {time.time() - t0:.1f}s')          # ...the start-up a first turn waits on, said beside its reason
+        return lv
 
 
 def warm_with(key: str, sig: tuple, open_conn, resume=None, swap: bool = False) -> bool:
     "warm() for an ACP conversation: True when one was opened. `swap`: only a live, idle one opened otherwise is replaced."
     if spawn.closing(): return False
     with _LOCK: lv = _POOL.get(key)
-    if swap and (lv is None or lv.lock.locked()): return False
+    if swap and lv is None or lv is not None and lv.lock.locked(): return False
     if lv is not None and not _stale(lv, sig, resume): return False
     take(key, sig, open_conn, resume)
     return True

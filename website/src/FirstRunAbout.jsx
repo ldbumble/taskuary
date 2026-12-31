@@ -79,6 +79,7 @@ function Draft({ part, d, reading, text, onText, onAgain, busy, list = null }) {
         </>}
       </Box>
       {working ? <Box sx={{ minHeight: FOLD }}><Busy>{part.running}</Busy></Box> : <>
+        {d.state === "empty" && <Typography sx={{ color: DIM, fontSize: 13.5 }}>{d.why}</Typography>}
         {d.state === "failed" && <Typography data-tq-draft-failed="" sx={{ color: BAD, fontSize: 13.5 }}>{`Taskuary couldn't ${list ? "tell" : "write"} this from your mail (${d.why}).${list ? "" : " Say it in your own words, or leave it empty."}`}</Typography>}
         {list ? (d.state === "ready" ? list : d.state === "none" && <Typography sx={{ color: DIM, fontSize: 13.5 }}>Your mail did not show separate workstreams yet.</Typography>) : box ? <TextField multiline fullWidth minRows={editing ? 8 : 4} maxRows={22} value={text} autoFocus={editing} onFocus={() => setEditing(true)} onChange={(e) => onText(e.target.value)}
           sx={{ "& textarea": { fontSize: 14, lineHeight: 1.55 } }} inputProps={{ "aria-label": part.title }} />
@@ -101,7 +102,7 @@ export default function FirstRunAbout({ onSaved, onLeave, onBack, onSource, sour
     setSeen((s) => [...new Set([...s, ...(x.systems || [])])]);
   }, []);
   // ...it starts the read, or finds it under way (one read of the mail however often the page is opened); not answered, it asks again by itself
-  const read = useCallback(() => api.post("/api/setup/first-run/about/read", typed(mine.current.a, touched.current))
+  const read = useCallback(() => api.post("/api/setup/first-run/about/read", typed(mine.current.a, touched.current), { timeout: 30000 })
     .then((r) => { if (here.current) { setErr(""); took(r.data); } }).catch((e) => { if (here.current) { setErr(errText(e)); setFails((n) => n + 1); } }), [took]);
   useEffect(() => { here.current = true; read(); return () => { here.current = false; }; }, [read]);
   useEffect(() => {
@@ -110,10 +111,15 @@ export default function FirstRunAbout({ onSaved, onLeave, onBack, onSource, sour
     return () => clearTimeout(id);
   }, [data, fails, read]);
   const going = writing(data);
+  const [pollError, setPollError] = useState(false);
   useEffect(() => {
     if (!going) return undefined;
     let on = true;
-    const id = setTimeout(() => api.get("/api/setup/first-run/about").then((r) => on && took(r.data)).catch(() => on && setData((d) => ({ ...d }))), 2500);
+    const id = setTimeout(() => api.get("/api/setup/first-run/about", { timeout: 15000 }).then((r) => {
+      if (on) { setPollError(false); took(r.data); }
+    }).catch(() => {
+      if (on) { setPollError(true); setData((d) => ({ ...d })); }
+    }), 2500);
     return () => { on = false; clearTimeout(id); };
   }, [data, going, took]);
 
@@ -122,8 +128,11 @@ export default function FirstRunAbout({ onSaved, onLeave, onBack, onSource, sour
   const again = async (k) => {
     setErr(""); editedRef.current = { ...editedRef.current, [k]: false }; setEdited((x) => ({ ...x, [k]: false }));
     setData((d) => ({ ...d, drafts: { ...d.drafts, [k]: { ...NONE, state: "running" } } }));
-    try { await api.post("/api/setup/first-run/about/learn", { ...typed(a, touched.current), docs: [k] }); took((await api.get("/api/setup/first-run/about")).data); }
-    catch (e) { setErr(errText(e)); }
+    try { await api.post("/api/setup/first-run/about/learn", { ...typed(a, touched.current), docs: [k] }, { timeout: 30000 }); took((await api.get("/api/setup/first-run/about", { timeout: 15000 })).data); }
+    catch (e) {
+      setErr(errText(e));
+      setData((d) => ({ ...d, drafts: { ...d.drafts, [k]: drafts[k] } }));
+    }
   };
   // WHAT HE TYPED IS KEPT HOWEVER HE LEAVES - his tasks, Back, another source, a step on the strip, the top bar - and only that: what the mail guessed is
   // still a guess when he comes back
@@ -162,7 +171,7 @@ export default function FirstRunAbout({ onSaved, onLeave, onBack, onSource, sour
   const field = (k, words, extra = {}) => <Box key={k} sx={{ minWidth: 0 }}>{label(k, words)}
     <TextField size="small" fullWidth id={`tq-you-${k}`} value={a[k]} onChange={set(k)} sx={{ "& .MuiInputBase-root": { fontSize: 14.5 } }} {...extra} /></Box>;
   const why = data.reading?.state === "failed" ? data.reading.why : "";
-  const line = going ? "Taskuary is filling this in from your mail. No need to wait: go to your tasks, and it will be here when you come back."
+  const line = going && pollError ? "Waiting for a connection. Retrying automatically…" : going ? "Taskuary is filling this in from your mail. No need to wait: go to your tasks, and it will be here when you come back."
     : why ? `Taskuary couldn't read this from your mail (${why}). Type what you'd like it to know, then press Looks right.`
       : "This is what your mail says about you. Fix anything that's wrong, then press Looks right.";
   const names = sources.map((s) => s.address || s.title).filter(Boolean);

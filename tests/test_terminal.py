@@ -887,10 +887,11 @@ class TerminalTests(unittest.TestCase):
         def fake_open(*a, seed_fn=None, **k):
             Fake.seeded = seed_fn(os.getcwd()) if seed_fn else None    # the prompt now travels as seed_fn
             return Fake()
+        from taskuary import selfclose
         with mock.patch.object(terminal, 'open_session', side_effect=fake_open):
             self.assertEqual(c.post('/api/terminals', json={'agent': 'coding', 'task_id': tid, 'seed': True}).status_code, 200)
-        for s in ('imports in the wrong month', 'dreyes@northwind.example', terminal.TOOLS_HELP):
-            self.assertIn(s, Fake.seeded)
+        for s in ('imports in the wrong month', 'dreyes@northwind.example', selfclose.ONE_SENTENCE): self.assertIn(s, Fake.seeded)
+        self.assertNotIn(terminal.TOOLS_HELP, Fake.seeded)          # ...a CLI handed its tools is not told of a command beside them
 
     def test_the_prompt_is_sent_not_just_typed(self):
         """Killer detail: a long paste and a carriage return in the same breath read as ONE edit

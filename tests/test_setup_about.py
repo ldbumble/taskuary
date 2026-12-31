@@ -384,6 +384,22 @@ class AboutTests(unittest.TestCase):
                 firstrun.learn(s, {'name': 'Alex Doyle'}, wait=True, docs=('job',))
             self.assertEqual(firstrun.drafts(s)['job']['why'], firstrun.FIRST_READ)
 
+    def test_inbox_without_sent_examples_is_optional_and_can_be_retried(self):
+        from taskuary import histgen
+        s = MemoryStore()
+        with mock.patch.object(firstrun, '_mailboxes', return_value=[{'type': 'outlook'}]), \
+             mock.patch.object(histgen, 'generate', side_effect=histgen.NoSentExamples('no sent mail')), \
+             mock.patch.object(firstrun, '_await_first_read', side_effect=RuntimeError('poll failed')):
+            firstrun.learn(s, {}, wait=True, docs=('style', 'soul'))
+            for doc in ('style', 'soul'):
+                draft = firstrun.job_state(s, doc)
+                self.assertEqual(draft['state'], 'empty')
+                self.assertIn('sent replies', draft['why'])
+        with mock.patch.object(histgen, 'generate', side_effect=RuntimeError('Mailbox access denied')):
+            firstrun.learn(s, {}, wait=True, docs=('style',))
+        self.assertEqual(firstrun.job_state(s, 'style')['state'], 'failed')
+        self.assertIn('access denied', firstrun.job_state(s, 'style')['why'])
+
     def test_the_drafts_start_only_once_the_first_read_is_in(self):
         """Written before the first read landed, "What you work on" stood in red - "your mail did not show separate workstreams yet" -
         while that read was still running (2026-11-20). Until the read is in each draft is running and nothing is asked of the mail;

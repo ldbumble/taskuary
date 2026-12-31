@@ -382,7 +382,7 @@ def install(policy: dict = None, pw: str = None) -> dict:
 def uninstall(policy: dict = None) -> dict:
     "Take it all back (elevated): our ACEs off every place, the user and its profile gone, the key deleted."
     from . import sandbox
-    policy, name = policy or sandbox.policy(), user_name()
+    policy, name, left = policy or sandbox.policy(), user_name(), []
     if (s := sid(name)):
         # ...EACH PLACE'S OWN ACE ONLY, NEVER A WALK (a fresh-machine uninstall, 2026-12-21: past his admin yes it stood at "Uninstalling
         # Taskuary..." - taking the profile's inherited ACE back rewrote every file of his profile): the user goes next, and an ACE left on a
@@ -391,12 +391,16 @@ def uninstall(policy: dict = None) -> dict:
             if os.path.lexists(p):
                 try: set_ace(p, s, REVOKE, walk=False)
                 except OSError: pass
-        ss = sid_str(s)
-        _dll('netapi32').NetUserDel(None, name)
-        _dll('userenv').DeleteProfileW(ss, None, None)
+        # ...AND SAYS WHAT STAYED (the owner, 2026-12-30: "when unistalls it keeps those users why???"): both answers were dropped, and an agent's
+        # program still running holds the profile. The profile goes FIRST, while its user still names it, and is asked for again until it lets go
+        ss, end = sid_str(s), time.monotonic() + 20
+        while not (gone := bool(_dll('userenv').DeleteProfileW(ss, None, None))) and ctypes.get_last_error() not in (2, 3) and time.monotonic() < end: time.sleep(1)
+        code = _dll('netapi32').NetUserDel(None, name)
+        if code not in (0, 2221): left.append(f'Windows kept the user {name} (error {code})')
+        if not gone and os.path.isdir(home := os.path.join(os.path.dirname(os.path.expanduser('~')), name)): left.append(f'its folder stays, something still uses it: {home}')
     _hide(name, False)
     _key_file().unlink(missing_ok=True); _KEY.clear()
-    return {'user': name, 'removed': bool(s)}
+    return {'user': name, 'removed': bool(s), 'left': left}
 
 # --- the desktop -------------------------------------------------------------------------------------------------------------------
 class _SA(ctypes.Structure): _fields_ = [('n', W.DWORD), ('sd', ctypes.c_void_p), ('inherit', W.BOOL)]
@@ -541,7 +545,7 @@ def main(argv) -> int:
     for o in ('--user', '--profile', '--home', '--agent-home'): ap.add_argument(o, required=True)
     a = ap.parse_args(argv)
     os.environ.update(USERNAME=a.user, USERPROFILE=a.profile, HOME=a.profile, TASKUARY_HOME=a.home, TASKUARY_AGENT_HOME=a.agent_home)
-    try: print(json.dumps((install if a.act == 'install' else uninstall)())); return 0
+    try: print(json.dumps(r := (install if a.act == 'install' else uninstall)())); return 3 if r.get('left') else 0
     except OSError as e: print(json.dumps({'error': str(e)})); return 1
 
 if __name__ == '__main__': sys.exit(main(sys.argv[1:]) if os.name == 'nt' else 'the Windows wall is Windows only')

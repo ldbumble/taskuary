@@ -249,6 +249,22 @@ class SigninFlowTests(unittest.TestCase):
         self.assertIn('Login successful (13 characters)', st['last'])
         self.assertEqual(opened.call_count, 1)
 
+    def test_a_relay_without_a_url_still_checks_the_login(self):
+        from types import SimpleNamespace
+        session = clisetup.Signin(SimpleNamespace(setup='codex'))
+        def probe():
+            session.ready = True
+        with mock.patch.object(session, '_current', return_value=True), \
+             mock.patch.object(session, 'alive', return_value=True), \
+             mock.patch('taskuary.spawn.closing', return_value=False), \
+             mock.patch('taskuary.workerstate.SHOW', [None]), \
+             mock.patch('taskuary.clisetup.time', monotonic=mock.Mock(side_effect=[0, 11, 901])), \
+             mock.patch('taskuary.clisetup.threading.Thread') as thread:
+            thread.return_value.start.side_effect = probe
+            session._watch()
+        thread.assert_called_once_with(target=session._probe, daemon=True)
+        self.assertTrue(session.ready)
+
     def test_a_refused_code_sets_a_flag_after_sign_in_ends(self):
         with mock.patch('webbrowser.open'):
             sid = self.start('--refuse')

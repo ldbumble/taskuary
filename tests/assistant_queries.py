@@ -84,7 +84,7 @@ CASES = [
     Q('bulk', 'clear all the reports', 'todo', c('pipe.clear', select={'category': 'report'}), 'cleared', freq=4),
     Q('bulk', 'get rid of everything from Platform Updates', 'todo', c('pipe.clear', select={'sender': 'Platform Updates'}), 'cleared', freq=3),
     Q('bulk', 'clear the newsletters', 'todo', c('pipe.clear', select={'contains': 'newsletter'}), 'cleared', freq=3),
-    Q('bulk', 'clear the fyi older than 6 hours', 'todo', c('pipe.clear', select={'kind': 'fyi', 'older_than_hours': 6}), 'cleared', freq=2),
+    Q('bulk', 'clear the fyi older than 6 hours', 'todo', c('pipe.clear', select={'kind': 'fyi', 'older_than_hours': 6}), 'proposal:pipe.clear', freq=2),
     Q('bulk', 'clear all my to-dos', 'todo', c('pipe.clear', select={'lane': 'yours'}), 'words', freq=2,
       note='what is on the owner is never swept by typed words: each has its own button, and the line says so'),
     Q('bulk', 'clear them all', 'todo', c('pipe.clear', select={}), 'words', tools=('pipe.clear',), freq=3),

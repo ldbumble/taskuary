@@ -153,13 +153,13 @@ def seat() -> str:
     from . import railwalk
     return railwalk.seat() or SEAT
 def saying():
-    "The trace of one turn of the coordinator's: its words go to his page as they are written (live.WORDS) - and one day to his ear."
+    "The trace of one turn of the coordinator's: its words go to his page as they are written (live.WORDS), by the name of the line or the press they answer - and one day to his ear."
     from . import live
-    here_, began, first = seat() == SEAT, time.monotonic(), []
+    line = (_OP.get() or {}).get('OpId') or PRESS.get(); here_, began, first = seat() == SEAT, time.monotonic(), []
     def trace(kind, name='', detail=None):
         if kind != 'words' or not detail: return
         if not first: first.append(1); logger.info(f'metachat: its first words came after {time.monotonic() - began:.1f}s')
-        if here_: live.emit(live.WORDS, text=str(detail))
+        if here_: live.emit(live.WORDS, text=str(detail), line=line)
     return trace
 _READY = threading.Lock()
 def ready(store):
@@ -179,9 +179,13 @@ def here() -> bool:
     "Is this turn the coordinator's: in its tab, or a line of his to it from a phone."
     from . import railwalk
     return railwalk.seat() == SEAT or bool(_OP.get()) or _SPEAKS.get()
-_TURN, _BOOT = threading.Lock(), general.new_line_id()
+_BOOT, _LOCKS, _GUARD = general.new_line_id(), {}, threading.Lock()
+def one_at_a_time(what: str = 'turn'):
+    "The lock of `what` in THIS conversation: the tab's and each chat's are apart, and none waits for another's model."
+    with _GUARD: return _LOCKS.setdefault(of_seat(what), threading.Lock())
 _SPEAKS = contextvars.ContextVar('metachat_speaks', default=False)       # ...or its own turn at a press of his (metawalk._speaks), on a phone as on the tab
 _OP = contextvars.ContextVar('metachat_line', default=None)       # the row being read
+PRESS = contextvars.ContextVar('metachat_press', default=None)       # ...or the name his page gave the press this turn is at
 _FOR = contextvars.ContextVar('metachat_for', default=None)       # ...and whom its model says his words are for: [a task's id] or ['new', kind]
 
 
@@ -211,6 +215,13 @@ def turn(store, lid: str, text: str, files=(), to: int = None, target: str = Non
     return _go(store, store.get_operation(lid), llm, cancel)
 
 
+def heard(store, lid: str, text: str, files=(), at: str = None, cancel=None) -> dict:
+    "A line of his from a phone, by its message's own name: one a process that ended had not finished is read again as that same line, and one that was answered is that answer."
+    if not (op := store.get_operation(lid)): return turn(store, lid, text, files, at=at, cancel=cancel)
+    if _became(store, op)['state'] == 'unfinished': press(store, lid, again=True)
+    return _became(store, store.get_operation(lid))
+
+
 def _go(store, op, llm=None, cancel=None) -> dict:
     from . import metawalk
     p = _params(op); to = p['to'] or addressed(p['text'])
@@ -227,9 +238,9 @@ def _read(store, op, llm, cancel=None):
     from . import concierge, metawalk, railwalk, say
     p, at, whom, kept, has = _params(op), _OP.set(op), _FOR.set(to := []), concierge.KEPT.set(said := []), metawalk.HAND.set(hand := [])
     try:
-        if p.get('made'): _start(store, op, ''); _move(store, op, 'done'); return          # ...it is that task already, whatever a model would read in it now
+        if p.get('made'): _start(store, op, ''); _move(store, op, 'done', said=[c for c in said if c]); return          # ...it is that task already, whatever a model would read in it now
         _whole(p)
-        with _TURN, railwalk.seated(seat()): concierge.say(store, p['text'] or 'What is this?', key=metawalk.table(store, p['at']), llm=llm, images=p['files'] or None, line=op['OpId'], trace=saying(), cancel=cancel)
+        with one_at_a_time(), railwalk.seated(seat()): concierge.say(store, p['text'] or 'What is this?', key=metawalk.table(store, p['at']), llm=llm, images=p['files'] or None, line=op['OpId'], trace=saying(), cancel=cancel)
         if cancel is not None and cancel.is_set(): _move(store, op, 'cancelled'); return          # ...he tapped a choice meanwhile: that is his answer, and nothing comes up over it
         # ...once its turn is over, with none of that turn's locks held
         if len(hand) > 2 and not metawalk.bring(store, hand, llm) and hand[3]: concierge.record(store, _dock(store), 'assistant', hand[3])
@@ -241,7 +252,7 @@ def _read(store, op, llm, cancel=None):
         _move(store, op, 'done', said=[c for c in said if c])
     except Exception as e:
         logger.warning(f'metachat: a line was not answered - {e}')
-        _move(store, op, 'error', why=say.plain(e) or 'It was not answered.')
+        _move(store, op, 'error', why=say.plain(e) or 'It was not answered.', said=[c for c in said if c])
     finally: _OP.reset(at); _FOR.reset(whom); metawalk.HAND.reset(has); concierge.KEPT.reset(kept)
 
 
@@ -336,6 +347,9 @@ def gate(store, kind: str, p: dict, said: str = '') -> dict | None:
     if kind == 'next' and p.get('rows') and metawalk.named(p['rows'], said): return {'say': said, 'options': [], 'chips': [], 'decision': None}
     # ...several he wants gone are the list he goes through together, each his to press: what clears a set puts nothing down here by itself
     if kind in ('pipe.remove', 'pipe.clear') and (rows := metawalk.rows_of((p.get('select') or {}).get('keys') if isinstance(p.get('select'), dict) else None)) and metawalk.named(rows, said): return {'say': said, 'options': [], 'chips': [], 'decision': None}
+    # ...what is old goes together, counted first: the count comes up with its one press
+    if kind in ('pipe.close', 'pipe.clear') and isinstance(sel := p.get('select'), dict) and sel.get('older_than_hours') and not sel.get('keys'):
+        return {'say': '', 'options': [], 'chips': [], 'decision': None} if metawalk.offer_old(store, kind.split('.')[1], sel) else _says(store, 'Nothing that old can go.')
     on, op = _named(store, kind, p), _OP.get()
     # ...an answer that names no task is to the question he wrote under: its tool says so
     if kind in ('agent.answer', 'answer_agent') and not on and not _handle(p) and (q := metawalk.question(store, _params(op)['at'])): return _is_for(q['tid'], q['target'])

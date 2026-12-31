@@ -2804,6 +2804,7 @@ def select_items(store, sel: dict, pipe: list = None) -> list:
     for i in pipe:
         if i['lane'] in ('blocked', 'working'): continue                  # an agent's question is never swept
         if keys is not None and not bulk_mod.named(i, keys): continue
+        if sel.get('marks') and sel['marks'].get(i.get('key')) != _counted(i): continue          # ...the very row, as it was counted
         if any(v and v not in what(i) for v in (cat, kind, lane)): continue
         if who:
             hay = f"{i.get('who') or ''} {i.get('email') or ''}".lower()
@@ -2845,22 +2846,42 @@ def age_words(hours) -> str:
 
 # OLD THINGS GO TOGETHER, COUNTED FIRST (the owner, 2026-12-30: "remove anything older than x amoutn of days"; "maybe on filter button"): the filter's line
 # and his words read this one count, and the press closes exactly the rows counted - one that moved since is old no more, and stays
+def _counted(i: dict) -> list:
+    "A row as it was counted: what it speaks for and says, since when, whose it is and the draft on it."
+    return [i.get('mid'), sorted(map(str, i.get('member_ids') or ())), i.get('title'), i.get('summary'), i.get('since') or i.get('when'), i.get('lane'), i.get('kind'), i.get('rid')]
 def old_items(store, hours, verb: str = 'close', sel: dict | None = None, pipe: list = None) -> dict:
     """What a clear of everything older than `hours` would do -> {tasks: closed, notices: marked read, stay: left alone, select: the very rows counted}."""
     hits = select_items(store, {**(sel or {'everything': True}), 'older_than_hours': float(hours)}, pipe)
     go = [i for i in hits if not bulk_mod.refusal(i, verb) and not (verb == 'clear' and lanes.on_you(i))]
     opened = {i['tid'] for i in go if i.get('tid') and (store.get_task(i['tid']) or {}).get('Status') not in ('done', 'dropped', None)} if verb == 'close' else set()
     tasks = sum(i.get('tid') in opened for i in go)
-    return {'tasks': tasks, 'notices': len(go) - tasks, 'stay': len(hits) - len(go), 'select': {'keys': [i['key'] for i in go], 'older_than_hours': float(hours)}}
+    return {'tasks': tasks, 'notices': len(go) - tasks, 'stay': len(hits) - len(go), 'select': {'keys': [i['key'] for i in go], 'marks': {i['key']: _counted(i) for i in go}, 'older_than_hours': float(hours)}}
+
+
+def cleared_words(o: dict) -> str:
+    "What came of it: how many went, how many would not."
+    n, stuck, moved = int(o.get('cleared', o.get('done')) or 0), int(o.get('stuck') or 0), int(o.get('moved') or 0)
+    return (f"Cleared {plural(n, 'item')}. Search still finds them." if n else 'Nothing was cleared.') + (f" {plural(moved, 'item')} changed since the count or had gone already, so nothing was done to {'it' if moved == 1 else 'them'}." if moved else '') + (f" {plural(stuck, 'item')} would not go." if stuck else '')
+
+
+def _receipt(sel: dict, tried: int, out: dict) -> dict:
+    "...and, of rows that were counted first, how many were no longer that, and the one line every surface says of it."
+    if sel.get('marks'): out['moved'] = len(sel['keys']) - tried; out['said'] = cleared_words(out)
+    return out
+
+
+def old_words(o: dict, sel: dict) -> tuple:
+    "A count of old_items as he reads it, wherever he is asked -> (what the press does, what comes of it)."
+    said = [f"closes {plural(o['tasks'], 'task')}"] * bool(o['tasks']) + [f"marks {plural(o['notices'], 'item')} read"] * bool(o['notices'])          # ...what it will do: nothing has gone yet
+    stay = f". {o['stay']} {'stays' if o['stay'] == 1 else 'stay'}: an agent or your own answer is on {'it' if o['stay'] == 1 else 'them'}" if o['stay'] else ''
+    return f"Clear {plural(len(o['select']['keys']), 'item')} {_set_words(sel)}", 'This ' + ' and '.join(said) + stay
 
 
 def _ask_old(store, tid: int, item: dict | None, kind: str, sel: dict, actor: str) -> dict | None:
     "His words asking for an age to go: the count, and his yes. None when nothing that old may go."
     o = old_items(store, sel['older_than_hours'], kind.split('.')[1], sel)
-    if not (n := len(o['select']['keys'])): return None
-    said = [f"{plural(o['tasks'], 'task')} closed"] * bool(o['tasks']) + [f"{plural(o['notices'], 'item')} marked read"] * bool(o['notices'])
-    stay = f". {o['stay']} {'stays' if o['stay'] == 1 else 'stay'}: an agent or your own answer is on {'it' if o['stay'] == 1 else 'them'}" if o['stay'] else ''
-    prop = _propose_raw(store, tid, kind, 0, {'select': o['select']}, f"Clear {plural(n, 'item')} {_set_words(sel)}", ', '.join(said) + stay, WAITS, actor, item)
+    if not o['select']['keys']: return None
+    prop = _propose_raw(store, tid, kind, 0, {'select': o['select']}, *old_words(o, sel), WAITS, actor, item)
     return {'say': prop['say'], 'options': [], 'chips': [], 'decision': None, 'proposal': prop}
 
 
@@ -2870,7 +2891,7 @@ def _set_words(sel: dict) -> str:
     # ...in words: "kind: fyi" was the selector's own field read out (F23) - what it IS is the count's noun (_set_noun)
     bits = ([f"from {sel['sender']}"] if sel.get('sender') else []) + ([f"about {sel['contains']}"] if sel.get('contains') else []) \
         + ([f"older than {age_words(sel['older_than_hours'])}"] if str(sel.get('older_than_hours') or '').replace('.', '', 1).isdigit() else []) \
-        + [f"{k}: {v}" for k, v in sel.items() if k not in ('sender', 'contains', 'everything', 'kind', 'lane', 'category', 'older_than_hours', 'keys')]
+        + [f"{k}: {v}" for k, v in sel.items() if k not in ('sender', 'contains', 'everything', 'kind', 'lane', 'category', 'older_than_hours', 'keys', 'marks')]
     return ' '.join(bits) or ('' if _what_of(sel) else 'in the pipe')
 
 
@@ -2916,19 +2937,20 @@ def close_selected(store, sel: dict, actor: str = 'owner') -> dict:
             if i.get('tid'): close_task(store, int(i['tid']), actor, status=end)
             if _clear_one(store, i['key'], actor, 'closed by the owner'): done.append(i)
         except (ValueError, RuntimeError) as e: logger.warning(f"concierge: {i['key']} was not closed - {e}")
-    return {'done': len(done), 'stuck': len(hits) - len(done), 'titles': [i['title'] for i in done][:8], 'links': [bulk_mod.link(i) for i in done],
-            'refused': [[bulk_mod.link(i), w] for i, w in refused]}
+    return _receipt(sel, len(hits), {'done': len(done), 'stuck': len(hits) - len(done), 'titles': [i['title'] for i in done][:8], 'links': [bulk_mod.link(i) for i in done],
+                                     'refused': [[bulk_mod.link(i), w] for i, w in refused]})
 
 
 def clear_selected(store, sel: dict, actor: str = 'owner', keys: list | None = None) -> dict:
     """Mark every item a selector names read. Read, never deleted - they stay on the Timeline. `keys`: scope table - only those of them."""
     items = select_items(store, sel) if sel or not keys else [i for i in _pipe(store) if i['lane'] not in ('blocked', 'working')]
     if keys: items = [i for i in items if i['key'] in set(keys)]
+    if sel.get('marks'): items = [i for i in items if not bulk_mod.refusal(i, 'clear') and not lanes.on_you(i)]
     cleared = [i for i in items if _clear_one(store, i['key'], actor, 'cleared by the owner')]
-    return {'cleared': len(cleared), 'stuck': len(items) - len(cleared),
+    return _receipt(sel, len(items), {'cleared': len(cleared), 'stuck': len(items) - len(cleared),
             'titles': [i['title'] for i in cleared][:8],
             'mid': next((i.get('mid') for i in cleared if i.get('mid')), None), 'remember': False,
-            'note': '', 'words': [], 'rules': [], 'select': sel}
+            'note': '', 'words': [], 'rules': [], 'select': sel})
 
 
 
@@ -5444,8 +5466,7 @@ def _outcome_line(kind: str, p: dict, o: dict | None) -> str:
                     )
         return ' Nothing waiting matches those words.'
     if kind == 'pipe.close':
-        return (f" Cleared {plural(o['done'], 'item')}. Search still finds them." if o.get('done') else ' None of those could go just then - they are still on the rail.') \
-            + (f" {plural(o['stuck'], 'item')} would not go." if o.get('stuck') else '')
+        return f' {cleared_words(o)}'
     if kind in bulk_mod.VERBS:
         v = bulk_mod.VERBS[kind]
         if not o.get('done'): return ' None of those could go just then - they are still on the rail.'

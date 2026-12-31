@@ -297,3 +297,22 @@ def test_return_from_cli_login_restores_a_minimized_window_but_preserves_maximiz
         def show(self): raise RuntimeError('already visible')
     desktop.bring_forward(AlreadyVisible(), True)
     assert events == ['restore', ('on_top', True), ('on_top', False)]
+
+
+def test_bringing_the_window_forward_never_touches_it_from_another_thread(monkeypatch):
+    """A new machine, 2026-12-30: Codex signed in, its thread set a property of the window, and window, page, server and log all stood still for good."""
+    import sys, types
+    posted, touched = [], []
+    class Form:
+        def BeginInvoke(self, f): posted.append(f)
+    class Window:
+        native = Form()
+        def show(self): pass
+        def restore(self): pass
+        def __setattr__(self, name, value): touched.append((name, value))
+    monkeypatch.setattr(desktop.sys, 'platform', 'win32')
+    monkeypatch.setitem(sys.modules, 'System', types.SimpleNamespace(Action=lambda f: f))
+    desktop.bring_forward(Window(), False)
+    assert touched == [] and len(posted) == 1
+    posted[0]()
+    assert touched == [('on_top', True), ('on_top', False)]

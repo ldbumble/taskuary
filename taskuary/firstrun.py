@@ -12,7 +12,8 @@ under each question are the Connections page's own (the owner, 2026-10-15: "Don'
 connections but just show them/tell what to do next") - this file says which step, and the one line on top.
 """
 import json, re, threading, time, weakref
-from . import buttons, sandboxsetup
+from functools import wraps
+from . import buttons, redact, sandboxsetup
 from loguru import logger
 from .timewords import plural
 from . import shipped
@@ -132,6 +133,12 @@ def _ai_error(store) -> str:
     return plain_ai_error(err or store.get_setting('triage_last_unusable') or '')
 
 
+def _first_time(store) -> bool: return not dismissed(store) and store.setting_writer(DISMISSED) == 'system'
+def _confirmed(store, brain) -> bool:
+    "The AI that would sort his mail now is the one that passed its test on the setup page."
+    return bool(brain['ready'] and (p := str(brain.get('pick') or '')) and p == store.get_setting('first_run_verified_ai'))
+
+
 def state(store) -> dict:
     """{step, brain, ais, keys, mail, connected, sorting, sorted, next}. `step` is ai -> email (the main source: any email, chat or task system) -> reading -> done."""
     from . import clis, setup as setup_mod, capabilities
@@ -162,8 +169,16 @@ def state(store) -> dict:
     # STEP 1 IS A CHOICE, not a CLI that happens to be on the PATH: Claude Code installed and never signed in read "ready" while
     # every mail failed. Done when the owner picked a brain that works - or when mail is already being sorted (an install that
     # set up before this card existed never sees it again)
-    chosen = bool(str(store.get_setting('triage_ai') or '').strip()) or bool(items)
-    step = ('done' if brain['ready'] and inbound and items else 'ai' if not (brain['ready'] and chosen)
+    with _check_lock:
+        checking = store in _checking
+    if checking:
+        brain = {**brain, 'ready': False}
+    chosen = bool(items) or (bool(str(store.get_setting('triage_ai') or '').strip())
+                             and store.setting_writer('triage_ai') not in ('system', 'migration', 'auto'))
+    # NOBODY GETS PAST THE FIRST STEP ON AN AI THIS SETUP HAS NOT TESTED (the owner, 2026-12-30: "never skip the first step of ai choice regardless" -
+    # "You can't get past ai screen if ai is not tested"): a set-up left half way weeks before still had its pick, and the next install opened past it
+    unproven = _first_time(store) and not _saved(store).get('done') and not _confirmed(store, brain)
+    step = ('ai' if unproven else 'done' if brain['ready'] and inbound and items else 'ai' if not (brain['ready'] and chosen)
             else 'email' if not inbound else 'reading')
     sorting = _sorting(store)
     # the AI by its own name - a CLI pick names the tool (agents.brain_key reads an old profile pick as the tool it ran)
@@ -205,13 +220,13 @@ def state(store) -> dict:
             else ('set up the agent sandbox' if wall_.get('press') else wall_.get('line') or '') if step in ('reading', 'done') and wall_
                  and not wall_.get('walled')
             else {'ai': 'pick your AI', 'email': 'connect your main source', 'reading': 'reading what came in', 'done': ''}[step])
-    out = {'step': step, 'todo': todo, 'brain': {'ready': brain['ready'], 'name': name, 'pick': pick, 'why': brain.get('why') or '',
+    out = {'step': step, 'checking': checking, 'todo': todo, 'brain': {'ready': brain['ready'], 'name': name, 'pick': pick, 'why': brain.get('why') or '',
                                                  'type': brain.get('Type') or ''}, 'fix': fix,
            'ais': ais, 'keys': keys, 'mail': mail, 'connected': inbound, 'sorting': sorting, 'sorted': len(items), 'first_items': items,
            'empty': empty, 'next': nxt, 'ai_error': ai_error, 'mail_error': mail_err if step == 'email' else '', 'about_done': done_about,
            'more_connected': more_connected(store), 'dismissed': dismissed(store),
            # ...never finished nor put away by him yet: its last page shows the first task an agent worked on (firsttask.py)
-           'first_time': not dismissed(store) and store.setting_writer(DISMISSED) == 'system',
+           'ai_confirmed': _confirmed(store, brain), 'first_time': _first_time(store),
            'sources': sources(store), 'source_types': source_types(), 'wall': wall_, **developer(store)}
     return {**out, **rail(out)}
 
@@ -293,14 +308,15 @@ PROOF = {'from_email': 'erin.blake@northwind.example', 'from_name': 'Erin Blake'
 PROVE_SECONDS = 90
 
 
-def _prove(store) -> str:
+def _prove(store, pick=None) -> str:
     """'' when the brain sorted the invented email; else why not, in a sentence."""
     from . import llm as llm_mod, triage
+    pick = pick or store.get_setting('triage_ai')
     said = {}
     def go():
         try:
             from . import aiusage
-            with aiusage.asking('triage.proof'): v = triage.classify_intent(dict(PROOF), llm=llm_mod.build_llm(store, job='triage'), system=store.doc('triage'))
+            with aiusage.asking('triage.proof'): v = triage.classify_intent(dict(PROOF), llm=llm_mod.build_llm(store, job='triage', pick=pick, verify_pick=True), system=store.doc('triage'))
             if v.get('degraded') or v.get('intent') not in triage.INTENTS:
                 said['e'] = f"it couldn't sort a test email - {v.get('parse_error') or v.get('error') or 'its answer was not a verdict'}"
         except Exception as e: said['e'] = f"it couldn't sort a test email - {str(e)[:300]}"
@@ -565,6 +581,29 @@ def _walled_off(label: str, e) -> dict:
                    f"Press {WALL_PRESS}{ask}. If you can't, pick ChatGPT or an API key."}
 
 
+_checking = weakref.WeakSet()
+_check_lock = threading.Lock()
+
+
+def _single_check(fn):
+    @wraps(fn)
+    def run(store, *args, **kwargs):
+        with _check_lock:
+            if store in _checking:
+                return {'ok': False, 'why': 'An AI check is already running. Wait for it to finish and try again.'}
+            _checking.add(store)
+        try:
+            result = fn(store, *args, **kwargs)
+            if result.get('ok'):
+                store.set_setting('first_run_verified_ai', store.get_setting('triage_ai') or '', 'owner')
+            return result
+        finally:
+            with _check_lock:
+                _checking.discard(store)
+    return run
+
+
+@_single_check
 def choose_cli(store, cfg: dict, name: str) -> dict:
     """The owner clicked a CLI card: connect it, test it, make it the brain. {ok, why, fix} - `fix` is the ONE thing to press
     when it did not work: 'install', 'wall', 'check' (never tested yet), 'signin', 'update' or 'retry'."""
@@ -607,8 +646,11 @@ def choose_cli(store, cfg: dict, name: str) -> dict:
             test()
     except sandbox.WallError as e: return failed(_walled_off(label, e))
     except Exception as e:
-        logger.info(f'first run: {name} did not answer the CLI test')
+        logger.info(f'first run: {name} did not answer the CLI test ({type(e).__name__}): {redact.scrub(str(e))[:600]}')
         agents.record_cli_test(store, key, False)          # connected, but never a brain nobody chose (agents.ready_brains)
+        if isinstance(e, TimeoutError) or re.search(r'timed out|took too long|timeout', str(e), re.I):
+            return failed({'ok': False, 'fix': 'retry',
+                           'why': f'{label} took too long to answer. Try again or choose another AI.'})
         from . import cliinstall, say
         # ...ONE THAT DOES NOT EVEN START IS NOT ONE THAT NEEDS A SIGN-IN (a fresh install, 2026-12-21: Windows refused to start Claude, and the
         # card said "installed but needs you to sign in once" - its Sign in then failed the same way): asked to start, it says why not
@@ -631,12 +673,10 @@ def choose_cli(store, cfg: dict, name: str) -> dict:
                           ' Sign in to it on this computer, then pick it again.')})
     agents.record_cli_test(store, key, True)
     worker = next((o['value'] for o in agents.cli_agent_options(store) if o['cli'] == name), '') or key
-    was = _brains(store)
-    _everywhere(store, f'cli:{worker}', cli=key)                       # the owner's own click: theirs, not an auto-pick
-    if (why := _prove(store)):
-        _restore(store, was)
+    if (why := _prove(store, f'cli:{worker}')):
         return failed({'ok': False, 'fix': 'retry', 'why': f"{label} answered, but {why.split(' - ')[0]}. Press {buttons.label('try_again')}, or pick another AI.",
                        'detail': why})
+    _everywhere(store, f'cli:{worker}', cli=key)
     # every role's row runs on it now: synced before a brain was chosen, the researcher's row named no CLI at all
     cli_connections.sync(cfg, store)
     store.audit('setting', 0, 'first_run_brain', 'owner', detail={'cli': name, 'pick': f'cli:{worker}'})
@@ -644,6 +684,7 @@ def choose_cli(store, cfg: dict, name: str) -> dict:
     return {'ok': True, 'why': f'{label} works - it will sort what comes in.'}
 
 
+@_single_check
 def choose_key(store, typ: str, secret: str, cid: int = None, config: dict = None) -> dict:
     """The owner pasted an API key on an AI card: save it (and the card's own fields - Azure's endpoint), switch the card on,
     test it, make it the brain."""
@@ -737,6 +778,7 @@ def _models(store, cid: int, put: dict = None) -> dict:
     return put
 
 
+@_single_check
 def choose_connector(store, cid: int) -> dict:
     """An AI card that signs in rather than taking a key - ChatGPT (chatgptauth): signed in on its card, then tested on one email
     and made the brain here, in one call. One that does not answer keeps its words for the card, and survives a reload (FIX)."""
@@ -1066,7 +1108,10 @@ def learn(store, ans: dict, wait: bool = False, docs=DRAFTS, *, replace_edits=Tr
         n = max(0, 1 - ds['_on'] if wait else min(LANES - ds['_on'], len(ds['_q']))); ds['_on'] += n
     def go():
         from . import histgen
-        _await_first_read(store)
+        try:
+            _await_first_read(store)
+        except Exception:
+            logger.warning('Setup could not check sync status. Using available history.')
         while True:
             with _LOCK:
                 # ...but who you are reads the job, so it is taken once that is written: by the lane that wrote it, which looks again as it ends
@@ -1080,10 +1125,17 @@ def learn(store, ans: dict, wait: bool = False, docs=DRAFTS, *, replace_edits=Tr
                     if not st.get('edited'):
                         histgen.put_learned(st_store, name, body, actor)
 
-            why = ''
+            why, empty = '', False
             try:
                 if d == 'workstreams': _propose(store)
                 else: histgen.generate(store, d, write=write)
+            except _NoWorkstreams as e:
+                empty, why = True, str(e)
+            except histgen.NoSentExamples as e:
+                if _mailboxes(store):
+                    empty, why = True, 'No sent replies to learn from yet. You can write this yourself or leave it blank.'
+                else:
+                    why = str(e)
             except Exception as e:
                 logger.info(f'setup: {d} not learned from the mail - {e}'); why = _unread(store, e)
             with _LOCK:
@@ -1091,7 +1143,7 @@ def learn(store, ans: dict, wait: bool = False, docs=DRAFTS, *, replace_edits=Tr
                 if st['again']:
                     st.update(state='running', again=False); ds['_q'].append(d)
                 else:
-                    st.update(state='failed' if why else 'ready', why=why)
+                    st.update(state=('empty' if empty else 'failed') if why else 'ready', why=why)
     if wait and n: go()
     elif not wait:
         for _ in range(n): threading.Thread(target=go, daemon=True, name='setup-learn').start()
@@ -1129,6 +1181,10 @@ def _unread(store, e) -> str:
     except Exception: return why
 
 
+class _NoWorkstreams(RuntimeError):
+    pass
+
+
 def _propose(store):
     from . import wsboot
     from .llm import build_llm
@@ -1137,7 +1193,7 @@ def _propose(store):
         from . import words
         raise RuntimeError(f"no active AI connector - set one up under {words.name('ai')}")
     if not wsboot.propose(store, llm) and not wsboot.proposals(store):
-        raise RuntimeError('your mail did not show separate workstreams yet')
+        raise _NoWorkstreams('Your mail did not show separate workstreams yet.')
 
 
 def workstreams_page(store) -> dict:
@@ -1145,7 +1201,7 @@ def workstreams_page(store) -> dict:
     unticked, as the setup screen's rows. Running or failed while setup's grouping is."""
     from . import workstreams as W, wsboot
     st = (_JOB.get(store) or {}).get('workstreams') or {}
-    if st.get('state') in ('running', 'failed'): return {'state': st['state'], 'why': st.get('why') or '', 'text': ''}
+    if st.get('state') in ('running', 'failed', 'empty'): return {'state': st['state'], 'why': st.get('why') or '', 'text': ''}
     # ...each profile with what is its own, once there are two (the owner, 2026-11-26): its accounts and what was learned under it
     own = lambda w: {'accounts': W.accounts(store, w['slug']), 'memories': W.memories(store, w['slug'])} if W.shown(store) else {}
     rows = [{'slug': w['slug'], 'name': w['name'], 'about': w['about'], 'personal': w['personal'], 'section': _sec(W.section(store, w['slug'])), 'kept': True,
@@ -1182,7 +1238,7 @@ def _ws_text(store) -> str:
 def job_state(store, name: str = 'job') -> dict:
     """{state: none|running|ready|failed, why, text} - one draft as its setup screen shows it."""
     st = (_JOB.get(store) or {}).get(name) or {}
-    if st.get('state') in ('running', 'failed'): return {'state': st['state'], 'why': st.get('why') or '', 'text': ''}
+    if st.get('state') in ('running', 'failed', 'empty'): return {'state': st['state'], 'why': st.get('why') or '', 'text': ''}
     text = _ws_text(store) if name == 'workstreams' else learned_job(store, name)
     answered = name != 'workstreams' and HIS in (store.get_doc(name) or '')
     return {'state': 'ready' if text or answered else 'none', 'why': '', 'text': text}

@@ -305,6 +305,18 @@ class UnheardVoiceTests(PhoneCase):
         self.assertEqual(said.count('Connections'), 1, said)
 
 
+class UnfetchedTests(PhoneCase):
+    """What the bridge could not fetch at all has no file to name, only `missed` (bridge.mjs): the note or the picture passed the Assistant's chat
+    by with nothing said (the review of 2026-12-30)."""
+    channel = 'whatsapp'
+
+    def test_a_note_or_a_picture_that_never_came_down_is_said_and_no_model_is_asked(self):
+        for kind, told in (('voice note', 'I could not hear that voice note - its recording did not arrive'), ('picture', 'A picture in that message could not be read')):
+            self.ph.queue.append({'id': f'in-{kind}', 'jid': self.ph.chat, 'text': '', 'fromMe': True, 'ts': time.time(), 'missed': [kind]})
+            with mock.patch.object(ra, 'respond', side_effect=AssertionError('there is nothing to answer')): (said, btns), = self.ph._took(self.ph._poll)
+            self.assertIn(told, said); self.assertEqual(btns, [])
+
+
 class ClearFyiTests(PhoneCase):
     """F23: "clear all the FYI" with none left answered "Nothing waiting matches kind: fyi, so there is nothing to clear." and nothing to
     tap. The fix put the hit's receipt in words; the miss still read the selector out and dropped the card's choices."""

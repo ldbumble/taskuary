@@ -243,7 +243,7 @@ class OldThingsGoTogether(unittest.TestCase):
             s, (a, b, new), *_ = self.old(); words = "Clear 3 items older than 2 weeks"
             with mock.patch.object(concierge, 'routes', return_value=not phone):
                 out = call(s, 'pipe.close', select={'everything': True, 'older_than_hours': 336})
-                self.assertIn(words, out['say']); self.assertIn('2 tasks closed, 1 item marked read. 1 stays', out['say']); self.assertIn(concierge.WAITS, out['say'])
+                self.assertIn(words, out['say']); self.assertIn('This closes 2 tasks and marks 1 item read. 1 stays', out['say']); self.assertIn(concierge.WAITS, out['say'])
                 self.assertEqual(s.get_task(a)['Status'], 'todo', 'nothing goes before his yes')
                 # ...what is new since the count is old no more
                 s.add_message({'ExternalId': 'late', 'ConversationId': 'late', 'Channel': 'email', 'Subject': 'Badges', 'FromName': 'Erin Blake', 'FromEmail': 'erin@northwind.example', 'SentAt': ago(0), 'BodyText': 'Any news?', 'TaskId': b, 'Status': 'triaged'}); funnel.invalidate()

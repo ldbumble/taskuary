@@ -507,6 +507,45 @@ def allow_microphone() -> bool:
     except Exception as e: logger.debug(f'microphone: not reached on this pywebview - {e}'); return False
 
 
+REVIVE, REVIVE_IN = 3, 60.0               # a page that keeps dying is opened in the browser instead: this many times within this many seconds
+def revive_window(link, clock=time.monotonic) -> bool:
+    """A WINDOW WHOSE PAGE DIED DRAWS AGAIN (the owner, 2026-12-30, a new machine's setup: "the entire app crashed went white"). WebView2 runs the page in
+    processes of its own; one that dies leaves the window blank for good, the app alive behind it, and nothing listened. The page's process gone: the page
+    is loaded again. The whole browser gone: a new one is put in the same window at `link()`, the app's own one-time address (its sign-in went with the
+    old one). Why it died is in the log. Windows only."""
+    if sys.platform != 'win32': return False
+    try:
+        from webview.platforms import edgechromium as ec
+        ready = ec.EdgeChrome.on_webview_ready
+        if getattr(ready, '_tq_revive', False): return True
+        died = []
+        def again(self, kind):
+            died[:] = [t for t in died if clock() - t < REVIVE_IN] + [clock()]
+            if len(died) > REVIVE:
+                logger.error('window: its page keeps stopping - Taskuary is open in the browser instead'); webbrowser.open(link()); return
+            if kind != 'BrowserProcessExited': self.webview.CoreWebView2.Reload(); return
+            form, window, old = self.form, self.pywebview_window, self.webview
+            form.Controls.Remove(old); old.Dispose()
+            form.browser = ec.EdgeChrome(form, window, self.user_data_folder); form.browser.load_url(link())
+        def on_ready(self, sender, args):
+            ready(self, sender, args)
+            try:
+                from System import Action
+                def failed(s, a):
+                    kind = str(a.ProcessFailedKind).split('.')[-1]
+                    logger.error(f"window: {kind} - {getattr(a, 'Reason', '')} (exit {getattr(a, 'ExitCode', '')})")
+                    if kind not in ('BrowserProcessExited', 'RenderProcessExited', 'RenderProcessUnresponsive'): return     # ...WebView2 brings the rest back itself
+                    def go():
+                        try: again(self, kind)
+                        except Exception as e: logger.error(f'window: it could not be drawn again, so it is open in the browser - {e}'); webbrowser.open(link())
+                    self.form.BeginInvoke(Action(go))          # ...never inside the event of the control being replaced
+                sender.CoreWebView2.ProcessFailed += failed
+            except Exception as e: logger.warning(f'window: a page that stops will not be drawn again - {e}')
+        on_ready._tq_revive = True; ec.EdgeChrome.on_webview_ready = on_ready
+        return True
+    except Exception as e: logger.debug(f'window: not reached on this pywebview - {e}'); return False
+
+
 def downloads_to_folder() -> bool:
     """A download the window starts by itself (a plain link) goes straight into Downloads too, under a free name - not the Save As
     box pywebview opens for every one. Windows only; elsewhere the toolkit's own handling stays."""
@@ -710,6 +749,19 @@ def wait_for_exit(server, poll: float = 1.0):
     except KeyboardInterrupt: pass
 
 
+def on_window(window, fn) -> None:
+    """`fn` on the thread that owns the window, and never waited for. A PROPERTY OF THE WINDOW SET FROM ANY OTHER THREAD FROZE THE WHOLE APP (the owner,
+    2026-12-30, the moment Codex was signed in on a new machine: "the entire app crashed went white"): the thread held Python while Windows waited for the
+    window, and the window waited for Python - its page and the server with it, for good."""
+    form = getattr(window, 'native', None) if sys.platform == 'win32' else None
+    if form is None or not hasattr(form, 'BeginInvoke'): return fn()
+    from System import Action
+    def safe():
+        try: fn()
+        except Exception as e: logger.debug(f'window: {e}')
+    form.BeginInvoke(Action(safe))
+
+
 def bring_forward(window, minimized):
     """Show a tray-hidden window, restoring only if it was minimized before show()."""
     try: window.show()
@@ -717,12 +769,11 @@ def bring_forward(window, minimized):
     if minimized:
         try: window.restore()
         except Exception as e: logger.debug(f'front: could not restore the window - {e}')
-    try:
-        window.on_top = True
+    def raised():
+        try: window.on_top = True
+        finally: window.on_top = False          # ...never left over every other window
+    try: on_window(window, raised)
     except Exception as e: logger.debug(f'front: could not raise the window - {e}')
-    finally:
-        try: window.on_top = False
-        except Exception as e: logger.debug(f'front: could not release the window - {e}')
 
 
 def main():
@@ -812,6 +863,7 @@ def main():
     dotnet()                              # imported here, on the main thread; the icon comes up in opened(), once the window has
     allow_text_menus()                    # a right-click on a misspelt word offers the fix again
     downloads_to_folder()                 # ...and a download the window starts itself lands in Downloads, no Save As box
+    revive_window(lambda: launchkey.link(held['url']))      # ...and one whose page dies is drawn again, never left white
     allow_microphone()                    # ...and the mic on its own page is heard without WebView2's pop-up
     try: window.events.closing += closing_handler(window, lambda: _server_store() if 'server' in held else None, shell=shell)
     except Exception as e: logger.debug(f'closing: no goodbye on this pywebview - {e}')
@@ -831,7 +883,7 @@ def main():
     def opened():
         splash()                     # in case `shown` never fired on this pywebview
         shell['tray'] = tray(show, quit_)
-        try: held['server'], url = boot()
+        try: held['server'], url = boot(); held['url'] = url
         except Exception:
             filed(); window.load_html(STALLED); return
         finally: booted.set()

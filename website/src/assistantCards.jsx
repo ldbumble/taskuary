@@ -1289,8 +1289,8 @@ export function FyiMessage({ item, onHead = null, open: held = null, moved = nul
         <SourceMark item={item} size={13} /><b data-tq-subject={mail ? "" : undefined}>{mail ? head.title || "(No subject)" : whoName(item.who)}</b>
         {!mail && <span className="ch">{channelWord(item.channel || "email")}</span>}
         {!open && item.title && <span className="t" title={shownSubject(item) ? `Subject: ${shownSubject(item)}` : undefined}>{item.title}</span>}
-        {!mail && (item.since || item.when) && <span className="at">{fmtDateTime(item.since || item.when)}</span>}
-        <span className="chev" aria-hidden="true">{open ? "▾" : "▸"}</span>
+        {/* ...the arrow rides with the time: on a phone it stood on a line of its own */}
+        <span className="at">{!mail && (item.since || item.when) ? `${fmtDateTime(item.since || item.when)} ` : ""}<span className="chev" aria-hidden="true">{open ? "▾" : "▸"}</span></span>
       </button>
       <DangerNote danger={item.danger} aim={item.danger_aim} />
       <MovedLine moved={moved} onRef={onRef} />

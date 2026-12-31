@@ -259,6 +259,25 @@ class BrokenInstallTests(unittest.TestCase):
         self.assertEqual(out['phase'], 'done')
         self.assertEqual(out['path'], r'C:\home\bin\codex.exe')   # the archive's own file, not PATH's broken launcher
 
+    def test_the_archive_s_own_cli_is_taken_whatever_ships_beside_it(self):
+        "Codex 0.180's archive opens with codex-exec-server.exe: it was saved as codex.exe, answered --version, and no sign-in could ever start."
+        import io, tempfile, zipfile
+        from pathlib import Path
+        def get(*names):
+            b = io.BytesIO()
+            with zipfile.ZipFile(b, 'w') as z:
+                for n in names: z.writestr(n, n)
+            d = Path(tempfile.mkdtemp())
+            with mock.patch('urllib.request.urlopen', return_value=io.BytesIO(b.getvalue())), mock.patch.object(cliinstall, 'WINDOWS', True), \
+                    mock.patch.object(cliinstall, '_triple', return_value='x86_64-pc-windows-msvc'), mock.patch.object(cliinstall, 'bin_dir', return_value=d), \
+                    mock.patch.object(cliinstall, 'ensure_on_path'):
+                return d, Path(cliinstall._binary('codex', {'stem': 'codex', 'repo': 'openai/codex'})).read_text()
+        d, got = get('bin/codex-exec-server.exe', 'codex-command-runner.exe', 'codex-resources/voice.dll', 'codex-x86_64-pc-windows-msvc.exe')
+        self.assertEqual(got, 'codex-x86_64-pc-windows-msvc.exe')
+        self.assertTrue((d / 'codex-command-runner.exe').is_file() and (d / 'codex-resources' / 'voice.dll').is_file(), 'its helpers stand beside it')
+        self.assertEqual(get('anything.exe')[1], 'anything.exe')          # ...an archive of one program is that program
+        with self.assertRaisesRegex(RuntimeError, 'holds no codex.exe'): get('codex-exec-server.exe', 'codex-command-runner.exe')
+
     def test_nothing_that_starts_is_a_failure_that_says_why(self):
         with mock.patch.object(cliinstall, '_run', return_value=(0, 'added 2 packages')), \
                 mock.patch.object(cliinstall, 'find', return_value=r'C:\npm\codex.cmd'), \

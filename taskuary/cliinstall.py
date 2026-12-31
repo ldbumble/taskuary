@@ -462,7 +462,7 @@ def _triple() -> str:
 
 
 def _binary(name: str, recipe: dict) -> str:
-    """Download the latest release archive and put the one binary in it into ~/.taskuary/bin.
+    """Download the latest release archive and put its CLI into ~/.taskuary/bin, what ships beside it with it.
 
     /releases/latest/download/<asset> is a permanent redirect to whatever the newest release is,
     so nothing here has to call the API or know a version number."""
@@ -476,7 +476,13 @@ def _binary(name: str, recipe: dict) -> str:
     out = dst / (f'{stem}.exe' if WINDOWS else stem)
     if asset.endswith('.zip'):
         with zipfile.ZipFile(io.BytesIO(blob)) as z:
-            member = next(n for n in z.namelist() if n.lower().endswith('.exe'))
+            # ...ITS CLI BY NAME, never the first exe: Codex 0.180's archive opens with codex-exec-server.exe, which was saved as codex.exe, and every
+            # sign-in on a computer without Node died "unrecognized subcommand 'exec'" (the clean-machine proof, 2026-12-30)
+            exes = [n for n in z.namelist() if n.lower().endswith('.exe')]
+            member = next((n for n in exes if n.rsplit('/', 1)[-1].lower() in (asset[:-4].lower(), f'{stem}.exe')), exes[0] if len(exes) == 1 else None)
+            if not member: raise RuntimeError(f'{asset} holds no {stem}.exe')
+            for n in z.namelist():
+                if n != member: z.extract(n, dst)
             out.write_bytes(z.read(member))
     else:
         with tarfile.open(fileobj=io.BytesIO(blob), mode='r:gz') as t:

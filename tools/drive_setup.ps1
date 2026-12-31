@@ -1,24 +1,34 @@
 # The installer or the uninstaller pressed through as a person does, a picture of every screen that changed. drive_setup.ps1 <exe> <picture name> <minutes>
 param($Exe, $Name, $Minutes = 8)
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
 New-Item -ItemType Directory -Force shots | Out-Null
-$sh, $n, $was, $end = (New-Object -ComObject WScript.Shell), 0, '', (Get-Date).AddMinutes($Minutes)
+$n, $was, $end = 0, '', (Get-Date).AddMinutes($Minutes)
 function Shot {
   $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
   [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
   $m = New-Object IO.MemoryStream; $i.Save($m, 'Png'); $h = (Get-FileHash -InputStream ([IO.MemoryStream]$m.ToArray())).Hash
   if ($h -ne $script:was -and $script:n -lt 40) { $script:was = $h; $script:n++; [IO.File]::WriteAllBytes("$PWD\shots\$Name-{0:00}.png" -f $script:n, $m.ToArray()) }
 }
-# ...its own windows by their program, never by a title: the first one's named no Taskuary
-function Up { Get-Process | Where-Object { $_.ProcessName -match '^(TaskuarySetup|_?unins|_iu)' -and $_.MainWindowHandle -ne 0 } | Select-Object -First 1 }
-Start-Process $Exe
-$seen, $titles = $false, @()
+# ...a new Windows' own welcome and Start menu stand over everything and take every key: put away, and the installer's buttons are pressed themselves
+function Clear-Desk { Get-Process WWAHost, StartMenuExperienceHost, msedge, CloudExperienceHost* -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue }
+$ui, $prop = [Windows.Automation.AutomationElement], [Windows.Automation.TreeScope]
+function Windows-Up {          # its own windows by their program, never by a title: the first one's named no Taskuary
+  $ids = @(Get-Process | Where-Object ProcessName -match '^(TaskuarySetup|_?unins|_iu)').Id
+  @($ui::RootElement.FindAll('Children', [Windows.Automation.Condition]::TrueCondition) | Where-Object { $ids -contains $_.Current.ProcessId -and -not $_.Current.IsOffscreen })
+}
+$isButton = New-Object Windows.Automation.PropertyCondition($ui::ControlTypeProperty, [Windows.Automation.ControlType]::Button)
+Clear-Desk; Start-Process $Exe
+$seen, $said = $false, @()
 while ((Get-Date) -lt $end) {
   Start-Sleep 2; Shot
-  if ($w = Up) {
-    if ($titles -notcontains $w.MainWindowTitle) { $titles += $w.MainWindowTitle; "window: $($w.MainWindowTitle)" }
-    $seen = $true; if ($sh.AppActivate($w.Id)) { Start-Sleep 1; Shot; $sh.SendKeys($(if ($Name -eq 'uninstall' -and -not $yes) { '%y' } else { '{ENTER}' })); $yes = $true }          # ...a yes-or-no box opens on No
+  if ($up = Windows-Up) {
+    $seen = $true
+    foreach ($w in $up) { foreach ($b in $w.FindAll('Descendants', $isButton)) {
+      $c = $b.Current; if (-not $c.IsEnabled -or $c.IsOffscreen -or $c.Name.Replace('&', '') -notmatch '^(Next|Install|Finish|Uninstall|Yes|OK)\b') { continue }
+      $line = "$($w.Current.Name): $($c.Name)"; if ($said -notcontains $line) { $said += $line; "pressed: $line" }
+      Shot; try { $b.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() } catch { "could not press ${line}: $_" }; Start-Sleep 1; break
+    } }
   }
-  elseif ($seen) { Start-Sleep 4; if (-not (Up)) { "$Name went through, $n pictures"; exit 0 } }
+  elseif ($seen) { Start-Sleep 4; if (-not (Windows-Up)) { "$Name went through, $n pictures"; exit 0 } }
 }
 Shot; throw "$Name was still open after $Minutes minutes"

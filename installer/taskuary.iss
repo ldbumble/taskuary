@@ -312,11 +312,13 @@ begin
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM Taskuary.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;
 
-{ a folder a closing program still holds for a moment is asked for again, never left behind at the first refusal }
+{ a folder a closing program still holds for a moment is asked for again, never left behind at the first refusal - by a program of its own
+  first, so the window is drawn meanwhile (Exec keeps it alive, DelTree does not) }
 procedure Gone(Dir: String);
 var
-  I: Integer;
+  I, Code: Integer;
 begin
+  if DirExists(Dir) then Exec(ExpandConstant('{cmd}'), '/D /C rd /s /q "' + Dir + '"', '', SW_HIDE, ewWaitUntilTerminated, Code);
   for I := 1 to 20 do begin
     if not DirExists(Dir) then exit;
     DelTree(Dir, True, True, True);
@@ -356,11 +358,14 @@ begin
       if (Code <> 0) and Asked() then
         Again := MsgBox('One part of Taskuary is still on this computer: the locked-down account your AI worked in. Windows needs your permission to remove it.', mbConfirmation, MB_RETRYCANCEL) = IDRETRY;
     until not Again;
+    { his data goes HERE, while the window stands: Inno closes it before usPostUninstall, and the data then went for seconds with nothing on
+      screen, as if it were over (the clean-machine run of 0.5.1.59) }
+    if DataGone then begin
+      UninstallProgressForm.StatusLabel.Caption := 'Deleting your Taskuary data...';
+      Gone(Home + '\.taskuary');
+      Gone(Home + '\.taskuary-agent');
+    end;
     UninstallProgressForm.ProgressBar.Style := npbstNormal;
-  end;
-  if (CurUninstallStep = usPostUninstall) and DataGone then begin
-    Gone(Home + '\.taskuary');
-    Gone(Home + '\.taskuary-agent');
   end;
   if (CurUninstallStep = usDone) and Asked() then MsgBox('Taskuary is removed from this computer.', mbInformation, MB_OK);
 end;

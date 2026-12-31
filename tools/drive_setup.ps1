@@ -30,6 +30,9 @@ while ((Get-Date) -lt $end) {
       Shot; [void][W.U]::PostMessage([IntPtr]$c.NativeWindowHandle, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 1; break          # BM_CLICK: the installer's buttons have no press of UI Automation's
     } }
   }
-  elseif ($seen) { Start-Sleep 4; if (-not (Windows-Up)) { Wsl; "$Name went through, $n pictures"; exit 0 } }
+  elseif ($seen) { Start-Sleep 4; if (-not (Windows-Up)) {
+    # ...an uninstaller still at work with nothing on screen reads as finished (0.5.1.59: his data went after its window had closed)
+    if ($Name -eq 'uninstall' -and (Get-Process | Where-Object ProcessName -match '^(_?unins|_iu)')) { Shot; throw 'the uninstall went on with no window on screen' }
+    Wsl; "$Name went through, $n pictures"; exit 0 } }
 }
 Shot; throw "$Name was still open after $Minutes minutes"

@@ -226,7 +226,7 @@ function render(d){
     + '<div>' + columns(visits) + '</div></section>';
 
   h += '<div class="kpis">'
-    + '<div class="kpi"><div><div class="label">Visitors</div><div class="n" data-n="' + visitors + '">' + fmt(visitors) + '</div><div class="hint">' + (change(visits, 'sessions') || 'tabs that opened the site or the demo') + '</div></div><div class="viz">' + spark(visits) + '</div></div>'
+    + '<div class="kpi"><div><div class="label">Visitors</div><div class="n" data-n="' + visitors + '">' + fmt(visitors) + '</div><div class="hint">' + (change(visits, 'sessions') || 'tabs that opened the site, the demo or the signature maker') + '</div></div><div class="viz">' + spark(visits) + '</div></div>'
     + '<div class="kpi"><div><div class="label">Tried the demo</div><div class="n" data-n="' + tried + '">' + fmt(tried) + '</div><div class="hint">opened the app in their browser</div></div>' + ring(tried, visitors, '#6f8a6e') + '</div>'
     + '<div class="kpi"><div><div class="label">Stayed a minute or more</div><div class="n" data-n="' + stayed60 + '">' + fmt(stayed60) + '</div><div class="hint">read past the first minute</div></div>' + ring(stayed60, visitors, '#55697a') + '</div>'
     + '</div>';
@@ -247,6 +247,20 @@ function render(d){
             ['Clicked Try the demo', toDemo, pct(toDemo, landing)], ['Looked at the source', toSource, pct(toSource, landing)],
             ['Opened the docs', toDocs, pct(toDocs, landing)], ['Downloaded', downloads, pct(downloads, landing), 'end']]
             .filter(function(r, i){ return r[1] || i === 0 || r[3]; }), 'next') + '</div></div>';
+
+  // the signature maker (/email/): tabs that opened it, that took a signature away, and how
+  var sig = {}; (d.sig || []).forEach(function(x){ sig[x.what] = x.sessions; });
+  var opened = pages['/email/'] || 0, crew = { pip: 'Pip', miso: 'Miso', echo: 'Echo', fig: 'Fig', byte: 'Byte', dot: 'Dot' };
+  if (opened) {
+    var pets = Object.keys(crew).map(function(k){ return [crew[k], sig['pet:' + k] || 0]; }).filter(function(r){ return r[1]; }).sort(function(a, b){ return b[1] - a[1]; });
+    h += '<div class="grid2"><div class="card"><h2>Email signature maker</h2><p class="what"><b>' + fmt(opened) + '</b> opened it and <b>' + fmt(sig.took || 0)
+      + '</b> took a signature away.</p>'
+      + bars([['Took a signature', sig.took || 0, pct(sig.took || 0, opened), 'end'], ['Copied it', sig.copy || 0], ['Downloaded the file', sig.html || 0],
+              ['Saved the picture', sig.image || 0], ['Shared their mascot', sig.share || 0], ['Came from a shared link', sig['from-link'] || 0]]
+              .filter(function(r){ return r[1] || r[3]; })) + '</div>'
+      + '<div class="card"><h2>Mascots people took</h2><p class="what">' + fmt(sig['for:me'] || 0) + ' for themselves, ' + fmt(sig['for:agent'] || 0) + ' for an agent.</p>'
+      + (pets.length ? bars(pets) : '<div class="msg">Nobody has taken one yet.</div>') + '</div></div>';
+  }
 
   var refs = group(d.refs, function(r){ return source(r.src); }, function(r){ return r.sessions; }).slice(0, 8);
   var countries = (d.countries || []).slice(0, 8).map(function(c){ return [countryName(c.country), c.sessions]; });

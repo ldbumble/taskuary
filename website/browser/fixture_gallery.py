@@ -287,29 +287,6 @@ def install(app, store):
                   text=f"Sign in to {body.get('name') or site}{signin.CONTINUE}", source="api")
         return {"ok": True}
 
-    @app.post("/api/fixture/gallery/work")
-    def gallery_work(body: dict = Body(...)):
-        "Throwaway: the task's agent AT WORK - its turn's row open since `ago` seconds, its session up, and the calls it made (`steps`: name, args, status), the last still running."
-        from taskuary import chatlog, live, turnend
-        tid = int(body["taskId"]); sid = f"gal{tid}"; now = time.time(); began = now - float(body.get("ago") or 60)
-        s = terminal.SESSIONS.get(sid) or general.GeneralSession(store, tid, sid=sid); s.spoke = True; terminal.SESSIONS[sid] = s; s.turn_at = began; s.busy = True
-        if not body.get("more"): turnend.begin(store, tid, f"t:{sid}", {"started": began, "began": began}, state="working")
-        if not body.get("more"): __import__("taskuary.workerstate", fromlist=["x"]).record(store, tid, sid, "working", text="on it")
-        for i, x in enumerate(body.get("steps") or []):
-            st = x.get("status") or ("in_progress" if i == len(body["steps"]) - 1 else "completed")
-            chatlog.step(store, tid, sid, f"call:{x.get('id') or f'w{i}'}", {"k": "tool", "id": x.get("id") or f"w{i}", "name": x["name"], "args": x.get("args") or {}, "status": st}, state=st)
-        live.emit(live.TASK if hasattr(live, "TASK") else "task-changed", task_id=tid); return {"ok": True}
-
-    @app.post("/api/fixture/gallery/rest")
-    def gallery_rest(body: dict = Body(...)):
-        "Throwaway: that agent done."
-        from taskuary import turnend, workerstate
-        tid = int(body["taskId"]); sid = f"gal{tid}"
-        turnend.end(store, tid, f"t:{sid}", "done", text=body.get("text") or "Done.", ended=time.time()); s = terminal.SESSIONS.pop(sid, None)
-        if s: s.busy = False
-        said = body.get('text') or 'Done.'; store.add_comment(tid, 'assistant', general.ASSISTANT_TYPE, said); workerstate.record(store, tid, sid, 'turn_end', text=said)
-        store._poke("task-changed", task_id=tid); return {"ok": True}
-
     @app.get("/api/fixture/gallery/woken")
     def gallery_woken(): return {"woken": WOKEN}
 

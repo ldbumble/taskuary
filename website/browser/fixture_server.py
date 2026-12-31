@@ -928,19 +928,41 @@ async def run() -> None:
                 f.route(f.message(task_id=None, status="filed", subject=s, from_name="Paula Vance", from_email="paula@northwind.example", sent_at="2026-12-27 09:00:00", body=f"{s}. Nothing to do.", conversation_id=s), None, "file", "information")
             walkworld.reconcile(store); return {"ok": True}
 
+        def how_so(r):          # ...what a model that read the row would say of it
+            if "trust" in r["waits_for_their_press"].lower(): return {"Order": "Gail Moreno asks for badges for two people who start on Monday. You have not said yet whether you trust her, so no agent has begun. She writes from your own company's address and has written four times: I would trust her."}.get(r["title"].split()[0], f"Gail Moreno again, this time about: {r['title']}. It waits for the same answer: whether you trust her. I would.")
+            if "PhishGuard" in r["title"]: return "Erin asked this afternoon which days the floor team can take the PhishGuard training. The reply offers Tuesday and Thursday, the two days she named. I would send it: she is waiting to book the room."
+            return f"{r['its_agent_said'] if r.get('its_agent_said') else 'It is ready.'}"
+        def brings(rows, why): return why + ("\nCALL: " + json.dumps({"kind": "next", "params": {"rows": rows}}) if rows else "")          # ...what the coordinator says, and what it draws under it
         def picks(system, user, *a, **k):
             if how["model"] == "slow": time.sleep(15)
-            rows = [json.loads(x) for x in user.split("\n") if x.startswith("{")]
-            if system == metawalk.PICKS:
-                old, news = [r["row"] for r in rows if "row" in r and r["title"].startswith("Order")], [r for r in rows if "row" not in r]
-                day = f"A quiet morning. The lift is back in service and most of the {len(news)} notes are building news; the ledger work finished overnight." if news else ""
-                many = bool(old) and not how["swept"]; how["swept"] = how["swept"] or many
-                return json.dumps({"day": day, "rows": old[:5] if many else old[7:8], "why": "These have been open since last week and nobody wrote again." if many else "Erin is waiting on this one."})
-            if system == metawalk.ADVICE:
-                return json.dumps({"tasks": [{"row": r["row"], "is": ("over", "wanted", "later")[r["row"] % 3], "until": "2027-02-01", "why": "Nobody has written on it since."} for r in rows if "row" in r]})
-            if system == metawalk.LEAVES: return json.dumps({"agrees": "- Order" in user and user.split("THEIR LINE:\n")[-1].startswith("yes")})
-            return "{}" if "JSON" in system else "All right. Nothing was closed."
+            rows = [r for r in map(json.loads, (x for x in user.split("\n") if x.startswith("{"))) if "row" in r]
+            if metawalk.ADVICE in user:
+                return json.dumps({"tasks": [{"row": r["row"], "is": ("over", "wanted", "later")[r["row"] % 3], "until": "2027-02-01", "why": "Nobody has written on it since."} for r in rows]})
+            old, press = [r["row"] for r in rows if str(r.get("title")).startswith("Order") and "waits_for_their_press" not in r], [r for r in rows if "waits_for_their_press" in r]
+            news = [r["row"] for r in rows if r.get("section") in ("FYI", "Reports", "Advisor")]
+            if "It is your turn to speak." not in user:          # ...a line of his: the same coordinator, one answer
+                if "JSON" in system.split("\n")[0]: return "{}"
+                said = user.rsplit(concierge.OWNER_SAYS.strip(), 1)[-1].strip().split("\n")[0]; there = next((r for r in rows if r.get("stands_before_them_now")), {})
+                if there.get("the_question_whole") and "?" not in said and "tired of" not in said: return 'CALL: {"kind": "agent.answer", "params": {"text": "x"}}'
+                if "from the beginning" in said and press: return brings([press[0]["row"]], how_so(press[0]))
+                if "tired of" in said and news: return brings(news[:1], "Fair enough. Something else, then.")
+                return "All right. Nothing was closed."
+            if how.get("script"):          # ...a conversation written out: each turn names the row whose title has `on`, or none
+                on, why = how["script"].pop(0); return brings([r["row"] for r in rows if on and on in str(r.get("title"))][:1], why)
+            if len(old) > 1 and not how["swept"]: how["swept"] = True; return brings(old[:5], "Nobody has written on these since last week.")
+            turn = how["turn"] = how.get("turn", 0) + 1
+            if press and turn % 2: return brings([press[-1]["row"]], how_so(press[-1]))
+            if news: return brings(news[:1] if turn % 4 else news[:4], "The headcount report ran overnight: 112 at Lakeview, the same as last week." if turn % 4 else "Payworth renews in three weeks and nobody has asked for the new terms. The rest is only to know.")
+            return brings(old[7:8], "Erin is waiting on this one.")
         concierge.brain = lambda *a, **k: None if how["model"] == "down" else picks
+
+        # ...agents at work that are nobody's: what stands beside his conversation is drawn off them (metachat._at_work)
+        from taskuary import metachat
+        shot, crew = metachat.snapshot, {"working": [], "done": []}
+        metachat.snapshot = lambda *a, **k: (lambda d: {**d, "working": d["working"] + crew["working"], "done": crew["done"] + d["done"]})(shot(*a, **k))
+
+        @app.post("/api/fixture/day/working")
+        def day_working(body: dict): crew.update(body); return {"ok": True}
 
         @app.post("/api/fixture/day/model")
         def day_model(body: dict): how.update(body); return how

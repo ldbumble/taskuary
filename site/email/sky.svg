@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 78" shape-rendering="crispEdges">
+<defs>
+<path id="cloud" d="M0 11h4V8h6V4h4V1h9v2h4v4h6v2h5v4H0Z"/>
+<path id="star" d="M0 3h3V0h1v3h3v1H4v3H3V4H0Z"/>
+<g id="flower"><path fill="#237970" d="M0 0h1v5H0zM-2 2h2v1h-2z"/><path fill="#fff9d6" d="M-2-1h5v2h-5zM-1-2h3v4h-3z"/><path fill="#ff9e43" d="M0 0h1v1H0z"/></g>
+<g id="mail"><path fill="#393456" d="M0 0h15v10H0z"/><path fill="#fffaf0" d="M1 1h13v8H1z"/><path fill="none" stroke="#8582ac" d="m1 2 6.5 4L14 2"/><path fill="#f55252" d="M6 4h3v3H6z"/></g>
+</defs>
+<g fill="#fff" opacity=".88"><use href="#cloud" x="130" y="12"/><use href="#cloud" x="264" y="3"/><use href="#cloud" x="86" y="58"/><use href="#cloud" x="175" y="33"/></g>
+<g fill="#fff"><use href="#star" x="224" y="5"/><use href="#star" x="189" y="10"/><use href="#star" x="249" y="19"/><use href="#star" x="117" y="33"/></g>
+<path fill="#eff2ff" d="M0 73h103V62h19v-6h9v-5h14v-4h26v6h17v-6h23v-8h35v-6h20v-7h23v6h11v46H0Z"/>
+<path fill="#aca8e6" d="M74 78v-8h50v-5h10v-5h8v-4h7v-5h13v-4h9v4h8v4h8v5h11v4h19v-8h13v-4h10v-4h10v-6h10v-5h12v-5h12v-4h16v50Z"/>
+<path fill="#6ec2ba" d="M89 78v-5h31v-5h27v-4h17v-4h20v3h13v3h38v-5h14v-4h18v-6h13v-5h20v32Z"/>
+<path fill="#318d86" d="M100 78v-2h45v-4h17v-4h26v-2h38v2h24v-5h18v-4h32v19Z"/>
+<path fill="#a2df89" d="M121 78v-2h41v-4h22v-2h42v2h30v-3h23v-4h21v13Z"/>
+<path d="M128 54q15-14 33-11t15-10q-5-7-10 1t23-3" stroke="#6965a8" stroke-dasharray="2 2" fill="none"/>
+<use href="#mail" transform="translate(184 23) rotate(-14)"/>
+<use href="#mail" transform="translate(250 9) rotate(13) scale(.72)"/>
+<path fill="#302e51" d="M272 46h5v24h-5z"/><path fill="#df9f70" d="M273 48h3v20h-3z"/>
+<path fill="#302e51" d="M260 59V43h2v-3h3v-2h17v2h3v3h2v16Z"/>
+<path fill="#ec5156" d="M262 57V43h2v-2h3v-1h14v2h2v2h2v13Z"/><path fill="#ff9174" d="M269 41h11v2h-11z"/>
+<path fill="#363254" d="M262 57V45h2v-3h6v2h2v13zM276 48V32h10v6h-8v10z"/>
+<path fill="#ffda66" d="M277 33h8v4h-7v10h-1z"/><use href="#mail" transform="translate(256 48) scale(.86)"/>
+<use href="#flower" x="162" y="72"/><use href="#flower" x="181" y="74"/><use href="#flower" x="251" y="71"/><use href="#flower" x="285" y="68"/>
+</svg>

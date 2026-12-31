@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Free animated email signature maker · Taskuary</title>
+<meta name="description" content="Choose a pixel mascot and make an animated email signature for you or your agent. Copy rich text, download HTML or save the GIF. No signup or AI needed.">
+<link rel="canonical" href="https://taskuary.com/email/">
+<link rel="icon" href="/favicon.ico">
+<meta property="og:title" content="Pick your inbox sidekick · Taskuary">
+<meta property="og:description" content="Six tiny mascots. One free email signature maker for you or your agent.">
+<meta property="og:image" content="https://taskuary.com/email/share.png">
+<meta property="og:url" content="https://taskuary.com/email/">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="studio.css">
+<script type="module" src="studio.js"></script>
+</head>
+<body>
+<header><div class="wrap">
+<a class="brand" href="/"><img src="/icon.png" width="29" height="29" alt="">Taskuary</a>
+<nav><a href="/demo/">Try Taskuary ↗</a><button id="share"><svg viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 13v7h16v-7"/></svg>Share maker</button></nav>
+</div></header>
+<main class="wrap">
+<section class="hero">
+<div><p class="eyebrow">Taskuary / Signature studio</p>
+<h1>Sign off in style<span>.</span></h1>
+<p>Make a free animated email signature for you or your agent.</p></div>
+<img id="heroPet" width="166" height="166" alt="">
+</section>
+<section class="picker">
+<div class="row"><h2>Pick your mascot</h2>
+<button id="shuffle"><svg viewBox="0 0 24 24"><path d="M3 6h3c5 0 6 12 12 12h3m-3-3 3 3-3 3M3 18h3q2 0 4-3m4-6q2-3 4-3h3m-3-3 3 3-3 3"/></svg>Surprise me</button></div>
+<div id="pets" role="group" aria-label="Mascot"></div>
+<div class="wardrobe">
+<div class="outfits"><strong>Outfit</strong><div id="looks" role="group" aria-label="Outfit"></div></div>
+<div class="outfits"><strong>Color</strong><div id="colors" role="group" aria-label="Outfit and signature accent"></div></div>
+</div>
+</section>
+<div class="studio">
+<section class="panel form">
+<h2>Signature details</h2>
+<div class="tabs" role="group" aria-label="Signature for">
+<button id="human" aria-pressed="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2"/></svg>For me</button>
+<button id="agent" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="14" rx="4"/><path d="M12 6V2M9 12v2m6-2v2M1 12v3m22-3v3"/></svg>For my agent</button></div>
+<div id="fields">
+<label class="wide"><span id="nameLabel">Your name</span><input id="name" maxlength="70" placeholder="Alex Morgan" autocomplete="name"></label>
+<label><span id="roleLabel">Job title</span><input id="role" maxlength="70" placeholder="Product designer"></label>
+<label>Company<input id="org" maxlength="70" placeholder="Studio North"></label>
+<label class="wide">Email address<input id="mail" type="email" maxlength="150" placeholder="alex@example.com" autocomplete="email"></label>
+<label>Website<input id="web" inputmode="url" maxlength="300" placeholder="example.com" autocomplete="url"></label>
+<label>Phone<input id="phone" type="tel" maxlength="32" placeholder="+1 555 0100" autocomplete="tel"></label>
+</div>
+<p class="private"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg>Your details stay in this tab.</p>
+</section>
+<section class="panel result">
+<div class="row"><h2>Live preview</h2><label class="toggle"><input id="motion" type="checkbox" checked>Animate</label></div>
+<div class="canvas">
+<div class="message">
+<div class="bar"><i></i><i></i><i></i><span>New message</span></div>
+<div class="letter">
+<div class="lines" aria-hidden="true"></div>
+<div id="signature"></div>
+</div>
+</div>
+</div>
+<div class="row stylebar"><label class="check"><input type="checkbox" id="stacked">Stacked layout</label>
+<label class="check"><input id="credit" type="checkbox" checked>Taskuary link</label></div>
+<button id="copy" class="primary"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3v12h2"/></svg>Copy signature</button>
+<div class="exports"><button id="select">Select manually</button><button id="html">Download HTML</button><a id="image" download>Save GIF</a></div>
+</section>
+</div>
+<details><summary>How do I add my signature to email?</summary>
+<p>Copy your signature, open your mail app’s signature settings and paste into the formatted editor. Save and send yourself a test message. If the copy button is blocked, use Select manually, then Ctrl+C or ⌘C.</p>
+<p>Some apps hide remote images or show only the first frame. Use Save GIF or Save PNG and insert that image directly if needed. Download HTML includes the image for offline use. Email editors may remove embedded images during import.</p>
+<p>Share maker copies your mascot, outfit, color and signature mode. Your contact details stay private: we count visits and which mascot is used, never what you type. The copied signature loads the mascot from taskuary.com when images are enabled.</p></details>
+<footer>Made by <a href="/">Taskuary</a> <span>·</span> <a href="/demo/">Explore the demo ↗</a></footer>
+</main>
+<div id="status" role="status" aria-live="polite"></div>
+</body></html>

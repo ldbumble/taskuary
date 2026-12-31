@@ -51,6 +51,18 @@ const files = async (t, ...names) => (await fx("files", { taskId: t.taskId, name
 const end = (t, text) => fx("end", { taskId: t.taskId, text, trace: t.trace });
 const LETTERS = ["erin", "gail", "paula"].map((who) => ({ to: `${who}@northwind.example`, subject: "The ledger portal is live Monday",
   text: `Hello ${who[0].toUpperCase()}${who.slice(1)},\n\nYour invoices move to the ledger portal on Monday - nothing to do on your side.\n\nAlex` }));
+const PRS = [
+  { number: 41, title: "Counts match the view", propose: "merge", found: "Counts now follow the view. 7 checks passed.", said: [{ who: "Ray Colton", text: "Works for me on the Removed view too." }],
+    act: { how: "merge", why: "Makes the counts match the list you are looking at. Safe: it only reads, and touches no data. It helps, because the wrong count is what people reported. I ran its tests and tried both views. I recommend merging it." } },
+  { number: 42, title: "Export runs in the background", propose: "merge", found: "Moves the export off the page. 12 checks passed.", said: [{ who: "Gail Moreno", text: "Will this keep the old file name?" }],
+    act: { how: "merge", why: "Large exports no longer freeze the page. Safe: same data, same permissions. It moves the reporting work forward. I exported 40,000 rows and compared both files, and the name is unchanged. I recommend merging it." } },
+  { number: 43, title: "New date library", propose: "close", found: "Swaps the date library. Nothing uses what it adds.", said: [{ who: "review-bot", text: "package.json:18 - The new library is no longer maintained." }],
+    act: { how: "close", text: "Thanks for this. We are staying with the current library, which is still maintained.", why: "Replaces the date library and changes nothing you would see. Risky: the new one is no longer maintained. It does not help the project. I recommend closing it." } }];
+const prs = async (n) => { await fx("world", { connect: ["github"], github: true }); const its = PRS.slice(0, n);
+  const { taskId } = await api("/api/fixture/review-rows", { title: n > 1 ? "Pull requests on northwind/portal" : "Counts match the view", own: true, source: "batch:github:northwind/portal", rows: [],
+    ask: "See if these should go in.", answer: "I read each one.", items: its.map(({ act, ...x }) => ({ repo: "northwind/portal", ...x })) });
+  const t = { ...(await fx("agent", { taskId })), said: [], trace: [] }, acts = its.map((x) => ({ number: x.number, ...x.act }));
+  await agent(t, "propose", { kind: "git", ...(n > 1 ? { items: acts } : acts[0]) }); return t; };
 const POST = "We compared three expense tools for a 40-person team. What mattered most was the approval flow, not the price.";
 const VIEW = { title: "Payworth seats", state: { seats: 40 }, root: "g", elements: {
   g: { type: "grid", props: { cols: 1 }, children: ["k", "s", "row"] },
@@ -262,6 +274,12 @@ const SHAPES = {
   comment: async () => { const t = await task("Close the loop on the issue", "Tell them it is fixed.", { source: "https://github.com/northwind/ledger/issues/12" });
     await agent(t, "propose", { kind: "act", action: "comment_issue", repo: "northwind/ledger", number: 12, body: "Fixed in the totals branch - the export rounds to cents now. Thanks for the report.", why: "close the loop" });
     await end(t, "The comment is set up."); return { ...t, press: [[/^Comment$/, "commented"]] }; },
+  // ...pull requests asked about by their agent, each explained in its own words (the owner, 2026-12-27: "summary of if it's secure/is it helpful/ and
+  // does it move the thing forward"), over what others wrote on it: one alone, and three on one card
+  prone: () => prs(1), prthree: () => prs(3),
+  // ...a pull request's merge (the owner, 2026-12-27: "when you hit approve it should never remove the buttons" - his approved merge left the chat)
+  merge: async () => { await fx("world", { connect: ["github"], github: true }); const t = await task("Merge the rounding fix", "Merge the rounding fix once its checks pass.");
+    await fx("merge", { taskId: t.taskId }); await end(t, "The merge is yours to press."); return { ...t, press: [[/^(Merge|Approve)/, "merged", 5000]] }; },
   issue: async () => { const t = await task("File the export bug", "File the export bug on the ledger.");
     await agent(t, "propose", { kind: "act", action: "run_tool", type: "github_issue", repo: "northwind/ledger", title: "Export drops the cents", labels: "bug",
       body: "## What happens\nThe CSV export rounds every total to whole dollars.\n\n## Expected\nTwo decimal places.", why: "he asked" });
@@ -299,9 +317,9 @@ const SHAPES = {
   line: async () => { const t = await task("Three separate emails", "Write to Erin, Gail and Paula - each their own email.");
     for (const x of LETTERS) await agent(t, "propose", { kind: "email", ...x, subject: `${x.subject} (${x.to.split("@")[0]})` });
     await end(t, "Three emails, one after another."); return { ...t, press: [[/^Send/, "first-sent", 3000], [/^Don't send$/, "second-not-sent", 3000], [/^Send/, "third-sent", 3000]] }; },
-  shell: async () => { const t = await task("Order the bus", "Order the bus from the vendor's API.");
-    t.said.push(`    hold: ${JSON.stringify(await fx("hold", { taskId: t.taskId, command: "curl -X POST https://api.vendor.example/orders -d '{\"bus\": 1, \"seats\": 40}'", about: "Order the bus for March 12" })).slice(0, 260)}`);
-    await end(t, "The order is ready to send; it waits on your press."); return { ...t, press: [[/^Dismiss$/, "dismissed"]] }; },
+  shell: async () => { const t = await task("Publish the seat planner", "Publish the seat-planner package.");
+    t.said.push(`    hold: ${JSON.stringify(await fx("hold", { taskId: t.taskId, command: "npm publish --access public", about: "Publish the seat-planner package" })).slice(0, 260)}`);
+    await end(t, "The package is ready to publish; it waits on your press."); return { ...t, press: [[/^Dismiss$/, "dismissed"]] }; },
   handover: async () => { const t = await task("Pay the venue deposit", "Pay the venue deposit on the vendor's site."); await fx("session", { taskId: t.taskId, url: "https://pay.vendor.example/checkout" });
     await agent(t, "hand_over", { what: 'tick the "I am not a robot" box', site: "pay.vendor.example" }); await end(t, "The checkout is filled in; one step is yours."); return { ...t, press: [[/^I.m done/, "done"]] }; },
   // ...a sign-in its page asks for: ONE card says it, with I'm done and the way to the fill page - never a line over the card too
@@ -338,6 +356,10 @@ const SHAPES = {
     await agent(t, "propose", { kind: "email", to: "omar.keller@vendor.example", subject: "Deposit paid", text: "Hi Omar,\n\nThe venue deposit went out today.\n\nAlex" });
     await end(t, "The email to Omar is set up."); return { ...t, before: () => api("/api/fixture/outbox", { fail: "The mailbox refused the message: 550 mailbox unavailable." }),
       after: () => api("/api/fixture/outbox", { delay: 0.6 }), press: [[/^Send/, "failed", 4000]] }; },
+  // ...AND THE NEXT CARD AFTER ONE THAT FAILED: both on his screen, the failed one with its Try again, the new one under it to press
+  mailfailsthen: async () => { const t = await SHAPES.mailfails();
+    return { ...t, press: [[/^Send/, "failed", 4000], [async () => { await agent(t, "propose", { kind: "email", to: "gail.moreno@northwind.example", subject: "Deposit paid", text: "Hi Gail,\n\nThe venue deposit went out today.\n\nAlex" });
+      await end(t, "The email to Gail is set up."); }, "next", 4000]] }; },
   settings: async () => { const t = await task("Check mail more often", "Check my mail every 10 minutes, and sign my mail with my title.");
     await agent(t, "propose", { kind: "act", action: "settings", changes: { poll_minutes: 10, email_signature: "Alex Doyle\nNorthwind - Finance" }, why: "he asked" }); await end(t, "The two settings wait for your press.");
     return { ...t, press: [[/^Approve$/, "approved"]] }; },
@@ -487,7 +509,8 @@ try {
     const NO = /^(Dismiss|Don.t \w+.*|Not now|Reject|Skip|No)$/;
     // ...what settles a card of this shape by his yes: its own presses, as the gallery presses them
     const yes = async (t) => { const out = []; await t.before?.();
-      for (const [re, name, wait = 3500] of t.press || []) { out.push(re === null ? "waited" : typeof re === "function" ? await re(page) : await press(re)); await sleep(wait); }
+      for (const [re, name, wait = 3500] of t.press || []) { out.push(re === null ? "waited" : typeof re === "function" ? await re(page) : await press(re)); await sleep(wait);
+        if (await page.evaluate(() => !window.__sz)) await watch(); }      // ...a shape whose own step loads the page again (restarted) is watched on
       await t.after?.(); return out.join(", ") || "nothing to press"; };
     const SETTLES = { press: yes, twice: async (t) => { const a = await yes(t); const last = (t.press || []).filter(([re]) => re instanceof RegExp).pop();
         const b = last ? await press(last[0]) : ""; await sleep(2500); return `${a}; again: ${b}`; },
@@ -498,7 +521,7 @@ try {
         const d = await yes(t); await api("/api/fixture/outbox", { delay: 0.6 }); await fx("world", { lands: ["linkedin_post", "jira_comment", "jira_move", "quickbooks_bill"] }).catch(() => {}); return d; },
       restart: async (t) => { await fx("down", { taskId: t.taskId }); await page.reload({ waitUntil: "domcontentloaded" }); await sleep(3500); await watch(); await sleep(400); return `restarted; ${await yes(t)}`; } };
     const KINDS = (process.env.KINDS || "email,reply,replyversions,chatreply,post,postbrowser,postset,postline,reddit,push,comment,jira,qbobill,syswrite,settings,skill,bulk,bulkposts,line,shell,handover,signin,"
-      + "question,freeq,mixedq,onequestion,twoemails,failed,mailfails,restarted,postvia,form,meeting,delete,signform,skilluse,pr,issue,pdf,image,mix,view").split(",").filter((k) => SHAPES[k] && (!ONLY.length || ONLY.includes(k)));
+      + "question,freeq,mixedq,onequestion,twoemails,failed,mailfails,restarted,postvia,form,meeting,delete,signform,skilluse,pr,merge,issue,pdf,image,mix,view").split(",").filter((k) => SHAPES[k] && (!ONLY.length || ONLY.includes(k)));
     const table = ["kind | settle | what was done | cards: heights seen (px) | frames | off the foot | moves up | verdict | boxes inside a card that moved (x,y,w,h from its corner)"];
     for (const k of KINDS) for (const [sn, f] of Object.entries(SETTLES)) {
       if ((process.env.SETTLES || "press,twice,no,line,fails,restart").split(",").indexOf(sn) < 0) continue;

@@ -47,7 +47,7 @@ RestartApplications=no
 [Messages]
 SetupWindowTitle=Install Taskuary
 WelcomeLabel1=Install Taskuary
-WelcomeLabel2=Your AI assistant for email, chat and tasks.%n%nIt takes a couple of minutes. Windows will ask for your permission once, to make the locked-down user your agents run as. That keeps them away from your passwords.
+WelcomeLabel2=Your AI assistant for email, chat and tasks.%n%nIt takes a couple of minutes. Windows will ask for your permission once. That gives your agents their own locked-down account, so they can't reach your passwords.
 ClickNext=
 FinishedHeadingLabel=Taskuary is ready
 FinishedLabelNoIcons=Next, pick your AI and connect your email. Taskuary walks you through it.
@@ -206,7 +206,7 @@ var
   Ok: Boolean;
 begin
   if not WizardSilent then begin
-    WizardForm.StatusLabel.Caption := 'Setting up the locked-down user your agents run as...';
+    WizardForm.StatusLabel.Caption := 'Setting up your agents'' own locked-down account...';
     WizardForm.FilenameLabel.Caption := '';
     WizardForm.ProgressGauge.Position := WizardForm.ProgressGauge.Min;
   end;

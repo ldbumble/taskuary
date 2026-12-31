@@ -90,7 +90,7 @@ def _pick(store, st, waits, rows, pick={}):
 
 def _back(store, st, waits) -> dict | None:
     "What he was taken from last and is not through with: one thing over another comes back in its turn."
-    return next((r for b in reversed(st['back']) if not _over(store, r := _row(store, b), waits) and ('sweep' not in r or _same(store, r))), None)
+    return next((r for b in reversed(st['back']) if not _over(store, r := _row(store, b), waits) and ('sweep' not in r or _same(store, r)) and (not r.get('news') or _mine(railwalk._rows(store), r))), None)
 def _same(store, f) -> list:
     "Those of a list of old tasks nothing was said on since it was made: its advice is of them."
     return [x for x in f['sweep'] if _stands(store, x['tid']) == x['stands']]
@@ -120,7 +120,9 @@ def _turn(store, tid) -> str | None:
     return (chatlog._newest_turn(store, tid) or {}).get('Key')
 def _said(store) -> int: return store._one('SELECT MAX(CommentId) AS n FROM comment WHERE TaskId=?', (metachat._dock(store),))['n'] or 0
 def _add(store, p: dict, tid=None) -> str:
+    from . import concierge
     oid = general.new_line_id()
+    if (kept := concierge.KEPT.get()) is not None: kept.append(oid)          # ...of the turn that brings it up, as what it says is
     store.add_operation({'OpId': oid, 'Kind': 'walk.shown', 'TargetKind': metachat.of_seat(SHOWN), 'TargetId': tid, 'ParamsJson': json.dumps({**p, 'after': _said(store), 'shape': SHAPE}, default=str), 'Actor': 'owner', 'Version': 1, 'Status': 'done'})
     return oid
 def _rows(store, r) -> dict:
@@ -135,6 +137,8 @@ def _put(store, st, got, rows, note='', why=''):
         if x.get('id'):          # ...what he was on comes again at the foot, with what he chose on it: nothing takes him back up his conversation
             p = {k: v for k, v in metachat._params(store.get_operation(x['id'])).items() if k not in ('came', 'after', 'since', 'shape')}
             if 'sweep' in p and len(now := _same(store, p)) < len(p['sweep']): p.update(sweep=now, why='')
+            # ...and of what only informs him, what is there still: read or settled elsewhere since, it is not told again
+            if p.get('news') and len(now := [n for n in p['news'] if railwalk.find(rows, n['key'])]) < len(p['news']): p.update(news=now, marks={n['key']: p['marks'][n['key']] for n in now}, why='')
             _came(store, x['id'], did='below'); st['focus'] = _add(store, {**p, 'was': x['id']}); return
     if what == 'd':
         p, why = {'d': x, 'drawn': _drawn(store, x)}, why or _background(store, x)
@@ -165,7 +169,7 @@ def _through(store, f, rows) -> str:
     "Did he settle the item on his table by its own card: its agent has it, or it left his inbox - '' while it is still there to move on from."
     is_open = f['tid'] and _open(store, f['tid'])
     return 'handed' if is_open and general.working(store, f['tid']) else 'gone' if not is_open and not _mine(rows, f) else ''
-_ASKING, _SAID = threading.Lock(), [None, None, {}]           # the rows last asked about and what was said: a second tab, or nothing changed, is that answer
+_SAID = {}           # a conversation -> its store, the rows last asked about and what was said: a second tab, or nothing changed, is that answer
 def _facts(r) -> dict:
     state = lanes.word((r.get('State') or {}).get('key') or r['lane'])
     return {k: v for k, v in {'ref': r.get('tid') and task_ref(r['tid']), 'section': lanes.SECTION_WORDS[lanes.level_of(r)], 'state': state, 'urgent': lanes.stamped_band(r) == lanes.URGENT['band'],
@@ -272,10 +276,11 @@ def _choose(store, llm=None) -> dict:
     mine, drawn = _has(store, st, waits, rows)
     if not mine: return {}
     what, was = _table(store, waits, mine), _so_far(store); sig = metachat.seat(), what, [k for k, *_ in mine], st['kept'], was, drawn
-    with _ASKING:
-        if _SAID[0] is not store or _SAID[1] != sig:
-            _SAID[:] = store, sig, _named(store, st, _keyed(mine, drawn), _speaks(store, f'{_now()}\n{what}\n\nYOUR CONVERSATION SO FAR:\n{was}\n\nIt is your turn to speak.', llm), llm)
-        return _SAID[2]
+    with metachat.one_at_a_time('asking'):
+        had = _SAID.get(metachat.seat())
+        if not had or had[0] is not store or had[1] != sig:
+            had = _SAID[metachat.seat()] = store, sig, _named(store, st, _keyed(mine, drawn), _speaks(store, f'{_now()}\n{what}\n\nYOUR CONVERSATION SO FAR:\n{was}\n\nIt is your turn to speak.', llm), llm)
+        return had[2]
 def _now() -> str: return f'NOW: {datetime.now():%A %Y-%m-%d %H:%M:%S}'
 def _named(store, st, mine, got, llm) -> dict:
     "The rows a model named of `mine` ((key, what it was shown, the rail's row) each), and what it says of them. Of several of more than one kind, the first."
@@ -400,11 +405,19 @@ def _afresh(store, st, waits, f, why=''):
     was = st['focus']
     if 'd' in f:
         if d := next((d for d in waits if d['id'] == f['d']['id']), None): _put(store, st, ('d', d), (), why=why or _why(store, f))
-    elif 'item' not in f: _put(store, st, ('s' if 'sweep' in f else 'n', f), ())
+    elif 'item' not in f: _put(store, st, ('s' if 'sweep' in f else 'n', f), railwalk._rows(store))
     elif mine := _mine(rows := railwalk._rows(store), f):
         new = _moved(store, mine, f); _came(store, f['id'], did='below'); _put(store, st, ('i', railwalk.as_item(store, mine)), rows, 'new' if new else '', why or ('' if new else f.get('why') or ''))          # ...what was advised before it changed is no advice on it now
     # ...what was said since it first came up is still what his next line may answer (asks)
     if st['focus'] != was: op = store.get_operation(st['focus']); store.update_operation(st['focus'], {'ParamsJson': json.dumps({**metachat._params(op), 'since': f.get('since', f.get('after') or 0)})})
+@_moving
+def again(store, st, waits):
+    "He comes back to a conversation he left: what stood before him is held against its own record as it is now - over if it was settled meanwhile, drawn again as it is if it changed."
+    f = _row(store, st['focus'])
+    if _over(store, f, waits) or 'd' in f: return
+    left = _same(store, f) if 'sweep' in f else _mine(railwalk._rows(store), f)
+    if not left and (f.get('sweep') or f.get('news') or 'item' in f): _came(store, f['id'], did='gone')
+    elif len(left) < len(f.get('sweep') or f.get('news') or ()) or 'item' in f and _moved(store, left, f): _afresh(store, st, waits, f)
 @_moving
 def show(store, st, waits, did: str, said=None):
     "Show: that very decision, over what he was on, which comes back after it."
@@ -483,7 +496,7 @@ def _reads(store, what: str, llm=None, room: int = 900) -> dict:
     from . import concierge
     def ask(stop):
         dock = metachat._dock(store); metachat._SPEAKS.set(True)
-        with metachat._TURN:
+        with metachat.one_at_a_time():
             if stop.is_set() or not (ai := concierge._brain_for(store, dock, llm, cancel=stop)): return {}
             raw = str(ai(concierge.turn_system(store, ai, dock), what, max_tokens=room) or ''); a, b = raw.find('{'), raw.rfind('}')
             if llm is None: concierge._remember_sid(store, dock, ai)
@@ -496,7 +509,7 @@ def _speaks(store, what: str, llm=None) -> dict:
     from . import concierge
     def ask(stop):
         dock = metachat._dock(store); metachat._SPEAKS.set(True)          # ...on this thread's own context (_in_time)
-        with metachat._TURN:
+        with metachat.one_at_a_time():
             if stop.is_set() or not (ai := concierge._brain_for(store, dock, llm, trace=metachat.saying(), cancel=stop)): return {}
             system = concierge.turn_system(store, ai, dock); news = concierge.turn_news(store, dock)
             hear = lambda more='': str(ai(system, f'{news}{what}{more}', max_tokens=concierge.MAX_TOKENS) or '').strip()
@@ -575,12 +588,13 @@ def _leave(store, f, done, rows) -> dict:
     return {'did': 'closed', 'keys': [mine[0]['key']]}
 
 
-def move(store, fid: str | None, done=False, said=None) -> dict:
+def move(store, fid: str | None, done=False, said=None, unseen=()) -> dict:
     """His press on the card on his table (`fid`: what his page had there; anything else by now and nothing happens): Next, or `done`, Mark done. A task is closed by that
-    press alone, never by what a model reads in it; a decision is passed by, waiting as it was. What comes next is asked for by his page (advance)."""
-    with railwalk.seated(metachat.seat()): return _move(store, fid, done, said)
+    press alone, never by what a model reads in it; a decision is passed by, waiting as it was. What comes next is asked for by his page (advance). `unseen`: the
+    lines his page held folded and he never opened - his press is no word on those, and they come up again."""
+    with railwalk.seated(metachat.seat()): return _move(store, fid, done, said, unseen)
 @_moving
-def _move(store, st, waits, fid, done, said=None):
+def _move(store, st, waits, fid, done, said=None, unseen=()):
     f = _row(store, st['focus'])
     if (f and f['id']) != fid: return {}
     _pressed(store, said)
@@ -589,7 +603,8 @@ def _move(store, st, waits, fid, done, said=None):
     if f and 'd' in f and not _over(store, f, waits): st['passed'].setdefault(f['d']['id'], 1); _came(store, fid, did='waits')
     elif f and 'sweep' in f and not f.get('came'): _keep(st, f['sweep'], f.get('word', {})); _came(store, fid, did='kept')
     elif f and 'news' in f and not f.get('came'):          # ...read as he was shown them, never one that changed since
-        same = [k for k, m in f['marks'].items() if (r := railwalk.find(rows, k)) and _mark(store, r) == m]
+        same = [k for k, m in f['marks'].items() if k not in unseen and (r := railwalk.find(rows, k)) and _mark(store, r) == m]
+        for k in unseen or (): st['seen'].pop(k, None)
         with store.one_write():
             read = railwalk.read_rows(store, rows, same, False, 'owner')
             # ...all of it or none: one left out would be off his list unread, with nothing to press

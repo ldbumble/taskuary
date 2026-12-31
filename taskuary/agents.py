@@ -2172,10 +2172,10 @@ def spawn_env(profile: dict, extra_env: dict = None) -> dict:
     return child_env({**base, **(profile.get('env') or {}), **(extra_env or {})})
 
 
-def sees_images(family: str, args, resume=None) -> bool:
+def sees_images(family: str, args) -> bool:
     """Does a one-shot run of this CLI take pictures in its input: claude printing stream-json, whose stream-json input carries image blocks,
-    and a fresh `codex exec`, which attaches files by --image (codex-cli's own --help, 2026-11-09)."""
-    if family == 'codex': return bool(args) and args[0] in ('exec', 'e') and not resume
+    and `codex exec`, a conversation it resumes too, which attaches files by --image (the --help of each, codex-cli 0.180)."""
+    if family == 'codex': return bool(args) and args[0] in ('exec', 'e')
     return family == 'claude' and ('-p' in args or '--print' in args) and 'stream-json' in args and '--input-format' not in args
 
 
@@ -2250,7 +2250,7 @@ def run_cli(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
     # A PICTURE IS SHOWN, NOT NAMED (2026-11-09): triage on claude has no tools to open a file, so a screenshot-only chat line was judged
     # blind and became its own task beside the one it was about. Claude's stream-json input takes image blocks, as the API does
     # ...and Codex's exec takes them as files: each written to a private temp file for the run and removed after it, as the devin prompt is
-    pics, pic_files = sees_images(family, args, resume) and list(images or []), []
+    pics, pic_files = sees_images(family, args) and list(images or []), []
     if pics and family == 'claude': cmd += ['--input-format', 'stream-json']
     elif pics:
         import base64, tempfile
@@ -2258,9 +2258,10 @@ def run_cli(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
             fd, f = tempfile.mkstemp(prefix='tq-pic-', suffix='.' + ct.split('/')[-1].replace('jpeg', 'jpg'))
             with os.fdopen(fd, 'wb') as fh: fh.write(base64.b64decode(b64))
             pic_files.append(f)
-        cmd += [f'--image={f}' for f in pic_files]     # `=`: --image takes a list, and a bare path after it would swallow what follows
-    # Keep exec's existing sandbox/config flags, and resume the exact thread.
-    if resume: cmd += resume_argv(profile, resume) + (['--json', '-'] if is_codex else [])
+    # Keep exec's existing sandbox/config flags, and resume the exact thread - its pictures are the resumed prompt's, so they come after it
+    if resume: cmd += resume_argv(profile, resume)
+    cmd += [f'--image={f}' for f in pic_files]     # `=`: --image takes a list, and a bare path after it would swallow what follows
+    if resume and is_codex: cmd += ['--json', '-']
     # Kimi's current CLI does not read its prompt from stdin. --prompt is print mode
     # and requires a value; keep it out of the profile shared with the interactive pane.
     if family == 'kimi': cmd += ['--prompt', prompt]
@@ -2463,15 +2464,16 @@ def run_cli(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
 
 
 # where the words for the owner stop: the machine lines a turn ends on (concierge.parse_call, parse_options, recover's PICK), a code
-# fence, a card marker, bare JSON - and a last line that may yet become one of them ("CAL" is held until it is not "CALL:")
-_MACHINE = re.compile(r'\bCALL[ \t]*:|(?:^|\n)[ \t]*(?:OPTIONS|PICK)[ \t]*:|```|<!--|(?:^|\n)[ \t]*\{', re.I)
+# fence, a card marker, bare JSON - an object or a list, a line of its own or after words - and an end that may yet become one of them ("CAL" is held until it is not "CALL:")
+_MACHINE = re.compile(r'\bCALL[ \t]*:|(?:^|\n)[ \t]*(?:OPTIONS|PICK)[ \t]*:|```|<!--|(?:^|\n)[ \t]*(?:\{|\[\s*-?\d+\s*(?:,|$))|[\[{]\s*(?:[\[{"]|$)', re.I)
+_CALLING = re.compile(r'\bC(?:A(?:LL?)?)?[ \t]*$')
 _MARKS = ('call:', 'options:', 'pick:')
 
 
 def spoken(text: str) -> str:
     """The part of a half-written answer the owner may already read."""
     s = str(text or '')
-    if (m := _MACHINE.search(s)): s = s[:m.start()]
+    if (m := _MACHINE.search(s) or _CALLING.search(s)): s = s[:m.start()]
     head, _, last = s.rpartition('\n')
     tail = last.strip().lower().replace(' ', '')
     if tail and any(k.startswith(tail) for k in _MARKS): s = head

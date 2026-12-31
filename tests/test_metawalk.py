@@ -510,7 +510,7 @@ def test_a_task_that_moved_since_he_was_shown_it_stays(jobs, monkeypatch):
 
 def test_the_list_stands_through_a_restart_and_a_visit_and_words_on_a_later_day_need_the_day(jobs, monkeypatch):
     s, c, t = jobs; sweeps(monkeypatch, [1, 2, 3], {**OLD, 3: ('later', 'Spring.', 'some day')}); go(c, 'begin'); f = on(c); assert f['sweep'][2]['until'] == ''
-    metawalk._SAID[:] = None, None, {}; metawalk._GO = threading.RLock(); funnel.invalidate(); funnel.forget_states(); go(c, 'on'); assert on(c)['id'] == f['id']
+    metawalk._SAID.clear(); metawalk._GO = threading.RLock(); funnel.invalidate(); funnel.forget_states(); go(c, 'on'); assert on(c)['id'] == f['id']
     a = email(s, c, t[6], 'gail@northwind.example', '10:00'); go(c, 'show', read(c)['decisions'][0]['id']); c.post(f'/api/reviews/{a}/decide', json={'verb': 'reject'}); go(c, 'on'); g = on(c); assert [x['tid'] for x in g['sweep']] == t[1:4]
     settles(c, g, **{f't{t[3]}': {'is': 'later'}}); assert next(r for r in read(c)['talk'] if r['id'] == g['id'])['came']['each'][str(t[3])] == {'did': 'kept', 'why': 'no day was given'}
 
@@ -987,3 +987,18 @@ def test_what_was_advised_before_it_changed_is_not_said_of_it_now(w):
     metawalk.bring_up(s, tid=tid); same = on(c); assert same['id'] != first['id'] and 'I would close it.' in same['why']
     mail(s, 'Site map', 'c-map', tid, when='2026-12-27 09:00:00', body='Please keep it open.'); funnel.invalidate()
     metawalk.bring_up(s, tid=tid); now = on(c); assert now['id'] != same['id'] and now['note'] == 'new' and not now.get('why')
+
+
+# ── what the review of 2026-12-30 left open ───────────────────────────────────
+def test_next_reads_the_lines_he_was_shown_and_brings_the_folded_ones_up_again(w, monkeypatch):
+    s, c = w; over(monkeypatch)
+    for n in ('The lift is fixed', 'The office is closed', 'New badges'): notice(s, n, n)
+    go(c, 'begin'); f = on(c); hid = [x['key'] for x in f['news'] if x['title'] == 'New badges']; assert len(f['news']) == 3 and hid
+    go(c, 'move', f['id'], unseen=hid); assert len(next(r for r in read(c)['talk'] if r['id'] == f['id'])['came']['keys']) == 2
+    walkworld.reconcile(s); go(c, 'on'); g = on(c); assert [x['title'] for x in g.get('news') or [g['item']]] == ['New badges']
+def test_back_from_the_phone_the_tab_shows_what_stands_as_it_is_now(w, monkeypatch):
+    from taskuary import remote_assistant as ra
+    s, c = w; over(monkeypatch); t = task(s, 'Order a scanner'); walkworld.reconcile(s); go(c, 'begin'); f = on(c); assert f['item']['tid'] == t
+    monkeypatch.setattr(ra, 'connector_for_chat', lambda *a, **k: {'ConnectorId': 1, 'Type': 'whatsapp', 'Active': 1}); monkeypatch.setattr(ra, 'send', lambda *a, **k: None); ra.speaks_here(s, 'whatsapp', '1555@s.whatsapp.net', 1)
+    concierge.close_task(s, t, 'owner'); walkworld.reconcile(s); assert c.post('/api/concierge/handoff/end', json={}).status_code == 200
+    assert next(r for r in read(c)['talk'] if r['id'] == f['id'])['came']['did'] == 'gone' and not read(c)['walk']['focus']

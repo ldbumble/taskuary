@@ -4,12 +4,12 @@ from unittest import mock
 
 import pytest
 
-from taskuary import concierge, metachat, railwalk, remote_assistant as ra
+from taskuary import concierge, metachat, metawalk, railwalk, remote_assistant as ra
 import walkworld
 from test_metachat import email, read, task, w   # noqa: F401
 from test_metawalk import brings, notice, pressed, shown
 from test_walk_table import world   # noqa: F401
-CHAT = '15550100@s.whatsapp.net'
+CHAT = '15550100@s.whatsapp.net'; SEAT = f'whatsapp:{CHAT}'
 
 
 @pytest.fixture
@@ -17,7 +17,7 @@ def phone(w, monkeypatch):
     s, c = w; sent = []
     con = {'ConnectorId': 1, 'Type': 'whatsapp', 'Active': 1}
     monkeypatch.setattr(ra, 'connector_for_chat', lambda *a, **k: con); monkeypatch.setattr(ra, 'doorway', lambda *a: con); monkeypatch.setattr(ra, 'chat_of', lambda *a: CHAT)
-    def send(store, channel, chat, text, *a, **k): sent.append(text)
+    def send(store, channel, chat, text, *a, **k): sent.append(text); ra._SAID.n = getattr(ra._SAID, 'n', 0) + 1
     monkeypatch.setattr(ra, 'send', send); monkeypatch.setattr(concierge, 'pick', lambda *a: 'cli:x'); monkeypatch.setattr(concierge, 'waits', lambda *a: None)
     def says(text, ai=None, **k):
         if ai: monkeypatch.setattr(concierge, 'brain', lambda *a, **kw: ai)
@@ -102,3 +102,118 @@ def test_a_card_opened_beside_it_moves_nothing_else_off_the_table(phone):
     with railwalk.seated(f'whatsapp:{CHAT}'): at = metawalk.state(s)['focus']
     _presses(s, r, lambda *x, **k: 'More.')
     with railwalk.seated(f'whatsapp:{CHAT}'): assert at and metawalk.state(s)['focus'] == at
+
+
+# ── the open findings of the review ───────────────────────────────────────────
+def _acts(s, act, ai=None, item=None):
+    "One of his picks, run as the chat's worker runs it."
+    with pytest.MonkeyPatch.context() as m, railwalk.seated(SEAT), concierge.delivering(concierge.PHONE):
+        m.setattr(concierge, 'brain', lambda *a, **k: ai or (lambda *a, **k: '')); return ra.run_act(s, act, item)
+def _table(s):
+    with railwalk.seated(SEAT): st = metawalk.state(s); return metawalk._row(s, st['focus'])
+def _fails(monkeypatch): monkeypatch.setattr(metawalk, 'advance', mock.Mock(side_effect=RuntimeError('the store is busy')))
+def _unread(s, *titles): return {r['title'] for r in railwalk._rows(s)} >= set(titles)
+def _news(s, says, *titles):
+    for i, t in enumerate(titles): notice(s, t, f'n{i}')
+    walkworld.reconcile(s); out = says('what is new?', lambda system, user, *x, **k: brings([r['row'] for r in shown(user) if r['title'] in titles], 'Only to know.')); assert _table(s)['news']; return out
+
+
+@pytest.mark.parametrize('road', ['settle', 'close', 'next'])
+def test_what_a_pick_did_is_said_when_what_comes_after_it_fails(phone, monkeypatch, road):
+    s, c, sent, says = phone; a, b = task(s, 'Order a scanner'), task(s, 'Book the van'); walkworld.reconcile(s)
+    if road == 'next': _news(s, says, 'The lift is fixed', 'The office is closed'); act = {'t': 'next'}
+    else: act = {'t': 'close', 'tid': a}
+    if road == 'settle':
+        with railwalk.seated(SEAT):
+            old = [{'tid': t, 'title': 'x', 'key': f'task:{t}', 'mark': [], 'stands': metawalk._stands(s, t), 'heard': metawalk._heard(s, t), 'is': 'over', 'why': 'done'} for t in (a, b)]
+            st = metawalk.state(s); st.update(on=True, focus=metawalk._add(s, {'sweep': old})); metawalk._save(s, st); act = {'t': 'meta_settle', 'id': st['focus'], 'word': {str(t): {'is': 'over'} for t in (a, b)}}
+    _fails(monkeypatch); out = _acts(s, act)
+    if road == 'next': assert not _unread(s, 'The lift is fixed'), 'they were read'
+    else: assert s.get_task(a)['Status'] == 'done' and ('Done.' in out or 'closed' in out)
+    assert 'Nothing moved' not in out and 'Not done' not in out and '1 · ' in out
+
+
+def test_a_pick_about_one_thing_marks_nothing_else_read_and_next_comes_back_to_it(phone):
+    s, c, sent, says = phone; a = task(s, 'Order a scanner'); _news(s, says, 'The lift is fixed', 'The office is closed'); was = _table(s)['id']
+    out = _acts(s, {'t': 'close', 'tid': a}); assert s.get_task(a)['Status'] == 'done' and 'closed' in out and _unread(s, 'The lift is fixed', 'The office is closed') and _table(s)['id'] == was
+    back = next(x for x in (ra._ACTS.rows or {}).values() if x['t'] == 'next'); out = _acts(s, back); assert 'The lift is fixed' in out and _unread(s, 'The lift is fixed', 'The office is closed')
+    _acts(s, {'t': 'next'}); assert not _unread(s, 'The lift is fixed') and not _unread(s, 'The office is closed')
+def test_every_mail_a_line_stands_for_is_named_before_next_reads_it(phone):
+    s, c, sent, says = phone; notice(s, 'Rota for May', 't1'); notice(s, 'Rota for May, corrected', 't1'); notice(s, 'The lift is fixed', 'n1'); walkworld.reconcile(s)
+    folded = [r for r in railwalk._rows(s) if r.get('thread')]; assert len(folded) == 1 and len(folded[0]['thread_items']) == 1
+    out = says('what is new?', lambda system, user, *x, **k: brings([r['row'] for r in shown(user) if r.get('section') == 'FYI'], 'Only to know.')); assert '· Rota for May' in out and '\n   Paula Vance: Rota for May' in out and 'The lift is fixed' in out
+
+
+def test_an_answer_with_nothing_in_it_is_said_as_that_and_never_as_an_all_clear(phone, monkeypatch):
+    s, c, sent, says = phone; monkeypatch.setattr(concierge, 'say', lambda *a, **k: {'say': ''})
+    out = says('what is left?', lambda *x, **k: ''); assert 'Nothing else needs you' not in out and ra.EMPTY_ANSWER in out
+def test_nothing_new_is_said_apart_from_nothing_left(phone, monkeypatch):
+    s, c, sent, says = phone; t = task(s, 'Order a scanner'); walkworld.reconcile(s); none = lambda *x, **k: ''
+    _acts(s, {'t': 'next'}, none); out = _acts(s, {'t': 'next'}, none); assert 'Nothing else needs you' not in out and 'still in your inbox' in out, out
+    concierge.close_task(s, t, 'owner'); walkworld.reconcile(s); assert 'Nothing else needs you right now.' in _acts(s, {'t': 'next'}, none)
+
+
+def _hears(s, text, mid, ai, monkeypatch, **kw):
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: ai); monkeypatch.setattr('taskuary.messengers.react', lambda *a, **k: None); ra._locked_respond(s, 'whatsapp', CHAT, text, 1, mid, **kw)
+def _lines(s): return s._rows("SELECT * FROM operation WHERE TargetKind LIKE 'metachat.line%'")
+def test_a_line_cut_by_a_restart_is_read_again_as_that_same_line_and_answered_once(phone, monkeypatch):
+    s, c, sent, says = phone; died = []
+    def cut(*x, **k): died.append((s.get_setting(ra.OWED_KEY), [dict(r) for r in _lines(s)])); return 'It never went out.'
+    _hears(s, 'what is left?', 'm1', cut, monkeypatch); owed, (line,) = died[0]
+    s._exec("UPDATE operation SET Status='running' WHERE OpId=?", (line['OpId'],)); s.set_setting(ra.OWED_KEY, owed, 't'); sent.clear()
+    monkeypatch.setattr(metachat, '_BOOT', 'next'); monkeypatch.setattr(ra, 'STARTED', ra.STARTED + 60); ra._ANSWERED.clear(); heard = []
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda *x, **kw: heard.append(1) or 'Only the badges.'); ra.flush_owed(s); _wait(lambda: not ra.ledger(s, ra.OWED_KEY))
+    assert len(heard) == 1 and len(sent) == 1 and 'Only the badges.' in sent[0] and [r['OpId'] for r in _lines(s)] == [line['OpId']] and len([m for m in s._rows('SELECT Body FROM comment') if m['Body'] == 'what is left?']) == 1
+def test_an_answer_written_before_the_restart_is_sent_as_it_was_and_no_model_is_asked(phone, monkeypatch):
+    s, c, sent, says = phone; held = []
+    real = ra.send; monkeypatch.setattr(ra, 'send', lambda st, ch, chat, text, *a, **k: held.append(s.get_setting(ra.OWED_KEY)) or real(st, ch, chat, text))
+    _hears(s, 'what is left?', 'm1', lambda *x, **k: 'Only the badges.', monkeypatch); s.set_setting(ra.OWED_KEY, held[0], 't'); sent.clear()
+    monkeypatch.setattr(metachat, '_BOOT', 'next'); monkeypatch.setattr(ra, 'STARTED', ra.STARTED + 60); ra._ANSWERED.clear(); monkeypatch.setattr(concierge, 'brain', mock.Mock(side_effect=AssertionError('it is answered')))
+    ra.flush_owed(s); _wait(lambda: not ra.ledger(s, ra.OWED_KEY)); assert len(sent) == 1 and 'Only the badges.' in sent[0]
+    # ...and the bridge handing that message over again, after one more restart, brings nothing
+    ra._ANSWERED.clear(); monkeypatch.setattr(ra, 'enabled', lambda *a: True); monkeypatch.setattr(ra, '_locked_respond', mock.Mock(side_effect=AssertionError('answered already')))
+    monkeypatch.setattr(ra.threading, 'Thread', mock.Mock(side_effect=AssertionError('answered already'))); assert ra.intercept(s, 'whatsapp', CHAT, 'what is left?', from_me=True, message_id='m1') and len(sent) == 1
+def _wait(f):
+    import time
+    end = time.time() + 10
+    while time.time() < end and not f(): time.sleep(.01)
+    assert f()
+
+
+def _resumed(s, sent, monkeypatch): monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda *x, **kw: ''); ra.start_handoff(s, 'whatsapp', mode='resume'); return sent[-1]
+def test_resume_shows_no_task_closed_elsewhere_and_no_news_read_there(phone, monkeypatch):
+    s, c, sent, says = phone; t = task(s, 'Order a scanner'); walkworld.reconcile(s); says('start', lambda system, user, *x, **k: brings(of(user, 'Order a scanner'), 'The scanner is still to order.')); assert _table(s)['tid'] == t
+    concierge.close_task(s, t, 'owner'); walkworld.reconcile(s); assert 'The scanner is still to order.' not in _resumed(s, sent, monkeypatch)
+    _news(s, says, 'The lift is fixed', 'The office is closed', 'New badges'); railwalk.read_rows(s, rows := railwalk._rows(s), [r['key'] for r in rows if r['title'] == 'The lift is fixed'], False, 'owner'); walkworld.reconcile(s)
+    out = _resumed(s, sent, monkeypatch); assert 'The office is closed' in out and 'New badges' in out and 'The lift is fixed' not in out
+def test_resume_lists_only_the_old_tasks_nothing_was_done_on_since(phone, monkeypatch):
+    s, c, sent, says = phone; ts = [task(s, x) for x in ('Order a scanner', 'Book the van', 'Renew the lease')]; walkworld.reconcile(s)
+    with railwalk.seated(SEAT):
+        old = [{'tid': t, 'title': s.get_task(t)['Title'], 'key': f'task:{t}', 'mark': [], 'stands': metawalk._stands(s, t), 'heard': metawalk._heard(s, t), 'is': 'over', 'why': 'done'} for t in ts]
+        st = metawalk.state(s); st.update(on=True, focus=metawalk._add(s, {'sweep': old})); metawalk._save(s, st)
+    concierge.close_task(s, ts[0], 'owner'); out = _resumed(s, sent, monkeypatch); assert 'Book the van' in out and 'Renew the lease' in out and 'Order a scanner' not in out
+
+
+def test_what_is_no_answer_here_leaves_the_conversation_where_it_is(phone, monkeypatch):
+    s, c, sent, says = phone; task(s, 'Offsite agenda'); no = mock.Mock(side_effect=AssertionError('nothing to read')); ra.keep_offered(s, 'whatsapp', CHAT, ['Next', 'Everything else'], {'Next': {'t': 'next'}})
+    monkeypatch.setattr(ra, 'run_act', no); at = lambda: c.get('/api/metachat').json()['elsewhere']
+    out = says('7', no); assert 'pick 1 to 2' in out and at() is None; out = says('1', no, images=['/tmp/a.png']); assert 'takes no file' in out and at() is None
+    monkeypatch.setattr(ra, 'run_act', lambda *a, **k: 'Next up.'); says('1'); assert at()['label'] == 'WhatsApp'
+    ra.keep_offered(s, 'whatsapp', CHAT, ['Next'], {'Next': {'t': 'next'}}); assert 'Fourteen days, then.' in says('14', lambda *x, **k: 'Fourteen days, then.'), 'where he talks, a number is a word like any other'
+
+
+def test_a_summary_comes_whole(phone):
+    from taskuary import chatformat
+    s, c, sent, says = phone; long = 'The lift on the third floor is back in service after the part arrived, and the contractor asks that nobody uses the goods lift until Friday, when the second inspection is due at nine. Ends here.'
+    row = lambda n: {'key': f'msg:{n}', 'title': f'Notice {n}', 'summary': long}
+    with railwalk.seated(SEAT), concierge.delivering(concierge.PHONE): out = ra._brought(s, {'id': 'x', 'news': [row(1), row(2)]})
+    assert len(long) > 140 and out.count(long) == 2; parts = chatformat.split('\n'.join(f'{n} {long}' for n in range(60)), chatformat.HARD); assert len(parts) > 1 and all(p.endswith('Ends here.') for p in parts)
+
+
+def test_a_turn_in_one_conversation_waits_for_none_in_another(phone, monkeypatch):
+    import threading
+    s, c, sent, says = phone; task(s, 'Offsite agenda'); go, on, out = threading.Event(), threading.Event(), []
+    def slow(*x, **k): on.set(); go.wait(20); return 'On the tab.'
+    tab = threading.Thread(target=lambda: metachat.turn(s, 'l1', 'What is left?', llm=slow), daemon=True); tab.start(); assert on.wait(10)
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda *x, **kw: 'On the phone.')
+    chat = threading.Thread(target=lambda: out.append(says('what is left?')), daemon=True); chat.start(); chat.join(8); go.set(); tab.join(10); assert out and 'On the phone.' in out[0]

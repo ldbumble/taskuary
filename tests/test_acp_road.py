@@ -1824,7 +1824,10 @@ def test_its_words_are_heard_as_they_are_written():
 def test_it_has_no_shell_and_half_a_call_is_never_shown():
     with mock.patch.object(agents, '_resolve_cmd', return_value=[FAKE[0]]): cfg = json.loads(agents.acp_launch(profile(**BARE))['env']['CODEX_CONFIG'])
     assert cfg['features.shell_tool'] is False and cfg['features.unified_exec'] is False
-    assert agents.spoken('Gail first. CALL: {"kind": "ne') == 'Gail first.' and agents.spoken('Call her at noon.') == 'Call her at noon.'
+    whole = 'Gail first. CALL: {"kind": "next", "params": {"rows": [1, 2]}}'; assert {agents.spoken(whole[:n]) for n in range(len('Gail first.'), len(whole))} == {'Gail first.'}
+    for data in ('[{"kind": "next"}]', '["a", "b"]', '[1, 2]', '{"rows": [1]}'): assert {agents.spoken(f'Gail first.\n{data[:n]}') for n in range(1, len(data))} == {'Gail first.'}, data
+    assert agents.spoken('Gail first. [{"kind"') == 'Gail first.' and agents.spoken('Two wait:\n[Venue](#task=2) and [1] the rota') == 'Two wait:\n[Venue](#task=2) and [1] the rota'
+    assert agents.spoken('Call her at noon.') == 'Call her at noon.'
 def test_a_picture_goes_by_the_command_line_which_can_show_it():
     with mock.patch.object(agents, 'run_acp', side_effect=AssertionError('no picture goes there')), mock.patch.object(agents, '_resolve_cmd', side_effect=FileNotFoundError('codex')):
         with pytest.raises(FileNotFoundError): agents.run_cli(profile(**BARE), 'go', lambda *a: None, images=[('image/png', 'aGk=')])

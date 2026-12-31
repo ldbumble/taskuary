@@ -99,6 +99,9 @@ export function laid(talk = []) {
   }
   return out;
 }
+// WHAT IT SAYS AS IT IS WRITTEN (live.WORDS: {line, text}) stands in the turn of the line, or the press (`step`), it answers - and in no other
+export const heard = (items, words, step) => { const at = words && (words.line === step?.line_id ? "step" : `t:${words.line}:0`);
+  return words ? items.map((x) => (x.id === at && x.kind === "turn" && x.state !== "done" && !x.steps.length ? { ...x, state: "working", steps: [{ k: "said", id: "saying", text: words.text }] } : x)) : items; };
 export const titleOf = (r) => r.d?.title || r.item?.title || (r.sweep ? `${r.sweep.length} tasks open for a while` : `${r.news?.length || 0} things to know`);
 // WHAT HIS MOVING ON DID to a thing shown (metawalk._leave), said once under it
 export const cameOf = (r) => { const { did, why = "", undone } = r.came || {}; if (undone) return "It is back.";

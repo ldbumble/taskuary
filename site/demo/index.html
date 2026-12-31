@@ -1,21 +1,22 @@
 <!doctype html>
 <html lang="en">
   <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Taskuary demo | Explore sample AI agent workflows</title>
     <link rel="canonical" href="https://taskuary.com/demo/">
-    <meta name="description" content="Explore a sample Taskuary workspace. Follow an email-triggered task, read agent research and reports, and see how drafts and proposed changes are reviewed.">
+    <meta name="description" content="Follow five Taskuary workflows from the original request through the agent’s work to a finished report, plan or email draft.">
     <meta property="og:type" content="website">
-    <meta property="og:title" content="Taskuary interactive demo · Explore real agent workflows">
-    <meta property="og:description" content="Explore a sample Taskuary workspace. Follow an email-triggered task, read agent research and reports, and see how drafts and proposed changes are reviewed.">
+    <meta property="og:title" content="Taskuary demo | Explore sample AI agent workflows">
+    <meta property="og:description" content="Follow five Taskuary workflows from the original request through the agent’s work to a finished report, plan or email draft.">
     <meta property="og:url" content="https://taskuary.com/demo/">
     <meta property="og:image" content="https://taskuary.com/og.png">
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Taskuary interactive demo · Explore real agent workflows">
-    <meta name="twitter:description" content="Explore a sample Taskuary workspace. Follow an email-triggered task, read agent research and reports, and see how drafts and proposed changes are reviewed.">
+    <meta name="twitter:title" content="Taskuary demo | Explore sample AI agent workflows">
+    <meta name="twitter:description" content="Follow five Taskuary workflows from the original request through the agent’s work to a finished report, plan or email draft.">
     <meta name="twitter:image" content="https://taskuary.com/og.png">
-
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Taskuary interactive demo · Explore real agent workflows</title>
+    <link rel="stylesheet" href="/demo/workflows.css">
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Taskuary demo","url":"https://taskuary.com/demo/","description":"Follow five Taskuary workflows from the original request through the agent’s work to a finished report, plan or email draft.","applicationCategory":"BusinessApplication","offers":{"@type":"Offer","price":0,"priceCurrency":"USD"}}</script>
     <script id="tq-theme-init">
       (() => {
         let choice;
@@ -37,33 +38,101 @@
       @keyframes tq-up { from { opacity: 0 } }
       #root { animation: tq-up 1ms 1.5s backwards; }
     </style>
-    <script type="module" crossorigin src="./assets/index-BTPCnCMp.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DrY4qLSi.css">
+    <script type="module" crossorigin src="./assets/index-e0koZ91_.js"></script>
   </head>
   <body>
-    <noscript><main>
-          <h1>Explore the Taskuary demo</h1>
-          <p>Step into a sample workspace where email and other incoming work can start a task. Open a case study to see the original request, the agent’s work, and the finished answer or draft waiting for review.</p>
-          <p>Enable JavaScript to open the workspace, or read the <a href="/docs/tour">Taskuary walkthrough</a>.</p>
-        </main></noscript>
-
-    <div id="root"></div>
-    <!-- THE FIRST SCREEN'S READS, ASKED FOR AT ONCE (the frozen-copy start, 2026-12-09, the rail; the rest of them, 2026-12-25): they waited for
-         the bundle to load and run. On their way while it loads, each is the answer the page's own first read finds (readAhead.js, api.js) -
-         so it is asked in that read's own words, and answers as axios does: the text, its status, its stamp -->
-    <script>
-      try {
-        const t = localStorage.getItem("taskuary_token");
-        if (t) {
-          window.__tqEarly = {};
-          const quiet = (p) => { p.catch(() => {}); return p; };     // ...one that fails before the bundle has it is the page's to ask again, not an error of its own
-          for (const url of ["/api/funnel/pile?fyi=50", "/api/concierge", "/api/setup/first-run", "/api/calendar/today", "/api/capabilities", "/api/agents", "/api/settings", "/api/sources", "/api/setup", "/api/whoami", "/api/ingest/status", "/api/since?live=true"])
-            window.__tqEarly[url] = quiet(fetch(url, { headers: { "X-Taskuary-Token": t }, signal: AbortSignal.timeout(15000) }).then(async (r) => {
-              if (!r.ok) throw new Error(r.status);
-              return { data: await r.text(), status: r.status, statusText: r.statusText, headers: Object.fromEntries(r.headers), config: {}, request: null };
-            }));
-        }
-      } catch { /* storage disabled: the page reads as ever */ }
-    </script>
+    <div id="root" class="demo-workspace"></div>
+<div class="demo-reader">
+  <header class="demo-site-header">
+  <nav aria-label="Taskuary site">
+    <a href="/" class="demo-brand"><img src="/icon.png" width="26" height="26" alt="">Taskuary</a>
+    <div class="demo-nav-links"><a href="/email/">Signatures</a><a href="/docs/">Docs</a><a class="demo-download" href="https://github.com/ldbumble/taskuary/releases/latest/download/TaskuarySetup.exe">Download</a></div>
+  </nav>
+</header>
+  <main class="demo-reading" id="demo-workflows">
+    <h1>Explore the Taskuary demo</h1>
+    <p class="demo-lead">Read the original request, follow the agent’s steps, and see the finished work in a sample workspace.</p>
+    <a class="demo-action" href="?view=workspace">Try the interactive workspace</a>
+    <nav aria-label="Sample workflows" class="demo-index">
+      <ul><li><a href="/demo/workflows/agent-trends-forecast/">Forecast 2026 Agent Trends and Opportunities</a></li><li><a href="/demo/workflows/grid-batteries-email-brief/">Brief the Rise of U.S. Grid Batteries</a></li><li><a href="/demo/workflows/global-temperature-chart/">Chart 25 Years of Global Temperatures</a></li><li><a href="/demo/workflows/read-only-mcp-pilot/">Design a Read-Only MCP Pilot</a></li><li><a href="/demo/workflows/node-upgrade-plan/">Plan a Node.js 20 to 24 Upgrade</a></li></ul>
+    </nav>
+    <article id="task=801" data-demo-task="801">
+      <h2>Forecast 2026 Agent Trends and Opportunities</h2>
+      <p class="demo-summary">A sourced forecast, a ranked set of pilots, and a way to measure them.</p>
+      <h3>Original request</h3>
+  <blockquote><p>Prepare an early-2026 outlook for a small product team. Compare multi-agent research, longer coding runs, and tool integration. Show what the evidence supports and what is still a forecast.</p></blockquote>
+  <h3>Agent steps</h3>
+  <ol><li>Find primary sources on parallel research, longer coding runs and standard tool access.</li><li>Challenge the forecast with conflicting-source and ambiguous-request scenarios.</li><li>Rank the pilots and define a measurable stop rule for the first one.</li></ol>
+  <h3>Finished output</h3>
+  <div class="demo-output"><p><strong>Week 1:</strong> select ten real briefs with a known owner. Have a reviewer write or score the baseline before seeing the agent&#39;s answer. For each run, keep the prompt, links and working draft together so someone else can check the work.</p>
+<p><strong>Week 2:</strong> score the two versions on material claims verified, reviewer minutes and corrections needed. Bring the three hardest cases to the decision meeting. Expand the trial if reviewers save time and the citation threshold holds. If the source check fails, document which claims were missed and rerun those cases after changing the instructions.</p>
+<p><strong>Decision to record:</strong> expand, revise the workflow, or stop. Keep the baseline and both versions of the briefs attached to that decision.</p>
+</div>
+      <footer><a href="/demo/workflows/agent-trends-forecast/">Open workflow page</a><a href="?view=workspace#task=801">Try this task</a></footer>
+    </article>
+<article id="task=805" data-demo-task="805">
+      <h2>Brief the Rise of U.S. Grid Batteries</h2>
+      <p class="demo-summary">An incoming email becomes a sourced briefing, a chart and a reply ready for review.</p>
+      <h3>Original request</h3>
+  <p><strong>Can you check the battery figures for the grid briefing?</strong></p><blockquote><p>Hi Dana, I’m updating the grid storage slide before our planning review. Can you use EIA to check what the U.S. had at the end of 2025 and how much came online in the first half of 2026? I’d like one chart and a plain-English caption. Please flag anything that’s still a projection. Thanks, Maya</p></blockquote>
+  <h3>Agent steps</h3>
+  <ol><li>Read the incoming briefing request and check the figures against EIA’s generator inventory.</li><li>Calculate the increase and separate operating capacity from planned projects.</li><li>Build a briefing chart and draft a reply on the original thread for review.</li></ol>
+  <h3>Finished draft</h3>
+  <div class="demo-output"><p>Hi Maya,</p>
+<p>EIA reports 43.6 GW of operating utility-scale battery power capacity at the end of 2025 and 8.3 GW of additions through June 2026. That brings the total to roughly 52 GW, with additions equal to about 19% of the starting fleet.</p>
+<p>For the slide, label the units GW of nameplate power capacity. GWh would measure the energy the fleet can store. I’d leave planned additions out of the operating-capacity bar and mention them separately if needed.</p>
+<p>Source: https://www.eia.gov/todayinenergy/detail.php?id=67925</p>
+<p>Dana</p></div><figure class="demo-chart">
+    <table><caption>From 43.6 GW to nearly 52 GW</caption>
+      <thead><tr><th scope="col">Period</th><th scope="col">Fleet</th><th scope="col">Power (GW)</th></tr></thead>
+      <tbody><tr><td>Dec 2025</td><td>Existing fleet</td><td>43.6</td></tr><tr><td>Jun 2026</td><td>Existing fleet</td><td>43.6</td></tr><tr><td>Jun 2026</td><td>2026 additions</td><td>8.3</td></tr></tbody>
+    </table>
+    <figcaption><p><strong>Caption:</strong> The U.S. entered 2026 with 43.6 GW of utility-scale battery capacity. Operators added another 8.3 GW in the first half of the year. GW measures how much power the batteries can deliver at once. To compare how long they can deliver it, look for energy capacity in GWh.</p>
+</figcaption>
+  </figure>
+      <footer><a href="/demo/workflows/grid-batteries-email-brief/">Open workflow page</a><a href="?view=workspace#task=805">Try this task</a></footer>
+    </article>
+<article id="task=802" data-demo-task="802">
+      <h2>Chart 25 Years of Global Temperatures</h2>
+      <p class="demo-summary">A NASA data story that shows what one cooler year means in the context of a longer record.</p>
+      <h3>Original request</h3>
+  <blockquote><p>Use NASA GISTEMP to chart annual global surface temperature from 2001 to 2025. Label the reference period and highlight the record year.</p></blockquote>
+  <h3>Agent steps</h3>
+  <ol><li>Read the annual NASA GISTEMP figures and use the 1951–1980 baseline.</li><li>Plot the full series and mark the record year.</li><li>Compare the first and last five years to put the final year in context.</li></ol>
+  <h3>Finished output</h3>
+  <div class="demo-output"><p><strong>Caption:</strong> Global temperatures in 2025 fell 0.10°C from the 2024 record in NASA&#39;s GISTEMP series, yet were still 1.18°C above the 1951–1980 average. NASA said 2025 and 2023 were effectively tied within measurement uncertainty.</p>
+<p><a href="https://www.nasa.gov/news-release/nasa-releases-global-temperature-data/">NASA&#39;s 2025 release and uncertainty discussion</a>. The chart uses the published table snapshot, whose annual values can be revised.</p>
+</div>
+      <footer><a href="/demo/workflows/global-temperature-chart/">Open workflow page</a><a href="?view=workspace#task=802">Try this task</a></footer>
+    </article>
+<article id="task=803" data-demo-task="803">
+      <h2>Design a Read-Only MCP Pilot</h2>
+      <p class="demo-summary">Turn the public protocol spec into an integration map and a release checklist.</p>
+      <h3>Original request</h3>
+  <blockquote><p>Design a pilot that lets an assistant find and summarize help-center articles through MCP. Show the path from question to cited answer and where access is checked.</p></blockquote>
+  <h3>Agent steps</h3>
+  <ol><li>Map the path from a question to an answer with sources.</li><li>Decide where search and direct reads must enforce the caller’s permissions.</li><li>Write an engineering handoff with acceptance checks for allowed, restricted and missing results.</li></ol>
+  <h3>Finished output</h3>
+  <div class="demo-output"><p><strong>Handoff:</strong> implement two tools, <code>search_articles</code> and <code>get_article</code>, with read-only access. Keep authorization at the server boundary and return article IDs and URLs with the results.</p>
+<p>The plan and sources are saved in this task. Implementation and verification are the next steps.</p>
+</div>
+      <footer><a href="/demo/workflows/read-only-mcp-pilot/">Open workflow page</a><a href="?view=workspace#task=803">Try this task</a></footer>
+    </article>
+<article id="task=806" data-demo-task="806">
+      <h2>Plan a Node.js 20 to 24 Upgrade</h2>
+      <p class="demo-summary">Pick an upgrade target from the release calendar and leave a rollout the team can use.</p>
+      <h3>Original request</h3>
+  <blockquote><p>Our service is still on Node.js 20. Based on the published support calendar, pick an upgrade target for a team that values a conservative rollout.</p></blockquote>
+  <h3>Agent steps</h3>
+  <ol><li>Compare supported Node release lines and select an upgrade target.</li><li>Identify what to check first if the migration fails.</li><li>Set rollout gates for CI, staging and canary and define when to roll back.</li></ol>
+  <h3>Finished output</h3>
+  <div class="demo-output"><p><strong>Start in CI.</strong> Pin an exact Node 24 release, reinstall dependencies, and run the existing test suite and production build. Then run a staging smoke test for startup, database access, and the critical request path. Keep the previous deployment artifact ready for rollback while validating the canary.</p>
+<p>Expand only once startup, errors, and latency meet the service&#39;s existing thresholds. If any threshold fails, restore the prior build and record the failing check before another attempt. The rollout is a plan for the next engineer.</p>
+</div>
+      <footer><a href="/demo/workflows/node-upgrade-plan/">Open workflow page</a><a href="?view=workspace#task=806">Try this task</a></footer>
+    </article>
+    <footer><a href="https://github.com/ldbumble/taskuary/releases/latest/download/TaskuarySetup.exe">Download Taskuary</a></footer>
+  </main>
+</div>
   </body>
 </html>

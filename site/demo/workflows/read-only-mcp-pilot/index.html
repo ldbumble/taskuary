@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Design a Read-Only MCP Pilot | Taskuary demo</title>
+    <link rel="canonical" href="https://taskuary.com/demo/workflows/read-only-mcp-pilot/">
+    <meta name="description" content="Turn the public protocol spec into an integration map and a release checklist.">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Design a Read-Only MCP Pilot | Taskuary demo">
+    <meta property="og:description" content="Turn the public protocol spec into an integration map and a release checklist.">
+    <meta property="og:url" content="https://taskuary.com/demo/workflows/read-only-mcp-pilot/">
+    <meta property="og:image" content="https://taskuary.com/og.png">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Design a Read-Only MCP Pilot | Taskuary demo">
+    <meta name="twitter:description" content="Turn the public protocol spec into an integration map and a release checklist.">
+    <meta name="twitter:image" content="https://taskuary.com/og.png">
+    <link rel="stylesheet" href="/demo/workflows.css">
+</head>
+<body>
+  <div class="demo-reader">
+    <header class="demo-site-header">
+  <nav aria-label="Taskuary site">
+    <a href="/" class="demo-brand"><img src="/icon.png" width="26" height="26" alt="">Taskuary</a>
+    <div class="demo-nav-links"><a href="/email/">Signatures</a><a href="/docs/">Docs</a><a class="demo-download" href="https://github.com/ldbumble/taskuary/releases/latest/download/TaskuarySetup.exe">Download</a></div>
+  </nav>
+</header>
+    <main class="demo-reading">
+      <a class="demo-action" href="/demo/#demo-workflows">All demo workflows</a>
+      <h1>Design a Read-Only MCP Pilot</h1>
+      <p class="demo-lead">Turn the public protocol spec into an integration map and a release checklist.</p>
+      <h2>Original request</h2>
+  <blockquote><p>Design a pilot that lets an assistant find and summarize help-center articles through MCP. Show the path from question to cited answer and where access is checked.</p></blockquote>
+  <h2>Agent steps</h2>
+  <ol><li>Map the path from a question to an answer with sources.</li><li>Decide where search and direct reads must enforce the caller’s permissions.</li><li>Write an engineering handoff with acceptance checks for allowed, restricted and missing results.</li></ol>
+  <h2>Finished output</h2>
+  <div class="demo-output"><p><strong>Handoff:</strong> implement two tools, <code>search_articles</code> and <code>get_article</code>, with read-only access. Keep authorization at the server boundary and return article IDs and URLs with the results.</p>
+<p>The plan and sources are saved in this task. Implementation and verification are the next steps.</p>
+</div>
+      <footer><a href="/demo/?view=workspace#task=803">Try it in the workspace</a><a href="https://github.com/ldbumble/taskuary/releases/latest/download/TaskuarySetup.exe">Download Taskuary</a></footer>
+    </main>
+  </div>
+</body>
+</html>

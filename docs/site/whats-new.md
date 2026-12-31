@@ -2,6 +2,11 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.61 - 2026-12-31
+
+- "Is this you?" fills in how he signs first, and counts what it reads in one line
+- Set up with AI on a connection's card is a task like any other
+
 ## 0.5.1.60 - 2026-12-31
 
 - A held gh, cloud or database line waits at its card, as a held git push does

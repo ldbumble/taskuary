@@ -44,6 +44,26 @@ class ChooseAiTests(unittest.TestCase):
         self.assertNotIn('below', out['why'], 'the cards are above the line that names them')
         self.assertEqual(self.s.get_setting('triage_ai') or '', '', 'a brain that does not answer is never made the brain')
 
+    def test_a_new_setup_stays_on_the_ai_step_until_that_ai_passed_its_test(self):
+        '''A new machine, 2026-12-30: a set-up left half way weeks before still had its pick, and the next install opened past the AI step.'''
+        self.s.set_setting(firstrun.DISMISSED, '0', 'system'); self.s.set_setting('triage_ai', 'cli:codex', 'owner')
+        with detect(), mock.patch('taskuary.capabilities.ai_brain', return_value={'ready': True, 'pick': 'cli:codex', 'Name': 'Codex'}), \
+                mock.patch('taskuary.capabilities.mail_cards', return_value=[{'x': 1}]), mock.patch('taskuary.setup._first_items', return_value=[{'x': 1}]):
+            st = firstrun.state(self.s)
+            self.assertEqual((st['step'], st['frontier'], st['ai_confirmed']), ('ai', 'ai', False))
+            self.s.set_setting('first_run_verified_ai', 'cli:codex', 'owner')
+            self.assertNotEqual(firstrun.state(self.s)['step'], 'ai')
+            self.s.set_setting('first_run_verified_ai', '', 'owner'); self.s.set_setting(firstrun.DISMISSED, '1', 'owner')
+            self.assertNotEqual(firstrun.state(self.s)['step'], 'ai', 'somebody already set up is never sent back')
+
+    def test_a_failed_test_leaves_its_reason_in_the_log(self):
+        from loguru import logger
+        seen = []; h = logger.add(lambda m: seen.append(str(m)), level='INFO')
+        try:
+            with detect(), mock.patch.object(agents, 'run_cli', side_effect=RuntimeError('model gpt-9 is not on this plan')): firstrun.choose_cli(self.s, self.cfg, 'codex')
+        finally: logger.remove(h)
+        self.assertIn('model gpt-9 is not on this plan', ''.join(seen))
+
     def test_one_that_does_not_start_says_why_and_never_asks_for_a_sign_in(self):
         """A fresh install, 2026-12-21: Windows refused to start Claude ([WinError 448], an untrusted mount point), the card said "installed
         but needs you to sign in once", and its Sign in failed the same way. Asked to start, the CLI says why it cannot - that is the line."""
@@ -177,6 +197,38 @@ class ChooseAiTests(unittest.TestCase):
             out = firstrun.choose_cli(self.s, self.cfg, 'codex')
         self.assertFalse(out['ok'])
         self.assertEqual(out['fix'], 'signin')
+
+    def test_timeout_retry_then_email_and_profile(self):
+        ready = {'ready': True, 'Name': 'Codex', 'pick': 'cli:codex'}
+        with detect(), mock.patch('taskuary.setup._ai', return_value=ready), \
+             mock.patch('taskuary.setup._inbound', return_value=[]) as inbound, \
+             mock.patch('taskuary.setup._first_items', return_value=[]), \
+             mock.patch.object(agents, 'run_cli', side_effect=[RuntimeError('timed out after 60s'), ('ok', None, None)]):
+            self.s.set_setting('triage_ai', 'cli:codex', 'system')
+            self.assertEqual(firstrun.state(self.s)['step'], 'ai')
+            out = firstrun.choose_cli(self.s, self.cfg, 'codex')
+            self.assertEqual(out['fix'], 'retry')
+            self.assertEqual(firstrun.state(self.s)['step'], 'ai')
+
+            def proof(store, pick):
+                self.assertEqual(pick, 'cli:codex')
+                self.assertEqual(store.setting_writer('triage_ai'), 'system')
+                self.assertEqual(firstrun.state(store)['step'], 'ai')
+                self.assertFalse(firstrun.choose_cli(store, self.cfg, 'codex')['ok'])
+                return ''
+            with mock.patch.object(firstrun, '_prove', side_effect=proof):
+                self.assertTrue(firstrun.choose_cli(self.s, self.cfg, 'codex')['ok'])
+            self.assertEqual(firstrun.state(self.s)['step'], 'email')
+            inbound.return_value = ['Outlook']
+            self.assertEqual(firstrun.state(self.s)['frontier'], 'about')
+
+    def test_an_unsuccessful_proof_keeps_the_previous_ai(self):
+        self.s.set_setting('triage_ai', 'connector:42', 'owner')
+        with detect(), mock.patch.object(agents, 'run_cli', return_value=('ok', None, None)), \
+             mock.patch.object(firstrun, '_prove', return_value='it took too long'):
+            for _ in range(10):
+                self.assertFalse(firstrun.choose_cli(self.s, self.cfg, 'codex')['ok'])
+                self.assertEqual(self.s.get_setting('triage_ai'), 'connector:42')
 
     def test_a_working_cli_is_connected_and_becomes_the_brain_in_one_click(self):
         with detect(), mock.patch.object(agents, 'run_cli', return_value=('ok', None, None)) as ran:
@@ -501,6 +553,16 @@ class ProvenOnMailTests(unittest.TestCase):
         with mock.patch('taskuary.channels.test_connector', return_value={'ok': True}), mock.patch('taskuary.llm.build_llm', return_value=lambda *a, **k: ''), \
              mock.patch('taskuary.triage.classify_intent', side_effect=classify), mock.patch.object(firstrun, 'PROVE_SECONDS', 0.5):
             return firstrun.choose_connector(self.s, self.cid)
+
+    def test_a_backup_cannot_pass_the_selected_providers_check(self):
+        from taskuary import llm, brainroute
+        pick = f'connector:{self.cid}'
+        route = brainroute.choose(self.s, 'triage', want_pick=pick)._replace(chain=['cli:backup'], escalate='strong')
+        with mock.patch.object(brainroute, 'choose', return_value=route), mock.patch.object(llm, '_build_llm', return_value=None) as build:
+            llm.build_llm(self.s, job='triage', pick=pick, verify_pick=True)
+            self.assertEqual(build.call_args.kwargs['backups'], [])
+            with self.assertRaises(ValueError):
+                llm.build_llm(self.s, job='triage', pick='cli:another', verify_pick=True)
 
     def test_one_that_sorts_the_test_email_is_the_ai_for_triage_the_assistant_and_agents(self):
         out = self.pick(verdict={'intent': 'task', 'kind': 'task', 'title': 'Approve the invoice'})

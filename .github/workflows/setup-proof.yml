@@ -1,0 +1,112 @@
+name: setup-proof
+# A NEW PERSON'S COMPUTER (the owner, 2026-12-30, after setup skipped the AI step and the app went white on a new machine: "try on 10 clean machines"): the real
+# installer, the real app in its own window, every AI's real CLI (tools/setup_proof.py), the window itself (tools/window_proof.py), then the uninstall. By hand, or a push to setup-proof/**.
+on:
+  workflow_dispatch:
+  push: { branches: ['setup-proof/**'] }
+permissions: { contents: read }
+concurrency: { group: 'setup-proof-${{ github.ref }}', cancel-in-progress: true }
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with: { node-version: 22 }
+      - name: The page of this commit
+        shell: bash
+        run: cd website && npm ci && npx vite build
+      - name: TaskuarySetup.exe
+        shell: pwsh
+        run: |
+          pip install -e .[mssql,desktop,build,bundle]
+          $env:TASKUARY_ONEDIR = '1'; pyinstaller taskuary.spec --distpath dist/onedir --workpath build/onedir
+          if ($LASTEXITCODE) { throw "the build failed" }
+          python installer/bundle_files.py dist/onedir/Taskuary
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+          if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          & $iscc "/DAppVersion=0.0.0.1" installer/taskuary.iss
+          if ($LASTEXITCODE) { throw "the installer did not build" }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: setup, path: dist/TaskuarySetup.exe, retention-days: 2 }
+
+  windows:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+        node: [with-node, no-node]
+        data: [new, old]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env: { PYTHONUTF8: '1', AI_INSTALL_PROOF: '1', OLD_SETUP: "${{ matrix.data == 'old' && '1' || '0' }}" }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with: { python-version: '3.12' }
+      - run: pip install -e .[desktop]
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with: { name: setup, path: dist }
+      - name: A fresh PC has no Node
+        if: matrix.node == 'no-node'
+        shell: pwsh
+        run: |
+          foreach ($d in @("$env:ProgramFiles\nodejs", "$env:APPDATA\npm", 'C:\npm')) { if (Test-Path $d) { Rename-Item $d "$d.gone" } }
+          $kept = ($env:PATH -split ';') | Where-Object { $_ -and -not (Test-Path (Join-Path $_ 'node.exe')) -and $_ -notmatch '\\npm\b|nodejs' }
+          "PATH=$($kept -join ';')" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Install it
+        shell: pwsh
+        run: |
+          $p = Start-Process dist\TaskuarySetup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/CURRENTUSER',"/DIR=`"$env:RUNNER_TEMP\app`"","/LOG=$PWD\install.log" -Wait -PassThru
+          Get-Content install.log | Select-String 'Taskuary:'
+          if ($p.ExitCode) { throw "the installer stopped with $($p.ExitCode)" }
+          Get-Process Taskuary -ErrorAction SilentlyContinue | Stop-Process -Force
+      - name: Set it up with every AI
+        shell: pwsh
+        run: python tools/setup_proof.py "$env:RUNNER_TEMP\app\Taskuary.exe"
+      - name: What the screen shows
+        if: always()
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$PWD\screen.png")
+          Copy-Item "$env:USERPROFILE\.taskuary\taskuary*.log" . -ErrorAction SilentlyContinue
+          Get-Process Taskuary -ErrorAction SilentlyContinue | Stop-Process -Force
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with: { name: "seen-${{ matrix.os }}-${{ matrix.node }}-${{ matrix.data }}", path: "screen.png\ntaskuary*.log", retention-days: 5 }
+      - name: The window never freezes, and comes back when its page dies
+        run: python tools/window_proof.py 60
+      - name: Uninstall takes the agents' Windows user and its folder
+        shell: pwsh
+        run: |
+          $agent = (Get-LocalUser | Where-Object Name -like 'tq-agent-*').Name; "the agents' user: $agent"
+          if (-not $agent) { throw 'no agents user was made' }
+          $p = Start-Process "$env:RUNNER_TEMP\app\unins000.exe" -PassThru -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/LOG=`"$PWD\uninstall.log`""
+          $until = (Get-Date).AddMinutes(10)
+          while (((Test-Path "$env:RUNNER_TEMP\app\Taskuary.exe") -or -not $p.HasExited) -and (Get-Date) -lt $until) { Start-Sleep 3 }
+          Get-Content uninstall.log | Select-String 'Taskuary:'
+          if (Get-LocalUser | Where-Object Name -eq $agent) { throw "Windows still has the user $agent" }
+          if (Test-Path "C:\Users\$agent") { throw "C:\Users\$agent is still there" }
+          'users left: ' + ((Get-LocalUser).Name -join ', ')
+
+  mac:
+    strategy:
+      fail-fast: false
+      matrix: { data: [new, old] }
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env: { PYTHONUTF8: '1', AI_INSTALL_PROOF: '1', OLD_SETUP: "${{ matrix.data == 'old' && '1' || '0' }}" }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with: { python-version: '3.12' }
+      - run: pip install -e .[desktop]
+      - run: python tools/setup_proof.py python -m taskuary.desktop

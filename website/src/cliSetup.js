@@ -10,10 +10,12 @@ export const setupTitle = (cli) =>
 // finished login. Only the server's process check or the owner's button starts verification.
 export function watchLogin(read, update, verify, schedule = setTimeout, clear = clearTimeout) {
   let stopped = false, pending = false, timer, failures = 0;
+  const deadline = Date.now() + 15 * 60_000;
   const stop = () => { stopped = true; clear(timer); };
   const finish = () => { if (!stopped) { stop(); verify(); } };
   const poll = async () => {
     if (stopped || pending) return;
+    if (Date.now() >= deadline) return finish();
     clear(timer);
     pending = true;
     try {

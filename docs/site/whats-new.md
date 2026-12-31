@@ -331,7 +331,7 @@ What each release changed, newest first. Ask the Assistant "what changed in the 
 
 ## 0.5.1.25 - 2026-12-28
 
-- Offer Acropora Email for Outlook and Teams while keeping custom registration the default
+- Let people sign in to Outlook and Teams using Taskuary’s app or their own Microsoft app
 
 ## 0.5.1.24 - 2026-12-28
 

@@ -89,7 +89,7 @@ class LookupTests(unittest.TestCase):
         from tests import fake_embed
         with fake_embed.no_embedder():
             out = read(world(), 'docs.search', query='AADSTS900971')
-        self.assertIn('help/connections', out); self.assertIn('Your IT admin', out); self.assertIn('approval link', out)
+        self.assertIn('help/connections', out); self.assertIn('A Microsoft 365 admin should review', out); self.assertIn('approval link', out)
 
 
 class CutTests(unittest.TestCase):

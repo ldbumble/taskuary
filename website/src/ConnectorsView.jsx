@@ -120,15 +120,15 @@ const META = {
   outlook: { group: "Messaging", channel: "email", srcLabel: "Mailboxes", srcPh: "someone@yourdomain.com",
     fields: [["Directory (tenant) ID", "tenant_id"], ["Application (client) ID", "client_id"]],
     secretLabel: "client secret (tenant app only)",
-    desc: "Your Microsoft mailbox - work or Outlook.com - read and sorted for you, through your Microsoft app or Acropora Email.",
-    howto: ["Choose Acropora Email to skip registration, or register your own Microsoft app as follows. An Outlook.com or Hotmail account first signs up for a free Azure account with that same account (Microsoft registers apps only inside a directory since June 2024; it asks for a phone and a credit or debit card to verify you, and charges nothing). Then Microsoft Entra → App registrations → New registration - Supported account types \"Any Entra ID Tenant + Personal Microsoft accounts\" for an Outlook.com account, single tenant for a company app; Authentication → Add a platform → Mobile and desktop applications → redirect URI {ms_redirect} (Entra ignores the port of a localhost redirect, so it covers whatever port Taskuary runs on); Allow public client flows: Yes; API permissions → Microsoft Graph → Delegated: {ms_scopes} → Grant admin consent (a company app; an Outlook.com account approves them on the sign-in page instead). No client secret - a sign-in app is public by design.",
+    desc: "Connect your work or Outlook.com mailbox using Taskuary’s app or your own Microsoft app.",
+    howto: ["Use Taskuary’s app or your own. To use your own Microsoft app, follow these steps. An Outlook.com or Hotmail account first signs up for a free Azure account with that same account (Microsoft registers apps only inside a directory since June 2024; it asks for a phone and a credit or debit card to verify you, and charges nothing). Then Microsoft Entra → App registrations → New registration - Supported account types \"Any Entra ID Tenant + Personal Microsoft accounts\" for an Outlook.com account, single tenant for a company app; Authentication → Add a platform → Mobile and desktop applications → redirect URI {ms_redirect} (Entra ignores the port of a localhost redirect, so it covers whatever port Taskuary runs on); Allow public client flows: Yes; API permissions → Microsoft Graph → Delegated: {ms_scopes} → Grant admin consent (a company app; an Outlook.com account approves them on the sign-in page instead). No client secret - a sign-in app is public by design.",
       "Copy the app's Application (client) ID into the card (the Directory (tenant) ID too for a single-tenant company app; blank otherwise), then sign in - either in the browser (Sign in with Microsoft: Microsoft's page opens, you sign in with your own account and the tab hands you back to Taskuary) or with a code (Sign in with a code instead: a code for microsoft.com/devicelogin, for a Taskuary the browser cannot reach on localhost - some organisations block that one). Both use the same app. That is mail, sending and calendar for your mailbox.",
       "AADSTS50011 on Microsoft's page: the app does not list {ms_redirect} under Mobile and desktop applications yet. AADSTS700016: the client or tenant ID on the card is wrong. AADSTS50020 / AADSTS50194 with an Outlook.com account: the app was registered for one directory only - register it again for personal accounts too. AADSTS7000218: Allow public client flows is off. \"Need admin approval\": IT has not granted admin consent yet - the card's approval link does it too, once for everyone.",
       "Tenant app (admins - for Teams chat reading and for mailboxes other than your own): the same App registrations → New registration, then API permissions → APPLICATION permissions Mail.Read (Mail.ReadWrite for Outlook drafts on approve and for marking mail read or filing it there) and Calendars.Read (Calendars.ReadWrite to answer invites and book meetings from Taskuary) → Grant admin consent; Certificates & secrets → New client secret. Enter the two IDs and paste the secret under Admin?; blank = the server's AZURE_* env vars.",
       "Mailboxes: signing in adds your own automatically. A tenant app reads every mailbox you add as a UPN under Sources.",
       "Test acquires a real Graph token and reports exactly what failed if anything - and whether the calendar can be read. Enable, and mail flows through the same triage funnel as everything else."],
     // written FOR the agent: it starts the browser sign-in through the API and hands the owner the link (a code only if they ask)
-    agent: ["Default to the owner's app. Only if the owner chooses Acropora Email, send acropora=true instead of app IDs in the sign-in JSON. GET {base}/api/connectors{hdr}: this card's MsApp is 'card', 'acropora' or 'install' when an app is set, '' when not. If not, the registration is the owner's (or their company IT's) to do - the steps are on the card, including the free Azure account an Outlook.com account needs first - ask the owner for the Application (client) ID (and the Directory (tenant) ID only for a single-tenant company app); never invent one.",
+    agent: ["Default to the owner's app. If the owner chooses Taskuary’s app, select “Use Taskuary’s app” on this card and start Microsoft sign-in without requesting app IDs. For a custom app, check MsApp on GET {base}/api/connectors{hdr}. If it is empty, the registration is the owner's (or their company IT's) to do - the steps are on the card, including the free Azure account an Outlook.com account needs first - ask the owner for the Application (client) ID (and the Directory (tenant) ID only for a single-tenant company app); never invent one.",
       "Start the sign-in: POST {base}/api/connectors/{cid}/ms/signin{hdr} with JSON {\"client_id\": \"<id>\"} plus \"tenant_id\" for a single-tenant company app (the card keeps them). It returns url and a flow id. Tell the owner: open <url> in the browser on this computer, sign in with their own Microsoft account and Accept - the tab comes back to Taskuary by itself. Only if the owner's browser cannot reach this Taskuary on localhost: add \"code\": true - it returns user_code and verification_uri; tell them to open <verification_uri> and enter <user_code>.",
       "Poll POST {base}/api/connectors/{cid}/ms/poll{hdr} with JSON {\"flow\": \"<flow>\"} every 5 seconds. status pending = keep waiting; status ok = the card is connected as them and their mailbox was added as a source; status error = read detail (it names what to fix in the app). If the error carries admin_consent_url, give the owner that link to forward to their Microsoft 365 admin, and start again once the admin has approved.",
       "Run Test (POST {base}/api/connectors/{cid}/test{hdr}), turn the connector on (POST {base}/api/connectors{hdr} with {\"ConnectorId\": {cid}, \"Active\": true}) and say SETUP DONE."] },
@@ -136,15 +136,15 @@ const META = {
     fields: [["Directory (tenant) ID", "tenant_id"], ["Application (client) ID", "client_id"],
       pollSecondsField("teams")],
     secretLabel: "client secret",
-    desc: "Your Teams chats, read and answered as you, through your company's app or Acropora Email. Like Outlook, each Teams card is one account.",
-    howto: ["Choose Acropora Email to skip registration. For your own app, enter its client ID and, for single-tenant registrations, its tenant ID, then sign in in the browser - or with a code when the browser cannot reach Taskuary. That is your chats - read, and answered as you. A second organisation's Teams is a second card: Add another Teams account, and sign that one in.",
+    desc: "Connect your work or school Teams account using Taskuary’s app or your organization’s Microsoft app.",
+    howto: ["Use Taskuary’s app or your own. For your own app, enter its client ID and, for single-tenant registrations, its tenant ID, then sign in in the browser - or with a code when the browser cannot reach Taskuary. That is your chats - read, and answered as you. A second organisation's Teams is a second card: Add another Teams account, and sign that one in.",
       "No sign-in of its own: a Teams card reads through the Outlook card signed in as the SAME account (the user named under Sources) - never another account's Outlook card.",
       "Admins - a tenant app instead: the two IDs above plus a client secret under Admin?. App-only chat reading is a Microsoft PROTECTED API: the tenant needs Microsoft-approved Chat.Read.All - until that approval is granted, Test shows the 403 telling you so - and an app cannot post into a chat, so replies need the sign-in.",
       "Add the user whose chats to ingest as a UPN under Sources. Your UPN (User Principal Name) is your Microsoft 365 sign-in address - usually just your work email. Find it in Teams: click your profile picture, it's the address under your name. Or run `whoami /upn` in a terminal on a work Windows machine, or check Azure Portal → Users → your account → User principal name.",
       "A specific chat id works too (Teams web: open the chat, the 19:...@thread.v2 part of the URL).",
       "Test probes an actual chat read for the first Teams source, not just the token.",
       "Finished meetings come in with their transcripts once you switch them on under Inbound. Your Microsoft 365 admin approves it with the link there, and turns on Transcript API access in the Teams admin center (Meetings, Meeting settings); somebody has to start transcription in the meeting."],
-    agent: ["The usual road is the owner's own sign-in on this card through their company's own Microsoft app. If they explicitly choose Acropora Email, send acropora=true instead of IDs. Otherwise, if the card's MsApp is '', ask for the app's Application (client) ID and Directory (tenant) ID and send them with POST {base}/api/connectors/{cid}/ms/signin{hdr} as on the Outlook card - or tell the owner to enter them and press Sign in with Microsoft. Only if they are a Microsoft 365 admin who wants a tenant app instead: tenant_id + client_id + secret with the Microsoft-approved Chat.Read.All application permission - do not invent a registration.",
+    agent: ["The usual road is the owner's own sign-in on this card through their company's own Microsoft app. If they choose Taskuary’s app, select “Use Taskuary’s app” on this card and start Microsoft sign-in without requesting app IDs. Otherwise, if the card's MsApp is '', ask for the app's Application (client) ID and Directory (tenant) ID and send them with POST {base}/api/connectors/{cid}/ms/signin{hdr} as on the Outlook card - or tell the owner to enter them and press Sign in with Microsoft. Only if they are a Microsoft 365 admin who wants a tenant app instead: tenant_id + client_id + secret with the Microsoft-approved Chat.Read.All application permission - do not invent a registration.",
       "Find the owner's UPN yourself when you can: on a domain-joined Windows machine run `whoami /upn`; otherwise ask - it is usually their work email. Add it with POST {base}/api/sources{hdr} and JSON {\"Channel\": \"teams\", \"Address\": \"<upn>\", \"ConnectorId\": {cid}, \"Active\": true}.",
       "Run Test (POST {base}/api/connectors/{cid}/test{hdr}). A 403 naming Chat.Read.All means the tenant has not been granted the protected API - report that as the blocker, it is not something to retry. Otherwise turn the connector on and say SETUP DONE."] },
   slack: { group: "Messaging", channel: "slack", srcLabel: "Channel IDs", srcPh: "C0123456789",
@@ -3398,7 +3398,7 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
         setTest(data.models ? null : { ok: data.ok, detail: data.why });
         if (data.models) { setListed(data.models); if (data.models.length === 1) setCfg((c) => ({ ...c, model: data.models[0] })); }
         // refused, the first run reads its state again so the Advisor's line says why at once - not at the next poll (2026-10-19)
-        if (data.ok) { setSecret(""); onConnected?.(); } else reload?.();
+        if (data.ok) { setSecret(""); onConnected?.(data); } else reload?.();
       } catch (e) { setTest({ ok: false, detail: `${e?.response?.data?.detail || e?.message || "That didn't work."} Press Connect to try again.` }); }
       setBusy("");
     };
@@ -5218,7 +5218,7 @@ export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false }
       </Typography>
       {!flow && signedIn ? (
         <Box sx={{ display: "flex", gap: 1.5, alignItems: "center", flexWrap: "wrap" }}>
-          <Typography variant="body2" sx={{ color: "var(--tq-success, #47654a)", fontWeight: 600 }}>✓ Signed in as {cfg.name ? `${cfg.name} · ` : ""}{cfg.account}{conn.MsApp === "acropora" && " · Acropora Email"}</Typography>
+          <Typography variant="body2" sx={{ color: "var(--tq-success, #47654a)", fontWeight: 600 }}>✓ Signed in as {cfg.name ? `${cfg.name} · ` : ""}{cfg.account}{conn.MsApp === "acropora" && " · Taskuary’s app"}</Typography>
           <Button size="small" variant="outlined" onClick={signout}
             title={`${chats ? "Teams chats" : "Mail and calendar"} stop syncing until you sign in again - Undo puts it back. Nothing already here is lost.`}>Sign out</Button>
           {/* choosing it signs in again with the one more permission (or without it) - Microsoft's page opens for it */}
@@ -5274,15 +5274,13 @@ export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false }
                 <Button key={String(useShared)} size="small" disabled={busy} aria-pressed={shared === useShared}
                   variant={shared === useShared ? "contained" : "outlined"} disableElevation
                   onClick={() => { setChoice(useShared); setAdminUrl(""); setDetail(""); setState(""); }}>
-                  {useShared ? "Use Acropora Email" : conn.MsApp === "outlook" ? "Use Outlook's app" :
-                    conn.MsApp === "install" ? "Use configured app" : "Register your own"}
+                  {useShared ? "Use Taskuary’s app" : "Use your own app"}
                 </Button>
               ))}
             </Box>}
             {shared ? <Typography variant="body2" sx={{ color: DIM }}>
-              Sign in directly with your {chats ? "work or school" : "Microsoft"} account. No app registration needed.
-              {conn.MsAcropora !== "verified" && " Publisher verification is pending. Microsoft may show an unverified publisher warning."}
-              {" "}Your organization may require admin approval.
+              Signing in doesn’t share your {chats ? "Teams chats" : "email"} with us.
+              {conn.MsAcropora !== "verified" && " Microsoft hasn’t verified the publisher yet."}
             </Typography> : <MsOwnApp conn={replacingShared ? { ...conn, MsApp: "" } : conn}
               cfg={app} setCfg={replacingShared ? setCustom : setCfg} />}
           </Box>}

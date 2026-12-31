@@ -240,7 +240,14 @@ begin
       UninstallProgressForm.StatusLabel.Caption := 'Removing the agents'' Windows user and its wall on your folders (one admin prompt, a few minutes on a full disk)...';
       if ShellExec('runas', ExpandConstant('{app}\Taskuary.exe'), Trim(String(WallArgs)), ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) then
         Log('Taskuary: the agents'' wall taken back (' + IntToStr(Code) + ')')
-      else Log('Taskuary: the agents'' wall stays - ' + SysErrorMessage(Code));
+      else begin
+        Log('Taskuary: the agents'' wall stays - ' + SysErrorMessage(Code));
+        Code := -1;
+      end;
+      { what stayed is said, never only logged }
+      if (Code <> 0) and not UninstallSilent then
+        MsgBox('The agents'' Windows user (tq-agent-...) could not be fully removed. It needs an administrator''s yes, and no agent of yours still running.' + #13#10#13#10 +
+               'You can remove it yourself in Windows: Settings, Accounts, Other users.', mbInformation, MB_OK);
     end;
     DataGone := (not UninstallSilent) and DirExists(Home + '\.taskuary') and
       (MsgBox('Also delete your Taskuary data - tasks, connections, sign-ins and settings - in ' + Home + '\.taskuary?' + #13#10#13#10 +

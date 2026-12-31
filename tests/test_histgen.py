@@ -40,6 +40,27 @@ INBOX = [{'id': 'i1', 'subject': 'PTO import failing', 'receivedDateTime': '2026
 
 
 class HistgenTests(unittest.TestCase):
+    def test_outlook_sent_folder_access_failure_empty_then_success(self):
+        store = MemoryStore()
+        card = {'ConnectorId': 12, 'Active': True, 'Type': 'outlook'}
+        source = {'Channel': 'email', 'ConnectorId': 12, 'Address': 'alex@example.com'}
+        msg = {'sentDateTime': '2026-10-25T10:00:00Z', 'body': {'contentType': 'text', 'content': 'Thank you for sending the details. We will follow up tomorrow.'}}
+        with mock.patch.object(store, 'connectors_by_type', return_value=[card]), \
+             mock.patch.object(store, 'list_sources', return_value=[source]), \
+             mock.patch('taskuary.channels.graph_creds', return_value=({}, '', None)), \
+             mock.patch('taskuary.channels.graph_token', return_value='token'), \
+             mock.patch.object(histgen, '_imap_sent', return_value=[]), \
+             mock.patch.object(histgen, '_page', side_effect=[PermissionError('403'), [], [], [msg], []]) as page:
+            with self.assertRaisesRegex(RuntimeError, 'Check mailbox access'):
+                histgen._sent_samples(store, 90)
+            with self.assertRaises(histgen.NoSentExamples):
+                histgen._sent_samples(store, 90)
+            samples, _, _ = histgen._sent_samples(store, 90)
+            self.assertIn('2026-10-25', samples[0])
+            params = page.call_args_list[-2].args[2]
+            self.assertEqual(params['$orderby'], 'sentDateTime desc')
+            self.assertTrue(params['$filter'].startswith('sentDateTime gt '))
+
     def test_cut_quoted(self):
         self.assertEqual(histgen.cut_quoted('Answer.\nFrom: Someone <a@b.c>\nold text'), 'Answer.')
         self.assertEqual(histgen.cut_quoted('Yes.\nOn Mon, Aug 3, Sarah wrote:\n> hi'), 'Yes.')

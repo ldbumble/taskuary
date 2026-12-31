@@ -14,7 +14,8 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Box, Button, CircularProgress, FormControlLabel, Switch, Typography } from "@mui/material";
 import api from "./api";
 import { packs, orderSources } from "./setupChoices.js";
-import { readFirstRun } from "./firstRunState.js";
+import { record } from "./lastError.js";
+import { publishFirstRun, readFirstRun } from "./firstRunState.js";
 import { DIM, FAINT, INK, RISE } from "./theme.jsx";
 import { ChannelDetail, ConnCard, connCardOf } from "./ConnectorsView.jsx";
 import { CliLogin, useCliSetup } from "./cliSetup.jsx";
@@ -140,7 +141,24 @@ function Shelf({ cards, more, opened, detail, onAll, allLabel = "Show all", grou
 
 // `revisit`: opened from Set up Taskuary on an install that may be set up already - every question stays open, so the AI or
 // the mailbox can be changed from the same cards
-export default function FirstRun({ onFinish, onChanged, revisit = false, hidden = false }) {
+class SetupRecovery extends React.Component {
+  state = { failed: false };
+  componentDidCatch(error) { record(error); }
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return <Box role="alert" sx={{ p: 3 }}>
+      <Typography>Setup stopped displaying correctly. Reopen it to check your saved connections.</Typography>
+      <Button onClick={() => this.setState({ failed: false })}>Reopen setup</Button>
+    </Box>;
+  }
+}
+
+export default function FirstRun(props) {
+  return <SetupRecovery><SetupFlow {...props} /></SetupRecovery>;
+}
+
+function SetupFlow({ onFinish, onChanged, revisit = false, hidden = false }) {
   const [st, setSt] = useState(null), [err, setErr] = useState("");
   const [loadErr, setLoadErr] = useState(""), [fails, setFails] = useState(0);   // the FIRST load failing: said, retried, Try again
   const [conns, setConns] = useState([]), [sources, setSources] = useState([]);
@@ -240,14 +258,14 @@ export default function FirstRun({ onFinish, onChanged, revisit = false, hidden 
   // THE AGENT SANDBOX (the owner, 2026-12-07: "Sandbox should be part of setup and nothing should work until setup no?"): its one press builds
   // the wall every agent runs in - on Windows behind the one admin prompt - and every start that waited for it goes (sandboxsetup.set_up)
   const [walling, setWalling] = useState(false);
-  const held = !!busy || walling;                          // ...no other AI is picked meanwhile: the check after it would undo that pick
+  const held = !!busy || walling || !!st?.checking;                          // ...no other AI is picked meanwhile: the check after it would undo that pick
   const setUpWall = async () => {
     let up = false;
     setWalling(true); setErr("");
     try {
-      const { data } = await api.post("/api/cli/setup/wall");
-      up = !data?.error;
-      if (!up) setErr(`The sandbox was not set up - ${data.error}. Press Set up to try again${view === "ai" ? ", or pick ChatGPT or an API key" : ""}.`);
+      const { data } = await api.post("/api/cli/setup/wall", {}, { timeout: 180000 });
+      up = !!data && !data.error;
+      if (!up) setErr(`The sandbox was not set up - ${data?.error || "no reply"}. Press Set up to try again${view === "ai" ? ", or pick ChatGPT or an API key" : ""}.`);
     } catch (e) { setErr(errText(e)); }
     await reload(); setWalling(false);
     return up;
@@ -282,7 +300,7 @@ export default function FirstRun({ onFinish, onChanged, revisit = false, hidden 
   // app"): Back in its Back slot, Next in Next's
   const navShown = view === "about" ? [] : nav;
   // ...and NEXT WAITS FOR A STEP AT WORK (2026-11-20): pressed while the AI was being checked, it left a check still running behind it
-  const running = !!busy || !!signing || walling;
+  const running = held || !!signing;
   useVerbs("setup", [...navShown.map((m) => ({ id: `setup:${m.id}`, group: m.id === "back" ? "back" : "next",
     disabled: !!m.disabled || (m.id !== "back" && running), why: m.why || (m.id !== "back" && running ? "still checking - Next once it answers" : ""),
     ...VERB[m.id], tone: toneOf(`setup:${m.id}`) }))], !hidden && navShown.length > 0);
@@ -297,30 +315,33 @@ export default function FirstRun({ onFinish, onChanged, revisit = false, hidden 
   // A BACKGROUND READ NEVER CLEARS AN ERROR (the non-coder audit, 2026-10-17): the 3-5s poll wiped the Change AI road's error before
   // it could be read. `err` goes on a user's own press or a step change; the first load's failure is its own (loadErr).
   // ...the first one takes the answer the Assistant read a moment ago to open setup (firstRunState.js); every later one reads anew
-  const firstRead = useRef(true);
+  const firstRead = useRef(true), revision = useRef(0), verifying = useRef(false);
   const reload = useCallback(async () => {
+    if (verifying.current) return null;
+    const id = ++revision.current;
     const fresh = firstRead.current ? 3000 : 0; firstRead.current = false;
     try {
-      const [f, c, s] = await Promise.all([readFirstRun(fresh, { timeout: 30_000 }).then((data) => ({ data })), api.get("/api/connectors"), api.get("/api/sources")]);
+      const [f, c, s] = await Promise.all([readFirstRun(fresh, { timeout: 30_000 }).then((data) => ({ data })), api.get("/api/connectors", { timeout: 30_000 }), api.get("/api/sources", { timeout: 30_000 })]);
+      if (id !== revision.current) return null;
       stRef.current = f.data;                    // ...here, not at the next drawing: a press that waits on this read moves on what it said
       wasReady.current ??= requiredDone(f.data);
       setSt(f.data); setConns(c.data.data || []); setSources(s.data.data || []); setLoadErr("");
       return f.data;
-    } catch (e) { setLoadErr(errText(e)); setFails((n) => n + 1); return null; }
+    } catch (e) { if (id !== revision.current) return null; setLoadErr(errText(e)); setFails((n) => n + 1); return null; }
   }, []);
   useEffect(() => { reload(); }, [reload]);
   // ...and a first load that failed is tried again by itself - it said "Retrying…" and never did
   useEffect(() => {
-    if (st || !fails) return undefined;
+    if (!loadErr || !fails) return undefined;
     const id = setTimeout(reload, 3000);
     return () => clearTimeout(id);
-  }, [st, fails, reload]);
+  }, [loadErr, fails, reload]);
   // while mail is being read, the sandbox is going up, a Microsoft sign-in may finish in another tab or a key is being tried on an AI card - read again
   useEffect(() => {
-    if (!st || (st.step === "done" && (!st.wall || !("walled" in st.wall) || st.wall.walled)) || (st.step === "ai" && !open)) return undefined;
+    if (busy || !st || (st.step === "done" && (!st.wall || !("walled" in st.wall) || st.wall.walled)) || (st.step === "ai" && !open && !st.checking)) return undefined;
     const id = setTimeout(reload, st.step === "reading" ? 3000 : 5000);
     return () => clearTimeout(id);
-  }, [st, reload, open]);
+  }, [st, reload, open, busy]);
   // a step moved: the rail reloads and says what is next, and so does the top bar's chip (TaskHubPage listens) - it went stale
   // ...and his answers saved are a step too: keyed on the step alone, the chip still asked for them after (2026-10-16)
   useEffect(() => {
@@ -331,15 +352,36 @@ export default function FirstRun({ onFinish, onChanged, revisit = false, hidden 
   }, [st, onChanged]);
 
   // A CLI CARD IS ONE CLICK: connect, test, make it the AI (firstrun.choose_cli) - or install it first when it is not here
+  const verify = async (path, body) => {
+    if (verifying.current) return;
+    verifying.current = true;
+    ++revision.current;
+    try {
+      const { data } = await api.post(path, body, { timeout: CHECK_MS });
+      if (!data?.step) throw new Error("Setup returned an incomplete answer.");
+      stRef.current = data;
+      setSt(data);
+      setLoadErr("");
+      if (data.ok && data.step !== "ai") go("mail");
+      else {
+        prevSt.current = data;
+        setErr(stop(data.why || data.fix?.why || "The AI check failed. Try again."));
+      }
+      publishFirstRun(data);
+    } catch (e) {
+      setErr(`${errText(e)} Pick it again to retry.`);
+    } finally {
+      verifying.current = false;
+      setBusy(""); setSaid("");
+    }
+  };
   const pick = async (ai) => {
     setErr("");
     endSignin(); moveOn();                           // another AI picked: the ChatGPT sign-in waiting in a tab is not the move any more
     if (!ai.installed && ai.install && !ai.done) { install(ai); return; }
     setBusy(ai.name); setOpen(null); setBrowse(false);
     setSaid(`Checking that ${ai.title} works - it sorts one test email, up to two minutes…`);
-    try { await api.post("/api/setup/first-run/ai", { name: ai.name }, { timeout: CHECK_MS }); }
-    catch (e) { setBusy(""); setSaid(""); setErr(`${errText(e)} Pick it again to retry.`); return; }
-    await reload(); setBusy(""); setSaid("");         // what happened is the server's line now; cleared only once it is drawn (no flicker back)
+    return verify("/api/setup/first-run/ai", { name: ai.name });
   };
   // CHATGPT IS A BROWSER SIGN-IN, not a CLI in a terminal (the owner, 2026-10-15: "for chatgpt regular why are you opening a
   // terminal??? no need for that. it's a regular oauth setup"): its card's own sign-in (chatgptauth), then tested and made the AI
@@ -393,20 +435,18 @@ export default function FirstRun({ onFinish, onChanged, revisit = false, hidden 
   };
   const planCheck = async (cid) => {
     setErr(""); setBusy(`c${cid}`); setSaid("Checking ChatGPT works - it sorts one test email, up to two minutes…");
-    try { await api.post("/api/setup/first-run/connector", { cid }, { timeout: CHECK_MS }); }
-    catch (e) { setErr(`${errText(e)} Pick ChatGPT to try again.`); }
-    await reload(); setBusy(""); setSaid("");
+    return verify("/api/setup/first-run/connector", { cid });
   };
   const cancelSignin = () => { endSignin(); setErr(""); };
   const install = async (ai, verb = "Installing") => {
     // ...picked from every card (Pick a different AI): it stands alone while it installs, and with its failure after
     setErr(""); setBusy(ai.name); setOpen(null); setBrowse(false); setSaid(`${verb} ${ai.title}… this takes about a minute.`);
     try {
-      await api.post("/api/cli/install", { name: ai.install });
+      await api.post("/api/cli/install", { name: ai.install }, { timeout: 30000 });
       const until = Date.now() + INSTALL_MS;
       for (;;) {
         await new Promise((r) => setTimeout(r, 2500));
-        const { data } = await api.get("/api/cli/install/state");
+        const { data } = await api.get("/api/cli/install/state", { timeout: 15000 });
         if (data.phase === "installing" && data.detail) setSaid(`${data.detail} (this can take a few minutes)`);
         if (data.phase === "done") break;
         if (data.phase === "failed") throw new Error(data.detail || "the installer stopped");
@@ -491,11 +531,21 @@ export default function FirstRun({ onFinish, onChanged, revisit = false, hidden 
   const detail = conn && (
     <Box sx={{ mt: 0.5 }}>
       <ChannelDetail key={conn.ConnectorId} conn={conn} sources={sources} reload={reload} simple={open.simple}
-        onBack={shutCard} onConnected={reload}
+        onBack={shutCard} onConnected={(data) => {
+          if (!data?.ok || !data.step) return reload();
+          ++revision.current;
+          stRef.current = data;
+          setSt(data);
+          setLoadErr("");
+          publishFirstRun(data);
+          if (q === "ai" && data.step !== "ai") go("mail");
+          else if (q === "mail" && doneOf(data, "mail")) go("about");
+          return reload();
+        }}
         onCreated={(id) => { setOpen({ id, simple: open.simple }); reload(); }} />
     </Box>
   );
-  const q = view || frontierOf(st);
+  const q = view || openAt(st, revisit || st.dismissed);
   // the mail is sorted in the background: setup never waits on it, and says so (the owner, 2026-10-15: "it never says emails 45 are
   // processed, moving on or doing it in background as no need to wait") - and a mailbox read with nothing in it says that (st.empty)
   const sortingLine = st.step === "reading" ? (st.sorting ? ` What came in is being sorted in the background - ${plural(st.sorting, "item")} to go; no need to wait.`
@@ -589,7 +639,7 @@ ${fix.detail || ""}`, screen: "Setup",
   const found = st.ais.filter((a) => a.installed && a.runs !== false);
   // ...and THE LINE NAMES IT by the words the screen draws: the card's title, the button's own label, the row verb's
   // ...a pick in flight or a sign-in under way says so under its card (cliDetail), never a second time here
-  let line = busy || signing ? "" : err || {
+  let line = busy || signing ? "" : err || (st.checking && "Checking your AI…") || {
     // ...a sign-in running says its own line: the last card's failure stood over it and read as if ChatGPT had failed (the UI audit, 2026-10-21)
     ai: (!browse && cliPane ? `Finish signing in to ${fix.title} in your browser.` : !browse && fix?.why) || (aiErr ? `${aiErr} Pick another AI - it is checked on a test email first.` : st.step === "ai" ? `${!litCard
       ? (found.length === 1 ? `${found[0].title} is on this computer - pick it if that is the one you use, or pick any other` : "Pick the one you use")
@@ -605,9 +655,9 @@ ${fix.detail || ""}`, screen: "Setup",
       : st.mail_error ? `${st.mail_error} Open its card to fix it and press Connect again - or pick a different source.`
       : `Connect your email, chat or task system - ${!litCard ? "pick its card" : oneSignIn
         // ...AND TRUE (the audit, 2026-11-15: it promised a single sign-in over a card that first asks for an app registered with
-        // Microsoft - custom app or Acropora Email): what it takes, said before the card is opened
+        // Microsoft - their own app or Taskuary’s): what it takes, said before the card is opened
         // ...in the row's one line: the sentence is cut with an ellipsis past ~140 characters
-        ? `${litCard.title} uses your Microsoft app or Acropora Email`
+        ? `use Taskuary’s app or your own for ${litCard.title}`
         : `email is the usual one: start with ${litCard.title} if that is yours`}.`,
     // ...Is this you?, Setup complete and Developer mode say their own on the page: here only a failing AI
     about: aiErr ? `${aiErr} Change AI picks one that does.` : "", done: "",
@@ -656,7 +706,7 @@ ${fix.detail || ""}`, screen: "Setup",
         {pack && <Typography role="status" variant="body2" sx={{ color: INK, mb: 1 }}>First task idea — {pack.task}</Typography>}
         <Box component="details" sx={{ color: DIM, fontSize: 13 }}>
           <summary style={{ cursor: "pointer" }}>What do I need to connect email?</summary>
-          <Typography variant="body2" sx={{ my: 1 }}>For Outlook, use your own Microsoft app or choose Acropora Email to skip registration. For Gmail, use Google sign-in or an app password for mail only. For IMAP, have your provider’s incoming and outgoing server details ready.</Typography>
+          <Typography variant="body2" sx={{ my: 1 }}>For Outlook, choose Taskuary’s app or your own. Signing in doesn’t share your email with us. For Gmail, use Google sign-in or an app password for mail only. For IMAP, have your provider’s incoming and outgoing server details ready.</Typography>
           <a href="https://taskuary.com/docs/connections#mail" target="_blank" rel="noreferrer">Open mail setup instructions</a>
         </Box>
       </Box>}

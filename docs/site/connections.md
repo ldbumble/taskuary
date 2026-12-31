@@ -59,12 +59,14 @@ usually `report` and `tool`.
 ### How Microsoft sign-in works
 
 **Outlook and Teams use your own Microsoft app by default.** To skip registration, choose
-**Use Acropora Email** on the Outlook or work or school Teams card. Microsoft has not yet
+**Use Taskuary’s app** on the Outlook or work or school Teams card. Microsoft sends your sign-in
+token directly to your Taskuary installation. Signing in this way doesn’t share your email or
+Teams chats with the Taskuary team. Microsoft has not yet
 verified the publisher. Review the permissions on Microsoft's sign-in page. Your organization
 may require admin approval. Each card asks for its own permissions and saves the choice
 after sign-in succeeds. Sign out to change apps.
 
-**Register your own** keeps sign-in under your own registration. At a company, your IT registers one app in
+**Use your own app** keeps sign-in under your own registration. At a company, your IT registers one app in
 your Microsoft Entra ID, once, and every Outlook and Teams card in the company uses it. With an
 Outlook.com, Hotmail or Live account you register your own, free, in about five minutes. The card
 shows these steps until its Application (client) ID is filled in:

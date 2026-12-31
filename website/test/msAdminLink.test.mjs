@@ -44,3 +44,15 @@ test("publisher verification only changes the default for fresh Microsoft cards"
   assert.equal(shared({ ...verified, HasSecret: true }, {}), false);
   assert.equal(shared(verified, { client_id: "custom" }), false);
 });
+
+
+test("Microsoft setup explains the shared app and the privacy of sign-in", () => {
+  const setup = readFileSync(new URL("../src/FirstRun.jsx", import.meta.url), "utf8");
+  for (const source of [cv, setup]) {
+    assert.ok(source.includes("Taskuary’s app"));
+    assert.ok(source.includes("Signing in doesn’t share"));
+    assert.doesNotMatch(source, /ac[ar]opora email|acropora=true/i);
+  }
+  assert.ok(cv.includes("useShared ? \"Use Taskuary’s app\" : \"Use your own app\""));
+  assert.ok(cv.includes("Microsoft hasn’t verified the publisher yet."));
+});

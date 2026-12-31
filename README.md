@@ -111,7 +111,7 @@ taskuary
 
 1. Choose **Claude Code**, **Codex**, **Gemini**, an API provider or a local model. Your provider may charge for usage.
 2. Before connecting a work account, review [what your AI provider receives](https://github.com/ldbumble/taskuary/blob/master/docs/PRIVACY.md) and [how approvals and saved permissions work](https://taskuary.com/docs/security).
-3. Open **Connections** and add one inbox. Gmail with an app password is the quickest. Outlook and work or school Teams offer Acropora Email (publisher verification pending) alongside the default [register your own Microsoft app](https://taskuary.com/docs/connections#how-microsoft-sign-in-works).
+3. Open **Connections** and add one inbox. Gmail with an app password is the quickest. For Outlook or work or school Teams, select **Use Taskuary’s app** (publisher verification pending) or [register your own Microsoft app](https://taskuary.com/docs/connections#how-microsoft-sign-in-works).
 4. Agents start by themselves on work from people you know. To start each one yourself, turn off auto-start in **Settings**. You can also set a daily limit on AI calls there. No limit is set at first.
 
 Replies stay drafts until you press **Send**. Payments, merges and releases wait for your press too. Your AI approves a task's other steps, and holds what could do serious harm. You can also save a permission, or let a report or routine send to people you list. Direct actions on connected repositories and scheduled deliveries use their own permissions.

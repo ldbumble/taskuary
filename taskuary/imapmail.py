@@ -428,6 +428,34 @@ def conversation_key(store, msg, mailbox: str, gm_thread=None):
             or thread_key(msg))
 
 
+# MANY SENT MAILS A TRIP, AND THE START OF EACH (a new machine, 2026-12-31: 120 sent mails, one trip each and every attachment with them, held "Is this you?"
+# for 132 s before the AI was asked anything). The words come first in a mail; what is attached to it is no evidence of how he writes
+SENT_AT_ONCE, SENT_BYTES = 20, 128 * 1024
+
+
+def _sent_heads(M, uids: list) -> list:
+    "[(uid, the start of that mail)] for `uids` in one FETCH - asked one by one where the server fails the set, so one bad mail loses only itself."
+    try: typ, parts = M.uid('fetch', ','.join(map(str, uids)), f'(UID BODY.PEEK[]<0.{SENT_BYTES}>)')
+    except (OSError, imaplib.IMAP4.error) as e:
+        if len(uids) == 1: logger.debug(f'imap: sent uid {uids[0]} skipped - {e}'); return []
+        typ, parts = 'NO', []
+    got = []
+    for i, p in enumerate(parts or []) if typ == 'OK' else ():
+        if not isinstance(p, tuple): continue
+        after = parts[i + 1] if i + 1 < len(parts) and isinstance(parts[i + 1], bytes) else b''      # the uid stands before the mail's bytes, or after them
+        m = re.search(rb'UID (\d+)', p[0]) or re.search(rb'UID (\d+)', after)
+        if m or len(uids) == 1: got.append((int(m.group(1)) if m else uids[0], p[1]))
+    return got if got or len(uids) == 1 else [x for u in uids for x in _sent_heads(M, [u])]
+
+
+def _sent_row(user, uid, raw) -> dict:
+    msg = email.message_from_bytes(raw); body, _atts = _body_and_attachments(msg)
+    try: when = email.utils.parsedate_to_datetime(msg.get('Date')).astimezone().strftime('%Y-%m-%d %H:%M:%S')
+    except Exception: when = ''
+    return {'external_id': f'imap-sent:{user}:{uid}', 'subject': _dec(msg.get('Subject')), 'body': body[:20000], 'sent_at': when,
+            'to': _hdr_addrs(msg, 'To'), 'from_email': user, 'conversation_id': thread_key(msg)}
+
+
 def sent_window(c, days: int, cap: int = 300, progress=None) -> list:
     """What this mailbox has SENT in the last `days`, oldest first, each as
     {subject, body, sent_at, to, conversation_id, external_id}. [] when there is no Sent folder.
@@ -445,23 +473,11 @@ def sent_window(c, days: int, cap: int = 300, progress=None) -> list:
         if typ != 'OK': return []
         uids = [int(u) for u in (data[0] or b'').split()][-cap:]
         out = []
-        for uid in uids:
-            # one fetch per message: say how far along, or the button sits silent for a minute
-            if progress and len(out) % 20 == 0:
-                progress('running', f'reading {user} - {len(out)} of {len(uids)} sent mails')
-            try:
-                typ, parts = M.uid('fetch', str(uid), f'({FETCH_BODY})')
-                if typ != 'OK' or not parts or parts[0] is None: continue
-                msg = email.message_from_bytes(parts[0][1])
-                body, _atts = _body_and_attachments(msg)
-                try: when = email.utils.parsedate_to_datetime(msg.get('Date')).astimezone().strftime('%Y-%m-%d %H:%M:%S')
-                except Exception: when = ''
-                out.append({'external_id': f'imap-sent:{user}:{uid}', 'subject': _dec(msg.get('Subject')),
-                            'body': body[:20000], 'sent_at': when, 'to': _hdr_addrs(msg, 'To'),
-                            'from_email': user,
-                            'conversation_id': thread_key(msg)})
-            except Exception as e:
-                logger.debug(f'imap: sent uid {uid} skipped - {e}')
+        for at in range(0, len(uids), SENT_AT_ONCE):
+            if progress: progress('running', f'reading {user} - {at} of {len(uids)} sent mails', at, len(uids))
+            for uid, raw in _sent_heads(M, uids[at:at + SENT_AT_ONCE]):
+                try: out.append(_sent_row(user, uid, raw))
+                except Exception as e: logger.debug(f'imap: sent uid {uid} skipped - {e}')
         return out
     finally:
         try: M.logout()
@@ -574,6 +590,7 @@ def _gmail(M) -> bool:
 # whenever something here may flag or file it. BODY.PEEK[] is the same bytes with the flags left alone; marking read is only
 # ever mark_seen, on purpose.
 FETCH_BODY = 'BODY.PEEK[]'
+READING = {}                    # {card: [mails read, mails to read]} while its inbox is being read - what setup's page counts
 
 
 def mark_seen(M, uid: int):
@@ -895,6 +912,7 @@ def poll_imap(store, c, sources: list, llm=None, file_only=False, backfill_days:
             selected_uids = _uids(M, folder['cursor'], max(backfill_days, 1))
         last_uid = folder['cursor']
         protected_inbox = set(selected_uids) | set(folder['holes'])
+        READING[c['ConnectorId']] = [0, len(protected_inbox)]
         inbox_frontier = max({last_uid, *protected_inbox})
         def chain_folder_identity(sent, box, validity, _chain_uids):
             if not sent:
@@ -911,6 +929,7 @@ def poll_imap(store, c, sources: list, llm=None, file_only=False, backfill_days:
                               max(backfill_days, 1))
             return prepare(True, box, validity, sent_uids)
         def read(uid) -> int:
+            READING[c['ConnectorId']][0] += 1
             msg, body, atts, thrid = _fetch_message(M, uid)
             try:
                 frm_name, frm_addr = email.utils.parseaddr(_dec(msg.get('From')))
@@ -983,6 +1002,7 @@ def poll_imap(store, c, sources: list, llm=None, file_only=False, backfill_days:
         if failures:
             raise IMAPPartialFailure(failures, n)
     finally:
+        READING.pop(c['ConnectorId'], None)
         try: M.logout()
         except Exception: pass
     return n

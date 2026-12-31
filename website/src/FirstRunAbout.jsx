@@ -6,7 +6,7 @@
 // ONE BUTTON, in the row's Next slot: Looks right once it is all there; while any of it is being written, his tasks - the page keeps what it finds and
 // waits for him under the top bar's Setup.
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Box, Button, Checkbox, Chip, CircularProgress, TextField, Typography } from "@mui/material";
+import { Box, Button, Checkbox, Chip, CircularProgress, LinearProgress, TextField, Typography } from "@mui/material";
 import api from "./api";
 import AgentSignature from "./AgentSignature.jsx";
 import StepHead from "./StepHead.jsx";
@@ -30,8 +30,7 @@ const PARTS = [
 ];
 
 const Busy = ({ children, sx }) => (
-  <Box sx={{ display: "flex", gap: 1, alignItems: "center", ...sx }}><CircularProgress size={13} />
-    <Typography sx={{ color: DIM, fontSize: 13.5 }}>{children}</Typography></Box>
+  <Typography sx={{ color: FAINT, fontSize: 13.5, ...sx }}>{children}</Typography>
 );
 
 // a few lines of a long draft, faded where it is cut, and the rest one press away; the room it takes is there before the words are
@@ -167,10 +166,9 @@ export default function FirstRunAbout({ onSaved, onLeave, onBack, onSource, sour
   const add = () => { const v = other.trim(); if (v && !has(v)) { systems((x) => [...x, v]); setSeen((x) => [...new Set([...x, v])]); } setOther(""); };
   const shown = all ? [...new Set([...seen, ...(data.offered || [])])] : seen;
   const label = (k, words) => <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, mb: 0.5, minHeight: 18 }}>
-    <Typography component={k === "systems" ? "span" : "label"} htmlFor={k === "systems" ? undefined : `tq-you-${k}`} sx={{ fontSize: 12.5, fontWeight: 600, color: DIM }}>{words}</Typography>
-    {reading && !(a[k] || "").length && <CircularProgress size={10} thickness={5} aria-label={`Reading your mail for ${words.toLowerCase()}`} />}</Box>;
+    <Typography component={k === "systems" ? "span" : "label"} htmlFor={k === "systems" ? undefined : `tq-you-${k}`} sx={{ fontSize: 12.5, fontWeight: 600, color: DIM }}>{words}</Typography></Box>;
   const field = (k, words, extra = {}) => <Box key={k} sx={{ minWidth: 0 }}>{label(k, words)}
-    <TextField size="small" fullWidth id={`tq-you-${k}`} value={a[k]} onChange={set(k)} sx={{ "& .MuiInputBase-root": { fontSize: 14.5 } }} {...extra} /></Box>;
+    <TextField size="small" fullWidth id={`tq-you-${k}`} value={a[k]} onChange={set(k)} placeholder={reading ? "Reading your mail…" : ""} sx={{ "& .MuiInputBase-root": { fontSize: 14.5 } }} {...extra} /></Box>;
   const why = data.reading?.state === "failed" ? data.reading.why : "";
   const line = going && pollError ? "Waiting for a connection. Retrying automatically…" : going ? "Taskuary is filling this in from your mail. No need to wait: go to your tasks, and it will be here when you come back."
     : why ? `Taskuary couldn't read this from your mail (${why}). Type what you'd like it to know, then press Looks right.`
@@ -182,6 +180,10 @@ export default function FirstRunAbout({ onSaved, onLeave, onBack, onSource, sour
         <Typography sx={{ color: FAINT, fontSize: 12.5, overflowWrap: "anywhere" }}>{names.length ? `Read from ${names.join(", ")}` : "Nothing is connected yet"}{" · "}
           <Box component="button" type="button" data-tq-about-source="" onClick={onSource} sx={{ border: 0, bgcolor: "transparent", p: 0, font: "inherit", color: DIM, cursor: "pointer", textDecoration: "underline", textUnderlineOffset: 2,
             "&:hover": { color: INK } }}>Add another source</Box></Typography>
+        {/* ONE COUNT FOR THE WHOLE PAGE, never a spinner on each part (the owner, 2026-12-31); its room is kept once it is done, so nothing under it moves */}
+        <Box data-tq-about-progress="" sx={{ minHeight: 34, mt: 1 }}>{going && <>
+          <Typography role="status" sx={{ color: INK, fontSize: 13.5, mb: 0.5 }}>{data.progress?.text || "Reading your mail"}</Typography>
+          <LinearProgress aria-label="Progress" {...(data.progress?.of ? { variant: "determinate", value: Math.round(100 * data.progress.n / data.progress.of) } : {})} sx={{ height: 5, borderRadius: 99 }} /></>}</Box>
       </StepHead>
       {err && <Typography role="alert" sx={{ color: BAD, fontSize: 13 }}>{err}</Typography>}
       <Box component="section" aria-label="About you" sx={{ border: `1px solid ${LINE}`, borderRadius: 2.5, bgcolor: PANEL, px: { xs: 1.75, sm: 2.25 }, py: 1.75, display: "flex", flexDirection: "column", gap: 1.5 }}>

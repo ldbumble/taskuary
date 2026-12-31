@@ -113,18 +113,18 @@ def signature_for(store, mailbox: str = None) -> str:
 SIG_MAILS, SIG_LINES = 40, 10
 
 
-def learn_signature(store, days: int = 90, mailbox: str = None) -> str:
+def learn_signature(store, days: int = 90, mailbox: str = None, sent: list = None) -> str:
     """`mailbox`: only what that mailbox sent - two mailboxes are two hats, and each signs its own way."""
-    return '\n'.join(signature_tail(store, days, mailbox)[0])
+    return '\n'.join(signature_tail(store, days, mailbox, sent)[0])
 
 
-def signature_tail(store, days: int = 90, mailbox: str = None) -> tuple:
+def signature_tail(store, days: int = 90, mailbox: str = None, sent: list = None) -> tuple:
     """(the closing lines most of the sent mail shares, how many mails end with them, how many were read) - the count is what
-    signatures.confident weighs before using it unasked."""
+    signatures.confident weighs before using it unasked. `sent`: read from these mails."""
     from . import histgen
     from .channels import _body
     ends, box = [], str(mailbox or '').strip().lower()
-    sent = [m for m in histgen.sent_mail(store, days)[0] if not box or str(m.get('mailbox') or '').lower() == box]
+    sent = [m for m in (histgen.sent_mail(store, days)[0] if sent is None else sent) if not box or str(m.get('mailbox') or '').lower() == box]
     for m in sent[-SIG_MAILS:]:
         lines = [' '.join(l.split()) for l in histgen.cut_quoted(_body(m)).strip().splitlines()]
         ends.append([l for l in lines if l][-SIG_LINES:])

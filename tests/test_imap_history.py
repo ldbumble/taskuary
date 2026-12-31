@@ -36,8 +36,9 @@ class FakeImap:
 
     def uid(self, cmd, *args):
         if cmd == 'search': return 'OK', [b' '.join(str(i + 1).encode() for i in range(len(self.messages)))]
-        n = int(args[0])
-        return 'OK', [(b'x', self.messages[n - 1])]
+        self.asked = getattr(self, 'asked', []) + [args]
+        ns = [int(n) for n in args[0].split(',')]
+        return 'OK', [x for n in ns for x in ((b'%d (UID %d BODY[]<0> {9}' % (n, n), self.messages[n - 1]), b')')]
 
     def logout(self): self.logged_out = True
 
@@ -100,11 +101,27 @@ class ReadingWhatYouSent(unittest.TestCase):
         self.assertEqual(self._window(folders=LIST_NONE, msgs=[raw('x', 'y')]), [])
         self.assertEqual(self._window(msgs=[raw('x', 'y')], select_ok=False), [])
 
+    def test_the_sent_folder_is_read_many_mails_a_trip_without_what_is_attached(self):
+        """A new machine, 2026-12-31: 120 sent mails, a trip each and every attachment with them, held "Is this you?" for 132 s."""
+        M, said = FakeImap(LIST_PLAIN, [raw(f'mail {i}', f'words {i}', mid=f'<{i}@b>') for i in range(1, 46)]), []
+        with mock.patch.object(imapmail, '_login', return_value=(M, 'alex@example.com')):
+            rows = imapmail.sent_window(dict(CARD), 90, progress=lambda state, what, n=0, of=0: said.append((n, of)))
+        self.assertEqual([r['subject'] for r in rows], [f'mail {i}' for i in range(1, 46)])
+        self.assertEqual([r['external_id'].rsplit(':', 1)[1] for r in rows], [str(i) for i in range(1, 46)])
+        self.assertEqual(len(M.asked), 3); self.assertTrue(all(f'<0.{imapmail.SENT_BYTES}>' in a[1] for a in M.asked))
+        self.assertEqual(said, [(0, 45), (20, 45), (40, 45)])
+
+    def test_a_server_that_names_the_mail_after_its_words_is_read_too(self):
+        M = FakeImap(LIST_PLAIN, [raw('one', 'first'), raw('two', 'second')]); real = M.uid
+        M.uid = lambda cmd, *a: real(cmd, *a) if cmd != 'fetch' else ('OK', [(b'1 (BODY[]<0> {9}', M.messages[0]), b' UID 1)', (b'2 (BODY[]<0> {9}', M.messages[1]), b' UID 2)'])
+        with mock.patch.object(imapmail, '_login', return_value=(M, 'alex@example.com')): rows = imapmail.sent_window(dict(CARD), 90)
+        self.assertEqual([(r['subject'], r['external_id'][-1]) for r in rows], [('one', '1'), ('two', '2')])
+
     def test_one_unreadable_message_does_not_lose_the_rest(self):
         M = FakeImap(LIST_PLAIN, [raw('one', 'first'), raw('two', 'second')])
         real = M.uid
         def flaky(cmd, *a):
-            if cmd == 'fetch' and a[0] == '1': raise OSError('truncated')
+            if cmd == 'fetch' and '1' in a[0].split(','): raise OSError('truncated')
             return real(cmd, *a)
         M.uid = flaky
         with mock.patch.object(imapmail, '_login', return_value=(M, 'alex@example.com')):

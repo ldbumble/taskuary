@@ -473,6 +473,36 @@ class AboutTests(unittest.TestCase):
             self.assertEqual(histgen.sent_mail(s, 90)[0], [one], 'one reader never changes what the next is handed'); self.assertEqual(n, [90, 90])
             histgen.sent_mail(s, 30); self.assertEqual(n, [90, 90, 30], 'another window is another read')
 
+    def test_how_he_signs_and_who_he_is_come_from_his_last_mails_while_the_first_read_goes_on(self):
+        """His own setup, 2026-12-31: "your signature should take 2 seconds just look at one or 2 emails. It spins for 4 minutes"."""
+        import threading
+        s, gate, asked, whole = MemoryStore(), threading.Event(), [], [False]
+        body = 'Hi Erin,\n\nMail %d.\n\nBest,\nAlex Doyle\nFinance Systems Lead | Northwind'
+        last = [{'subject': f'Re: close {i}', 'receivedDateTime': f'2099-10-0{i}T10:00:00Z', 'body': {'contentType': 'text', 'content': body % i}} for i in range(1, 4)]
+        def brain(system, user, **kw):
+            asked.append(user); gate.wait(5)
+            return json.dumps({'name': 'Alex Doyle', 'org': 'Northwind', 'role': 'Finance Systems Lead', 'systems': ['Workday'] if len(asked) > 1 else []})
+        with mock.patch.object(histgen, 'newest_sent', return_value=last), mock.patch.object(histgen, 'sent_mail', return_value=(last, [], 1, 'IMAP')), \
+             mock.patch.object(firstrun, 'first_read_done', side_effect=lambda st: whole[0]), \
+             mock.patch.object(firstrun, 'FIRST_TICK', .01), mock.patch.object(firstrun, 'FIRST_WAIT', 5), mock.patch.object(firstrun, 'learn'), mock.patch('taskuary.llm.build_llm', return_value=brain):
+            firstrun.read_me(s)
+            self.assertTrue(until(lambda: 'Alex Doyle' in firstrun.about(s)['signature'], 5), 'the signature is there before the AI has answered anything')
+            self.assertEqual(firstrun.about(s)['role'], ''); gate.set()
+            self.assertTrue(until(lambda: firstrun.about(s)['role'] == 'Finance Systems Lead', 5), 'and who he is, with the mailbox still being read')
+            self.assertEqual((firstrun._reading(s)['state'], len(asked)), ('running', 1)); whole[0] = True
+            self.assertTrue(until(lambda: firstrun._reading(s)['state'] == 'ready', 5))
+            self.assertEqual(firstrun.about(s)['systems'], ['Workday'], 'the systems, once all of it is in')
+
+    def test_the_page_counts_what_is_being_read_in_one_line(self):
+        from taskuary import imapmail
+        s = MemoryStore(); self.assertEqual(firstrun._progress(s), {})
+        firstrun._drafts(s)['you']['state'] = 'running'
+        with mock.patch.dict(histgen.SENT_READ, {'n': 40, 'of': 120}): self.assertEqual(firstrun.about(s)['progress'], {'text': 'Reading your sent emails: 40 of 120', 'n': 40, 'of': 120})
+        with mock.patch.object(firstrun, 'first_read_done', return_value=False):
+            with mock.patch.dict(imapmail.READING, {3: [30, 200], 4: [10, 100]}): self.assertEqual(firstrun._progress(s)['text'], 'Reading the emails you received: 40 of 300')
+            self.assertEqual(firstrun._progress(s)['of'], 0, 'a server that does not say how many: no made-up total')
+        self.assertIn('0 of 4', firstrun._progress(s)['text'])
+
     def test_a_first_read_that_goes_on_holds_the_drafts_two_minutes_at_most(self):
         s, asked = MemoryStore(), []
         self.assertLessEqual(firstrun.FIRST_WAIT, 120)

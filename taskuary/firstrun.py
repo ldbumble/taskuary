@@ -1026,7 +1026,7 @@ def about(store) -> dict:
     said = lambda k, kept: kept or ('' if k in a else str(g.get(k) or ''))
     return {'name': _name(store), 'org': said('org', has('owner_company')), 'role': said('role', has('owner_title')),
             'signature': said('signature', has('email_signature')), 'systems': list(a['systems'] if 'systems' in a else g.get('systems') or []),
-            'reading': _reading(store), 'drafts': drafts(store), 'done': bool(a.get('done')), 'offered': _offered()}
+            'reading': _reading(store), 'progress': _progress(store), 'drafts': drafts(store), 'done': bool(a.get('done')), 'offered': _offered()}
 
 
 def _name(store) -> str:
@@ -1038,12 +1038,28 @@ def _name(store) -> str:
 def guess(store) -> dict:
     "What the mail says of him - name, organisation, title, signature, systems - until he says it is right: kept apart, never as his answer."
     a = _saved(store)
-    return {} if a.get('done') else a.get('guess') or {}
+    return {} if a.get('done') else a.get('guess') or ((_JOB.get(store) or {}).get('you') or {}).get('so_far') or {}
 
 
 def _reading(store) -> dict:
     st = (_JOB.get(store) or {}).get('you') or {}
     return {'state': st.get('state') or 'none', 'why': st.get('why') or ''}
+
+
+# ONE LINE THAT COUNTS (the owner, 2026-12-31: "on top show reading x emails .... out of x instead of each page spinning")
+def _progress(store) -> dict:
+    "What is being read or written for the page now: {text, n, of} - `of` 0 where the server does not say how many, {} with nothing under way."
+    from . import histgen, imapmail
+    ds = _drafts(store); over = sum(ds[d]['state'] in ('ready', 'empty', 'failed') for d in DRAFTS)
+    if ds['you']['state'] != 'running' and not any(ds[d]['state'] == 'running' for d in DRAFTS): return {}
+    say = lambda what, n, of: {'text': f'{what}: {n} of {of}', 'n': n, 'of': of}
+    if of := histgen.SENT_READ.get('of'): return say('Reading your sent emails', histgen.SENT_READ.get('n') or 0, of)
+    if not first_read_done(store):
+        got = [list(x) for x in list(imapmail.READING.values())]
+        if of := sum(x[1] for x in got): return say('Reading the emails you received', min(of, sum(x[0] for x in got)), of)
+        n = len(store.scan_messages(include_body=False))
+        return {'text': f'Reading the emails you received: {n} so far' if n else 'Reading your mail', 'n': n, 'of': 0}
+    return say('Writing what Taskuary learned, parts ready', over, len(DRAFTS))
 
 
 # IS THIS YOU?, READ BEHIND THE PAGE (the owner, 2026-12-24, over one question a screen: everything Taskuary worked out on one page, one press). One read
@@ -1057,7 +1073,7 @@ def read_me(store, ans: dict = None) -> dict:
     ds, here = _drafts(store), sorted(str(x.get('id') or x.get('address') or '').lower() for x in sources(store))
     with _LOCK:
         if ds['you']['state'] == 'running': return about(store)
-        g = guess(store); fresh = bool(g) and bool(set(here) - set(g.get('read') or [])); ask = fresh or not g
+        g = _saved(store).get('guess') or {}; fresh = bool(g) and bool(set(here) - set(g.get('read') or [])); ask = fresh or not g
         now = {d: job_state(store, d)['state'] for d in DRAFTS}
         docs = [d for d in DRAFTS if ds[d]['state'] == 'none' and now[d] == 'none' or ask and now[d] == 'failed'
                 or fresh and now[d] != 'running' and HIS not in (store.get_doc(d) or '')]
@@ -1067,8 +1083,17 @@ def read_me(store, ans: dict = None) -> dict:
         try:
             # ...from his Sent folder and the first mail in, not the whole mailbox (the owner, 2026-12-31: "the about you page took 3 minutes"). The systems he
             # works in are read off who writes to him, so they are asked for again once all of it is in
-            _await_first_read(store, some=True); whole = first_read_done(store)
-            out = suggest_about(store)
+            # ...and HIS OWN LAST FEW MAILS FIRST: they hold how he signs, and with it his name, title and organisation (the owner, 2026-12-31: "It spins for 4 minutes")
+            from . import histgen, responder
+            if last := histgen.newest_sent(store) if ask else []:
+                with _LOCK: ds['you']['so_far'] = {'signature': responder.learn_signature(store, sent=last)}
+                out = suggest_about(store, sent=last)
+                if out.get('error'): last = []
+                else:
+                    with _LOCK: ds['you']['so_far'] = out
+            if not last: _await_first_read(store, some=True)
+            whole = first_read_done(store) and not last
+            if not last: out = suggest_about(store)
             if not out.get('error'): _keep(store, guess={**out, 'read': here})
             if docs: learn(store, {}, docs=docs, replace_edits=False)
             if not whole:
@@ -1083,12 +1108,12 @@ def read_me(store, ans: dict = None) -> dict:
     return about(store)
 
 
-def about_evidence(store) -> str:
+def about_evidence(store, sent: list = None) -> str:
     """What the prefill reads: the owner's address, the ENDS of their sent mail (the signature), and who writes in - by name - with
     the start of what they wrote. Counts and subject lines alone gave "exact job title not shown in the mail" (2026-10-16)."""
     from . import histgen
     from .channels import _body
-    sent = histgen.sent_mail(store, histgen.DAYS)[0]
+    if sent is None: sent = histgen.sent_mail(store, histgen.DAYS)[0]
     # each section is cut to its own size: one 16K cut after 39K of sent-mail endings left the vendors unread (2026-10-16)
     ends = ['\n'.join(l[:160] for l in histgen.cut_quoted(_body(m)).strip().splitlines()[-8:])[-320:] for m in sent[-SIG_MAILS:]]
     from collections import Counter
@@ -1114,16 +1139,16 @@ def about_evidence(store) -> str:
                                    cut('THE NEWEST MAIL THEY RECEIVED (sender, subject: how it starts):', got, 4000)) if x)
 
 
-def suggest_about(store) -> dict:
-    """The mail's own answer to name, organisation, title and systems - {'error'} when it cannot, and the questions still work."""
+def suggest_about(store, sent: list = None) -> dict:
+    """The mail's own answer to name, organisation, title and systems - {'error'} when it cannot, and the questions still work. `sent`: from these alone."""
     from . import llm as llm_mod
     try:
-        ans = llm_mod.ask_json(llm_mod.build_llm(store, job='summary'), ABOUT_SYSTEM, f"SYSTEMS OFFERED: {', '.join(_offered())}\n\n{about_evidence(store)}",
+        ans = llm_mod.ask_json(llm_mod.build_llm(store, job='summary'), ABOUT_SYSTEM, f"SYSTEMS OFFERED: {', '.join(_offered())}\n\n{about_evidence(store, sent)}",
                                want=ABOUT_WANT, max_tokens=1200)
         d = ans.data if isinstance(ans.data, dict) else None
         if not d: return {'error': f"couldn't read a suggestion from your mail ({ans.error or 'no answer'})"}
         from .responder import learn_signature
-        try: sig = learn_signature(store)
+        try: sig = learn_signature(store, sent=sent)
         except Exception: sig = ''
         return {**{k: str(d.get(k) or '').strip() for k in ('name', 'org', 'role')}, 'signature': sig,
                 'systems': list(dict.fromkeys(str(x).strip() for x in (d.get('systems') or []) if str(x).strip()))[:12]}
@@ -1206,8 +1231,9 @@ def learn(store, ans: dict, wait: bool = False, docs=DRAFTS, *, replace_edits=Tr
                 ds['_q'].remove(d)
             st = ds[d]
             # ...how he writes is read from his Sent folder alone: the others wait for what he received
+            # ...and his job from the first of it: his Sent folder says most of that
             if d != 'style':
-                try: _await_first_read(store)
+                try: _await_first_read(store, some=d in ('job', 'soul'))
                 except Exception: logger.warning('Setup could not check sync status. Using available history.')
 
             def write(st_store, name, body, actor):

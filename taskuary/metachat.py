@@ -8,7 +8,7 @@ from urllib.parse import quote
 
 from loguru import logger
 
-from . import card, chatlog, events, general, origin, shipped, taskstate, turnend, verdicts
+from . import card, chatlog, checkback, events, general, origin, shipped, taskstate, turnend, verdicts
 from .store import TQ_REF, task_ref
 
 APPROVAL, QUESTION = 'approval', 'question'
@@ -115,7 +115,7 @@ def _finished(store, tasks, status, on) -> tuple:
     def one(tid):
         r = chatlog._newest_turn(store, tid) or {}; b = json.loads(r.get('Body') or '{}')
         return {'tid': tid, 'ref': task_ref(tid), 'title': tasks[tid].get('Title') or '', 'since': _epoch(b.get('ended')) or r.get('At') or 0, 'said': str(b.get('text') or '')[:400], 'turn': r.get('Key')}
-    over = [i for i, st in status.items() if (st or {}).get('key') in ('agentdone', 'chat_done') and i not in on] + [t['TaskId'] for t in shut]
+    over = [i for i, st in status.items() if (st or {}).get('key') in ('agentdone', 'chat_done') and i not in on and not checkback.of_task(tasks[i])] + [t['TaskId'] for t in shut]          # ...one that looks again by itself is not done
     rows = [one(i) for i in over if tasks[i].get('SourceRef') != general.DOCK_TAG]
     rows = sorted((r for r in rows if r['since'] > time.time() - DAY), key=lambda r: -r['since']); return rows[:DONE], len(rows) + len(more)
 
@@ -247,8 +247,8 @@ def _read(store, op, llm, cancel=None):
         if len(hand) > 2 and not metawalk.bring(store, hand, llm) and hand[3]: concierge.record(store, _dock(store), 'assistant', hand[3])
         quiet = not [c for c in said if c] and len(hand) < 3
         # ...each on a row of its own beside his line's: one that fails is his to send again by itself, and none is done twice
-        for i, d in enumerate(deeds[1:], 2): _beside(store, op, i, d, said)
-        if deeds: _do(store, op, deeds[0], said)
+        for i, d in enumerate(deeds[1:], 2): _beside(store, op, i, d, said, _others(store, deeds, d))
+        if deeds: _do(store, op, deeds[0], said, _others(store, deeds, deeds[0]))
         else: _move(store, op, 'done', said=[c for c in said if c])
         if quiet and any(d[0] == 'new' for d in deeds): metawalk.go_on(store, p['at'], llm)          # ...it said nothing of it: the conversation goes on all the same
     except Exception as e:
@@ -257,24 +257,29 @@ def _read(store, op, llm, cancel=None):
     finally: _OP.reset(at); _FOR.reset(whom); metawalk.HAND.reset(has); concierge.KEPT.reset(kept)
 
 
-def _do(store, op, d: list, said: list):
+def _others(store, deeds: list, d: list) -> str:
+    "What else his line asked for and who has it: each agent hears the whole line, and the handbook's wrote the badges letter as well."
+    name = lambda x: (x[2] if x[0] == 'new' else (store.get_task(x[0]) or {}).get('Title')) or 'another job'
+    rest = [name(x) for x in deeds if x is not d]
+    return f'Their line asked for {len(deeds)} things. This task is: {name(d)}. With other agents: {"; ".join(rest)}.' if rest else ''
+def _do(store, op, d: list, said: list, others: str = ''):
     "One thing his line does, on the row `op`: work begun, or his words to a task's agent - or to the question it asked."
-    if d[0] == 'new': _start(store, op, *d[1:]); _move(store, store.get_operation(op['OpId']), 'done', said=[c for c in said if c]); return
+    if d[0] == 'new': _start(store, op, *d[1:], others=others); _move(store, store.get_operation(op['OpId']), 'done', said=[c for c in said if c]); return
     op = _move(store, op, 'running', said=[c for c in said if c], **({'answers': d} if len(d) > 1 else {}))
-    if op: _send(store, op, d[0])
-def _beside(store, op, n: int, d: list, said: list):
+    if op: _send(store, op, d[0], others)
+def _beside(store, op, n: int, d: list, said: list, others: str = ''):
     "What his line does besides: a row of its own by the line's name, shown only where it did not go."
     from . import say
     name = f"{op['OpId'][:56]}-{n}"
     if store.get_operation(name): return
     store.add_operation({'OpId': name, 'Kind': 'agent.line', 'TargetKind': of_seat(LINE), 'ParamsJson': json.dumps({**_params(op), 'said': [], 'boot': _BOOT, 'deed': d}), 'Actor': 'owner', 'Version': 1, 'Status': 'running'})
-    try: _do(store, store.get_operation(name), d, said)
+    try: _do(store, store.get_operation(name), d, said, others)
     except Exception as e:
         logger.warning(f'metachat: one of the things a line asked for was not done - {e}')
         _move(store, store.get_operation(name), 'error', why=say.plain(e) or 'It was not done.')
 
 
-def _start(store, op, kind: str, title: str = '', mid: int = None):
+def _start(store, op, kind: str, title: str = '', mid: int = None, others: str = ''):
     """His words as a task of their own, its agent started - New's one road, with what was said here before them as its brief: "look into that" names nothing by itself.
     Said here with the way to it. One made whose agent did not start is that task still, and is not made again."""
     from . import concierge, metawalk, say
@@ -283,7 +288,7 @@ def _start(store, op, kind: str, title: str = '', mid: int = None):
     try:
         # ...stopped somewhere between making it and saying so: its own chat says whether its agent began, and where it does not, nobody claims either
         if tid := p.get('made'): why = '' if general.working(store, tid) or (t := chatlog._newest_turn(store, tid)) and (chatlog._kids(store, t) or json.loads(t['Body'] or '{}').get('text')) else 'cut'          # ...a turn put up for it and never taken over is no agent's
-        else: tid = concierge.handoff_task(store, p['text'], kind, 'owner', said=p['text'], files=p['files'] or None, dock_tid=_dock(store), about='\n'.join(filter(None, (metawalk.told(store, p['at']) if p['at'] else '', f'The message it is about: m{mid}' if mid else ''))), made_=made,
+        else: tid = concierge.handoff_task(store, p['text'], kind, 'owner', said=p['text'], files=p['files'] or None, dock_tid=_dock(store), about='\n'.join(filter(None, (metawalk.told(store, p['at']) if p['at'] else '', f'The message it is about: m{mid}' if mid else '', others))), made_=made,
                                         # ...called what its model calls the job: his sentence around it is no title. The words that go are his
                                         **({'title': concierge._handoff_title(store, _dock(store), title)} if title.strip() else {}))['taskId']
     except Exception as e:
@@ -305,7 +310,7 @@ def _on_card(store, tid: int) -> dict | None:
     c = next(iter(card.his(store, tid)), None); r = c and c.get('row')
     if not r or c['kind'] not in (card.SEND, card.APPROVE) or card.asked(r) or not isinstance(r.get('ReviewId'), int): return None
     return {'review': r['ReviewId'], 'revision': verdicts.draft_revision(store, r['ReviewId'])}
-def _send(store, op, tid: int) -> bool:
+def _send(store, op, tid: int, others: str = '') -> bool:
     "His words to task `tid`'s agent, and the row that says so, in one write. False where another press had it first."
     from . import metawalk, say, workerstate as ws
     # ...his answer is that question's while it waits; refused, his press on it again passes the words on
@@ -318,6 +323,7 @@ def _send(store, op, tid: int) -> bool:
             if not _move(store, op, 'done', tid, line=line, why=''): return False
             # ...what he was looking at rides beside his words: "well change it then" reached an agent that had never heard what to change
             if not target and p.get('at') and (metawalk._row(store, p['at']) or {}) and _of(store, p['at']) == int(tid) and (seen := metawalk.told(store, p['at'])): events.note(store, int(tid), f'As the owner wrote this, the Assistant had just shown them this and said of it:\n{seen}')
+            if others and not target: events.note(store, int(tid), others)
             out = general.to_agent(store, tid, p['text'], 'owner', frm='owner', files=p['files'] or None, line_id=line, wait=False, **({'target': target} if target else {'forward': _on_card(store, tid) or True}))
             if target and not ws.accepted(out): raise general.Stale(out.get('why') or 'It was not taken.')
             if not out.get('held'): metawalk.handed(store, tid)
@@ -396,12 +402,15 @@ def _reminds(store, p: dict) -> Done:
     if not text: raise concierge.CallMiss('`text` is missing: what they are to be reminded of. Nothing was done')
     if not remind.parse(p['until']): raise concierge.CallMiss(f"{p['until']!r} is no day or time Taskuary reads. Nothing was done")
     return _put_off(store, concierge.handoff_task(store, text, 'task', 'owner', title=text, said=text, dock_tid=_dock(store))['taskId'], p['until'])
-def _aloud(store, tid: int) -> str:
+def buttons_of(store, tid: int) -> list:
     "The buttons on what waits there, by the words on them: named from memory, he was told to press one that was not on his screen."
-    from . import remote_assistant
-    try: names = [n for n, _ in remote_assistant.card_picks(store, {'tid': tid, 'kind': 'task'}) if n != remote_assistant.EDIT]
-    except Exception as e: logger.debug(f'metachat: the buttons of task {tid} were not read - {e}'); names = []
-    return f". Its buttons: {', '.join(names)}" if names else ''
+    from . import remote_assistant as ra
+    try:
+        names = [n for n, _ in ra.card_picks(store, {'tid': tid, 'kind': 'task'}) if n != ra.EDIT]
+        # ...his desk's letter has its Dismiss, which the phone's picks leave out: told to bin one, it named a Mark done that was not there
+        return names + [ra.DISMISS] * ((ra.front_card(store, {'tid': tid}) or {}).get('Kind') in ('draft', 'draft_reply', 'reply'))
+    except Exception as e: logger.debug(f'metachat: the buttons of task {tid} were not read - {e}'); return []
+def _aloud(store, tid: int) -> str: return f". Its buttons: {', '.join(names)}" if (names := buttons_of(store, tid)) else ''
 
 
 def gate(store, kind: str, p: dict, said: str = '') -> dict | None:
@@ -462,7 +471,7 @@ def _named(store, kind: str, p: dict) -> dict | None:
 
 class HisPress(Exception):
     "What its model asked for is his own press: `to`, the thing its button is on, comes up under what the model says of it (pressed_by_him)."
-    def __init__(self, *to): self.to = to; super().__init__(f'that is the owner\'s own press, on "{to[1]}". Nothing was done; it comes up under your words, its buttons with it{to[2] if len(to) > 2 else ""}'); self.to = to[:2]
+    def __init__(self, *to): self.to = to; super().__init__(f'that is the owner\'s own press, on "{to[1]}". Nothing was done; it comes up under your words{to[2] if len(to) > 2 else ""}'); self.to = to[:2]
 HIS_PRESS = 'Nothing was done: it is yours to press, here.'          # ...said only where its model said nothing
 def pressed_by_him(store, to: tuple, said: str) -> dict:
     "What only his press does, brought up under what the coordinator says of it."

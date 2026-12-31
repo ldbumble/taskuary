@@ -419,7 +419,7 @@ def named(title, why='Gail waits on it.'): return lambda rows: brings([next((r['
 def test_what_comes_next_is_the_row_a_model_names_with_why_asked_once_a_move(busy, monkeypatch):
     s, c, tids = busy; asked = picks(monkeypatch, named('Floor job 7')); go(c, 'begin')
     assert on(c)['item']['tid'] == tids[7] and on(c)['why'] == 'Gail waits on it.' and len(asked) == 1 and len(asked[0]) == 14
-    job = next(r for r in asked[0] if r['title'] == 'Floor job 0'); assert job | {'since': '', 'row': 0} == {'row': 0, 'ref': metachat.task_ref(tids[0]), 'section': 'Tasks', 'state': 'on you', 'title': 'Floor job 0', 'who': 'Erin Blake', 'why': job['why'], 'preview': 'Please see to job 0.', 'since': ''}
+    job = next(r for r in asked[0] if r['title'] == 'Floor job 0'); assert job | {'since': '', 'row': 0} == {'row': 0, 'ref': metachat.task_ref(tids[0]), 'section': 'Tasks', 'state': 'on you', 'title': 'Floor job 0', 'who': 'Erin Blake', 'why': job['why'], 'preview': 'Please see to job 0.', 'since': '', 'last_letter': job['last_letter']}
     for _ in range(3): read(c); go(c, 'on')
     metachat._named(s, 'next', {}); assert len(asked) == 1, 'reading the page, and a question about what is next, ask nothing'
     go(c, 'move', on(c)['id']); assert len(asked) == 2 and len(asked[1]) == 13 and len(on(c)['news']) == 3 and 'why' not in on(c), 'a pick that names no row: the order there is, and no reason'

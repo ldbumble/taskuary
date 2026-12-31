@@ -868,6 +868,33 @@ def test_what_he_put_away_is_still_among_what_he_has(w):
     s, c = w; tid = task(s, 'Cover ends tonight'); remind.set_reminder(s, tid, 'tomorrow 9am', 'owner'); assert 'Cover ends tonight' in metawalk.hand(s) and '09:00' in metawalk.hand(s)
 
 
+def test_an_open_task_off_the_rail_is_still_told_of_with_who_wrote_last(w):
+    "Its letter gone and nobody back yet, the cover that ends tonight was on no row: 'nothing urgent has slipped through'."
+    from taskuary import metawalk
+    s, c = w; tid = task(s, 'Cover ends tonight', DueAt='2099-01-01')
+    s.add_message({'TaskId': tid, 'Channel': 'email', 'Subject': 'Renewal form', 'BodyText': 'Please resend it.', 'Direction': 'out', 'Status': 'context', 'SentAt': '2026-12-31 03:43:45', 'RecipientsJson': json.dumps({'to': ['cover@harbour.example']})})
+    with mock.patch.object(metawalk, '_has', return_value=([], {})): seen = metawalk.hand(s)
+    assert 'Cover ends tonight' in seen and 'theirs, sent 2026-12-31 03:43:45 to cover@harbour.example; no answer since' in seen and 'not working now' in seen
+    s.update_task(tid, {'Status': 'done'}, 'owner')
+    with mock.patch.object(metawalk, '_has', return_value=([], {})): assert 'Cover ends tonight' not in metawalk.hand(s)
+
+
+def test_each_agent_is_told_which_of_two_things_is_its_own(w):
+    "'Do the badges and get the handbook going': the handbook's agent wrote the badges letter too."
+    from taskuary import events
+    s, c = w; tid = task(s, 'Badges'); made, notes, real = [], [], events.note
+    def handoff(store, text, k, *a, about='', title=None, **kw): made.append((title, about)); return {'taskId': task(store, title)}
+    with mock.patch.object(concierge, 'handoff_task', handoff), mock.patch.object(events, 'note', lambda st, t, x: (notes.append((t, x)), real(st, t, x))[1]):
+        metachat.turn(s, 'l1', 'badges for both, and get the handbook going', llm=brain(call(tid, 'x'), does('regular_agent', text='x', title='Handbook', new=True), 'Both are under way.'))
+    assert made and made[0][0] == 'Handbook' and 'This task is: Handbook. With other agents: Badges.' in made[0][1]
+    assert [x for t, x in notes if t == tid and 'This task is: Badges. With other agents: Handbook.' in x]
+
+
+def test_a_letter_that_waits_is_told_of_with_the_buttons_on_it(w):
+    s, c = w; tid = task(s, 'Payworth'); s.add_review({'TaskId': tid, 'Kind': 'draft_reply', 'Status': 'pending', 'DraftText': 'We will renew.'}); from taskuary import card
+    with mock.patch.object(card, 'presses', lambda *a, **k: ('approve',)): assert metachat.buttons_of(s, tid) == ['Send', 'Dismiss']
+
+
 def test_next_shows_the_row_under_his_place_and_reads_nothing(w):
     s, c = w; world(s); before = [(r['key'], r.get('unread')) for r in funnel.pile(s)['items']]
     got = [metachat.turn(s, f'l{i}', 'next', llm=brain('CALL: {"kind": "next", "params": {}}')) for i in range(2)]

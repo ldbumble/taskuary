@@ -15,14 +15,11 @@
 
 ## Try the demo
 
-Your bakery’s supplier is raising butter prices by 9%. In the demo’s first task, an agent calculates that the increase will cost you $180 a month, or $540 over the winter. It drafts a request for a fixed price. You can edit the reply and simulate sending it.
+The demo opens on **Forecast 2026 Agent Trends and Opportunities**. Read the research prompt, inspect the timeline and sources, and see which pilot the brief recommends. Five more tasks cover the Artemis II lunar flyby, global temperatures, U.S. grid batteries, an MCP integration, and a Node.js upgrade.
 
-The demo uses fictional data and simulated agent sessions. You don’t need an account or an AI key.
+The case studies use public sources and scripted agent sessions. You don’t need an account or an AI key.
 
-To try a different example step by step, open the [guided request](https://taskuary.com/demo/?demo=guided) or [follow the tour](https://taskuary.com/docs/tour).
-
-- Open **Bakery - how did the autumn quarter go?** to review the supplier’s email alongside the bakery’s quarterly results.
-- Open **Reconcile the August GL export** to see why the bank feed and general ledger differ by 4,180. The agent traced the difference to four transfers.
+To try a simulated approval, open the [sample inbox](https://taskuary.com/demo/?sample=operations) or the [guided request](https://taskuary.com/demo/?demo=guided).
 
 <details>
 <summary>Run the demo on your computer</summary>

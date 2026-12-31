@@ -171,13 +171,12 @@ class EverydayAsks(unittest.TestCase):
         r = next(r for r in self.rows if r['q'].text == '3')
         self.assertEqual((r['ideal']['heard'], [g for g in r['ideal']['got'] if g.startswith(('pressed', 'light'))]), ('3', []))
 
-    def test_the_rail_walk_starts_at_the_section_named_and_back_is_the_row_above(self):
+    def test_the_rail_walk_starts_at_the_section_named_and_back_is_what_was_there_before(self):
         # the rail audit, 2026-11-02: "walk me through the reports" brought up the top of Tasks; "go back" was refused with Back on screen
         r = next(r for r in self.rows if r['q'].text == 'walk me through the reports')
         self.assertRegex(r['ideal']['say'], r'^Opened a report')
         r = next(r for r in self.rows if r['q'].text == 'go back to the one before')
-        # ...the tour, made last in the demo world (demo.seed_tour): 38 since the scripts task (demo.seed_scripts) and the bakery chat (seed_bakery)
-        self.assertEqual(r['ideal']['say'], 'Opened TQ-0038.', 'Back from TQ-0001 is the row above it, Start here')
+        self.assertEqual(r['ideal']['say'], f'Opened {Q.T4}.', 'Back is the task he had open before this one')
 
     def test_a_watched_task_is_said_watched_where_the_assistant_reads_it(self):
         # "what am I watching?" and "where did it go?" read tasks.list and task.read, and neither said so (2026-11-02)

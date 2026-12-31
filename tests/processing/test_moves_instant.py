@@ -71,8 +71,8 @@ def test_next_back_a_click_and_done_answer_at_once_and_build_no_rail(desk, monke
     with _Desk(s, monkeypatch) as d:
         at = keys[0][0]
         for _ in range(REPS):
-            out = _press('next', from_key=at); at = out['item']['key']
-            assert out['walk']['below'] and out['walk']['above'], 'the answer says the row below and the row above: no second look at the rail'
+            was, out = at, _press('next', from_key=at); at = out['item']['key']
+            assert out['walk']['below'] and out['walk']['behind']['key'] == was, 'the answer says the row below and what is behind: no second look at the rail'
         for _ in range(REPS):
             out = _press('back', from_key=at); at = out['item']['key']
         for k, _ in keys[:REPS]:
@@ -101,6 +101,7 @@ def test_done_on_a_task_whose_agent_will_not_stop_answers_at_once_and_so_does_th
     agent = SimpleNamespace(sid='slow-stop', task_id=tid, alive=True, store=s, started=time.time(), on_purpose=False, close=lambda: slow('agent'))
     monkeypatch.setitem(terminal.SESSIONS, agent.sid, agent)
     monkeypatch.setattr(serve, 'stop_task', lambda t, *, still_closed: slow('served') and 0 if still_closed() else 0)
+    _press('open', key=keys[0][0])          # ...what Back goes back to
     _press('open', key=key)
     out = _press('leave', key=key, how='done')
     assert out['item'] and out['item']['key'] != key, 'Done answered the next row'

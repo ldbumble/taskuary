@@ -34,12 +34,13 @@ test("one gesture is one press: a second click, or a press within one press, on 
   assert.ok(aimed("D", { detail: 1 }, (t += ONE_PRESS_MS + 1)) && !aimed("", { detail: 2 }, (t += 100)), "a double-click on Next never starts the walk again");
 });
 
-// Next and Back moved over the rail and out of the guard: a double-click on Next brought an FYI up, read it and went on to the end (2026-12-28)
-test("Next and Back over the rail are held to the item they were pressed on, as on the canvas; a rail row never is", () => {
+// Next moved over the rail and out of the guard: a double-click on Next brought an FYI up, read it and went on to the end (2026-12-28)
+test("Next over the rail is held to the item it was pressed on, as on the canvas; Back and a rail row never are", () => {
   const at = (...holds) => ({ closest: (sel) => (sel.split(",").some((s) => holds.includes(s.trim())) ? {} : null) });
   assert.equal(heldToItem(at(".tq-rail-walk")), true, "a double-click on Next went past the item it brought");
   assert.equal(heldToItem(at(".tq-asst-col")), true);
   assert.equal(heldToItem(at("[data-tq-rail]")), false);
+  assert.equal(heldToItem(at(".tq-rail-walk", "[data-tq-walk-back]")), false, "Back reads nothing: several quick presses are several steps");
   assert.equal(heldToItem(at()), false);
   assert.equal(heldToItem(null), false);
 });

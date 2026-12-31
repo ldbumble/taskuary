@@ -593,7 +593,7 @@ export default function TaskHubPage() {
     if (VIEW_AT[h]) { setTab(VIEW_AT[h]); tabRef.current = VIEW_AT[h]; return; }
     const req = canvasRequestFromHash(h, 0);
     readAhead(req);
-    if (req || (back && !h)) { setAsstGame(false); ask({ ...(req || { kind: "home" }), fromUrl: true }); setTab("Assistant"); tabRef.current = "Assistant"; }
+    if (req || (back && !h)) { setAsstGame(false); ask({ ...(req || { kind: "home" }), fromUrl: true, from: ADDRESS_OF[tabRef.current] || null }); setTab("Assistant"); tabRef.current = "Assistant"; }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), []);
   // A terminal belongs to the task it is working. Opening a task with start=true means "and put your CLI on it now";
@@ -602,7 +602,7 @@ export default function TaskHubPage() {
     readAhead({ kind: "task", tid: taskId });
     setAsstGame(false);
     selectTask(taskId);
-    ask({ kind: "task", tid: taskId, start: opts?.start ? { agent: opts.agent, model: opts.model } : null, act: opts?.act || null, row: opts?.row || null });
+    ask({ kind: "task", tid: taskId, start: opts?.start ? { agent: opts.agent, model: opts.model } : null, act: opts?.act || null, row: opts?.row || null, from: ADDRESS_OF[tabRef.current] || null });
     // ...from the Board or MetaChat it is a step, as leaving them by the switch is (go): Back returns there
     if (tab !== "Assistant") { recordPlace(`#task=${taskId}`, "push"); setTab("Assistant"); tabRef.current = "Assistant"; }
   };

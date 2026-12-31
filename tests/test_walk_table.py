@@ -125,7 +125,7 @@ def check(w: Walk, case: dict, out, before: int):
     s, src = w.s, w.src
     items = walkworld.rows(s)
     want, rid = case['expect'], case['id']
-    shown = (out or {}).get('item') or ({'key': w.on} if w.on and want != 'END' else {})   # Back at the top moves nothing
+    shown = (out or {}).get('item') or ({'key': w.on} if w.on and want != 'END' else {})   # Back with nothing behind it moves nothing
     trail = walkworld.dump(s, src)
     if want == 'END':
         assert not shown and (out.get('walk') or {}).get('ended'), f'{rid}: wanted the end, got {shown.get("key")} - rail {trail}'
@@ -162,7 +162,8 @@ def check(w: Walk, case: dict, out, before: int):
     if case.get('again'): assert [(c.get('verb'), c.get('bar')) for c in out.get('chips') or []] == [('walk', True)], f'{rid}: the end offered {out.get("chips")}'
     if case.get('desk'): assert railwalk.on(s) == w.key(case['desk']), f'{rid}: the desk is on {railwalk.on(s)}'
     walk = railwalk.peek(s)
-    if 'back' in case: assert (walk.get('above') is not None) == case['back'], f'{rid}: Back {"on" if walk.get("above") else "off"} - above {walk.get("above")}'
+    if 'back' in case: assert (walk.get('behind') is not None) == case['back'], f'{rid}: Back {"on" if walk.get("behind") else "off"} - behind {walk.get("behind")}'
+    if walk.get('behind'): assert walk['behind']['title'] and walk['behind']['key'] != walk['on'], f'{rid}: Back names {walk["behind"]}'
     # ONE ORDER: the walk's line is the rail's own drawing order, For later and rows still settling taken out
     assert [r['key'] for r in railwalk.line(items)] == [r['key'] for r in items if lanes.level_of(r) != 'later' and not r.get('settling')]
 
@@ -209,6 +210,17 @@ def test_peek_says_what_next_reads(world):
         assert reads == (not any(walkworld.matches(r, src[sym]) for r in walkworld.rows(s))), f'{sym}: peek said reads={reads}'
     w.do('open R3'); w.do('next')
     assert w.on.startswith('fyis:') and railwalk.peek(s)['reads'], 'the batch Next put up is read by the next Next'
+
+def test_back_onto_a_batch_that_was_read_shows_it_whole_and_reads_nothing(world):
+    """All read, next takes the batch off the rail. Back shows the same batch, every FYI of it, and none of them comes back unread."""
+    s, src = world
+    w = Walk(s, src)
+    batch = w.do('open F1-F4')['item']['key']
+    w.do('leave F1-F4 all_read')
+    out = w.do('back')
+    assert out['item']['key'] == batch and len(out['item']['items']) == 4
+    assert not any(walkworld.matches(r, src[f'F{n}']) for r in walkworld.rows(s) for n in range(1, 5)), 'Back put a read FYI back on the rail'
+
 
 def test_a_close_that_lands_after_another_row_was_opened_moves_nothing(world):
     """Mark done on a working agent is answered when its write-up is in, a Send's close a beat after the send. A row the owner opened in

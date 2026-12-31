@@ -63,14 +63,14 @@ def test_the_rail_carries_the_walk_and_the_row_below_is_the_row_the_press_brings
     db, client = api
     first = post(client, '/api/walk/start')
     walk = client.get('/api/funnel/pile', params={'force': True}).json()['walk']
-    assert walk['on'] == first['item']['key'] and walk['above'] is None
+    assert walk['on'] == first['item']['key'] and walk['behind'] is None
     from unittest import mock
     from taskuary import funnel
     with mock.patch.object(funnel, 'build', wraps=funnel.build) as built:
         done = post(client, '/api/walk/next', from_key=first['item']['key'])
     assert done['item']['key'] == walk['below'], 'the key the rail carried is the row Next brought'
     # ...and the walk's word rides in the answer itself, off the rows the move held: no press builds the rail to carry it (2026-12-10)
-    assert done['walk']['above'] == first['item']['key'] and 'below' in done['walk'], 'the answer says where the walk stands, above and below'
+    assert done['walk']['behind']['key'] == first['item']['key'] and 'below' in done['walk'], 'the answer says where the walk stands, behind and below'
     # ...and an answer not asked `light` (the phone, an older page) still carries the rail as the move left it: the one last built, with the
     # rows the move held - and, where the move wrote under it, what it wrote, so a page that reads stamps reads the rail behind. A press on
     # the desk keeps no line of the Assistant's (railwalk._present, 2026-12-14), so the rail it carries may be the warm one, whole
@@ -100,19 +100,33 @@ def test_a_repeated_press_is_one_answer_and_no_line(api):
     assert lines(db) == n, 'a press on the desk, or its retry, wrote a line'
 
 
-def test_a_row_its_agent_closes_on_screen_is_still_the_row_and_back_goes_above_it(api):
-    """2026-12-28: he was on the last task, its agent finished and closed it, and Back opened the task he had closed before - the page was never
-    told the row had been one of his list."""
+def test_a_row_its_agent_closes_on_screen_goes_back_to_what_was_there_before_it(api):
+    """2026-12-28: he was on the last task, its agent finished and closed it, and Back opened the task he had closed before. And a closed task
+    opened by name goes back the same way: one rule, whatever is on screen (2026-12-31)."""
     db, client = api
     first = post(client, '/api/walk/start')
     second = post(client, '/api/walk/next', from_key=first['item']['key'])
-    assert second['item']['tid'] and second['walk']['row']
+    assert second['item']['tid']
     db.update_task(second['item']['tid'], {'Status': 'done'}, 'agent')
     walk = client.get('/api/funnel/pile', params={'force': True}).json()['walk']
-    assert (walk['on'], walk['row'], walk['above']) == (second['item']['key'], True, first['item']['key'])
+    assert (walk['on'], walk['behind']['key']) == (second['item']['key'], first['item']['key'])
     assert post(client, '/api/walk/back', from_key=second['item']['key'])['item']['key'] == first['item']['key']
     closed = post(client, '/api/walk/open', key=f"task:{second['item']['tid']}")
-    assert closed['item']['closed'] and not closed['walk']['row'], 'a closed task opened by name is a page: Back returns to where he was'
+    assert closed['item']['closed'] and closed['walk']['behind']['key'] == first['item']['key']
+
+
+def test_back_takes_the_step_the_page_names_and_says_a_thing_that_is_gone(api):
+    """The page draws Back's step at the press and names it (`key`), so presses faster than the answers are each their own step - and a step that
+    can no longer be opened is said, as a click on it is."""
+    db, client = api
+    a = post(client, '/api/walk/start')['item']['key']
+    b = post(client, '/api/walk/next', from_key=a)['item']['key']
+    c = post(client, '/api/walk/next', from_key=b)['item']['key']
+    assert post(client, '/api/walk/back', key=a)['item']['key'] == a, 'two presses in one: the first step, not the one between'
+    assert client.get('/api/funnel/pile', params={'force': True}).json()['walk']['behind'] is None
+    assert post(client, '/api/walk/back', key=b)['item']['key'] == b, 'an answer that lands out of its order still shows what its press drew'
+    gone = post(client, '/api/walk/back', key='task:99999')
+    assert gone['item'] is None and gone['say'] and gone['walk']['on'] == b and c not in (a, b)
 
 
 def test_back_at_the_top_moves_nothing_and_back_writes_no_read(api):

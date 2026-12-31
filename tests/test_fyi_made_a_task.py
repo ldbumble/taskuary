@@ -68,4 +68,4 @@ def test_all_read_next_lands_off_the_rail_in_hand_and_says_what_a_rebuilt_rail_s
     assert r.json()['item']['key'] == walk['on'] == 'fyis:' + ','.join(f[n] for n in range(5, 8))
     walkworld.reconcile(s); funnel.invalidate()
     fresh = railwalk.peek(s)
-    assert (walk['below'], walk['above']) == (fresh['below'], fresh['above'])
+    assert (walk['below'], walk['behind']) == (fresh['below'], fresh['behind'])

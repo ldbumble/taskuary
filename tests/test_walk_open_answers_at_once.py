@@ -22,7 +22,7 @@ def test_a_watched_row_clicked_answers_with_the_walk_and_builds_no_rail(world):
     key = w.key('T5')
     with mock.patch.object(funnel, 'build', wraps=funnel.build) as built:
         out = _open(key)
-    assert out['item']['key'] == key and out['walk']['on'] == key and out['walk']['above']
+    assert out['item']['key'] == key and out['walk']['on'] == key and out['walk']['behind']
     assert built.call_count == 0, 'the open built the rail before answering'
     assert out['pile'] is None, 'a rail the open itself made stale rode along'
     # ...and the rail the page then reads has the row under Watching, with the row below it for Next
@@ -57,7 +57,7 @@ def test_a_light_next_answers_without_building_the_rail_and_names_the_row_below(
         out = _walk('next', from_key=first, press='light-p1')
     assert built.call_count == 0, 'the light Next built the rail before answering'
     on = out['item']['key']
-    assert on != first and out['walk']['on'] == on and out['walk']['above'] and out['walk']['below'], out['walk']
+    assert on != first and out['walk']['on'] == on and out['walk']['behind']['key'] == first and out['walk']['below'], out['walk']
     # ...a rail rides only when it cost nothing (the cache, nothing moved since): else none, and the walk's word is whole without it
     assert out['pile'] is None or out['pile']['walk']['on'] == on
     # ...the row it names below is the one the next press brings, and the rail read behind says the same
@@ -166,15 +166,15 @@ def test_mark_done_reads_only_the_ideas_still_open_and_the_chat_once(world):
 
 
 # THE WALK'S END PAGE (the owner's live app, 2026-12-15): Back from "Good morning" stood a blank canvas for 15.7 s, Walk me through greyed over it.
-# The end's walk word names both rows, so the page draws each at its press: `above` is what Back from the end brings, `top` what the start does
+# The end's walk word names both rows, so the page draws each at its press: `behind` is what Back from the end brings, `top` what the start does
 def test_the_end_page_names_the_rows_back_and_walk_me_through_bring(world):
     s, src = world
     w = Walk(s, src)
     w.do('start'); end = w.do('next-to-end')
     word = end['walk']
-    assert word['ended'] and not word['on'] and word['above'] and word['top'], word
+    assert word['ended'] and not word['on'] and word['behind'] and word['top'], word
     back = _walk('back', from_key=None, press='end-b1')
-    assert back['item']['key'] == word['above'], 'Back from the end brought another row than the end page named'
+    assert back['item']['key'] == word['behind']['key'], 'Back from the end brought another row than the end page named'
     assert back['walk']['top'] == word['top']
     assert _walk('start', press='end-s1')['item']['key'] == word['top'], 'Walk me through brought another row than the end page named'
 

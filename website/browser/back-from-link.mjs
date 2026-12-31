@@ -38,7 +38,7 @@ try {
     return { hash: location.hash, prompt: r ? { top: Math.round(r.top), bottom: Math.round(r.bottom) } : null, vh: innerHeight, docH: document.documentElement.scrollHeight,
       scrollY, rail: box("[data-tq-rail]"), card: box("[data-tq-canvas-item]"), body: box(".tq-chat-body"),
       pad: document.querySelector(".tq-chat-body")?.style.paddingBottom || "", top: document.querySelector(".tq-chat-body")?.scrollTop,
-      steps: [history.length, history.state?.tqDepth], rows: [...document.querySelectorAll("[data-tq-rail] li, [data-tq-row]")].filter((e) => e.offsetParent).length };
+      steps: history.length, rows: [...document.querySelectorAll("[data-tq-rail] li, [data-tq-row]")].filter((e) => e.offsetParent).length };
   });
   const runs = (process.env.RUNS || "1440x1000:bar").split(",");
   const all = [];
@@ -79,7 +79,7 @@ try {
     const after = await geo();
     await page.screenshot({ path: path.join(OUT, `${L}-3-back.png`) });
     // ...what Back asked the server to DO (anything but a read): going back to a page writes nothing
-    all.push({ run, before, linked, after, wrote: [...asked], depth: await page.evaluate(() => [history.length, history.state?.tqDepth]) });
+    all.push({ run, before, linked, after, wrote: [...asked], depth: await page.evaluate(() => history.length) });
   }
   const res = { tid, all };
   await writeFile(path.join(OUT, `${LABEL}.json`), JSON.stringify(res, null, 1));

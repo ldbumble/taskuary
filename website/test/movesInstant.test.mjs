@@ -5,21 +5,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { backMarkerKey, moveGoes, moveQueue, nextMarkerKey, pressOnto } from "../src/funnelPile.js";
+import { moveGoes, moveQueue, nextMarkerKey, pressOnto } from "../src/funnelPile.js";
 
 const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
 const between = (s, a, b) => { const i = s.indexOf(a), j = s.indexOf(b, i); assert.ok(i >= 0 && j > i, `${a} ... ${b}`); return s.slice(i, j); };
 const rail = [{ key: "task:1", tid: 1, title: "Renew the Payworth contract" }, { key: "task:2", tid: 2, title: "Erin Blake asks for the ledger export" },
   { key: "task:3", tid: 3, title: "Trainly seats for the new hires" }];
-const walk = { on: "task:2", above: "task:1", below: "task:3", members: ["task:2"] };
+const walk = { on: "task:2", below: "task:3", members: ["task:2"] };
 
 test("Done and Next draw the next task with 0 awaited requests: the row is the rail's own, named by the walk the page holds", () => {
   // ...the page's press with the server never answering: what stands on the table is decided before anything is asked
   for (const how of ["next", "leave"]) {
-    const { onIt, below } = pressOnto(walk, rail, { putDown: "task:2", how, fromKey: "task:2", card: rail[1] });
+    const { onIt, below } = pressOnto(walk, rail, { putDown: "task:2", how, card: rail[1] });
     assert.deepEqual([onIt, rail.find((r) => r.key === below)?.tid], [true, 3], how);
   }
-  assert.equal(pressOnto(walk, rail, { how: "back", fromKey: "task:2", card: rail[1] }).below, "task:1", "Back, the row above");
   // ...and Walk me through: the top of the line, wherever the walk stands - what the start puts up (railwalk._walk `top`)
   for (const w of [{ on: null, ended: false, below: "task:1", top: "task:1" }, { ...walk, top: "task:1" }])
     assert.equal(pressOnto(w, rail, { how: "start" }).below, "task:1", "the walk's start, its first row");
@@ -34,15 +33,9 @@ test("Done and Next draw the next task with 0 awaited requests: the row is the r
   assert.doesNotMatch(src("pressResult.js"), /setTimeout/);
 });
 
-// THE WALK'S END PAGE (the owner's live app, 2026-12-15): Back from "Good morning" stood a blank canvas for 15.7 s and Walk me through greyed over
-// it - nothing on the table, so neither press drew a row, and the page waited on the answer and everything behind it. Each draws at its press
-test("Back and Walk me through from the walk's end page draw their row at the press, from the walk word the end page holds", () => {
-  const end = { on: null, ended: true, members: [], above: "task:3", below: null, top: "task:1" };
-  assert.equal(pressOnto(end, rail, { how: "back", fromKey: null, card: null }).below, "task:3", "Back: the last row of the walk");
-  assert.equal(pressOnto(end, rail, { how: "start", card: null }).below, "task:1", "Walk me through: the top");
-  // ...and nowhere else does Back draw what the walk does not stand on: a row on the table the walk is not on waits for its answer
-  assert.equal(pressOnto({ ...end, ended: false }, rail, { how: "back", fromKey: null }).below, null);
-  assert.equal(pressOnto(end, rail, { how: "back", fromKey: "task:9", card: { key: "task:9" } }).below, null);
+// THE WALK'S END PAGE (the owner's live app, 2026-12-15): Walk me through greyed over a blank canvas for 15.7 s - it draws at its press
+test("Walk me through from the walk's end page draws the top at the press, from the walk word the end page holds", () => {
+  assert.equal(pressOnto({ on: null, ended: true, members: [], below: null, top: "task:1" }, rail, { how: "start", card: null }).below, "task:1");
 });
 
 test("a press made while a walk move is out is queued and sent after it, never refused - Done then Next, in the order pressed", async () => {
@@ -52,16 +45,15 @@ test("a press made while a walk move is out is queued and sent after it, never r
   const press = (how) => { if (moveGoes({ out, walk: out }) === "queued") return q.wait(() => press(how));
     out = true; sent.push(how);
     return new Promise((r) => { answers[how] = r; }).then((a) => { out = false; q.next(); return a; }); };
-  const done = press("leave"), next = press("next"), back = press("back");
+  const done = press("leave"), next = press("next"), walk = press("start");
   assert.deepEqual(sent, ["leave"], "one move at a time on the wire"); assert.equal(q.size(), 2, "and nothing pressed is dropped");
   answers.leave("closed"); assert.equal(await done, "closed");
   await new Promise((r) => setImmediate(r)); assert.deepEqual(sent, ["leave", "next"], "Next goes as Done's answer lands");
   answers.next("moved"); assert.equal(await next, "moved");
-  await new Promise((r) => setImmediate(r)); answers.back("above"); assert.equal(await back, "above");
-  assert.deepEqual(sent, ["leave", "next", "back"]); assert.equal(q.size(), 0); assert.equal(q.next(), false);
-  // ...and the buttons are lit for it: Next and Back grey for the Assistant's own turn, never for a walk move that is out
+  await new Promise((r) => setImmediate(r)); answers.start("top"); assert.equal(await walk, "top");
+  assert.deepEqual(sent, ["leave", "next", "start"]); assert.equal(q.size(), 0); assert.equal(q.next(), false);
+  // ...and the buttons are lit for it: Next greys for the Assistant's own turn, never for a walk move that is out
   const view = src("AssistantView.jsx");
-  assert.match(view, /const moving = \(busy && !flight\) \|\| deferring;/);
   assert.match(view, /nextOff: \(busy && !flight\) \|\| deferring,/);
   // ...and EVERY button that moves the walk on is lit by it, a batch's "All read, next" and a chat's Next with it: greyed by `busy`, they waited
   // for the server's answer, seconds of it on a loaded computer (the owner, 2026-12-31: "never ever let buttons wait")
@@ -73,9 +65,7 @@ test("a press made while a walk move is out is queued and sent after it, never r
   assert.match(src("CanvasItem.jsx"), /useVerbs\("next", \[\{ id: "next", group: "next", label: btnLabel\("next"\), disabled: !!nextOff,/);
 });
 
-test("the rows Next and Back bring are read ahead first, so their chat is in hand at the press", () => {
-  assert.equal(nextMarkerKey({ walk }), "task:3"); assert.equal(backMarkerKey({ walk }), "task:1");
-  assert.equal(backMarkerKey({ walk: { above: "fyis:msg:4,msg:5" } }), "msg:5", "a batch above: its last line, the one nearest");
-  assert.equal(backMarkerKey({ walk: { above: null } }), null);
+test("what Next and Back bring is read ahead first, so their chat is in hand at the press", () => {
+  assert.equal(nextMarkerKey({ walk }), "task:3");
   assert.match(src("AssistantView.jsx"), /warmTasks\(\[nextTid, backTid, \.\.\.items/, "one store, one road (taskDetail.warmTasks): Next's row, Back's, then the rail's");
 });

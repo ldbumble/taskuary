@@ -1063,9 +1063,9 @@ class ApiTests(unittest.TestCase):
             nxt = c.post('/api/concierge/next', json={}).json()
             self.assertEqual(nxt['item']['rid'], r)
             self.assertEqual(nxt['say'], 'Next up: TQ-0001.')      # instant, and the card carries the facts (2026-10-21)
-            # ...and the walk beside the rail says where it stands: on that row, nothing above it, nothing below it (railwalk.peek)
+            # ...and the walk beside the rail says where it stands: on that row, nothing behind it, nothing below it (railwalk.peek)
             walk = c.get('/api/funnel/pile?force=1').json()['walk']
-            self.assertEqual((walk['on'], walk['above'], walk['below']), (nxt['item']['key'], None, None))
+            self.assertEqual((walk['on'], walk['behind'], walk['below']), (nxt['item']['key'], None, None))
             state = c.get('/api/concierge').json()
             self.assertEqual(state['messages'][0]['card']['kind'], 'review'); self.assertIn('providers', state)
             said = concierge.say(s, 'what did she attach?', nxt['item']['key'])

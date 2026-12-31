@@ -1,6 +1,6 @@
 """BACK NEVER READS (the owner, 2026-10-29): a report opened from Reports, then Back on the bottom bar, was gone from the rail - putting
 it on the table had read it, and a report read leaves the rail. Next reads what it walks away from and moves on; Back, opening, looking
-and going elsewhere read nothing. Back is a pull of the row above with no `leaving` (AssistantView.goBack -> surface(key)), so the
+and going elsewhere read nothing. Back is a pull of what was on the screen before (AssistantView.goBack -> pull), so the
 report it leaves must still be unread on the rail. Invented people only."""
 from datetime import datetime, timedelta
 from unittest import mock
@@ -51,7 +51,7 @@ def test_back_from_a_row_leaves_it_unread_on_the_rail_and_next_reads_it(db, leve
     railwalk.open(store, it['key'])
     assert on_rail(store, it['key']), f'opening the {level} row read it off the rail'
     with mock.patch.object(funnel, 'settle', wraps=funnel.settle) as wrote:
-        railwalk.back(store, it['key'])                           # Back: the row above, nothing written about the row it leaves
+        railwalk.back(store, it['key'])                           # Back: nothing written about the row it leaves
     wrote.assert_not_called()
     left = next((i for i in rail(store) if it['key'] in (i['key'], *i.get('aliases', ()))), None)
     assert left and left.get('unread'), f'Back marked the {level} row read: {left}'

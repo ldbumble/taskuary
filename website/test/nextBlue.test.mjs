@@ -11,10 +11,10 @@ const read = (n) => readFileSync(fileURLToPath(new URL(`../src/${n}`, import.met
 
 
 test("withWalk: only a whole walk word (one naming `below`) is taken, onto the same rail rows", () => {
-  const pile = { items: [{ key: "a" }], walk: { on: "a", below: "b", above: null } };
-  const p = withWalk(pile, { on: "b", below: "c", above: "a", members: [] });
-  assert.equal(p.items, pile.items); assert.deepEqual(walkOf(p), { on: "b", below: "c", above: "a", members: [] });
-  assert.equal(withWalk(pile, { on: "b", above: "a" }), pile, "a heavy answer's walk (no below) leaves the rail alone");
+  const pile = { items: [{ key: "a" }], walk: { on: "a", below: "b", behind: null } };
+  const p = withWalk(pile, { on: "b", below: "c", behind: { key: "a" }, members: [] });
+  assert.equal(p.items, pile.items); assert.deepEqual(walkOf(p), { on: "b", below: "c", behind: { key: "a" }, members: [] });
+  assert.equal(withWalk(pile, { on: "b", behind: null }), pile, "a heavy answer's walk (no below) leaves the rail alone");
   assert.equal(withWalk(null, { on: "b", below: "c" }), null);
 });
 
@@ -22,11 +22,11 @@ test("withWalk: only a whole walk word (one naming `below`) is taken, onto the s
 const ROWS = ["A", "B", "C", "D"];
 const server = () => {
   let on = null; const seen = new Map(), moves = [];
-  const word = () => { const i = ROWS.indexOf(on); return { on, members: [], above: ROWS[i - 1] || null, below: ROWS[i + 1] || null, top: ROWS[0] }; };
+  const word = () => { const i = ROWS.indexOf(on); return { on, members: [], below: ROWS[i + 1] || null, top: ROWS[0] }; };
   return { moves, rail: () => ({ items: ROWS.map((key) => ({ key })), walk: word() }),
     post(route, { from_key, press }) {
       if (seen.has(press)) return seen.get(press);              // one press, one answer (railwalk._remember)
-      const i = ROWS.indexOf(from_key); on = route === "start" ? ROWS[0] : route === "back" ? ROWS[Math.max(0, i - 1)] : ROWS[i + 1] || null;
+      const i = ROWS.indexOf(from_key); on = route === "start" ? ROWS[0] : ROWS[i + 1] || null;
       moves.push(on); const out = { item: on ? { key: on } : null, walk: word(), pile: null };
       seen.set(press, out); return out;
     } };
@@ -37,7 +37,7 @@ const page = (srv) => {
     if (pg.busy) return "BUSY";                                  // one move at a time: a press over one out does nothing
     pg.busy = true;
     const fromKey = how === "start" ? null : pg.current, putDown = how === "next" ? fromKey : null;
-    const { below } = pressOnto(walkOf(pg.pile), pg.pile.items, { putDown, how, fromKey, card: pg.current ? { key: pg.current } : null });
+    const { below } = pressOnto(walkOf(pg.pile), pg.pile.items, { putDown, how, card: pg.current ? { key: pg.current } : null });
     if (below) { pg.drawn.push(`ahead:${below}`); pg.current = below; }
     const data = await Promise.resolve(srv.post(how, { from_key: fromKey, press: `p${++pg.n}` }));
     pg.current = data.item?.key || pg.current; pg.drawn.push(`landed:${pg.current}`);
@@ -59,20 +59,18 @@ test("rapid presses with the rail never landing in between: each moves one row o
   assert.equal(walkOf(pg.pile).below, null, "and on the last row Next has nothing below - it goes before the rail lands");
 });
 
-test("a double press while one is out is one move; Back after a light Next draws the row above at once", async () => {
+test("a double press while one is out is one move", async () => {
   const srv = server(), pg = page(srv);
   await pg.press("start");
   const [one, two] = await Promise.all([pg.press(), pg.press()]);
   assert.equal(one.item.key, "B"); assert.equal(two, "BUSY");
   assert.deepEqual(srv.moves, ["A", "B"], "the second click over the first is no move");
-  await pg.press("back");
-  assert.equal(pg.drawn.at(-2), "ahead:A"); assert.equal(pg.current, "A"); assert.deepEqual(srv.moves, ["A", "B", "A"]);
 });
 
 test("a walk older than the row on the table draws nothing ahead, and the press still moves from the row on screen", async () => {
   const srv = server(), pg = page(srv);
   await pg.press("start"); await pg.press();
-  pg.pile = { ...pg.pile, walk: { on: "A", below: "B", above: null, members: [] } };      // the rail as it stood before the last move
+  pg.pile = { ...pg.pile, walk: { on: "A", below: "B", members: [] } };      // the rail as it stood before the last move
   const out = await pg.press();
   assert.equal(out.item.key, "C"); assert.ok(!pg.drawn.includes("ahead:B", pg.drawn.indexOf("ahead:B") + 1), "no row B drawn twice"); assert.deepEqual(srv.moves, ["A", "B", "C"]);
 });

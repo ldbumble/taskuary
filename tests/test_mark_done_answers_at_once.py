@@ -61,9 +61,9 @@ def test_two_closes_in_a_row_neither_comes_back(world):
     press_done(s, nxt['key'])
     assert not on_rail(s, src['T1']['tid']), 'the first close is not undone by the second'
     assert nxt.get('tid') and not on_rail(s, nxt['tid'])
-    # ...and the walk's own line agrees: neither is below or above the row on screen
+    # ...and the walk's own line agrees: neither is below the row on screen, nor what Back brings
     walk = railwalk.peek(s)
-    assert {walk.get('below'), walk.get('above')}.isdisjoint({t1, nxt['key']})
+    assert walk['below'] not in (t1, nxt['key']) and walk['behind'] is None
 
 
 def test_a_later_message_that_reopens_it_brings_it_back(world):
@@ -93,7 +93,7 @@ def test_opening_a_row_answers_off_the_known_rail(world):
         out = railwalk.open(s, t2)
         walk = railwalk.peek(s)                               # ...and Back and Next light off the same rows, with no build either
     assert out['item']['key'] == t2 and out['walk']['on'] == t2
-    assert walk['on'] == t2 and walk['above'] and walk['below']
+    assert walk['on'] == t2 and walk['behind']['key'] == t1 and walk['below']
 
 
 def test_a_row_the_known_rail_does_not_have_is_read_alone(world):

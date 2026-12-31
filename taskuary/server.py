@@ -8297,7 +8297,7 @@ def _walk_answer(out: dict, body: RailWalkBody, along: bool = True) -> Response:
     # NO PRESS BUILDS THE RAIL (the owner, 2026-12-10: "next and back buttons on tasks still takes a good 5 seconds"): the cached rail rides
     # only while nothing moved under it, from every press; else none does and the page reads it behind the answer. A Back or a Done whose
     # answer built it waited 0.2-0.7 s on the count tests' desk, 2-60 s on a real home. The walk's word is whole without it: where it
-    # stands, the row above and the row below, off the rows the move held (railwalk._walk) - never a second look at the rail here
+    # stands, what is behind and the row below, off the rows the move held (railwalk._walk) - never a second look at the rail here
     # ...and an answer not asked `light` (the phone, an older page) still carries a rail where none is warm: the one last built, with the
     # rows the move held as its rows (`held`) - said by the rail's one road, under that build's stamps, never built here
     # ...AND A LIGHT ANSWER CARRIES NO RAIL AT ALL (the owner, 2026-12-14: "next is still not instant why?"): the warm one said against the
@@ -8361,7 +8361,7 @@ def walk_next(body: RailWalkBody = None):
 def walk_back(body: RailWalkBody = None):
     from . import railwalk
     body = body or RailWalkBody()
-    with slowwhere.part('move'): out = railwalk.back(store, body.from_key, ACTOR, press=body.press)
+    with slowwhere.part('move'): out = railwalk.back(store, body.from_key, ACTOR, press=body.press, key=body.key)
     return _walk_answer(out, body)
 
 @app.post('/api/walk/open')

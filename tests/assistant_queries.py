@@ -484,9 +484,13 @@ def meeting_row(s):
     s.agenda = [{'subject': 'Ledger cut-over plan', 'start': at(10), 'end': at(40), 'who': ['Gail Moreno', 'Paula Vance'], 'where': 'Teams',
                  'about': 'Which entities move first', 'join': 'https://meet.northwind.example/cutover', 'all_day': False, 'id': 'ev-cutover'}]
     funnel.invalidate(); return f"meeting:{at(10)[:16]}:Ledger cut-over plan"
+def came_from(store):
+    "He had T4 open, then the task on the table: what Back goes back to."
+    from taskuary import railwalk
+    railwalk.open(store, 'task:4'); railwalk.open(store, TABLES['todo'])
 AREA_RAIL = [
     Q('rail', 'whats nxt', 'todo', c('next'), 'next', freq=4),
-    Q('rail', 'go back to the one before', 'todo', c('button.light', button='back'), 'card', freq=4,
+    Q('rail', 'go back to the one before', 'todo', c('button.light', button='back'), 'card', freq=4, seed=came_from,
       note='Back is the walk bar\'s press beside Next - it was refused "has no Back button"'),
     Q('rail', 'walk me through the reports', None, c('next', section='Reports'), 'card', freq=3, note="the heading's own press (railwalk.section)"),
     Q('rail', 'start me on the fyi', 'todo', c('next', section='FYI'), 'card', freq=3),

@@ -2,6 +2,13 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.53 - 2026-12-30
+
+- Setup names the mailbox it read when no sent mail came back
+- A freeze report keeps every thread, not the first few
+- Codex goes on after a no on one of its commands (#358)
+- Text boxes, ticks and the game's bar in the app's own look (#357)
+
 ## 0.5.1.52 - 2026-12-30
 
 - Each phone message is its own, and a pick answers the list it was made on

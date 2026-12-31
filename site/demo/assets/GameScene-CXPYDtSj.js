@@ -1,4 +1,4 @@
-import{b as Pt,a as Ar}from"./index-BqSQhv5X.js";/**
+import{b as Pt,a as Ar}from"./index-DrvgB3c2.js";/**
  * @license
  * Copyright 2010-2025 Three.js Authors
  * SPDX-License-Identifier: MIT

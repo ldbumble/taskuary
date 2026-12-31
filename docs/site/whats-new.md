@@ -2,6 +2,14 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.60 - 2026-12-31
+
+- A held gh, cloud or database line waits at its card, as a held git push does
+- A turn held at a card can be stopped, as one at work can
+- A press queued behind its agent's turn says it is queued, not running
+- Uninstall deletes the data while its window is still open
+- Ahrefs is a connection, the site's pages carry their search details, and a chat link's browser opens at the press
+
 ## 0.5.1.59 - 2026-12-31
 
 - The packaged app answers Python's own helper processes instead of opening itself again

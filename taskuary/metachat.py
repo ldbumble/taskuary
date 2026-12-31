@@ -244,7 +244,7 @@ def _read(store, op, llm, cancel=None):
         if cancel is not None and cancel.is_set(): _move(store, op, 'cancelled'); return          # ...he tapped a choice meanwhile: that is his answer, and nothing comes up over it
         # ...once its turn is over, with none of that turn's locks held
         if len(hand) > 2 and not metawalk.bring(store, hand, llm) and hand[3]: concierge.record(store, _dock(store), 'assistant', hand[3])
-        if to and to[0] == 'new': _start(store, op, to[1]); metawalk.go_on(store, p['at'], llm)
+        if to and to[0] == 'new': _start(store, op, *to[1:]); metawalk.go_on(store, p['at'], llm)
         elif to:
             if len(to) > 1: op = _move(store, op, 'running', answers=to)
             if op: _send(store, op, to[0])
@@ -256,7 +256,7 @@ def _read(store, op, llm, cancel=None):
     finally: _OP.reset(at); _FOR.reset(whom); metawalk.HAND.reset(has); concierge.KEPT.reset(kept)
 
 
-def _start(store, op, kind: str):
+def _start(store, op, kind: str, title: str = ''):
     """His words as a task of their own, its agent started - New's one road, with what was said here before them as its brief: "look into that" names nothing by itself.
     Said here with the way to it. One made whose agent did not start is that task still, and is not made again."""
     from . import concierge, metawalk, say
@@ -265,7 +265,9 @@ def _start(store, op, kind: str):
     try:
         # ...stopped somewhere between making it and saying so: its own chat says whether its agent began, and where it does not, nobody claims either
         if tid := p.get('made'): why = '' if general.working(store, tid) or (t := chatlog._newest_turn(store, tid)) and (chatlog._kids(store, t) or json.loads(t['Body'] or '{}').get('text')) else 'cut'          # ...a turn put up for it and never taken over is no agent's
-        else: tid = concierge.handoff_task(store, p['text'], kind, 'owner', said=p['text'], files=p['files'] or None, dock_tid=_dock(store), about=metawalk.told(store, p['at']) if p['at'] else '', made_=made)['taskId']
+        else: tid = concierge.handoff_task(store, p['text'], kind, 'owner', said=p['text'], files=p['files'] or None, dock_tid=_dock(store), about=metawalk.told(store, p['at']) if p['at'] else '', made_=made,
+                                        # ...called what its model calls the job: his sentence around it is no title. The words that go are his
+                                        **({'title': concierge._handoff_title(store, _dock(store), title)} if title.strip() else {}))['taskId']
     except Exception as e:
         if not (tid := _params(store.get_operation(op['OpId'])).get('made')): raise
         why = f"{say.plain(e) or 'It did not start.'} Send it to its agent there."
@@ -279,6 +281,12 @@ def _whole(p: dict):
     if gone := [f for f in p['files'] if not os.path.isfile(f)]: raise general.Stale(f'{concierge._named(gone)} is no longer here, so nothing was sent.')
 
 
+def _on_card(store, tid: int) -> dict | None:
+    """The card that waits on `tid`, as words for its agent meet it: they set it aside and the agent writes it again, as a line typed in that task's own box does (rule 3).
+    Refused for the very card they were about, "Friday only, fix it" left the wrong letter over its Send. None at a question, whose answer names it, and at a press that is no card of an agent's."""
+    c = next(iter(card.his(store, tid)), None); r = c and c.get('row')
+    if not r or c['kind'] not in (card.SEND, card.APPROVE) or card.asked(r) or not isinstance(r.get('ReviewId'), int): return None
+    return {'review': r['ReviewId'], 'revision': verdicts.draft_revision(store, r['ReviewId'])}
 def _send(store, op, tid: int) -> bool:
     "His words to task `tid`'s agent, and the row that says so, in one write. False where another press had it first."
     from . import metawalk, say, workerstate as ws
@@ -290,7 +298,7 @@ def _send(store, op, tid: int) -> bool:
             # ...an answer is to a question: words that name an approval would pick on it, and only its own card's press does that
             if target and ws.stands(store, tid, target) and not ws.asks_words(store, tid, target): raise general.Stale('That waits for your press on its card, so nothing was sent.')
             if not _move(store, op, 'done', tid, line=line, why=''): return False
-            out = general.to_agent(store, tid, p['text'], 'owner', frm='owner', files=p['files'] or None, line_id=line, wait=False, **({'target': target} if target else {'forward': True}))
+            out = general.to_agent(store, tid, p['text'], 'owner', frm='owner', files=p['files'] or None, line_id=line, wait=False, **({'target': target} if target else {'forward': _on_card(store, tid) or True}))
             if target and not ws.accepted(out): raise general.Stale(out.get('why') or 'It was not taken.')
             if not out.get('held'): metawalk.handed(store, tid)
     except Exception as e:
@@ -328,20 +336,23 @@ MAY = {**dict.fromkeys(('activity.list', 'agents.list', 'agents.now', 'app.find'
                         'settings.list', 'task.read', 'tasks.list', 'timeline.search', 'tools.describe', 'tools.list'), READ),
        # ...each opens the page its button is on, as at the desk (concierge.call_turn)
        **dict.fromkeys(('connection.create', 'deleted.restore', 'hub.comment', 'hub.publish', 'hub.vote', 'page.open', 'rule.change'), SHOW),
-       **dict.fromkeys(('agent.tell', 'agent.answer', 'agent.continue', 'answer_agent'), OFFER)}
+       # ...and a letter to write or to change is its task's agent's: his words go there, and the card it raises is his to press
+       **dict.fromkeys(('agent.tell', 'agent.answer', 'agent.continue', 'answer_agent', 'reply', 'redraft', 'task.clarify', 'task.handoff'), OFFER)}
 def reads(kind: str) -> bool: return MAY.get(kind) == READ
-# ...new work is New, on its own tab, with his words in it
-NEW = {'task.create_from_text': '', 'task.setup': '', 'setup': '', 'coding_agent': '', 'regular_agent': '', 'mine': 'task', 'report.create': 'report', 'meeting.new': 'meeting'}
+# ...new work is an agent's, started here with his words; a note of his own is New's, with them in it
+STARTS = ('regular_agent', 'coding_agent', 'task.setup', 'setup', 'report.create', 'meeting.new')
+WRITES = ('reply', 'redraft', 'task.clarify', 'task.handoff')
+NEW = {'task.create_from_text': '', 'mine': 'task'}
 
 
-STARTS = ('regular_agent', 'coding_agent')
 def _is_for(*whom) -> dict:
     _FOR.get()[:] = whom
     return {'say': '', 'options': [], 'chips': [], 'decision': None}
 
 
 def gate(store, kind: str, p: dict, said: str = '') -> dict | None:
-    "The one door of what its model asks for, a tool or a decision: None where the desk's own road shows it, else what he is answered with."
+    """The one door of what its model asks for, a tool or a decision: None where the desk's own road shows it, else what he is answered with. What is his press, or names
+    nothing, goes back to the model as a miss (concierge.CallMiss): it is the one who talks with him, and says what is so or asks for the right thing."""
     from . import metawalk
     if MAY.get(kind) == SHOW: return None
     if kind == 'next' and p.get('rows') and metawalk.named(p['rows'], said): return {'say': said, 'options': [], 'chips': [], 'decision': None}
@@ -353,7 +364,7 @@ def gate(store, kind: str, p: dict, said: str = '') -> dict | None:
     on, op = _named(store, kind, p), _OP.get()
     # ...an answer that names no task is to the question he wrote under: its tool says so
     if kind in ('agent.answer', 'answer_agent') and not on and not _handle(p) and (q := metawalk.question(store, _params(op)['at'])): return _is_for(q['tid'], q['target'])
-    if kind == 'agent.tell' and not on and not _handle(p) and (before := metawalk.before(store, _params(op)['at'])): on = {'tid': before}
+    if kind in ('agent.tell', *WRITES) and not on and not _handle(p) and (before := metawalk.before(store, _params(op)['at'])): on = {'tid': before}
     # ...a job on a task he has is that task's agent's: his words go there, as they do when it is told
     if (MAY.get(kind) == OFFER or kind in STARTS and not p.get('new')) and on and on.get('tid') and (store.get_task(on['tid']) or {}).get('Status') not in ('done', 'dropped'):
         # ...the answer to the question he wrote under is that question's, a file with it too: given to the task as words beside it, it was refused for the very question it answers
@@ -363,8 +374,9 @@ def gate(store, kind: str, p: dict, said: str = '') -> dict | None:
         before = metawalk.before(store, _params(op)['at'])
         if before and (store.get_task(before) or {}).get('Status') not in ('done', 'dropped', None): return _is_for(before)
         if p.get('new') is False: return _shown(store, kind, p, on, _params(op)['text'])          # ...it said this is no new job and nothing stands before him: none is made of his question
-    if (kind in STARTS or kind == 'task.create_from_text' and str(p.get('kind') or 'general') in ('general', 'agent', 'coding')) and not on and not _handle(p) and _params(op)['text']:          # ...a task it named and that is not there is no new work
-        return _is_for('new', 'coding' if kind == 'coding_agent' or p.get('kind') == 'coding' else 'general')
+    # ...a task it named and that is not there is no new work; a letter to somebody no task is about is
+    if (kind in STARTS or kind in WRITES and not (on or {}).get('tid') or kind == 'task.create_from_text' and str(p.get('kind') or 'general') not in ('task', 'todo')) and (not on or kind in WRITES) and (on or not _handle(p)) and _params(op)['text']:
+        return _is_for('new', 'coding' if kind == 'coding_agent' or p.get('kind') == 'coding' else 'general', str(p.get('title') or p.get('text') or ''))
     return _shown(store, kind, p, on, _params(op)['text'])
 
 
@@ -388,7 +400,13 @@ def _named(store, kind: str, p: dict) -> dict | None:
     return (funnel.next_item(store, key) or funnel.item_for_key(store, key)) if key and key != '?' else None
 
 
-HIS_PRESS = 'Nothing was done: it is yours to press, here.'
+class HisPress(Exception):
+    "What its model asked for is his own press: `to`, the thing its button is on, comes up under what the model says of it (pressed_by_him)."
+    def __init__(self, *to): self.to = to; super().__init__(f'that is the owner\'s own press, on "{to[1]}". Nothing was done; it comes up under your words, its buttons with it')
+HIS_PRESS = 'Nothing was done: it is yours to press, here.'          # ...said only where its model said nothing
+def pressed_by_him(store, to: tuple, said: str) -> dict:
+    "What only his press does, brought up under what the coordinator says of it."
+    return linked(store, *to, f'{said}\n\n' if said else 'Nothing was done. ', said or HIS_PRESS)
 def linked(store, href: str, name: str, note: str = 'Nothing was done. ', why: str = HIS_PRESS) -> dict:
     """What its model brings up, brought up: a task or a message of his inbox is its own card under his line, its buttons with it, over what is said of it (`why`) - and what is
     not there is a link he presses. Nothing is read or changed by itself."""
@@ -420,8 +438,8 @@ def _shown(store, kind: str, p: dict, on: dict | None, typed: str) -> dict:
         c = appfacts.find_connection(store, str(p.get('name') or ''), p.get('connector_id')); to = f"#connector={c['type'] if c else ''}", c['name'] if c else 'Connections'
     elif about in ('memory', 'person') or kind == 'remember': to = places.href('memory'), 'Memory'
     elif kind == 'agents.stop': to = '#board', 'the Board'
-    if to: return linked(store, *to, *(['', ''] if kind == 'next' else []))
-    return _says(store, 'Nothing else is waiting.' if kind == 'next' else 'Nothing was done. Name the task, report or page and its link comes up here.')
+    if kind == 'next': return linked(store, *to, '', '') if to else _says(store, 'Nothing else is waiting.')
+    raise HisPress(*to) if to else concierge.CallMiss('it names nothing that is here. Nothing was done')
 
 
 def _became(store, op) -> dict:

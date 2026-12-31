@@ -3303,6 +3303,12 @@ def read_op(store, kind: str, params: dict) -> str:
     return lookups.read(store, kind, p)
 
 
+def _asked(metachat, store, call: dict, said: str):
+    "What the coordinator's door says to its ask: the answer he is given, None where the desk's own road shows it, else the miss that goes back to the model."
+    try: return metachat.gate(store, call['kind'], call.get('params') or {}, said)
+    except (CallMiss, metachat.HisPress) as e: return e
+
+
 class CallMiss(Exception):
     """A CALL whose target could not be found - "no report by that name". Written for the model, which gets it back."""
 
@@ -6104,6 +6110,9 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
     # A TURN THAT ASKED FOR CODING WORK WITH NO CODING HERE ENDS ON SEND TO AGENT, never on "I can't" (handoff_verb): it read a coding-only
     # look-up and stopped there with words alone - the owner's words are the general agent's brief
     if coded and not meta and not (failed or call or decision or options): decision, reply = {'verb': 'coding_agent', 'text': text, **({} if item else {'new': True})}, ''
+    # ...the coordinator's decision and its tool are one ask, heard at one door: what comes back of either is its to answer
+    as_call = lambda call, decision: (call, decision) if not (meta and decision) or call else (None, None) if decision.get('verb') in (None, 'none') else ({'kind': decision['verb'], 'params': decision}, None)
+    (call, decision), his = as_call(call, decision), None
     if call:
         # A MISS IS THE MODEL'S TO FIX, not the owner's to read. "No setting by that name - settings.list <group> names
         # them" is written for the model, and it reached the owner word for word (the 2026-09-24 audit). The model gets
@@ -6117,7 +6126,13 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
                 trace and trace('tool', call['kind'], {'params': call['params']})
                 ask = (f"{table}\n\nYou looked up {call['kind']} and it says:\n{_cut(found, read_chars(call['kind']))}\n\nThe owner asked: {text}\n"
                        'The action CALLed again with the exact name you read runs.')
-            elif meta and (out := metachat.gate(store, call['kind'], call.get('params') or {}, reply)): return out
+            elif meta and (out := _asked(metachat, store, call, reply)):
+                if isinstance(out, dict): return out
+                if isinstance(out, metachat.HisPress): his = out.to
+                if miss: miss = str(out); break
+                miss = str(out)
+                ask = (f"{table}\n\nYou asked Taskuary for {call['kind']} {json.dumps(call.get('params') or {}, default=str)[:400]} and it "
+                       f"answered: {miss}.\n\nThe owner said: {text}\nThat answer is Taskuary's to you, and they have not seen it.")
             else:
                 off = table_op_verb(call) if item else None
                 if off and not is_button(store, item, off):
@@ -6141,6 +6156,7 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
             raw, call = parse_call(raw)
             raw, decision = parse_decision(raw)
             reply, options = parse_options(raw)
+            call, decision = as_call(call, decision)
             if not call: break
         if call or (miss and not reply and not decision):
             # STILL STUCK, AND THE MODEL SAYS SO - never the code (the owner, 2026-11-02: "never ever put code in front of a issue"). The
@@ -6160,7 +6176,8 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
     # else's message, "what's waiting on me" a certificate notice - 10 of 63 real asks (the 2026-09-24 debug). The
     # model pulls an item in itself when the owner names one: task.read, timeline.search, or DECIDE ... ON:.
     verb = (decision or {}).get('verb')
-    if meta and decision: return metachat.gate(store, verb, decision, reply)
+    if his: return metachat.pressed_by_him(store, his, '' if gate(reply)[1] else reply)          # ...his press, under what the coordinator says of it
+    if meta: decision = verb = None          # ...one still asked for after it was told no is said, and not done
     if decision and handoff_verb(store, verb) != verb:
         decision, verb = {**decision, 'verb': 'regular_agent'}, 'regular_agent'
         # ...and with DEVELOPER MODE OFF the general agent takes it, said in one clause with where the switch is (the owner, 2026-11-02)

@@ -22,6 +22,8 @@ import { closeoutOf } from "./reviewProposal.js";
 import { VIEW_PLACED } from "./chatStream.js";
 import { onLive } from "./live.js";
 import { began, adviceOf, agentsOf, askIn, cameOf, chose, cardIn, firstOf, headline, heard, isDown, isOver, keepChose, laid, landedOver, newsBy, receiptOf, retryIn, saidOf, settledIn, slotsOf, taskOf, titleOf, wants, wordStands } from "./metachat.js";
+import { Md } from "./md.jsx";
+import { looksMd } from "./mdText.js";
 import { useNewest } from "./newest.js";
 import { latest } from "./singleFlight.js";
 import { usePromptImages } from "./promptImages.jsx";
@@ -86,7 +88,7 @@ function useBrought(focus, at) {
   return { box, head, near };
 }
 // WHAT IT SAYS AS IT BRINGS ONE: whose it is, then what it is, why now and what he decides - its words in the chat, over the thing itself
-const Words = ({ at, title, why, whose }) => <p ref={at} tabIndex={-1} className="tq-mt-words" data-tq-meta-why="">{(whose || !why) && <b>{title}</b>}{whose && why && <br />}{why}</p>;          // ...`whose`: of one thing its name is always said - he comes to it from other work
+const Words = ({ at, title, why, whose }) => <div ref={at} tabIndex={-1} className="tq-mt-words" data-tq-meta-why="">{(whose || !why) && <b>{title}</b>}{whose && why && <br />}{looksMd(why) ? <Md text={why} /> : why}</div>;          // ...`whose`: of one thing its name is always said - he comes to it from other work
 // A BUTTON HERE IS THE REGULAR ROW'S OWN (ActionRow): its classes, its word and its hint, so a press looks and reads the same on both pages (the owner, 2026-12-30)
 const Press = ({ tone = "s", way, word, state, children, ...on }) => <button type="button" className={`tq-ab ${tone}${way ? " next" : ""}`} title={word ? hint(word, state) || undefined : undefined} {...on}>{children || label(word, state)}</button>;
 const Group = ({ nav, children }) => <div className={nav ? "tq-cl tq-cl-next" : "tq-cl"} role="group"><div className="tq-cl-b">{children}</div></div>;
@@ -318,6 +320,6 @@ export default function MetaChatView({ onOpenTask, active = true }) {
         {late && <span>{head.rest}</span>}{missed && <NotRead what={lost ? "What is waiting" : "Some of what is waiting"} onRetry={go} />}{lag && rest && <NotRead what="What comes next" onRetry={comes} />}
         {stuck && <Typography role="alert" data-tq-meta-stuck="" sx={{ fontSize: 12.5, color: ALERT_INK }}>{stuck}</Typography>}</div>} />
     </div>
-    <Agents rows={agents.work} asks={agents.asks} done={agents.done} doneAll={data?.done_n} inbox={data?.inbox} />
+    <Agents rows={agents.work} asks={agents.asks} done={agents.done} doneAll={data?.done_n} inbox={data?.inbox} onYou={data?.on_you} />
   </Box>;
 }

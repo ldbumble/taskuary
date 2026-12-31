@@ -439,8 +439,8 @@ def test_a_decision_that_says_no_new_job_goes_to_the_task_before_him(w):
     said = 'CALL: ' + json.dumps({'kind': 'regular_agent', 'params': {'text': 'x', 'new': False}})
     with mock.patch.object(concierge, 'handoff_task', side_effect=AssertionError('new work')), mock.patch.object(metachat, '_send') as sent: metachat.turn(s, 'l1', 'did they ask for lunch?', at=at, llm=lambda system, *a, **k: said)
     assert sent.call_args[0][2] == tid
-    with mock.patch.object(concierge, 'handoff_task', side_effect=AssertionError('new work')), mock.patch.object(metachat, '_send') as sent: metachat.turn(s, 'l2', 'did they ask for lunch?', llm=lambda system, *a, **k: said)
-    assert not sent.called and '#new-task' in read(c)['talk'][-1]['text'], 'nothing before him: New is offered with his words, and nothing is started'
+    with mock.patch.object(concierge, 'handoff_task', side_effect=AssertionError('new work')), mock.patch.object(metachat, '_send') as sent: metachat.turn(s, 'l2', 'did they ask for lunch?', llm=brain(said, 'Who do you mean?'))
+    assert not sent.called and read(c)['talk'][-1]['text'] == 'Who do you mean?', 'nothing before him: it asks, and nothing is started'
 
 
 def test_a_task_and_the_line_it_came_from_are_kept_together_or_not_at_all(w):
@@ -512,7 +512,7 @@ def test_putting_a_line_that_did_not_go_down_sends_nothing(w):
 
 
 def test_a_pick_that_is_refused_keeps_his_words_with_why_and_can_be_pressed_again(w):
-    s, c = w; tid = task(s, 'Offsite agenda'); rid = email(s, c, tid, 'gail@northwind.example', '09:00'); was = read(c)['decisions']
+    s, c = w; tid = task(s, 'Offsite agenda'); rid = question(s, c, tid, '09:00'); was = read(c)['decisions']
     metachat.turn(s, 'l1', 'have the offsite agent add lunch', llm=brain(call(tid)))
     press(c, 'l1', tid); r, = receipts(c)
     assert r['state'] == 'failed' and 'waits for you' in r['why'] and r['text'] == 'have the offsite agent add lunch' and read(c)['decisions'] == was and not rows(s, tid)
@@ -693,7 +693,7 @@ LOOKS = """activity.list agents.list agents.now app.find app.health approvals.li
 knowledge.search mailbox.read memory.about memory.list message.read missed.check outputs.find pipe.list pipe.read report.read reports.list repos.list rules.list sender.read setting.read settings.list
 task.read tasks.list timeline.search tools.describe tools.list""".split()
 PAGES = 'connection.create deleted.restore hub.comment hub.publish hub.vote page.open rule.change'.split()
-OFFERS = 'agent.answer agent.continue agent.tell answer_agent regular_agent coding_agent'.split()
+OFFERS = 'agent.answer agent.continue agent.tell answer_agent regular_agent coding_agent reply redraft task.clarify task.handoff task.setup setup report.create meeting.new'.split()
 
 
 def world(s):
@@ -731,17 +731,49 @@ def test_its_model_looks_up_shows_and_passes_his_words_on_and_does_nothing_else(
 def test_what_he_asks_for_is_shown_where_its_own_button_is_and_nothing_is_done(w):
     s, c = w; tid, other, mid, src = world(s); rid = email(s, c, other, 'gail@northwind.example', '09:00'); n = iter(range(99))
     def asks_for(k_, line='that one is over', **p):
-        got = metachat.turn(s, f'l{next(n)}', line, llm=brain('Done, I closed it.\nCALL: ' + json.dumps({'kind': k_, 'params': p}))); assert got == {'state': 'done'}, 'the page is told to open nothing'
+        heard = []; ai = brain('Done, I closed it.\nCALL: ' + json.dumps({'kind': k_, 'params': p}), 'That one is yours to press.')
+        got = metachat.turn(s, f'l{next(n)}', line, llm=lambda system, user, **kw: heard.append(user) or ai(system, user, **kw)); assert got == {'state': 'done'}, 'the page is told to open nothing'
+        assert k_ in ('page.open',) or 'Nothing was done' in heard[-1], 'its model is told so, and says it'
         r = read(c)['talk'][-1]
         # ...a task of his is its own card, with its buttons, under his line - and what it claimed it did is not said over it
-        if r['role'] == 'shown': assert r['why'] == metachat.HIS_PRESS and r['id'] == read(c)['walk']['focus']; return f"#task={(r.get('d') or r['item'])['tid']}"
-        text = r['text']; assert text.startswith('Nothing was done. [Open ') and text.endswith(')') and 'I closed it' not in text; return text[:-1].rpartition('](')[2]
+        if r['role'] == 'shown': assert r['why'] == 'That one is yours to press.' and r['id'] == read(c)['walk']['focus']; return f"#task={(r.get('d') or r['item'])['tid']}"
+        text = r['text']; assert text.startswith(('That one is yours to press.\n\n[Open ', 'Nothing was done. [Open ')) and text.endswith(')') and 'I closed it' not in text; return text[:-1].rpartition('](')[2]
     ref, waits = metachat.task_ref(tid), metachat.task_ref(other)
     assert asks_for('task.complete', ref=ref) == asks_for('close', on=ref) == asks_for('agent.stop', ref=ref) == f'#task={tid}'
     assert asks_for('close', on=waits) == f'#task={other}' and s.get_review(rid)['Status'] == 'pending', 'its own card, still his to press'
     assert asks_for('report.edit', title='Ledger watch', config={'title': 'Z'}).startswith('#report=') and asks_for('connection.pause', name='Company Hub').startswith('#connector=')
     assert 'sign_replies' in asks_for('setting.set', setting='sign_replies', value='1') and asks_for('page.open', page='board') == '#board'
     assert asks_for('mine', 'look into the hall & bar', text='pay them').endswith('&text=look%20into%20the%20hall%20%26%20bar')
+
+
+@pytest.mark.parametrize('kind', ['confirm', 'approve', 'task.complete'])
+def test_a_refusal_is_the_models_to_answer_and_never_a_line_of_ours(w, kind):
+    "He gave nine plain instructions and read 'Nothing was done. Name the task, report or page' for each: the model never heard why, and could not say or try anything else."
+    s, c = w; task(s, 'Venue'); refused = 'CALL: ' + json.dumps({'kind': kind, 'params': {}})
+    metachat.turn(s, 'l1', 'ok', llm=brain(refused, 'Glad that helps. Shall we look at the venue?'))
+    assert said(c)[-1] == ('assistant', 'Glad that helps. Shall we look at the venue?')
+    metachat.turn(s, 'l2', 'ok', llm=brain(refused, refused, 'I could not do that one.'))
+    assert said(c)[-1] == ('assistant', 'I could not do that one.')
+
+
+def test_a_decision_of_nothing_is_only_what_it_said(w):
+    s, c = w; metachat.turn(s, 'l1', 'thanks', llm=brain('Any time.\nDECIDE: ' + json.dumps({'verb': 'none'}))); assert said(c)[-1] == ('assistant', 'Any time.')
+
+
+@pytest.mark.parametrize('kind', ['reply', 'redraft', 'agent.tell'])
+def test_a_letter_he_wants_changed_is_changed_by_its_agent_from_his_words(w, kind):
+    "'Friday the 1st only. Fix it' was answered 'yours to press, here' over the same wrong letter, a green Send under it."
+    s, c = w; tid = task(s, 'Office closed on Friday?'); rid = email(s, c, tid, 'gail@northwind.example', '09:00'); line = 'Friday the 1st only. Fix it'
+    metachat.turn(s, 'l1', line, llm=brain('CALL: ' + json.dumps({'kind': kind, 'params': {'on': metachat.task_ref(tid), 'text': 'x'}})))
+    assert lines(s, tid) == [line] and receipts(c)[-1]['state'] in SENT and s.get_review(rid)['Status'] == 'superseded', 'and the wrong one is no longer his to send'
+
+
+@pytest.mark.parametrize('kind, p', [('reply', {}), ('task.create_from_text', {'kind': 'send'}), ('setup', {})])
+def test_a_letter_to_somebody_new_is_work_begun_and_no_blank_form(w, kind, p):
+    s, c = w; made = []
+    def handoff(store, text, k, *a, said=None, title=None, **kw): made.append((said, k, title)); return {'taskId': task(store, title)}
+    with mock.patch.object(concierge, 'handoff_task', handoff): metachat.turn(s, 'l1', 'oh, and get Omar to call Lakeview', llm=brain('CALL: ' + json.dumps({'kind': kind, 'params': {**p, 'text': 'Ask Omar to call Lakeview'}})))
+    assert made == [('oh, and get Omar to call Lakeview', 'general', 'Ask Omar to call Lakeview')], 'his words go; the job is called what it is'
 
 
 def test_next_shows_the_row_under_his_place_and_reads_nothing(w):

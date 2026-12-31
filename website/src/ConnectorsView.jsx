@@ -3478,7 +3478,7 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
             {busy === "save" ? <CircularProgress size={14} sx={{ color: "#fff" }} /> : "Connect"}</Button>
           {/* the check says what it is doing and how long it takes: an empty grey spinner read as stuck (the UI audit, 2026-10-21) */}
           {busy === "save" && <Typography variant="body2" data-tq-checking="" sx={{ color: DIM }}>
-            {isAI ? "Checking your key works - it sorts one test email, a minute or two. It is all right to wait." : "Signing in to your mailbox - a minute or so. It is all right to wait."}</Typography>}
+            {isAI ? "Checking your key works - it sorts one made-up email, a minute or two. It is all right to wait." : "Signing in to your mailbox - a minute or so. It is all right to wait."}</Typography>}
         </Box>
         <TestLine test={test || (problem && !onProblem && busy !== "save" ? { ok: false, detail: problem } : null)} mt={0} />
         {foot}
@@ -5352,8 +5352,8 @@ export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false, 
                 plain && (useShared ? "Just sign in. Some companies’ IT has to allow it first." : "Your IT team registers one with Microsoft. It takes about 10 minutes.")])}
               onChange={(v) => { setChoice(v); setAdminUrl(""); setDetail(""); setState(""); }} /></Box>}
             {undecided ? null : shared ? <Typography variant="body2" sx={{ color: DIM }}>
-              Signing in doesn’t share your {chats ? "Teams chats" : "email"} with us.
-              {conn.MsAcropora !== "verified" && " Microsoft hasn’t verified the publisher yet."}
+              Your {chats ? "Teams chats go" : "email goes"} to this computer and the AI you picked, never to us.
+              {conn.MsAcropora !== "verified" && " Microsoft’s page may say “unverified”: it has not finished checking who publishes the app."}
             </Typography> : <MsOwnApp conn={replacingShared ? { ...conn, MsApp: "" } : conn}
               cfg={app} setCfg={replacingShared ? setCustom : setCfg} />}
           </Box>}

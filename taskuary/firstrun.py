@@ -249,7 +249,7 @@ def _going() -> str:
     from . import sandbox
     if not sandbox.building(): return ''
     b = sandbox.BUILD
-    return 'Taskuary is still locking your folders away from your AI' + (f" ({b['of'] - b['left']} of {b['of']} done)" if b['of'] and b['left'] else '')
+    return 'Taskuary is still locking your folders away from your AI' + (f" ({b['of'] - b['left']} of {b['of']} done)" if b['of'] and b['left'] else '') + ' - it can take a few minutes, and goes on if you leave this page'
 
 
 def developer(store) -> dict:
@@ -865,7 +865,7 @@ def _mail_why(store) -> str:
         if why: whys.append(f"Signed in{' as ' + mine['account'] if mine.get('account') else ''}, but {c.get('Name') or c['Type']} could not be read: {why[:220]}.")
         elif mine.get('empty') and not mine.get('kept'):
             whys.append(f"Signed in as {mine['account']}, but Microsoft shows no email in it. Sign in with the account you send from - "
-                        'or sign in with this one again if it is the right one.')
+                        'or sign in with this one again if it is the right one. Still empty? Ask your IT person whether that account has a mailbox, or press Set up later.')
         else: return ''
     return whys[0] if whys else ''
 
@@ -907,7 +907,7 @@ def _connect_mail(store, typ: str, address: str, secret: str, host: str = '', ci
         # a reason that already says what to check is said once - "online.. Check the address" read twice (2026-10-15)
         hint = (' For Gmail you need an App Password, not your normal password: myaccount.google.com/apppasswords'
                 if typ == 'gmail' else '' if 'check' in said.lower()
-                else ' Check the address and the password, and the server name - your IT team can tell you the mail server and port.')
+                else ' Type the password again. If it is right, ask your IT person for the name of the mail server.')
         if typ == 'imap' and not host: hint += f" Taskuary tried {conf['imap_host']} as the mail server; if yours has another name, type it in the mail server box."
         return {'ok': False, 'why': f"Couldn't sign in to {address}: {said}.{hint}"}
     for s in store.list_sources(active_only=False):                 # the test claimed the mailbox; make sure it is ON

@@ -50,9 +50,9 @@ test("Microsoft setup explains the shared app and the privacy of sign-in", () =>
   const setup = readFileSync(new URL("../src/FirstRun.jsx", import.meta.url), "utf8");
   for (const source of [cv, setup]) {
     assert.ok(source.includes("Taskuary’s app"));
-    assert.ok(source.includes("Signing in doesn’t share"));
+    assert.ok(source.includes("to this computer and the AI you picked, never to us."));
     assert.doesNotMatch(source, /ac[ar]opora email|acropora=true/i);
   }
   assert.ok(cv.includes("useShared ? \"Use Taskuary’s app\" : \"Use your own app\""));
-  assert.ok(cv.includes("Microsoft hasn’t verified the publisher yet."));
+  assert.ok(cv.includes("it has not finished checking who publishes the app."));
 });

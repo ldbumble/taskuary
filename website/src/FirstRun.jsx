@@ -405,7 +405,7 @@ function SetupFlow({ onFinish, onChanged, revisit = false, hidden = false }) {
     endSignin(); moveOn();                           // another AI picked: the ChatGPT sign-in waiting in a tab is not the move any more
     if (!ai.installed && ai.install && !ai.done) { install(ai); return; }
     setBusy(ai.name); setOpen(null); setBrowse(false);
-    setSaid(`Checking that ${ai.title} works - it sorts one test email, up to two minutes. It is all right to wait; there is nothing to press.`);
+    setSaid(`Checking that ${ai.title} works - it sorts one made-up email, up to two minutes. It is all right to wait; there is nothing to press.`);
     return verify("/api/setup/first-run/ai", { name: ai.name });
   };
   // CHATGPT IS A BROWSER SIGN-IN, not a CLI in a terminal (the owner, 2026-10-15: "for chatgpt regular why are you opening a
@@ -466,7 +466,7 @@ function SetupFlow({ onFinish, onChanged, revisit = false, hidden = false }) {
     failed("it took longer than ten minutes");
   };
   const planCheck = async (cid) => {
-    setErr(""); setBusy(`c${cid}`); setSaid("Checking ChatGPT works - it sorts one test email, up to two minutes. It is all right to wait; there is nothing to press.");
+    setErr(""); setBusy(`c${cid}`); setSaid("Checking ChatGPT works - it sorts one made-up email, up to two minutes. It is all right to wait; there is nothing to press.");
     return verify("/api/setup/first-run/connector", { cid });
   };
   const cancelSignin = () => { endSignin(); setErr(""); };
@@ -611,13 +611,12 @@ function SetupFlow({ onFinish, onChanged, revisit = false, hidden = false }) {
   const noWay = q === "ai" && !!fixed && focus === `cli-${fixed.name}` && (fixed.runs === false || (!fixed.installed && !fixed.install));
   const pickOther = () => { setOpen(null); setErr(""); if (signing) cancelSignin(); setBrowse(true); };
   const cliDetail = busy ? (
-    <Working>{said || "Checking it works by sorting one test email - up to two minutes."}</Working>
+    <Working>{said || "Checking it works by sorting one made-up email - up to two minutes."}</Working>
   ) : signing ? (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5, alignItems: "flex-start" }}>
       <Working>Finish signing in to ChatGPT in your browser - Taskuary carries on by itself when you're done.</Working>
       {/* a work ChatGPT can refuse other apps - OpenAI's own page says so in a code (3p_delegated_access_policy_denied, 2026-10-16) */}
-      <Typography sx={{ fontSize: 13, color: DIM }}>If OpenAI says your workspace's policy denies it, use Codex
-        instead - press Cancel and pick Codex. (A workspace setting blocks other apps; its admin can change it.)</Typography>
+      <Typography sx={{ fontSize: 13, color: DIM }}>Did ChatGPT say your company blocks this? Press Cancel and pick Codex.</Typography>
       <Box sx={{ display: "flex", gap: 1 }}>
         <Button variant="outlined" href={signing.url} target="_blank" rel="noreferrer">Open the sign-in page</Button>
         <Button size="small" sx={{ color: DIM }} onClick={cancelSignin}>Cancel</Button>
@@ -680,7 +679,7 @@ ${fix.detail || ""}`, screen: "Setup",
       ? (found.length ? `${found.map((a) => a.title).join(" and ")} ${found.length > 1 ? "are" : "is"} already on this computer - pick ${found.length > 1 ? "the one you use" : "it if you use it"}, or any other` : "Pick the one you use or pay for")
       : litCard.state === "on" ? `${litCard.title} is connected here - pick ${litCard.title} to make it your AI`
       : litCard.state === "failing" ? `${litCard.title} didn't work last time - pick ${litCard.title} to try again, or pick another`
-      : `Pick its card - ${litCard.title} if that is the one you pay for`}. Taskuary checks it works before you go on.`
+      : `Pick its card - ${litCard.title} if that is the one you pay for`}. It reads what comes in, to sort it. Taskuary checks it works before you go on.`
       : `Your AI is ${st.brain?.name || "set"} - it sorts what comes in and answers you in the chat. Pick another here to switch, or press ${VERB.next.label}.`),
     // a brain failing on the real mail is said on every step past the AI, with Change AI in the row - "no need to wait" over mail
     // that was not being sorted at all was the opposite of true (the Advisor audit, 2026-10-15)
@@ -723,7 +722,7 @@ ${fix.detail || ""}`, screen: "Setup",
   return (
     <Box ref={rootRef} data-tq-firstrun={st.step} sx={{ display: "flex", flexDirection: "column", gap: 2, maxWidth: "var(--tq-setup-w)", width: "100%", mx: "auto", boxSizing: "border-box" }}>
       <Light root={rootRef} card={litCard?.key || ""} canvas={canvas} still={!!open && !open.simple} onShown={onShown} />
-      {(ASK[q] || line) && <StepHead title={ASK[q]} line={SAYS[q] || line} bad={!SAYS[q] && (wrong || !!aiErr || (stopped && !browse && !busy))} room={["ai", "mail"].includes(q)}>
+      {(ASK[q] || line) && <StepHead title={ASK[q]} line={SAYS[q] || line} bad={!SAYS[q] && (wrong || !!aiErr || (stopped && !browse && !busy))} room={["ai", "mail", "wall", "dev"].includes(q)}>
         {SAYS[q] && line && <Typography role="alert" sx={{ fontSize: 14, color: "var(--tq-danger, #9b2c2c)" }}>{line}</Typography>}
         {fixRow.length > 0 && <Box sx={{ display: "flex", gap: 1 }}>{fixRow.map((v) => <Button key={v.id} variant="contained" disableElevation title={v.title}
           data-tq-setup-fix={v.id} onClick={v.run}>{v.label}</Button>)}</Box>}
@@ -737,7 +736,7 @@ ${fix.detail || ""}`, screen: "Setup",
       {shelf("mail", mail, "More chat and task")}
       {q === "mail" && !open && <Box component="details" sx={{ color: DIM, fontSize: 13 }}>
         <summary style={{ cursor: "pointer" }}>What do I need to connect email?</summary>
-        <Typography variant="body2" sx={{ my: 1 }}>For Outlook, your Microsoft sign-in, through Taskuary’s app or your company’s own. Signing in doesn’t share your email with us. For Gmail, an App Password from Google - its card has the steps. For any other mailbox, your address and password; your provider or IT person has the mail server’s name if Taskuary asks for it.</Typography>
+        <Typography variant="body2" sx={{ my: 1 }}>For Outlook, your Microsoft sign-in, through Taskuary’s app or your company’s own. Your email goes to this computer and the AI you picked, never to us. For Gmail, an App Password from Google - its card has the steps. For any other mailbox, your address and password; your provider or IT person has the mail server’s name if Taskuary asks for it.</Typography>
         <a href="https://taskuary.com/docs/connections#mail" target="_blank" rel="noreferrer">Open mail setup instructions</a>
       </Box>}
       {q === "dev" && <Box data-tq-setup-dev=""><Panel>
@@ -749,12 +748,12 @@ ${fix.detail || ""}`, screen: "Setup",
           ? <Typography role="status" sx={{ fontSize: 14, color: INK }}>This is set up. Your AI can't reach your passwords.</Typography>
           : <>
             {walling ? <Working>Setting it up - if Windows asks for permission, choose Yes. It can take a few minutes.</Working>
-              : <Typography sx={{ fontSize: 14, color: INK }}>{st.wall?.press ? "If Windows asks for your permission, choose Yes. It asks once." : `${(st.wall?.line || "checking this computer").replace(/^./, (x) => x.toUpperCase())}. There is nothing to press.`}</Typography>}
+              : <Typography sx={{ fontSize: 14, color: INK }}>{st.wall?.press ? "If Windows asks for your permission, choose Yes." : `${(st.wall?.line || "checking this computer").replace(/^./, (x) => x.toUpperCase())}. There is nothing to press.`}</Typography>}
             {/* ...only where there is something to press: one still going on his folders finishes by itself */}
             {(walling || st.wall?.press) && <Button variant="contained" disableElevation disabled={walling} onClick={setUpWall}>{walling ? "Setting up…" : "Set up"}</Button>}
           </>}
         {/* the rest of the app calls it by its own name (sandboxsetup.STEP): a chat line that sent him here says that one */}
-        <Typography sx={{ fontSize: 12.5, color: FAINT }}>In the rest of Taskuary this is called the agent sandbox.</Typography>
+        <Typography sx={{ fontSize: 12.5, color: FAINT }}>Elsewhere in Taskuary this step is called Agent sandbox.</Typography>
       </Panel></Box>}
       {shelf("github", byType(["github"]).map((c) => card(c, false)), "More")}
       {q === "about" && <FirstRunAbout onBack={() => go("mail")} onSource={() => go("mail")} onSaved={afterAbout} onLeave={leaveAbout} hidden={hidden} sources={st.sources || []} />}
@@ -766,7 +765,7 @@ ${fix.detail || ""}`, screen: "Setup",
         aiError={aiErr} onChangeAi={() => go("ai")} /></Box>}
       {q === "other" && <CanvasBrowse area="connections" state={browseSt} onState={setBrowseSt} live onOpenCard={() => {}} />}
       {canLater && <Typography component="button" type="button" data-tq-setup-later="" onClick={later}
-        sx={{ alignSelf: "center", border: 0, bgcolor: "transparent", p: 0, font: "inherit", fontSize: 12.5, color: FAINT, cursor: "pointer",
+        sx={{ alignSelf: "flex-start", border: 0, bgcolor: "transparent", p: 0, font: "inherit", fontSize: 12.5, color: FAINT, cursor: "pointer",
           "&:hover": { textDecoration: "underline", color: DIM } }}>Set up later</Typography>}
     </Box>
   );

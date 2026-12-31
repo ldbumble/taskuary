@@ -108,7 +108,7 @@ test("with no task to show it says what came in, and why no agent starts here", 
   assert.equal(noneSaid({ came: 1, waiting: 1, why: "agents don't run on Linux yet" }), "1 message read and sorted, 1 waiting in your day. Agents don't run on Linux yet.");
   assert.match(noneSaid({ came: 0 }), /^Nothing new has come in yet/);
   assert.match(noneSaid({ came: 3, sorting: 4 }), /4 to go/);
-  assert.match(noneSaid({ state: "none" }), /Your day is ready/, "a read that failed says nothing it does not know");
+  assert.match(noneSaid({ state: "none" }), /Your day fills in as it reads/, "a read that failed says nothing it does not know");
 });
 
 test("the agent's steps take three lines at most, in the words the task's chat says them in", async () => {

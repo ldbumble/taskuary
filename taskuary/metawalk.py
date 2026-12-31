@@ -456,10 +456,11 @@ def _ready(store, tid: int = None, take: bool = False) -> list:
     return out
 def returned(store, tid: int, llm=None) -> bool:
     """An agent he set going from this conversation has stopped, or holds at a card of its own: the coordinator has a turn and says what it makes of it. Never over a card or a list that waits on him - its next
-    turn, whichever comes, has it then (heard_back)."""
+    turn, whichever comes, has it then (heard_back). Nor over anything he is on, with nothing said since: it was swapped as he read, his Next meant for the sales report
+    fell on the handbook, and the report came round three times (the eleventh new user, 2026-12-31)."""
     if not (_untold(store, tid) or _ready(store, tid)): return False
     f = _row(store, on) if (on := standing(store)) else {}
-    if 'd' in f or 'sweep' in f: return False
+    if 'd' in f or 'sweep' in f or ('item' in f or 'news' in f) and f.get('after') == _said(store): return False
     if not (back := heard_back(store)): return False
     if on: _lay_by(store, on)
     _on(store); advance(store, llm, back=back)

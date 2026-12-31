@@ -823,6 +823,20 @@ def test_a_card_an_agent_he_set_going_here_holds_at_is_brought_to_him_once(w, mo
     ran = []; monkeypatch.setattr(workflows, '_spawn', lambda f: ran.append(f)); turnend.holds(s, tid); turnend.holds(s, task(s, 'Nothing of his here')); assert len(ran) == 1
 
 
+def test_an_agent_that_is_back_never_swaps_what_he_is_reading_and_his_next_is_of_that(w, monkeypatch):
+    "The sales report gave way to the handbook as he read, his Next fell on the handbook, and the report came round again, twice (the eleventh new user, 2026-12-31)."
+    from taskuary import metawalk
+    from test_metawalk import brings, go, notice, on
+    s, c = w; tid = task(s, 'Handbook'); monkeypatch.setattr('taskuary.general.GeneralSession._send_prompt', lambda *a, **k: None); at_it = [True]
+    monkeypatch.setattr('taskuary.general.working', lambda st, t, *a, **k: at_it[0] and int(t) == tid); heard = []
+    metachat.turn(s, 'l1', 'write the handbook', llm=brain(call(tid, 'x'))); notice(s, 'Weekly sales by site', 'c1')
+    metawalk.begin(s, lambda *a, **k: brings([1], 'Sales fell.')); before = on(c); assert before['item']['title'] == 'Weekly sales by site'
+    at_it[0] = False; assert not metawalk.returned(s, tid, lambda *a, **k: pytest.fail('asked')) and on(c)['id'] == before['id']
+    monkeypatch.setattr('taskuary.concierge.brain', lambda *a, **k: lambda system, user, **kw: heard.append(user) or 'The handbook is done.')
+    go(c, 'move', before['id']); came = next(r['came'] for r in read(c)['talk'] if r['id'] == before['id'])
+    assert came['did'] == 'read' and 'BACK JUST NOW' in heard[0] and 'Handbook' in heard[0]
+
+
 def test_what_he_put_off_does_not_wait_for_him_until_its_time(w):
     s, c = w; tid = task(s, 'Renew Payworth'); email(s, c, tid, 'erin@vendor.example', '09:00'); mine = lambda: [d['tid'] for d in metachat.waiting(s)[0]]
     assert mine() == [tid]; s.update_task(tid, {'RemindAt': '2099-01-04 14:00'}, 'owner'); assert mine() == [] and tid in metachat.waiting(s)[1]

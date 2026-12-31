@@ -823,6 +823,12 @@ def test_a_card_an_agent_he_set_going_here_holds_at_is_brought_to_him_once(w, mo
     ran = []; monkeypatch.setattr(workflows, '_spawn', lambda f: ran.append(f)); turnend.holds(s, tid); turnend.holds(s, task(s, 'Nothing of his here')); assert len(ran) == 1
 
 
+def test_what_he_put_off_does_not_wait_for_him_until_its_time(w):
+    s, c = w; tid = task(s, 'Renew Payworth'); email(s, c, tid, 'erin@vendor.example', '09:00'); mine = lambda: [d['tid'] for d in metachat.waiting(s)[0]]
+    assert mine() == [tid]; s.update_task(tid, {'RemindAt': '2099-01-04 14:00'}, 'owner'); assert mine() == [] and tid in metachat.waiting(s)[1]
+    s.update_task(tid, {'RemindAt': '2026-01-04 14:00'}, 'owner'); assert mine() == [tid]
+
+
 def test_an_agent_that_is_back_never_speaks_over_what_waits_before_him(w, monkeypatch):
     from taskuary import metawalk
     s, c = w; tid, on = task(s, 'Badges'), task(s, 'Offsite'); monkeypatch.setattr('taskuary.general.GeneralSession._send_prompt', lambda *a, **k: None); at_it = [True]; monkeypatch.setattr('taskuary.general.working', lambda st, t, *a, **k: at_it[0] and int(t) == tid)

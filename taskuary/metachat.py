@@ -83,7 +83,11 @@ def waiting(store) -> tuple:
     ids = [r['TaskId'] for r in store._rows("SELECT TaskId FROM task WHERE Status IN ('open','in_progress','waiting')")]
     tasks = {t['TaskId']: t for t in store.list_tasks(ids=ids)}
     status = taskstate.statuses(store, list(tasks.values()))
-    return decisions(store, tasks, status), tasks, status
+    # ...what he put away waits for its time, not for him: held until two, it stood under "Need you" and opened his next chat (the eleventh new user, 2026-12-31)
+    # - but for a question its agent asks, which gets through a reminder as on the rail (processing_unread)
+    from . import remind
+    now = datetime.now(); away = {i for i, t in tasks.items() if t.get('RemindAt') and remind.waiting(t, now)}
+    return [d for d in decisions(store, tasks, status) if d['tid'] not in away or d['kind'] == QUESTION], tasks, status
 
 
 # WHAT EACH AGENT IS AT, beside his conversation: the call it is on, as its own chat's rows have it, or its last words once it is done - read off the newest end of

@@ -13,7 +13,7 @@ import { BORDER, DIM, INK, PANEL, mono } from "./theme.jsx";
 import { BARE_REF, cellLines, looksMd, refParts } from "./mdText.js";
 import { appLink, linkRoad, openAppLink, ownPath, placeOnly, taskNum } from "./appLinks.js";
 import { LOCAL, localFile, plainCitations } from "./taskOutputs.js";
-import { PATH_SCHEME, isPath, linkedPath, links, lookup, pathOf } from "./localPaths.js";
+import { PATH_SCHEME, besideIt, bracketed, isPath, linkedPath, links, lookup, pathOf } from "./localPaths.js";
 import { CopyBlock } from "./CopyCorner.jsx";
 import { attUrl, saveFile } from "./fileSave.js";
 import { FileView, isPdf } from "./PublishedPages.jsx";
@@ -247,10 +247,11 @@ export const Md = /* @__PURE__ */ React.memo(({ text: said, onTask = null, outsi
   const linked = [remarkLinked, { tid: at?.tid, paths: !!at && own, skills: own ? skills : null, refs: !!onTask }];
   return (
   <Outside.Provider value={outside || within}><OnTask.Provider value={onTask}><Box ref={boxRef} sx={sx} className="tq-md" {...rest}>
-    <ReactMarkdown remarkPlugins={[...PLUGINS, linked]} urlTransform={(u) => (at && (localFile(u, at.tid) || pathOf(u) != null) ? u : at && own && linkedPath(u) ? `${PATH_SCHEME}${encodeURIComponent(linkedPath(u))}` : defaultUrlTransform(u))}
+    <ReactMarkdown remarkPlugins={[...PLUGINS, linked]} urlTransform={(u) => (at && (localFile(u, at.tid) || pathOf(u) != null) ? u : at && own && linkedPath(u) ? `${PATH_SCHEME}${encodeURIComponent(linkedPath(u))}`
+      : at && own && besideIt(u) ? `/outputs/TQ-${at.tid}/${besideIt(u).split("/").map(encodeURIComponent).join("/")}` : defaultUrlTransform(u))}
       components={COMPONENTS}>
       {/* a Codex citation marker reads as the file's name wherever an answer is shown (taskOutputs.js) */}
-      {plainCitations(said || "")}
+      {at && own ? bracketed(plainCitations(said || "")) : plainCitations(said || "")}
     </ReactMarkdown>
   </Box></OnTask.Provider></Outside.Provider>
   );

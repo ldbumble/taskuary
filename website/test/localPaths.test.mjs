@@ -3,7 +3,7 @@
 // and only those are links.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isPath, linkedPath, lookup, forget, pathOf, pathsIn } from "../src/localPaths.js";
+import { besideIt, bracketed, isPath, linkedPath, lookup, forget, pathOf, pathsIn } from "../src/localPaths.js";
 
 test("a home folder written as Downloads\\x, its closing stop left out, is a path", () => {
   assert.deepEqual(pathsIn("Saved and verified both scripts in Downloads\\night-scripts."), ["Downloads\\night-scripts"]);
@@ -82,4 +82,17 @@ test("a link the agent wrote to a file on this computer keeps its link, and the 
   assert.equal(linkedPath("file:///Users/alex/form.pdf"), "/Users/alex/form.pdf");
   assert.equal(linkedPath("Downloads/form.pdf"), "Downloads/form.pdf");
   for (const u of ["/reports", "/api/task-outputs/7/a.pdf", "#task=7", "https://northwind.example/Users/a", "javascript:alert(1)", "mailto:a@b.example", ""]) assert.equal(linkedPath(u), null, u);
+});
+
+test("whichever way the agent writes a file's link, it is a link - and what is in code is left as written", async () => {
+  assert.equal(linkedPath("C:/Users/alex/app.py:12"), "C:/Users/alex/app.py"); assert.equal(linkedPath("C:/Users/alex/app.py#L12-L20"), "C:/Users/alex/app.py");
+  assert.equal(bracketed("[form](C:\\Users\\alex\\the form (1).pdf)."), "[form](<C:/Users/alex/the form (1).pdf>).");
+  assert.equal(bracketed("[env](C:\\Users\\alex\\.config\\a.txt)"), "[env](<C:/Users/alex/.config/a.txt>)");
+  for (const s of ["`[x](C:\\Users\\a b.pdf)`", "```\n[x](C:\\a b.pdf)\n```", "[site](https://vendor.example/a_(b))", '[site](https://vendor.example "a title")', "[x](not a file)", "[x](C:/Users/alex/a.pdf)"])
+    assert.equal(bracketed(s), s);
+  assert.equal(besideIt("./charts/may%20plan.png"), "charts/may plan.png");
+  for (const u of ["#task=7", "../config.toml", "https://vendor.example/a.pdf", "/reports", "mailto:a@b.example", "words"]) assert.equal(besideIt(u), null, u);
+  const { mdIn } = await page();
+  for (const to of ["report.pdf", "./report.pdf", "http://127.0.0.1:7787/outputs/TQ-0001/report.pdf", "/outputs/TQ-0001/report.pdf"])
+    assert.match(mdIn(`[the report](${to})`, 1), /<a href="\/api\/task-outputs\/1\/report\.pdf[^>]*>the report<\/a>/, to);
 });

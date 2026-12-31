@@ -99,19 +99,22 @@ test("the public demo opens sourced case studies with its native chat visualizat
   const { default: api, startDemoAssistant } = await loadDemo();
   const read = async (url) => (await api.get(url)).data;
   const { items } = await read("/api/funnel/pile");
-  const ids = items.map(item => item.tid);
+  const tasks = items.filter(item => item.tid);
+  const ids = tasks.map(item => item.tid);
   assert.deepEqual(ids, (await read("/api/tasks")).data.map(task => task.TaskId));
   assert.equal(ids.length, 6);
   assert.equal((await read("/api/demo")).opens.tid, ids[0]);
   assert.equal(items[0].title, "Forecast 2026 Agent Trends and Opportunities");
-  assert.deepEqual(items.slice(3).map(item => item.title), [
+  assert.deepEqual(tasks.slice(3).map(item => item.title), [
     "Explain the Artemis II Moon Flyby", "Brief the Rise of U.S. Grid Batteries", "Plan a Node.js 20 to 24 Upgrade",
   ]);
   const types = new Set();
   for (const id of ids) {
     const { task, conversation } = await read(`/api/tasks/${id}/open`);
     assert.equal(task.task.Title, items.find(item => item.tid === id).title);
-    assert.deepEqual(conversation.items.map(item => item.kind), ["line", "turn", "line", "turn"]);
+    assert.equal(conversation.startAtBeginning, true);
+    assert.ok(conversation.items.filter(item => item.kind === "turn").length >= 3);
+    assert.equal(conversation.items[0].kind, task.task.Source === "email" ? "arrival" : "line");
     assert.ok(conversation.items.some(item => item.steps?.some(step => step.text?.includes("https://"))));
     for (const show of shows(conversation)) {
       const { elements } = normalise(specIn(show.output));
@@ -122,10 +125,29 @@ test("the public demo opens sourced case studies with its native chat visualizat
     }
   }
   assert.deepEqual(types, new Set(["table", "plot", "stats", "flow"]));
+  const email = tasks.find(item => item.channel === "email");
+  const source = await read(`/api/messages/${email.mid}`);
+  assert.match(source.BodyText, /updating the grid storage slide/);
+  const thread = await read(`/api/tasks/${email.tid}/conversation`);
+  assert.equal(thread.items[0].mid, email.mid);
+  assert.ok(thread.items.some(item => item.steps?.some(step => step.name === "web_search")));
+  assert.match(thread.items.at(-1).row.DraftText, /43.6 GW/);
+  assert.ok(items.some(item => item.kind === "idea" && item.action.evidence.some(ref => ref.ref === `msg${email.mid}`)));
+  const { data: approved } = await api.post(`/api/reviews/${email.rid}/decide`, { verb: "approve" });
+  assert.equal(approved.status, "sent");
+  assert.match(approved.row.view.words, /Nothing was sent/);
   const { data: next } = await api.post("/api/concierge/next");
   assert.equal(next.item.tid, ids[1]);
   assert.equal(next.say, items[1].why);
   await startDemoAssistant(ids[0], { text: "What should we pilot first?" });
   const history = await read(`/api/tasks/${ids[0]}/conversation`);
   assert.match(history.items.at(-1).steps[0].text, /ten cases/);
+});
+
+test("the email walkthrough can be opened directly", async () => {
+  const { default: api } = await loadDemo("?case=grid-batteries");
+  const { data: { opens } } = await api.get("/api/demo");
+  const { data: { conversation } } = await api.get(`/api/tasks/${opens.tid}/open`);
+  assert.equal(conversation.items[0].kind, "arrival");
+  assert.equal(conversation.items.at(-1).kind, "card");
 });

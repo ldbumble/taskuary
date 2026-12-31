@@ -21,6 +21,12 @@ export const moreCaseStudies = [
         after: `\`/outputs/TQ-0804/artemis-earthset.webp\`\n\nEarth setting behind the Moon on April 6. Photo by the Artemis II crew, NASA. [Mission overview](https://www.nasa.gov/mission/artemis-ii/) · [Mission recap](${artemis}).`,
       },
       {
+        prompt: "Could a visitor mistake this for a landing? Add one explanation of why a trip around the Moon was worth doing first.",
+        answer: "**Artemis II was a crewed test of the trip around the Moon.** The astronauts lived inside Orion, exercised, and checked emergency equipment and procedures in flight. They could also observe the far side of the Moon from their uniquely close vantage point.\n\nFor the display, give the engineering test and the science their own captions. One explains what the crew checked aboard the spacecraft. The other explains how the flyby made images like Earthset possible.",
+        views: [],
+        after: `[NASA's overview](https://www.nasa.gov/mission/artemis-ii/) · [NASA's mission recap and photos](${artemis}).`,
+      },
+      {
         prompt: "Turn that into a timeline for a museum display. A visitor should be able to see when they left Earth orbit, flew past the Moon, and came home.",
         answer: "**The trip to the Moon began on April 2.** Orion fired its engine to leave Earth orbit, flew past the Moon on April 6, and splashed down in the Pacific on April 10. Use the four milestones below as the display's sequence.",
         views: [{ type: "plot", props: {
@@ -50,15 +56,33 @@ export const moreCaseStudies = [
   {
     id: 805,
     title: "Brief the Rise of U.S. Grid Batteries",
-    summary: "Turn EIA numbers into one defensible chart for an energy briefing.",
+    summary: "An incoming email becomes a sourced briefing, a chart and a reply ready for review.",
+    email: {
+      mid: 88005, rid: 89005, who: "Maya Chen", from: "maya.chen@example.com",
+      subject: "Can you check the battery figures for the grid briefing?",
+      body: "Hi Dana, I’m updating the grid storage slide before our planning review. Can you use EIA to check what the U.S. had at the end of 2025 and how much came online in the first half of 2026? I’d like one chart and a plain-English caption. Please flag anything that’s still a projection. Thanks, Maya",
+      draft: `Hi Maya,\n\nEIA reports 43.6 GW of operating utility-scale battery power capacity at the end of 2025 and 8.3 GW of additions through June 2026. That brings the total to roughly 52 GW, with additions equal to about 19% of the starting fleet.\n\nFor the slide, label the units GW of nameplate power capacity. GWh would measure the energy the fleet can store. I’d leave planned additions out of the operating-capacity bar and mention them separately if needed.\n\nSource: ${storage}\n\nDana`,
+    },
     turns: [
       {
-        prompt: "Use EIA's battery inventory to explain how much utility-scale battery capacity the U.S. added in the first half of 2026. Put the growth in context for a general audience.",
-        answer: "**Operators added 8.3 GW in six months.** That builds on 43.6 GW at the end of 2025, taking U.S. utility-scale battery power capacity to nearly 52 GW by June 2026. The additions were roughly 19% of the end-of-2025 base.",
+        tools: [
+          ["web_search", { query: "EIA U.S. utility-scale battery storage capacity December 2025 June 2026" },
+            "EIA’s August 7 article cites its Preliminary Monthly Electric Generator Inventory. It reports 43.6 GW operating at year-end and 8.3 GW of first-half additions."],
+          ["Bash", { command: 'python -c "print(round(43.6 + 8.3, 1), round(100 * 8.3 / 43.6, 1))"' }, "51.9 19.0"],
+        ],
+        answer: "I found the source for Maya’s slide. **Operators added 8.3 GW in six months.** That builds on 43.6 GW at the end of 2025, taking U.S. utility-scale battery power capacity to nearly 52 GW by June 2026. The additions were roughly 19% of the end-of-2025 base.\n\nThe same EIA article reports projects that operators plan to bring online later. I kept those separate so the slide reflects the fleet that was operating at the June cutoff.",
         views: [{ type: "stats", props: { title: "U.S. utility-scale batteries", items: [
           { label: "End of 2025", value: "43.6 GW" }, { label: "First-half additions", value: "+8.3 GW" }, { label: "June 2026", value: "≈52 GW" },
         ] } }],
         after: `[EIA utility-scale battery capacity and generator inventory](${storage}). Percent calculated as 8.3 ÷ 43.6.`,
+      },
+      {
+        prompt: "Pull out the line we could accidentally misread as operating capacity. If we mention it, give me a short caveat.",
+        answer: "**EIA reported another 14 GW planned for the second half of 2026.** That number reflects operators’ plans as reported in August. I’d keep it out of the June bar and use this footnote if the review asks for it.\n\n*Operators reported plans for 14 GW of additional utility-scale batteries in the second half of 2026. Plans may change before projects enter service.*",
+        views: [{ type: "table", props: { title: "What belongs on the slide", columns: ["Figure", "Status", "Placement"], rows: [
+          ["43.6 GW", "Operating at year-end 2025", "Baseline bar"], ["8.3 GW", "Came online through June 2026", "Additions segment"], ["14 GW", "Reported plans for the second half", "Optional footnote"],
+        ] } }],
+        after: `[EIA inventory and reported plans](${storage}).`,
       },
       {
         prompt: "Make the briefing chart. Show which part is the existing fleet and which part was added, and give me a caption that explains what we're measuring.",
@@ -84,6 +108,12 @@ export const moreCaseStudies = [
         } }],
         after: `[EIA's published figures](${storage}). The stacked bar sums rounded published figures, giving 51.9 GW.`,
       },
+      {
+        prompt: "Draft a reply on Maya’s email thread. Give her the two numbers, a slide-ready label, and the source.",
+        answer: "I drafted a reply using the same numbers and June cutoff as the chart. It gives Maya the capacity label to paste into the slide and a sentence explaining what to do with planned additions. The draft is ready for your review.",
+        views: [],
+        after: "Send records a simulated approval here. No email leaves the demo.",
+      },
     ],
     followup: "Use 43.6 GW as the starting fleet and 8.3 GW for the first-half additions. That is about 19% relative to the starting fleet. These are power ratings, so use GWh for a question about energy stored.",
   },
@@ -99,6 +129,12 @@ export const moreCaseStudies = [
           ["20", "Apr 30, 2026", "Replace"], ["22", "Apr 30, 2027", "Shorter runway"], ["24", "Apr 30, 2028", "Target"], ["26", "Apr 30, 2029", "Evaluate separately"],
         ] } }],
         after: `[Node.js Release Working Group schedule](${nodeSchedule}). The upgrade target is a recommendation for the stated rollout preference.`,
+      },
+      {
+        prompt: "What could fail in the first hour of the migration? Give the engineer a check order that will actually narrow it down.",
+        answer: "**Separate an install failure from a runtime failure.** First confirm the same lockfile installs under Node 24 in a clean environment. If it fails, start with packages that build native code or run install scripts. If it installs but the process fails to boot, compare startup flags and environment configuration. If boot succeeds, exercise the service’s highest-traffic request path and a database round trip.\n\nRecord the exact version, command and first failing check before changing dependencies. That gives the next engineer a reproducible place to start.",
+        views: [],
+        after: "Treat the runtime move and any dependency upgrades as separate changes wherever the lockfile allows. That makes a failed canary easier to diagnose.",
       },
       {
         prompt: "Turn that into a handoff for the engineer. What do they check before changing the production runtime, and when should they roll back?",

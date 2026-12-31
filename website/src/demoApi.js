@@ -56,7 +56,8 @@ installDemoWorkflows(state);          // two workflows built as steps: one ran c
 const scriptedAssistant = scripted(createDemoAssistantState(state));
 const demoSearchParams = typeof location !== "undefined" ? location.search : "";
 const numbersWorkflow = isGuidedDemo(demoSearchParams);
-const operationsShowcase = new URLSearchParams(demoSearchParams).get("sample") === "operations";
+const demoParams = new URLSearchParams(demoSearchParams);
+const operationsShowcase = demoParams.get("sample") === "operations";
 export const DEMO_GUIDED = DEMO && numbersWorkflow;
 if (numbersWorkflow) installNumbersWorkflow(state, scriptedAssistant);
 else if (operationsShowcase) {
@@ -118,7 +119,7 @@ else if (operationsShowcase) {
 }
 let numbersStarted = false;
 if (operationsShowcase && !numbersWorkflow) installShowcase(state, scriptedAssistant, now());
-if (!operationsShowcase && !numbersWorkflow) installCaseStudies(state, scriptedAssistant, now());
+if (!operationsShowcase && !numbersWorkflow) installCaseStudies(state, scriptedAssistant, now(), demoParams.get("case") === "grid-batteries");
 let nextId = 9000, settledItem = null;   // whose reply just went: the game's card may still close their task
 const demoBuilds = {};   // the demo's Set up with AI answers (it has no AI to build with)
 

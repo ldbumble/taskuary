@@ -395,7 +395,7 @@ def brief_file(store, tid) -> str:
     return path
 
 
-def seed(store, tid, repo: str = None, cwd: str = None, instruction: str = None) -> str:
+def seed(store, tid, repo: str = None, cwd: str = None, instruction: str = None, cli: str = '') -> str:
     """The batch agent's first prompt, facts and security only - what a pull request is for is his AGENTS.md's to say: the items in order, where
     their full text and diffs are, what waits for his press, and the command that notes an item. No batch summary - an item says how it
     overlaps another only when it does (the owner, 2026-10-12)."""
@@ -431,7 +431,7 @@ def seed(store, tid, repo: str = None, cwd: str = None, instruction: str = None)
     if instruction and instruction.strip(): parts.append(f'ASK: {instruction.strip()}')
     # ...AND AGENTS.md, as every seed ends (terminal.seed_text): a batch's never had it, so its agent was told how to report and not what for
     # (2026-12-27). A chat's system prompt carries it already
-    if not general.handles(t): parts.append(f'{term.TOOLS_HELP} {selfclose.guidance(store)}')
+    if not general.handles(t): parts.append(f'{term.tools_line(cli)} {selfclose.guidance(store)}'.strip())
     parts.append(term.FENCE_LINE)      # the titles above are fenced
     return term.paragraphs('\n\n'.join(parts))
 

@@ -14,7 +14,20 @@ from . import apireads
 TIMEOUT = apireads.TIMEOUT
 
 
-def types() -> tuple: return tuple(t for t, r in apireads.table().items() if r.get('writes'))
+# ANY CALL OF THE VENDOR'S OWN API, NOT A SHORT LIST OF OURS (the owner, 2026-12-30, of an agent sent to GoHighLevel's website for what its API does: "are
+# you going to build the api tool finder an dmake sure it uses it"): 12 of 109 rows could write, each only to the paths typed here, and the rest was
+# "use its website". A call no row lists is a write like any other - on the card's own host, with its key - and always his own press (yolo.review_tool):
+# nobody has said what it reaches. Not where the card promises to read only (`reads_only`), nor on a sign-in that was granted reading alone.
+VERBS = ('POST', 'PUT', 'PATCH', 'DELETE')
+READ_GRANTS = ('google', 'graph', 'powerbi', 'smart')
+def opened(s: dict) -> bool: return not (s.get('reads_only') or s.get('writes_only') or s['auth'] in READ_GRANTS)
+def types() -> tuple: return tuple(t for t, r in apireads.table().items() if r.get('writes') or opened(r))
+def unlisted(p: dict) -> bool:
+    "Is this proposal a write no row lists - so nothing here knows whom it reaches?"
+    t = str(p.get('type') or '')
+    s = apireads.table().get(t[:-6]) if t.endswith('_write') else None
+    return bool(s) and not allowed(s, str(p.get('method') or _first(s)).strip().upper(), str(p.get('path') or '').split('?')[0])
+def _first(s: dict) -> str: return s['writes'][0][0] if s.get('writes') else 'POST'
 def rtype(t: str) -> str: return f'{t}_write'
 def says() -> dict: return {rtype(t): r['write_says'] for t, r in apireads.table().items() if r.get('writes') and r.get('write_says')}
 
@@ -26,14 +39,15 @@ class NotAWrite(PermissionError, ValueError):
 def _said(p: str) -> str: return re.sub(r'\[\^/\]\+|\[0-9\]\+', '<id>', p).replace('\\.', '.')     # a pattern as a reader writes the path
 def _no(t: str, s: dict, method: str, bare: str) -> NotAWrite:
     from .connectorops import by_site
+    if opened(s): return NotAWrite(f"{s['title']}: {method} is not a write - {', '.join(VERBS)} are, and a GET is {t}_read")
     return NotAWrite(f"{s['title']}: {method} {bare} is not one of the writes this card makes - {by_site(t)}. It makes: {_listed(s)}")
 def _to(t: str, cfg: dict, key: str, method, path: str) -> tuple:
     "(method, path, its bare path) of a write the row lists - else refused, before anything is raised or sent."
-    s, m = apireads.table()[t], str(method or apireads.table()[t]['writes'][0][0]).strip().upper()
+    s, m = apireads.table()[t], str(method or _first(apireads.table()[t])).strip().upper()
     path = apireads._path(apireads._names(apireads._path(path), apireads.Fields(t, cfg, key)))
-    if not allowed(s, m, bare := path.split('?')[0]): raise _no(t, s, m, bare)
+    if not allowed(s, m, bare := path.split('?')[0]) and not (opened(s) and m in VERBS): raise _no(t, s, m, bare)
     return m, path, bare
-def _listed(s: dict) -> str: return ', '.join(f'{m} {_said(p)}' for m, p in s['writes'])
+def _listed(s: dict) -> str: return ', '.join(f'{m} {_said(p)}' for m, p in s.get('writes') or ())
 def allowed(s: dict, method: str, bare: str) -> bool: return any(m == method and re.fullmatch(p, bare) for m, p in s.get('writes') or ())
 
 
@@ -75,7 +89,7 @@ def checker(t: str):
     "reports.CHECKS for one card's writes: one the row does not list is answered as it is asked - a card for it could only fail at his press."
     def run(cfg):
         if cfg.get('path'): _to(t, cfg, cfg.get('api_key') or '', cfg.get('method'), str(cfg['path']))
-        return check(cfg) if t == 'gohighlevel' else _make(cfg) if t == 'make' and cfg.get('path') else {}
+        return check(cfg) if t == 'gohighlevel' else _make(cfg) if t == 'make' and cfg.get('path') and not unlisted({**cfg, 'type': 'make_write'}) else {}
     return run
 
 
@@ -117,7 +131,7 @@ def check(cfg: dict) -> dict:
 def call(t: str, cfg: dict, key: str, method: str, path: str, body=None, params: dict | None = None, store=None):
     "One write, exactly as given: the row's method and path only, the card's key where its reads carry it."
     s, m = apireads.table()[t], str(method or 'POST').strip().upper()
-    if not s.get('writes'): raise NotAWrite(f"{s['title']} has no writes on this card - its reads are {t}_read")
+    if t not in types(): raise NotAWrite(f"{s['title']} has no writes on this card - its reads are {t}_read")
     m, path, bare = _to(t, cfg, key, m, path)                             # ...before any sign-in or token swap: a refused write reaches nobody
     if t == 'greptile':
         # The same endpoint also accepts raw diffs and can publish a review.
@@ -136,9 +150,9 @@ def call(t: str, cfg: dict, key: str, method: str, path: str, body=None, params:
     if body is not None: kw['data' if s.get('write_as') == 'form' else 'json'] = body
     r = apireads.sent(s, requests.request, m, apireads.url_of(t, cfg, path, base), write=True, **kw)
     if t == 'gohighlevel' and r.status_code == 403 and 'WORKFLOW_API_NOT_ENABLED_FOR_LOCATION' in r.text:
-        raise RuntimeError('HighLevel has not enabled the workflow API for this sub-account. Signing in again will not enable it.')
+        raise apireads.no(r, 'HighLevel has not enabled the workflow API for this sub-account. Signing in again will not enable it.')
     if t == 'make' and bare.endswith('/run') and (r.status_code == 408 or r.status_code >= 500):
-        raise RuntimeError(f'Make answered {r.status_code} before the run ended - it may still be running: read {bare[:-4]}/logs before it is run again')
+        raise apireads.no(r, f'Make answered {r.status_code} before the run ended - it may still be running: read {bare[:-4]}/logs before it is run again')
     if r.status_code >= 300 or apireads.refused(s, r): raise apireads.answered(s, apireads.auth_of(s, cfg), r, s.get('write_scope') or 'write access')
     try: j = r.json()
     except ValueError: return r.text
@@ -153,14 +167,15 @@ def runner(t: str):
     s = apireads.table()[t]
     def run(cfg):
         from .reports import json_body
-        if not cfg.get('path'): raise RuntimeError(f"{s['title']} needs the path to write - e.g. {s.get('write_example') or _listed(s)}")
-        m = str(cfg.get('method') or s['writes'][0][0]).upper()
+        if not cfg.get('path'): raise RuntimeError(f"{s['title']} needs the path to write - e.g. {s.get('write_example') or _listed(s) or '/<path from its docs>'}")
+        m = str(cfg.get('method') or _first(s)).upper()
         j = call(t, cfg, cfg.get('api_key') or '', m, cfg['path'], cfg.get('body') if isinstance(cfg.get('body'), (dict, list)) else None,
                  cfg.get('params') if isinstance(cfg.get('params'), dict) else None, cfg.get('store'))
         return f"{s['title']}: {m} {cfg['path']} done", json_body(j)
-    ex = s.get('write_example') or s['writes'][0][1]
-    run.__doc__ = (f'{{"method": "{s["writes"][0][0]}", "path": "{ex}", "body": {{}}}} - a write under {s["title"]}\'s API with the card\'s key, '
-                   f'only to: {_listed(s)}. It runs on his press.')
+    ex = s.get('write_example') or (s['writes'][0][1] if s.get('writes') else '/<path>')
+    run.__doc__ = (f'{{"method": "{_first(s)}", "path": "{ex}", "body": {{}}}} - a write under {s["title"]}\'s API with the card\'s key, '
+                   + (f'only to: {_listed(s)}. ' if not opened(s) else f'to any path of it{": " + _listed(s) if s.get("writes") else ""}. api_docs finds the others. ')
+                   + 'It runs on his press.')
     if t == 'greptile':
         run.__doc__ = ('{"method":"POST","path":"/code-reviews","body":{"repositoryId":"104829","changeType":"MERGE_REQUEST","mergeRequestKey":"42","post":false}} '
                        'Use greptile_read /repositories to resolve the repository and /code-reviews to avoid duplicate runs. '

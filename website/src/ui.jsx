@@ -6,6 +6,7 @@ import { WORD } from "./lanes.js";
 import { ago, agoMins, durSince, plural } from "./timeWords.js";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NO_CODING_TOOL } from "./capabilities.js";
+import { validEmail } from "./recipientOptions.js";
 import { addressLines, bareAddresses } from "./replyDelivery.js";
 import { keepAddresses, linkParts } from "./mailLinks.js";
 import { Alert, Autocomplete, Box, Button, Chip, CircularProgress, Dialog, DialogContent,
@@ -51,6 +52,7 @@ import CloseIcon from "@mui/icons-material/Close";
 import { openAppLink } from "./appLinks.js";
 import { place, placeName } from "./words.js";
 import ConnectAi from "./ConnectAi.jsx";
+import { AttachImage, AttachRow, fileChips, fileState, usePromptImages, useSendWhenUp } from "./promptImages.jsx";
 import { Logo, hasLogo } from "./logos.jsx";
 import PublishedPages, { isPublished } from "./PublishedPages.jsx";
 import { choice, label as btnLabel } from "./buttons.js";   // buttons.json's words; theme.jsx owns `label`
@@ -1004,49 +1006,6 @@ export const scoreBar = (v) => (
 // Compact filter pill row used across views.
 // Segmented control: one contained housing, obviously interactive; the active segment
 // fills with its muted color pair {bg, fg, bd} (indigo default), the rest stay quiet.
-// Screenshots on a prompt box, wherever there is one. A pty carries text only, so the image
-// goes to disk when you send and the NOTE names the file - a coding CLI reads images from a
-// path (Claude Code's Read does), which is how it gets to see what you pasted. Shared, because
-// "paste a screenshot" that works in one prompt box and silently does nothing in the next is
-// the bug: the Wall's queue had it, the New task dialog did not.
-export const usePromptImages = () => {
-  const [imgs, setImgs] = React.useState([]);
-  const add = (files) => setImgs((s) => [...s, ...[...(files || [])].filter((f) => f && /^image\//.test(f.type))
-    .map((f) => ({ id: Math.random().toString(36).slice(2), file: f, url: URL.createObjectURL(f) }))]);
-  const onPaste = (e) => {
-    const files = [...(e.clipboardData?.items || [])].filter((i) => i.kind === "file" && /^image\//.test(i.type)).map((i) => i.getAsFile()).filter(Boolean);
-    if (!files.length) return;
-    e.preventDefault(); add(files);
-  };
-  const drop = (id) => setImgs((s) => { const g = s.find((x) => x.id === id); if (g) URL.revokeObjectURL(g.url); return s.filter((x) => x.id !== id); });
-  const clear = () => setImgs((s) => { s.forEach((x) => URL.revokeObjectURL(x.url)); return []; });
-  // needs a task to hang them on, so this runs after the task exists; returns the sentence
-  // that names the saved files, to be joined onto the prompt the agent is seeded with.
-  const upload = async (taskId) => {
-    const paths = [];
-    for (const im of imgs) paths.push((await api.post(`/api/tasks/${taskId}/waitroom/image`, im.file, { headers: { "Content-Type": im.file.type } })).data.path);
-    if (!paths.length) return "";
-    return `${paths.length === 1 ? "Pasted image - open it with your image/Read tool:" : "Pasted images - open them with your image/Read tool:"} ${paths.map((x) => `"${x}"`).join(" ")}`;
-  };
-  return { imgs, add, onPaste, drop, clear, upload };
-};
-
-// The pasted screenshots, as a strip of thumbnails under the box they were pasted into.
-export const PromptThumbs = ({ imgs, onDrop, h = 40, note = true }) => !imgs.length ? null : (
-  <Box sx={{ display: "flex", gap: 0.75, flexWrap: "wrap", alignItems: "center", mt: 0.5 }}>
-    {imgs.map((im) => (
-      <Box key={im.id} sx={{ position: "relative" }}>
-        <Box component="img" src={im.url} alt="" sx={{ height: h, borderRadius: 0.75, border: "1px solid var(--tq-edge-brass, #ddd2b9)", display: "block" }} />
-        <Box component="button" type="button" onClick={() => onDrop(im.id)} aria-label="Remove this image" sx={{ position: "absolute", top: -5, right: -5, width: 14, height: 14, borderRadius: 99,
-          bgcolor: "#6b5f45", color: "#fff", fontSize: 9, lineHeight: "14px", textAlign: "center", cursor: "pointer", border: 0, p: 0 }}>×</Box>
-      </Box>
-    ))}
-    {note && <Typography variant="caption" sx={{ color: "var(--tq-secondary, #6b5f45)", fontSize: 11 }}>
-      {imgs.length === 1 ? "goes with the prompt, as a file the agent opens" : `${imgs.length} images go with the prompt`}
-    </Typography>}
-  </Box>
-);
-
 // THE WAITING ROOM, as a box you can type into from anywhere a task shows. What you think of
 // while the agent works goes in here and is typed into its session as one batch the moment it
 // stops - never mid-turn, never on top of a question it is waiting on you to answer. The same
@@ -1060,7 +1019,7 @@ export const TellAgent = ({ taskId, taskRef, compact = false, onQueued }) => {
   const [fail, setFail] = React.useState("");
   const failed = (s) => { setFail(s); setTimeout(() => setFail(""), 8000); };
   const [many, setMany] = React.useState(false);      // paste a list: one prompt per line, queued in order
-  const { imgs, onPaste, drop: dropImg, clear: dropImgs, upload: uploadImgs } = usePromptImages();
+  const pics = usePromptImages();          // ...any file, by the one road every box has: picked, pasted or dropped
   const [showQ, setShowQ] = React.useState(false);    // Wall badge peeks at the queue, then folds itself away
   const peekTimer = React.useRef(null);
   const load = React.useCallback(async () => {
@@ -1073,21 +1032,20 @@ export const TellAgent = ({ taskId, taskRef, compact = false, onQueued }) => {
   const sending = React.useRef(false);
   const [busy, setBusy] = React.useState(false);
   const queue = async () => {
-    if (sending.current || (!text.trim() && !imgs.length)) return;
-    if (many && imgs.length) {
-      failed("Switch to one note to send images with your text, or remove the images to queue a list.");
+    if (sending.current || (!text.trim() && !pics.imgs.length)) return;
+    if (many && pics.imgs.length) {
+      failed("Switch to one note to send files with your text, or remove the files to queue a list.");
       return;
     }
     sending.current = true;
     setBusy(true);
     setFail("");
     try {
-      const ref = await uploadImgs(taskId);
-      const body = [text.trim(), ref].filter(Boolean).join(" ");
+      const body = text.trim();
       const { data } = many
         ? await api.post(`/api/tasks/${taskId}/waitroom/bulk`, { text: body })
-        : await api.post(`/api/tasks/${taskId}/waitroom`, { text: body });
-      dropImgs(); setText(""); setMany(false);
+        : await api.post(`/api/tasks/${taskId}/waitroom`, { text: body, files: pics.paths });
+      pics.clear(); setText(""); setMany(false);
       if (many) { setFlash(`${data.queued} prompts queued — they drip in one per stop`); setTimeout(() => setFlash(""), 5000); load(); onQueued?.(data); return; }
       setFlash(data.delivered ? (data.state === "restarted" ? "session reopened with it" : "typed in — the agent was parked") : data.state === "failed" ? `did not go in: ${data.why}` : "queued — goes in when the agent stops");
       setTimeout(() => setFlash(""), 4000);
@@ -1095,6 +1053,8 @@ export const TellAgent = ({ taskId, taskRef, compact = false, onQueued }) => {
     } catch (e) { failed(`Not sent - ${e?.response?.data?.detail || "Taskuary didn't answer"}. Your words are still in the box; try again.`); }
     finally { sending.current = false; setBusy(false); }
   };
+  // ...Enter while a file uploads waits for it, as in every box
+  const { go: queueUp, waiting: held } = useSendWhenUp(pics, queue);
   const pending = wait.data.filter((w) => !w.DeliveredAt);
   const peekQueue = () => {
     if (!pending.length) return;
@@ -1108,20 +1068,21 @@ export const TellAgent = ({ taskId, taskRef, compact = false, onQueued }) => {
   // compact has no room for a header line, so the placeholder carries the state instead
   const straight = ["asking", "parked", "no_session"].includes(wait.state), verb = straight && !many ? "Send" : "Queue";
   const ph = many ? "One prompt per line — twenty is fine. Bullets and numbers are stripped; they drip in one per stop, in this order."
-    : !compact ? "Anything you think of while it works — queued, typed in when it stops. Enter to queue, Shift+Enter for a new line. Paste a screenshot to send it along."
+    : !compact ? "Anything you think of while it works — queued, typed in when it stops. Enter to queue, Shift+Enter for a new line. Attach, paste or drop a file to send it along."
     : wait.state === "asking" ? "It is asking — answer here and it goes straight in"
-    : wait.state === "parked" ? "Tell the agent — goes straight in. Enter to send, paste a screenshot to attach it"
+    : wait.state === "parked" ? "Tell the agent — goes straight in. Enter to send, paste a file to attach it"
     : wait.state === "no_session" ? "Tell the agent — reopens a session with this as the ask"
-    : "Tell the agent — queued, typed in when it stops. Enter to send, paste a screenshot to attach it";
+    : "Tell the agent — queued, typed in when it stops. Enter to send, paste a file to attach it";
   const input = (
     <TextField fullWidth multiline minRows={many ? 6 : 1} maxRows={many ? 14 : (compact ? 1 : 5)} size="small" value={text}
       disabled={busy} placeholder={compact && flash ? flash : ph}
-      onChange={(e) => setText(e.target.value)} onPaste={onPaste}
-      onKeyDown={(e) => { if (!many && e.key === "Enter" && !e.shiftKey) { e.preventDefault(); queue(); } }}
+      onChange={(e) => setText(e.target.value)} {...pics.drop}
+      onKeyDown={(e) => { if (!many && e.key === "Enter" && !e.shiftKey) { e.preventDefault(); queueUp(); } }}
       sx={{ bgcolor: "var(--tq-panel, #fffdfb)", "& .MuiInputBase-input": { fontSize: compact ? 11.5 : 12.5 },
         ...(compact ? { "& .MuiInputBase-root": { py: "3px", px: 1 } } : {}) }} />
   );
-  const thumbs = <PromptThumbs imgs={imgs} onDrop={dropImg} h={compact ? 28 : 40} />;
+  const thumbs = <Box sx={{ display: "flex", alignItems: "center", minWidth: 0 }}><AttachImage pics={pics} size={compact ? 15 : 17} sx={{ width: 26, height: 26 }} />
+    <AttachRow sx={{ flex: 1, minWidth: 0 }}>{fileChips(pics)}</AttachRow>{fileState(pics)}</Box>;
   const queueRows = pending.map((w, i) => (
         <Box key={w.WId} sx={{ display: "flex", gap: 0.75, alignItems: "baseline" }}>
           <Typography variant="caption" sx={{ ...mono, color: "var(--tq-secondary, #6b5f45)", fontSize: 11, flexShrink: 0 }}>{i + 1}.</Typography>
@@ -1179,17 +1140,9 @@ export const TellAgent = ({ taskId, taskRef, compact = false, onQueued }) => {
             )}
           </Box>
           {input}
-          {imgs.length > 0 && (
-            <Tooltip title={`${plural(imgs.length, "image")} attached — click to remove`}>
-              <Box component="button" onClick={dropImgs}
-                sx={{ ...mono, height: 24, px: 0.6, borderRadius: 1, border: "1px solid var(--tq-edge-brass, #ddd2b9)",
-                  bgcolor: "var(--tq-panel, #fffdfb)", color: "var(--tq-secondary, #6b5f45)", cursor: "pointer", fontSize: 11, whiteSpace: "nowrap" }}>
-                ▧ {imgs.length} ×
-              </Box>
-            </Tooltip>
-          )}
+          {thumbs}
           <MicButton size={15} sx={{ color: "var(--tq-secondary, #6b5f45)", p: 0.25 }} onText={(t) => setText((s) => (s.trim() ? `${s.trimEnd()} ${t}` : t))} />
-          <Button size="small" variant="contained" disableElevation onClick={queue} disabled={busy || (!text.trim() && !imgs.length)}
+          <Button size="small" variant="contained" disableElevation onClick={queueUp} disabled={busy || held || (!text.trim() && !pics.imgs.length && !pics.busy)}
             sx={{ color: "#fff", bgcolor: "#8a7a5c", "&:hover": { bgcolor: "#6b5f45" }, minWidth: 0, px: 1, py: 0.2, fontSize: 11, lineHeight: 1.4, whiteSpace: "nowrap" }}>{verb}</Button>
           </Box>
         </Box>
@@ -1212,7 +1165,7 @@ export const TellAgent = ({ taskId, taskRef, compact = false, onQueued }) => {
       <Box sx={{ display: "flex", gap: 1 }}>
         {input}
         <MicButton sx={{ alignSelf: "flex-end", color: "var(--tq-secondary, #6b5f45)" }} onText={(t) => setText((s) => (s.trim() ? `${s.trimEnd()} ${t}` : t))} />
-        <Button size="small" variant="contained" disableElevation onClick={queue} disabled={busy || (!text.trim() && !imgs.length)}
+        <Button size="small" variant="contained" disableElevation onClick={queueUp} disabled={busy || held || (!text.trim() && !pics.imgs.length && !pics.busy)}
           sx={{ alignSelf: "flex-end", color: "#fff", bgcolor: "#8a7a5c", "&:hover": { bgcolor: "#6b5f45" }, whiteSpace: "nowrap" }}>
           {many ? `Queue ${lines || ""} prompt${lines === 1 ? "" : "s"}` : verb}</Button>
       </Box>
@@ -1412,7 +1365,7 @@ export const usePeopleSearch = (q, channel = "email") => {
 
 // `channel`: a chat's picker offers that channel's chats (their handle is what goes); the address book is email's alone
 export const ContactPicker = ({ value, onChange, onPick, placeholder = "name or email address",
-                               people, autoFocus, size = "small", sx, onKeyDown, clearOnPick, channel = "email" }) => {
+                               people, autoFocus, size = "small", sx, onKeyDown, disabled = false, clearOnPick, channel = "email" }) => {
   const rows = String(channel || "email").toLowerCase() === "email" ? people || [] : [];
   const found = usePeopleSearch(value, channel);
   const q = String(value || "").trim().toLowerCase();
@@ -1422,7 +1375,7 @@ export const ContactPicker = ({ value, onChange, onPick, placeholder = "name or 
   const opts = withFound(local, found, value).slice(0, 50);
   const of = (o) => opts.find((x) => x.to === o) || {};
   return (
-    <Autocomplete freeSolo autoHighlight size={size} sx={sx}
+    <Autocomplete freeSolo autoHighlight disabled={disabled} size={size} sx={sx}
       options={opts.map((o) => o.to)}
       inputValue={value ?? ""}
       onInputChange={(_e, v) => onChange?.(v || "")}
@@ -1469,7 +1422,24 @@ export const personsOf = (to, book = []) => addressLines(to).map((s) => {
   return { name: name && name.toLowerCase() !== addr.toLowerCase() ? name : "", addr }; });
 // ...EACH ON ONE LINE (the owner, 2026-12-14: a long display name broke in the stub, its last word alone on a line): a name or an address too long
 // for the stub is cut with an ellipsis, the whole of it on hover - never wrapped, never broken after its "@". Its Remove beside it, on its line's middle
-const Line = ({ cls, text, dim, tail }) => <span className={cls} style={dim ? { color: DIM } : undefined}><span className="tq-tk-clip" title={text}>{text}</span>{tail}</span>;
+function Line({ cls, text, dim, tail }) {
+  const ref = useRef(null);
+  const [clipped, setClipped] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const measure = () => setClipped(el.scrollWidth > el.clientWidth);
+    measure();
+    if (!window.ResizeObserver) return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [text]);
+  return <span className={cls} style={dim ? { color: DIM } : undefined}>
+    <Tooltip title={text} disableInteractive disableTouchListener={!clipped} enterTouchDelay={0} placement="bottom" describeChild>
+      <span ref={ref} className="tq-tk-clip" tabIndex={clipped ? 0 : undefined}>{text}</span>
+    </Tooltip>{tail}
+  </span>;
+}
 export const Person = ({ p, dim = false, tail = null }) => <Box data-tq-person-line="" className="tq-tk-person">
   {p.name && <Line cls="tq-tk-name" text={p.name} dim={dim} tail={!p.addr ? tail : null} />}
   {p.addr && <Line cls={p.name ? "tq-tk-addr" : "tq-tk-name"} text={p.addr} dim={dim && !p.name} tail={tail} />}</Box>;
@@ -1477,17 +1447,39 @@ export const Person = ({ p, dim = false, tail = null }) => <Box data-tq-person-l
 export const StubLabel = ({ children, end = null }) => <Box className="tq-tk-label-row"><span className="tq-tk-label">{children}</span>{end}</Box>;
 const STUB_LINK = (disabled) => ({ ...FOCUS_RING, fontSize: 11.5, fontWeight: 600, whiteSpace: "nowrap", display: "inline-block",
   ...(disabled ? { visibility: "hidden" } : { color: "var(--tq-link, #55697a)", cursor: "pointer", "&:hover": { textDecoration: "underline" } }) });   // ...once it went, kept unseen in place: no press left standing
-export const ToRow = ({ to, onSave, disabled, needs = false, who = "", stacked = false, trail = null }) => {
+// Hold approval while any recipient field is open, including during the To save.
+function useRecipientEdit(editors, name, open) {
+  useLayoutEffect(() => {
+    if (!editors || !open) return;
+    editors((prev) => ({ ...prev, [name]: true }));
+    return () => editors((prev) => ({ ...prev, [name]: false }));
+  }, [editors, name, open]);
+}
+
+function RecipientActions({ label, apply, cancel, saving = false }) {
+  return <Box sx={{ display: "flex", gap: 1, mt: 0.5 }}>
+    <Button size="small" disabled={saving} onClick={apply}>{saving ? "Saving…" : label}</Button>
+    <Button size="small" disabled={saving} onClick={cancel}>Cancel</Button>
+  </Box>;
+}
+
+export const ToRow = ({ editors, to, onSave, disabled, needs = false, who = "", stacked = false, trail = null }) => {
   const [open, setOpen] = useState(needs && !disabled);
   useEffect(() => { if (needs && !disabled) setOpen(true); }, [needs, disabled]);
   const [text, setText] = useState("");
   const [err, setErr] = useState("");
   const people = useContacts();
+  const [saving, setSaving] = useState(false);
+  useRecipientEdit(editors, "To", open && !disabled);
+  const cancel = () => { if (!saving) { setOpen(false); setErr(""); } };
   const save = async (a) => {
+    if (saving) return;
     const v = bareAddresses(a);
-    if (!v.length || !v.every((x) => x.includes("@"))) { setErr("pick a person or type their email address"); return; }
+    if (!v.length || !v.every(validEmail)) { setErr("Choose a contact or enter a valid email address."); return; }
+    setSaving(true);
     try { await onSave(v); setText(""); setErr(""); setOpen(false); }
     catch (e) { setErr(e?.response?.data?.detail || "could not change who it goes to"); }
+    finally { setSaving(false); }
   };
   // ...IN A TICKET'S STUB (docs/card-design-d): its label over its people, one a line - Change and the Cc / Bcc adds at the label's end, greyed
   // in place once it went, so the stub keeps its size
@@ -1495,8 +1487,9 @@ export const ToRow = ({ to, onSave, disabled, needs = false, who = "", stacked =
     <Box data-tq-to-line="" className="tq-tk-fact">
       <StubLabel end={<Box sx={{ display: "flex", gap: 1, alignItems: "baseline" }}>{trail}{!needs && !open && <Typography component="span"
         {...(disabled ? { "aria-hidden": "true" } : pressable(() => { setText(bareAddresses(to).join(", ")); setOpen(true); }))} data-tq-to-change sx={STUB_LINK(disabled)}>Change</Typography>}</Box>}>To</StubLabel>
-      {open ? <ContactPicker people={people} value={text} onChange={setText} onPick={save} autoFocus placeholder="name or email address" sx={{ width: "100%" }}
-          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); save(text); } if (e.key === "Escape") { setOpen(false); setErr(""); } }} />
+      {open ? <><ContactPicker disabled={saving} people={people} value={text} onChange={setText} onPick={save} autoFocus placeholder="name or email address" sx={{ width: "100%" }}
+          onKeyDown={(e) => { if (e.key === "Escape") cancel(); }} />
+          <RecipientActions label="Apply" saving={saving} apply={() => save(text)} cancel={cancel} /></>
         : needs ? <Typography {...(disabled ? {} : pressable(() => { setText(""); setOpen(true); }))} data-tq-to-change
           sx={{ ...FOCUS_RING, fontSize: 13, color: "var(--tq-warning, #6b4a1f)", fontWeight: 600, cursor: disabled ? "default" : "pointer" }}>needs an email address</Typography>
         : to ? personsOf(to, people).map((p, i) => <Person key={i + ":" + p.addr} p={p} dim={disabled} />) : <span className="tq-tk-name">nobody yet</span>}
@@ -1539,9 +1532,11 @@ export const ToRow = ({ to, onSave, disabled, needs = false, who = "", stacked =
 
 // ...ONE ROW FOR CC AND BCC (the owner, 2026-11-08: "share code as much as possible with to/cc/bcc"): `label` names it, BCC the same row
 // ...`disabled`: once it went - the same row, its people and its presses greyed (a settled card keeps every option: drawn another way, it moved the card)
-export const CcRow = ({ cc, setCc, channel, label: name = "Cc", autoOpen = false, onClose, disabled = false, stacked = false }) => {
+export const CcRow = ({ editors, cc, setCc, channel, label: name = "Cc", autoOpen = false, onClose, disabled = false, stacked = false }) => {
   // `autoOpen`: opened from the To line's Cc / Bcc, its box ready; `onClose`: left empty, the row folds back to that link
   const [open, setOpen] = useState(!!autoOpen);
+  useRecipientEdit(editors, name, open && !disabled);
+  const cancel = () => { setOpen(false); setText(""); setErr(""); if (!cc?.length) onClose?.(); };
   const [text, setText] = useState("");
   const [err, setErr] = useState("");
   const people = useContacts();
@@ -1550,8 +1545,7 @@ export const CcRow = ({ cc, setCc, channel, label: name = "Cc", autoOpen = false
   const entries = addressLines(cc);
   const add = (a) => {
     const next = addressLines(a, true);
-    if (!next.length) return;
-    if (!bareAddresses(next).every(x => x.includes("@"))) { setErr("pick a person or type their email address"); return; }
+    if (!next.length || !bareAddresses(next).every(validEmail)) { setErr("Choose a contact or enter a valid email address."); return; }
     const added = new Set(next.map(x => x.toLowerCase()));
     setCc([...entries.filter(x => !added.has(x.toLowerCase())), ...next]);
     setText(""); setErr(""); setOpen(false);
@@ -1564,12 +1558,15 @@ export const CcRow = ({ cc, setCc, channel, label: name = "Cc", autoOpen = false
         {(cc || []).length ? "Add" : `Add ${name}`}</Typography>}>{name}</StubLabel>
       {entries.map((entry, i) => {
         const [p] = personsOf([entry], people);
-        return p && <Person key={i + ":" + entry} p={p} dim={disabled} tail={disabled ? null : <Box component="button" type="button" aria-label={`Remove ${p.addr} from ${name}`}
-          onClick={() => drop(entry)} sx={{ cursor: "pointer", color: FAINT, fontSize: 11, lineHeight: 1, border: 0, bgcolor: "transparent", p: 0, ml: 0.75, fontFamily: "inherit",
+        return p && <Person key={i + ":" + entry} p={p} dim={disabled} tail={disabled
+          ? <Box component="span" aria-hidden="true" sx={{ width: 24, height: 24, ml: 0.25 }} />
+          : <Box component="button" type="button" aria-label={`Remove ${p.addr} from ${name}`}
+          onClick={() => drop(entry)} sx={{ cursor: "pointer", color: FAINT, fontSize: 12, lineHeight: 1, border: 0, bgcolor: "transparent", p: 0, width: 24, minHeight: 24, ml: 0.25, fontFamily: "inherit",
           "&:hover": { color: "var(--tq-danger, #6b2733)" } }}>✕</Box>} />;
       })}
-      {open && !disabled && <ContactPicker people={people} value={text} onChange={setText} onPick={add} autoFocus placeholder="name or email address" sx={{ width: "100%" }}
-        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(text); } if (e.key === "Escape") { setOpen(false); setErr(""); if (!(cc || []).length) onClose?.(); } }} />}
+      {open && !disabled && <><ContactPicker people={people} value={text} onChange={setText} onPick={add} autoFocus placeholder="name or email address" sx={{ width: "100%" }}
+        onKeyDown={(e) => { if (e.key === "Escape") cancel(); }} />
+        <RecipientActions label="Add" apply={() => add(text)} cancel={cancel} /></>}
       {!!err && open && <Typography variant="caption" sx={{ color: "var(--tq-danger, #6b2733)" }}>{err}</Typography>}
     </Box>);
   return (

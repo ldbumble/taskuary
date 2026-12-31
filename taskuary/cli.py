@@ -365,7 +365,7 @@ def main():
     ap.add_argument('--untick', metavar='ID', help='take back a tick you made by mistake')
     # ...and its own follow-up on the task (checkback.py, the owner 2026-11-05): woken then with the note as its next turn
     ap.add_argument('--check-back', nargs=2, metavar=('WHEN', 'WHAT'), help='wake this task\'s agent at WHEN ("tomorrow 9am", "in 2 days", '
-                    '"2026-11-12") to verify WHAT - a payment that should clear, a reply due by a date; one per task, a new one replaces it')
+                    '"2026-11-12") to verify WHAT, for what will not come in by itself, or a follow-up where nobody answered in a week; one per task, a new one replaces it')
     ap.add_argument('--remember', metavar='FACT', help="keep a fact the owner told you in this chat that holds beyond this task (who handles "
                     'what now, what they care about), in their words - in their memory at once, for triage, every agent and the Assistant')
     ap.add_argument('--about', metavar='WHO', default='', help='with --remember: the person the fact is about (a name or address), not the owner himself; '

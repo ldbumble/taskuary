@@ -120,6 +120,7 @@ ADAPTERS = {'claude': {'pkg': '@agentclientprotocol/claude-agent-acp@0.101.0', '
                        'session_env': ('claudeCode', 'options', 'env')},
             # `unnamed_own`: codex-acp names every message of the model by its item id, and sends its OWN lines - Codex's warnings, a turn's
             # terminal error - as a chunk with no id (2.5.0: createWarningEvent, createErrorEvent). Those are kept out of the answer (acp.prompt)
+            # `bare`: the mode of a conversation with no hands (llm.make_cli_llm): each turn's sandbox reads only and has no network, and what it asks is refused
             # `rename`: its own command that names a session, answered by the adapter itself (2.5.0: `/rename <name>`; its _session/rename is
             # only for a JetBrains client) - a session it has no name for is titled after its first turn by a model call of its own, on a model
             # it names itself (TITLE_MODEL "gpt-5.6-luna"), which an AI card's gateway refuses (agents._acp_open)
@@ -127,7 +128,7 @@ ADAPTERS = {'claude': {'pkg': '@agentclientprotocol/claude-agent-acp@0.101.0', '
             # there to its url and headers alone (toCodexMcpServerConfig), and a call held at his card needs Codex's tool_timeout_sec, which
             # only its config says; handed both, it starts neither ("the Codex config already defines an MCP server with this name")
             'codex': {'pkg': '@agentclientprotocol/codex-acp@2.5.0', 'bin': 'codex-acp', 'own_mcp': True,
-                      'env': {'CODEX_PATH': '{cli}'}, 'mode': 'workspace-write', 'unnamed_own': True, 'rename': '/rename {title}',
+                      'env': {'CODEX_PATH': '{cli}'}, 'mode': 'workspace-write', 'bare': 'read-only', 'unnamed_own': True, 'rename': '/rename {title}',
                       # `unnested`: its mode where its own sandbox cannot start - inside Taskuary's wall on macOS (sandbox.nests)
                       'unnested': 'agent-full-access'}}
 

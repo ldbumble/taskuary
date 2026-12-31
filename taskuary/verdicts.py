@@ -374,12 +374,15 @@ def _send_snapshot(store, snapshot):
     from . import demo, outbound
     env, body = snapshot['envelope'], snapshot['body']
     if demo.enabled(): return demo.pretend_sent(snapshot)             # ...and in the demo nothing does: its Send is played
+    from .signatures import animated_email
+    html = animated_email(body, env.get('signature_art'))
     if env.get('kind') == 'reply':
         # ...its task moved to another profile since the mail came in: a new email from that profile's mailbox (outbound.answer_new), the quote
         # added at the provider's edge - what is kept as what went is what he approved
-        if env.get('moved'): return outbound.answer_new(store, snapshot['message'], body, env)
+        if env.get('moved'): return outbound.answer_new(store, snapshot['message'], body, env, **({'html': html} if html else {}))
         return outbound.reply_to_message(store, snapshot['message'], body, to=env.get('to') or None,
-                                         cc=env.get('cc'), attachments=env.get('attachments'), **_more(env, 'bcc', 'subject'))
+                                         cc=env.get('cc'), attachments=env.get('attachments'), **_more(env, 'bcc', 'subject'),
+                                         **({'html': html} if html else {}))
     if env.get('kind') == 'zoho_invoice':
         from . import scopes, zoho
         c = store.get_connector(int(env.get('connector_id') or 0), with_secret=True)
@@ -391,7 +394,6 @@ def _send_snapshot(store, snapshot):
         from . import calwrite
         return calwrite.deliver(store, env, body)
     # a shared result (sharing.email) goes as HTML too - rendered from the text as approved, so the owner's edits are in both parts
-    html = None
     if env.get('format') == 'html' and str(env.get('channel') or 'email').lower() == 'email':
         from .sharing import email_html
         html = email_html(env.get('subject') or '', body)
@@ -432,7 +434,7 @@ def _refuses(e):
     return send
 
 
-def _deliver_review(store, rv, final, verb, actor, note=None, cc=None, envelope=None, send_fn=None, anyway=False, bcc=None, subject=None):
+def _deliver_review(store, rv, final, verb, actor, note=None, cc=None, envelope=None, send_fn=None, anyway=False, bcc=None, subject=None, signature_art=None):
     """Claim, send or reconcile, persist the outcome, then settle the task.
 
     Review status stays pending until delivery is confirmed. The durable claim and
@@ -460,6 +462,12 @@ def _deliver_review(store, rv, final, verb, actor, note=None, cc=None, envelope=
         try: env['moved'] = outbound.reply_box(store, rv.get('TaskId'), msg)
         except outbound.Fixable as e: send_fn = _refuses(e)
     if cc is not None: env['cc'] = list(cc)
+    # Only the approval can select artwork. Keep it with the immutable delivery attempt.
+    env.pop('signature_art', None)
+    if signature_art and env.get('format') != 'html' and (env.get('channel') or (msg or {}).get('Channel') or 'email') == 'email':
+        from .signatures import animated_email
+        if animated_email(final, signature_art):
+            env['signature_art'] = {k: signature_art[k] for k in ('pet', 'look', 'tone', 'footer')}
     # ...and BCC and the subject as the card has them (the owner, 2026-11-08: one email card, every field editable, edits go out with Send)
     if bcc is not None: env['bcc'] = list(bcc)
     if subject is not None and ' '.join(str(subject).split()): env['subject'] = ' '.join(str(subject).split())[:200]
@@ -1037,7 +1045,7 @@ def saved_for(store, rv: dict) -> bool:
 
 def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = None,
            actor: str = 'owner', cc: list = None, reply_text: str = None, anyway: bool = False, fields: dict = None,
-           bcc: list = None, subject: str = None) -> dict:
+           bcc: list = None, subject: str = None, signature_art=None) -> dict:
     """Land one verdict on a pending review.
 
     `cc` loops somebody in on this answer. Replies get the list chosen at approval; a new outbound
@@ -1089,13 +1097,13 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
         co = pending_card(store, rv['TaskId'], 'closeout')
         # ...the reply riding with every line of its envelope he left: its Bcc and subject too, never its Cc alone
         if co: return decide(store, co, 'approve', None, note, actor, cc,
-                             reply_text=final_text if (final_text or '').strip() else '', bcc=bcc, subject=subject)
+                             reply_text=final_text if (final_text or '').strip() else '', bcc=bcc, subject=subject, signature_art=signature_art)
     if reply_text is not None and rv.get('Kind') == 'action' and verb_in in ('approve', 'edit', 'close_pr', 'merge_anyway'):
         out = decide(store, rv, verb_in, final_text, note, actor)
         if not out.get('ok') or not rv.get('TaskId'): return out
         if reply := _reply_waiting(store, rv['TaskId']):
             sent =(_post_with_closeout(store, rv, reply, reply_text, actor) if _carried(store, rv, reply)
-                    else decide(store, reply, 'approve', reply_text, None, actor, cc, bcc=bcc, subject=subject))
+                    else decide(store, reply, 'approve', reply_text, None, actor, cc, bcc=bcc, subject=subject, signature_art=signature_art))
             out['reply'] = sent
             if not sent.get('ok'): out['send_error'] = f"Done on GitHub, but the reply was not sent: {sent.get('send_error') or 'it was refused'}"
         return out
@@ -1284,7 +1292,7 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
             if runs: store.audit('review', rid, ACT_ENDED, actor)
     deliver = _envelope(rv)
     if (final or (cal and verb in ('approve', 'edit'))) and (rv.get('MessageId') or deliver):
-        result = _deliver_review(store, rv, final, verb, actor, note, cc, anyway=anyway, bcc=bcc, subject=subject)
+        result = _deliver_review(store, rv, final, verb, actor, note, cc, anyway=anyway, bcc=bcc, subject=subject, signature_art=signature_art)
         if not result.get('ok') or result.get('send_error'): return result
         sent, send_err = result.get('sent'), None
         # A confirmed edit still teaches the owner's voice below.

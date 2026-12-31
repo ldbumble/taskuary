@@ -165,6 +165,7 @@ const read = (url) => {
     pick: "demo:scripted", provider: "Scripted demo", model: "", scripted: true,
   });
   if (p === "/api/funnel/pile") return clone(scriptedAssistant.pile);
+  if (p === "/api/funnel/old") return { tasks: 0, notices: 0, stay: 0, select: { keys: [] } };
   // the words a card offers (concierge.chips_for) - the demo names a few per kind; nothing behind them runs here
   if (p === "/api/concierge/chips") {
     const key = new URLSearchParams(query(url)).get("key");

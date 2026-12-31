@@ -61,9 +61,11 @@ TOOLS = {
     'read_chat_history': ('read', "Search live Microsoft Teams work or school chats and watched Slack, Discord, Google Chat, Matrix, "
                                   "Mattermost and Rocket.Chat rooms. Read-only. Filter by connector_id, sender (sometimes a user ID), "
                                   "subject (room or chat title), query words and inclusive YYYY-MM-DD dates. To continue pass page alone, "
-                                  "even after an empty page. A narrow date range returns the conversation around a match.",
+                                  "even after an empty page. Past Teams meeting transcripts: transcript=list "
+                                  "with since/until (max 31 days), then transcript=<returned ID> with the same dates and connector_id. "
+                                  "Requires Teams Inbound > Finished meetings. offset reads on.",
                           _S({'connector_id': _INT, 'query': _STR, 'sender': _STR, 'subject': _STR, 'since': _STR, 'until': _STR,
-                              'page': _STR, 'limit': _INT}), ('GET', '/api/agent/messages')),
+                              'page': _STR, 'limit': _INT, 'transcript': _STR, 'offset': _INT}), ('GET', '/api/agent/messages')),
     # ...AND THE MAILBOX ITSELF (the owner, 2026-12-02, to "one mailbox read tool (any folder, any date range) for every agent": "Yes") - the
     # one read the Advisor and the Assistant take too (mailboxread)
     'read_mailbox': ('read', "Read the owner's connected mailboxes themselves (Outlook, Gmail, IMAP) - not Taskuary's saved copy: any folder, "
@@ -142,6 +144,9 @@ TOOLS = {
     'web_search': ('reach', "Search the web - through this task's AI card's own search, else a connected search service - and read "
                             "what comes back. Read-only. `queries`: several searches at once - they run together, one answer for all.",
                    _S({'query': _STR, 'queries': {'type': 'array', 'items': _STR}}, ()), ('GET', '/api/search')),
+    'api_docs': ('reach', "Read the official API docs of a connected system - its page's links and words - to find a call its listed tools do not name: "
+                          "the call then runs with that connection's _read (GET) or _write (POST, PUT, PATCH, DELETE). `url`: another page of those docs.",
+                 _S({'system': _STR, 'query': _STR, 'url': _STR, 'from': _INT}, ('system',)), ('GET', '/api/connectors')),
     'run_system': ('reach', "Read one of the owner's systems (list_systems): {type, connector_id, ...its fields}; its rows come back. A "
                            "write - a send, post, save, pay or order - is not run here: it is raised as a card for his press.",
                    {'type': 'object', 'properties': {'type': _STR, 'connector_id': _INT}, 'required': ['type'],
@@ -224,7 +229,8 @@ TOOLS = {
                  _S({'routine': _STR, 'run': {'type': 'boolean'}}), ('GET', '/api/tasks/1')),
     # ...and a wake of its own later on this task (checkback.py, the owner 2026-11-05) - for what only time settles
     'check_back': ('own', "Wake once on this task (for recurring checks use propose kind=routine with every_minutes): at `when` (\"tomorrow 9am\", \"in 2 days\", \"2026-11-12\") with `what` as your "
-                          "next turn - a payment that should clear, a reply due by a date. One per task; a new one replaces it. "
+                          "next turn. For what will not come in by itself, or a follow-up where nobody has answered in a week: a reply, a report's next run "
+                          "and GitHub's checks each start your next turn or come in on their own. One per task; a new one replaces it. "
                           "Nothing is sent. The owner's own reminder is the remind tool.",
                    _S({'when': _STR, 'what': _STR}, ('when', 'what')), ('POST', '/api/agent/check-back')),
     # ...and the owner's own reminder (the owner, 2026-11-09: "remind me Friday" set the agent's alarm, and the task's Remind me stayed empty)
@@ -588,7 +594,7 @@ def roster(store=None, tid=None, skip=()) -> str:
     Taskuary's tools not listed whole, by name - the same for the whole session (listing)."""
     rest = ', '.join(n for n in TOOLS if n not in CORE and n not in skip and n != 'run_system')
     return '\n'.join(["a tool's or service's name, `select:a,b` for several, or words for the job",
-                      *([connected_now(store, tid)] if store is not None and 'run_system' not in skip else []), f"Taskuary's other tools: {rest}"])
+                      *([connected_now(store, tid)] if store is not None and 'run_system' not in skip else []), f"Other tools: {rest}"])
 def shape(a, deep: int = 3):
     """A CALL'S ARGUMENTS BY THEIR SHAPE, for the server's log (walk 23, 2026-11-25: "two versions" became one card and what the agent had
     passed was in no log - the re-walk found that road's calls come in at this door, as every road's do): every key it gave, a number or a
@@ -1945,6 +1951,11 @@ def _database_answer(r, typed):
     return _out(encode(lo), fence_it=True)
 
 
+class Unran(dict):
+    "A system's call that failed, as its door answers it - with what raised it and the card type it ran on, for this process alone."
+    def __init__(self, said: dict, cause=None, on=None): super().__init__(said); self.cause, self.on = cause, on
+
+
 def _system(store, tid: int, a: dict, doors: dict, skip, typed: str) -> str:
     "One call of a connected system's executor by the one road (server.tool_run): a read's answer, or the card a write is - `typed`: the tool it came in as."
     # ...and a write to many (its tool's `items`, systemtools.taken) is propose's one list card, each item filed by propose's own door (_many)
@@ -1964,7 +1975,9 @@ def _system(store, tid: int, a: dict, doors: dict, skip, typed: str) -> str:
         card = {**{k: a[k] for k in ('after_press', 'then', 'todo', 'replaces') if k in a}, **{k: v for k, v in r['write'].items() if k != 'action'}}
         return raised_says(store, _card_call(store, tid, 'propose', {**card, 'kind': 'system'}, doors, skip))
     # ...and a run that failed is not done, in the one shape every refusal takes - never "Done" around its error
-    if isinstance(r, dict) and r.get('ok') is False and r.get('error'): raise ValueError(r['error'])
+    if isinstance(r, dict) and r.get('ok') is False and r.get('error'):
+        e = ValueError(r['error']); e.on = getattr(r, 'on', None)
+        raise e from getattr(r, 'cause', None)
     # ...a report's rows come back as records, the shape a view's table and chart take as they are (viewspec.records)
     if isinstance(r, dict) and (rs := __import__('taskuary.viewspec', fromlist=['x']).records(r.get('output'))): r = {**{k: v for k, v in r.items() if k != 'output'}, 'rows': rs}
     # ...and what came back is said first, from the run's own record: an answer of nothing is said as nothing, never "ok" over "{}" (the
@@ -1988,6 +2001,10 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         from . import chatread
         filters = {k: a[k] for k in TOOLS[name][2]['properties'] if a.get(k) is not None}
     if name == 'read_chat_history':
+        if filters.get('transcript'):
+            return _out(chatread.transcripts(store, tid, **filters), fence_it=True)
+        filters.pop('transcript', None)
+        filters.pop('offset', None)
         return _out(chatread.read(store, tid, **filters)
                     or 'No enabled chat history source for this task. Search saved messages instead.', fence_it=True)
     if name == 'search_messages':
@@ -2193,6 +2210,7 @@ def _call(store, tid: int, name: str, args: dict, doors: dict, skip=()) -> str:
         try: return _out(guides.read(a.get('topic')))
         except ValueError: return answer(not_done=f"there is no how-to {echo(a.get('topic'), 40)!r}", next=f'guide takes one of: {guides.index()}')
     if name == 'find_tools': return find(store, tid, a.get('query'), skip)
+    if name == 'api_docs': return _out(__import__('taskuary.webtools', fromlist=['api_docs']).api_docs(a), fence_it=True)
     if name == 'web_search':
         from . import harness, webtools
         # ...SEVERAL SEARCHES IN ONE CALL RUN TOGETHER (the walk, 2026-11-22: a price check was minutes on the HIPAA road - each search its own
@@ -2916,7 +2934,7 @@ def rpc(msg: dict, run, skip=(), tid=None, told: list = None, store=None) -> dic
         VIA.set(FIND if asked == FIND and name != FIND else '')          # ...a found tool run through find_tools (_run_of), for the record
         # ...and a name that is none of them is answered as every refusal is, with the way on - never the protocol's bare error
         if name not in TOOLS or name in skip:
-            if name not in TOOLS: gatewayhealth.safe(gatewayhealth.flag, tid, 'missing_tool')
+            if name not in TOOLS: gatewayhealth.safe(gatewayhealth.missing, tid)
             with door('tool'): return ok({'content': [{'type': 'text', 'text': no_tool(name, store, tid, skip)}], 'isError': True})
         # ...EVERY CALL ON THE RECORD BY ITS SHAPE (shape): the one door every road's call of a Taskuary tool comes in at
         logger.info(f"tools: {name} called{' through ' + VIA.get() if VIA.get() else ''} with {json.dumps(shape(args), ensure_ascii=False)[:1200]}")
@@ -2925,12 +2943,13 @@ def rpc(msg: dict, run, skip=(), tid=None, told: list = None, store=None) -> dic
         from .redact import scrub, scrub_json
         had = set(found_on(tid))
         ends = at_work(store, tid, name, args, p.get('_meta'))
-        schema_error, why = False, None
+        schema_error, why, err = False, None, None
+        gatewayhealth.safe(gatewayhealth.began)
         def invoke():
-            nonlocal schema_error, why
+            nonlocal schema_error, why, err
             try: return run(name, args)
             except Exception as e:
-                schema_error, why = isinstance(e, SchemaError), gatewayhealth.safe(gatewayhealth.reason, e)
+                schema_error, why, err = isinstance(e, SchemaError), gatewayhealth.safe(gatewayhealth.reason, e), e
                 raise
         try: said, bad = reply(name, invoke, args)
         except BaseException as e:
@@ -2939,7 +2958,7 @@ def rpc(msg: dict, run, skip=(), tid=None, told: list = None, store=None) -> dic
         if ends: ends(said, bad)
         out = ok({'content': [{'type': 'text', 'text': scrub(said) if bad else scrub_json(said)},
                               *({'type': 'image', 'data': b, 'mimeType': m} for m, b in getattr(said, 'pictures', ()))], 'isError': bad})
-        gatewayhealth.safe(gatewayhealth.outcome, tid, name, said, bad, why)
+        gatewayhealth.safe(gatewayhealth.outcome, tid, name, said, bad, why, args, err, store)
         if schema_error: gatewayhealth.safe(gatewayhealth.flag, tid, 'schema_error')
         # A rejected input can load an eligible built-in's schema. No retry or grant.
         refresh = schema_error and name != 'run_system' and FIND not in skip and tid and name not in had

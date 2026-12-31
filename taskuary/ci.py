@@ -297,7 +297,9 @@ def check_task(store, task_id: int) -> dict:
     By the road every event takes (general.event_in), all that came in at one read in one event, each verdict of a commit once - a rerun's too. News is
     what its agent has not seen: checks seen running that ended, a verdict that changed, or one it never looked at (_unseen). `owed`: news not told yet
     - a card or a question of his waits, or the day's ceiling, which is said on the task as it holds it - told at a later read; checkback.BOOT while this
-    run of the app hands it over, so one it closed on is owed still."""
+    run of the app hands it over, so one it closed on is owed still.
+    WHILE ITS TURN IS AT WORK IT WATCHES THEM ITSELF (the owner, 2026-12-29: "let the agent itself monitor it no?"): nothing is said into that turn. Once
+    it rests it is told what it did not see for itself (_unseen, `named`), so one that stopped short of the result still hears it."""
     from . import batch, brainroute, cardqueue, checkback, general, github
     seen = dict(record(store, task_id).get('checks') or {}); was, news, state, heads, over, dark, new = dict(seen), [], 'none', [], [], [], False
     of = {f'{p[0]}#{p[1]}'.lower(): i.get('Sha') or '' for i in store.batch_items(task_id) if (p := batch.pull(i.get('Link')))}     # ...the commit its item stood at as they were read (pending)
@@ -327,6 +329,7 @@ def check_task(store, task_id: int) -> dict:
         state = 'pending' if ck['pending'] else ck['state']
         seen[k] = {'sha': pr['sha'], 'state': state, **({'of': of[k]} if k in of else {})}
         if state in ('pending', 'none'): continue
+        if (old.get('owed') or old.get('state') == 'pending') and not _unseen(store, task_id, w.get('number'), ck.get('at'), named=w['repo']): continue
         if old.get('owed') or old.get('state') == 'pending' or (old and state != old['state']) or (not old and _unseen(store, task_id, w.get('number'), ck.get('at'))):
             seen[k]['owed'] = True; news.append((k, w, pr['sha'], ck)); new = new or not old.get('owed')
     # WHAT IS SAID AND THE RECORD THAT IT WAS LAND TOGETHER, OR NEITHER: two reads at once (the sync, his own look) say it once, and a task closed while
@@ -336,7 +339,7 @@ def check_task(store, task_id: int) -> dict:
         for k in moved: seen[k] = now.get(k) or seen[k]          # ...another read of it landed first: its word stands
         news, dark, over = ([x for x in xs if at(x) not in moved] for xs, at in ((news, lambda x: x[0]), (dark, lambda x: x[0]), (over, lambda x: x[0]['key'])))
         if (store.get_task(task_id) or {}).get('Status') in ('done', 'dropped'): dark, news = [], []
-        if told := bool(news) and checkback.may_speak(store, task_id):
+        if told := bool(news) and not general.working(store, task_id) and checkback.may_speak(store, task_id):
             for k, *_ in news: seen[k]['owed'] = checkback.BOOT
         for k, _ in dark: seen[k] = {**seen[k], 'said': True}          # ...a record of its own: `was` holds the one it had, and what moved is what is kept
         if {**now, **seen} != now: _keep(store, task_id, {**rec, 'checks': {**now, **seen}})
@@ -365,14 +368,19 @@ def check_task(store, task_id: int) -> dict:
 
 
 LOOKED = re.compile(r'\bgh\b.*\b(?:checks|run|status|statusCheckRollup|check-runs|check-suites)\b')
-def _unseen(store, task_id: int, number, at) -> bool:
+def _unseen(store, task_id: int, number, at, named: str = '') -> bool:
     """Did checks first read as ended (`at`) end with its agent never having looked since - by the gh lines it ran (shellgate.host_run), never by when
-    its turn ended: checks that failed in a turn's last minute were told to nobody. Within the day, so an update of the app wakes nobody over old ones."""
-    if not at or (ts := datetime.fromisoformat(str(at).replace('Z', '+00:00')).timestamp()) <= time() - 86400: return False
+    its turn ended: checks that failed in a turn's last minute were told to nobody. Within the day, so an update of the app wakes nobody over old ones.
+    `named` (its repository): checks it was waiting for. Those are struck off only by a line that names this very pull request and began once they had
+    ended, or watched until they did - any doubt tells it again, as a result nobody told it leaves the task standing."""
+    if not at: return bool(named)
+    if (ts := datetime.fromisoformat(str(at).replace('Z', '+00:00')).timestamp()) <= time() - 86400: return bool(named)
     for r in store._rows("SELECT Detail FROM audit WHERE EntityType='task' AND EntityId=? AND Action='host_cli_ran' AND CreatedAt>=?",
                          (int(task_id), f'{datetime.fromtimestamp(ts):%Y-%m-%d %H:%M:%S}')):
-        cmd = str(json.loads(r['Detail'] or '{}').get('command') or '')
+        d = json.loads(r['Detail'] or '{}'); cmd = str(d.get('command') or '')
         of = re.search(r'\bpr (?:checks|view)\b.*?(\d+)', cmd)                  # ...another pull request's checks are not this one's
+        if named and not (of and number and int(of[1]) == int(number) and ((d.get('began') or 0) >= ts or '--watch' in cmd)
+                          and ((on := re.search(r'(?:-R|--repo)[ =]+(\S+)', cmd)) is None or on[1].strip('\'"').lower() == named.lower())): continue
         if LOOKED.search(cmd) and not (of and number and int(of[1]) != int(number)): return False
     return True
 

@@ -799,17 +799,6 @@ def transcript(store, tid: int, most: int) -> str:
     return text if len(text) <= most else '...\n' + text[-most:]
 
 
-def read_line(r: dict, said: str) -> dict:
-    """One read as its idea shows it (the owner, 2026-12-28: "advisor should also show in expand the research that it did"): {text, ref} - what was
-    opened or searched for, and the line that says what came back."""
-    t, first = str(r.get('tool') or ''), _one(str(said or '').strip().split('\n')[0], 160)
-    q = _one(r.get('q') or r.get('name') or r.get('id'), 80)
-    how = {'system': f"{_one(r.get('name'), 60)}, live", 'web': f'The web, for "{q}"', 'memory': f'Your memory, for "{q}"', 'mailbox': f'Your mailbox, for "{q}"', 'chat_history': f'Your chats, for "{q}"', 'spend': 'The money in your mail',
-           'repeats': 'What keeps coming back in your mail', 'read_source': f'The latest from {q}'}
-    ref = str(r.get('id') or '').strip().lower()
-    return {'text': how.get(t) or (first[len(ref):].strip(' :') if ref and first.startswith(ref) else first), **({'ref': ref} if _ID.match(ref) else {})}
-
-
 def systems(store) -> list:
     "The connected systems it may query, a line each with the names of their reads - what `system` takes."
     from .docsync import tool_cards
@@ -994,7 +983,7 @@ def investigate(store, llm, user: str, seen: dict, system: str = None) -> dict |
     from .llm import ask_json
     SYS = system or prompt(store)
     LAST = '\n\nThis is your last turn: answer your ideas now, no reads.'
-    counts, reads, research, said, fams, tok = {}, [], [], user, families(store), {'in': 0, 'out': 0, 'calls': 0, 'budget': RUN_TOKENS}
+    counts, reads, said, fams, tok = {}, [], user, families(store), {'in': 0, 'out': 0, 'calls': 0, 'budget': RUN_TOKENS}
     ok, held_ = [], []               # what passed the check, and what it held: kept across a turn the check's answer was told
     def cost(text): return (len(SYS) + len(text)) // 4 + PROPOSE_TOKENS        # a turn: its prompt, and the room to answer
     def spent(): return tok['in'] + tok['out']
@@ -1009,7 +998,7 @@ def investigate(store, llm, user: str, seen: dict, system: str = None) -> dict |
         return ask_json(metered, SYS, text, want=WANT, max_tokens=PROPOSE_TOKENS)
     def done(**k):
         if (real := real_tokens(store, getattr(aiusage.asked(), 'rids', None))): tok['real'] = real
-        return {'ideas': [], 'dropped': [], 'reads': reads, 'research': research, 'tokens': tok} | k
+        return {'ideas': [], 'dropped': [], 'reads': reads, 'tokens': tok} | k
     for step in range(STEPS):
         # THE CEILING: a turn after which another (with its reads) would not fit is the last; one that does not fit with what was read
         # drops the reads; one that does not fit at all is not asked
@@ -1028,7 +1017,7 @@ def investigate(store, llm, user: str, seen: dict, system: str = None) -> dict |
             out = []
             for r in asks:
                 reads.append(f"{r.get('tool')} {_one(r.get('q') or r.get('id') or r.get('name'), 60)}".strip())
-                out.append(read(store, r, seen, counts)[:CHAT_CHARS if r.get('tool') == 'read_task' else READ_CHARS]); research.append(read_line(r, out[-1]))
+                out.append(read(store, r, seen, counts)[:CHAT_CHARS if r.get('tool') == 'read_task' else READ_CHARS])
             said += f'\n\nWHAT YOU READ (turn {step + 1}):\n' + '\n\n'.join(out)
             continue
         told, now_held = bool(held_), []
@@ -1090,7 +1079,7 @@ def _said(x: dict) -> dict:
             'why': f"{x['evidence']} {x['why']}" + (f"\nWhat it comes to: {st.get('said') or st['line']}" if st else ''), **({'stake': st} if st else {})}
 
 
-def land(store, x: dict, window: str = '', research: list = ()) -> tuple:
+def land(store, x: dict, window: str = '') -> tuple:
     """(what happened, the row): 'raised' a new idea row, 'updated' the one already on these subjects in this family when new evidence came
     (in place, never said twice), or 'repeat' with the earlier row when nothing is new or it was already put down. `window`: the run's whole prompt
     as sent - his goals as they stood, then the window - kept on the idea for its chat (asked)."""
@@ -1104,14 +1093,14 @@ def land(store, x: dict, window: str = '', research: list = ()) -> tuple:
         # recurring failure that once cited a weekly report matched the next look's idea on that report alone - a different idea, landed
         # on the old row and shown weeks old. New evidence adds to an idea; it never widens what later ideas are matched against (same)
         own = a.get('subjects') or subjects(store, [e['ref'] for e in a.get('evidence') or [] if e.get('ref')]) or subs
-        act = a | _said(x) | {'evidence': ev, 'subjects': own, 'window': window, 'whole': True, 'research': list(research)} \
+        act = a | _said(x) | {'evidence': ev, 'subjects': own, 'window': window, 'whole': True} \
             | _about(store, [e['ref'] for e in ev])
         store._exec('UPDATE idea SET Text=?, ActionJson=?, LastSaid=? WHERE IdeaId=?', (x['title'], json.dumps(act), _ts(_now()), old['IdeaId']))
         store.audit('idea', old['IdeaId'], 'lookout_updated', 'advisor', 'agent', {'family': x['family'], 'new': new})
         return 'updated', store.get_idea(old['IdeaId'])
     # ...the pitch on a line of its own, apart from the next step (the owner, 2026-11-02)
     act = {'type': 'lookout', 'family': x['family'], 'whose': 'yours - nobody asked for it', **_said(x), 'evidence': _evidence(store, x), 'subjects': subs,
-           'window': window, 'whole': True, 'research': list(research), **_about(store, x['refs'])}
+           'window': window, 'whole': True, **_about(store, x['refs'])}
     r = store.upsert_idea({'key': key_of(x), 'kind': x['family'], 'text': x['title'], 'sig': key_of(x), 'action': act}, _ts(_now()))
     store.audit('idea', r['IdeaId'], 'lookout_raised', 'advisor', 'agent', {'family': x['family'], 'refs': x['refs']})
     return 'raised', r
@@ -1297,7 +1286,7 @@ def tick(store, llm=None, force: bool = False, wait: bool = False) -> dict:
         for x in got['ideas']:
             if x['family'] in quiet and x['family'] in once_: held_.append((x, 'its kind raises one a day while under the bar')); continue
             if len(raised) >= room: held_.append((x, full(store) or 'the day\'s ideas are raised')); continue
-            what, r = land(store, x, f'{sys_}\n\n{user}', got.get('research') or ())
+            what, r = land(store, x, f'{sys_}\n\n{user}')
             if what == 'repeat': held_.append((x, f"said before as \"{_one(r.get('Text'), 80)}\" - nothing new since")); continue
             (raised if what == 'raised' else updated).append(r['IdeaId']); once_.add(x['family'])
         _hold(store, held_)

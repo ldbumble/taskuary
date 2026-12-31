@@ -33,6 +33,9 @@ const DOCS = {
   // stays in code and is not in it. The meter keeps it short (doclimits: selfclose.AGENTS_CHARS)
   agents: { label: "AGENTS.md", icon: <SmartToyIcon sx={{ fontSize: 19, color: "var(--tq-link, #55697a)" }} />,
     blurb: "How every agent works (read by every agent). Every agent, on every AI, reads it at its next turn - keep it to a few general sentences. Blank it to restore the default." },
+  // THE COORDINATOR'S ARE A FILE OF THEIR OWN (the owner, 2026-12-30: "is the instructions to coordinator in a new file agentsmeta.md")
+  agentsmeta: { label: "AGENTSMETA.md", icon: <SmartToyIcon sx={{ fontSize: 19, color: "var(--tq-link, #55697a)" }} />,
+    blurb: "How the coordinator works: the one you talk to in MetaChat, who walks you through your day and passes your words to the agents. It reads this at its next turn. Blank it to restore the default." },
   job: { label: "JOB.md", icon: <WorkOutlineIcon sx={{ fontSize: 19, color: "var(--tq-link, #55697a)" }} />,
     blurb: "What your job IS — the mission, the responsibilities, who you serve, the cadences the month runs on, the decisions that are yours and the ones you hand up. SOUL.md says how the funnel behaves; this is what it is protecting. Triage, the chat and the morning brief weigh what matters by it; working agents never see it. Write it yourself, or Generate from history reads it out of three months of your mail, both directions." },
   triage: { label: "TRIAGE.md", icon: <FilterAltIcon sx={{ fontSize: 19, color: "var(--tq-link, #55697a)" }} />,
@@ -603,7 +606,7 @@ export default function DocsView({ sel = null, onSel = null, onCatalog = null, c
           sx={{ bgcolor: "var(--tq-panel, #fff)", flex: { md: 1 }, minHeight: 0,
                 "& .MuiInputBase-root": { md: { height: "100%" }, alignItems: "flex-start", overflow: "auto" },
                 "& .MuiInputBase-inputMultiline": { height: { md: "100% !important" }, overflow: "auto !important" } }}
-          inputProps={{ style: { fontFamily: "'IBM Plex Mono', Consolas, monospace", fontSize: 12, lineHeight: 1.6, color: INK } }} />
+          inputProps={{ "aria-label": isPb(docName) ? "Skill content" : docName, style: { fontFamily: "'IBM Plex Mono', Consolas, monospace", fontSize: 12, lineHeight: 1.6, color: INK } }} />
         </>
         )}
         <Typography variant="caption" sx={{ color: FAINT, display: "block", pt: 1.25, lineHeight: 1.6, flexShrink: 0 }}>

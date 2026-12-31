@@ -236,7 +236,7 @@ def send_email(store, to: list, subject: str, body: str, reply_to_graph_id: str 
     where the sender can see it. It rides the same approval and the same audit line as the reply
     itself, because it IS the reply: one send, one record of who received it.
 
-    `html`: a shared result (sharing.email_html) goes as HTML rendered from this same text - a new mail only, never a reply."""
+    `html`: a shared result or animated signature rendered from the approved text."""
     box = mailbox or _mailbox(store)
     connector_id = connector_id or _source_connector_id(store, 'email', box)
     tok = _graph_token(store, connector_id=connector_id)
@@ -278,12 +278,12 @@ def _moved_id(hdr: dict, box: str, thread: dict | None) -> str | None:
 
 
 def _graph_send(hdr: dict, box: str, to: list, cc: list, bcc: list, subject: str, body: str, reply_to_graph_id, files: list, html, retitle) -> dict:
-    if files: return _send_with_files(hdr, box, to, cc, subject, body, reply_to_graph_id, files, html=None if reply_to_graph_id else html, bcc=bcc, retitle=retitle)
+    if files: return _send_with_files(hdr, box, to, cc, subject, body, reply_to_graph_id, files, html=html, bcc=bcc, retitle=retitle)
     if reply_to_graph_id:
         # Graph reads the reply `comment` as HTML, so plain-text newlines collapse into one long
         # line - greeting, body and signature all jammed together. Escape and give the breaks back.
         import html as _html
-        comment = _html.escape(body).replace(chr(10), '<br>')
+        comment = html or _html.escape(body).replace(chr(10), '<br>')
         # a reply with NO message object keeps Graph's own recipients; the moment we send one it
         # replaces them, so `to` has to go back in whenever there is a cc to add
         m = {}
@@ -791,11 +791,14 @@ def as_new(env: dict, msg: dict) -> dict:
             'subject': ' '.join(str(env.get('subject') or '').split()) or re_subject(msg.get('Subject')), **({'bcc': env['bcc']} if env.get('bcc') else {})}
 
 
-def answer_new(store, msg: dict, body: str, env: dict) -> dict:
+def answer_new(store, msg: dict, body: str, env: dict, html=None) -> dict:
     "Send the answer to mail `msg` as that new email, the mail it answers quoted under the words as a reply in its thread would carry it."
     new = as_new(env, msg)
+    if html:
+        from html import escape
+        html += '<br><br>' + escape(quoted(msg)).replace('\n', '<br>')
     sent = send_out(store, 'email', new['to'], new['subject'], f'{body}\n\n{quoted(msg)}', cc=new['cc'], attachments=env.get('attachments'),
-                    mailbox=new['mailbox'], **({'bcc': new['bcc']} if new.get('bcc') else {}))
+                    mailbox=new['mailbox'], **({'bcc': new['bcc']} if new.get('bcc') else {}), **({'html': html} if html else {}))
     return {**sent, 'mailbox': sent.get('mailbox') or new['mailbox']}
 
 
@@ -1285,7 +1288,7 @@ def chat_quote(msg: dict) -> dict | None:
 
 
 def reply_to_message(store, msg: dict, body: str, to: list = None, cc: list = None, attachments: list = None, bcc: list = None,
-                     subject: str = None) -> dict:
+                     subject: str = None, html: str = None) -> dict:
     """Answer wherever the request came from. The message row carries everything needed:
     the mailbox it arrived in, the Graph id for threading, or the chat id."""
     _no_placeholder(body)
@@ -1312,7 +1315,7 @@ def reply_to_message(store, msg: dict, body: str, to: list = None, cc: list = No
                   and json.loads(x.get('ConfigJson') or '{}').get('address', '').lower() == box.lower()), None)
         if not c: raise Fixable(f'no mail connection is set up for {box}', *MAIL)
         return send_smtp(store, c, to or [msg.get('FromEmail')], subj,
-                         body, cc=cc, bcc=bcc, attachments=read_attachments(attachments), **reply_headers(msg))
+                         body, cc=cc, bcc=bcc, attachments=read_attachments(attachments), **reply_headers(msg), **({'html': html} if html else {}))
     # ...and mail that came in another way (a forward, the push door) leaves through the SMTP mailbox it was addressed to - or
     # the only one there is when no Outlook is connected: the Graph road alone answered "the outlook connection is not set
     # up" with an IMAP mailbox connected and working (2026-10-06)
@@ -1322,12 +1325,12 @@ def reply_to_message(store, msg: dict, body: str, to: list = None, cc: list = No
         # in-thread only when the row kept the mail's own Message-ID: this road's conversation key is no mail id at all
         hdrs = reply_headers(msg)
         return send_smtp(store, smtp, to or [msg.get('FromEmail')], subj,
-                         body, cc=cc, bcc=bcc, attachments=read_attachments(attachments), **(hdrs if hdrs.get('references') else {}))
+                         body, cc=cc, bcc=bcc, attachments=read_attachments(attachments), **(hdrs if hdrs.get('references') else {}), **({'html': html} if html else {}))
     if ch == 'email':
         return send_email(store, to or [msg.get('FromEmail')], subj,
                           body, ext[6:] if ext.startswith('graph:') else None, msg.get('SourceName'),
                           _source_connector_id(store, 'email', msg.get('SourceName')), cc=cc, bcc=bcc,
-                          attachments=attachments, retitle=bool(subject),
+                          attachments=attachments, retitle=bool(subject), **({'html': html} if html else {}),
                           thread={'conv': msg.get('ConversationId'), 'sent': msg.get('SentAt'), 'from': msg.get('FromEmail')})
     if ch == 'teams':
         chat = (msg.get('ConversationId') or '')[6:]        # 'teams:19:...'

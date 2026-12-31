@@ -5,9 +5,7 @@
 // done's place. The agent's stage moves (Send to agent, Continue, Review changes) and a calendar's answers come with what they act on.
 // `s`: the task's state - { closed, live, reopening, finishing, waitingDraft, watching, away (its Remind me's "Back <day>"), manual (no AI:
 // Hand it to a person stands), repo: { held, can, set }, trust: { label, busy } (held for a sender he has not trusted) }; `run`: the page's
-// handler for each move; `w`: its words ({ label, hint, doneHint }). `s.closedWith`: the move that closed it here ("done" | "close-note") - while he
-// stays on the task its result stands greyed beside Reopen ("✓ Done"), where it used to vanish with Mark done the moment the closed row drew
-import { pressWord } from "./pressResult.js";
+// handler for each move; `w`: its words ({ label, hint, doneHint }). A closed task offers Reopen alone (the owner, 2026-12-30: "only reopen task")
 const CLOSED = "the task is closed - reopen it first";
 // EVERY BUTTON DOES SOMETHING OR SAYS WHY ON ITSELF (the owner, 2026-12-03: "Trust <sender>" was pressed and no request was sent at all): a
 // move the page gave no handler for is never drawn pressable over nothing - it stands greyed, saying so. test/movesWired.test.mjs holds every
@@ -45,8 +43,6 @@ function ownMoves(s, run, w) {
     // waits in More, and the watch's own move stands on the row
     ...(s.trust && !s.closed ? [{ id: "trust", ...(s.watching ? { group: "more" } : { group: "decide", tone: "p", unblocks: true }),
       ...(s.trust.busy ? { busy: true } : {}), label: s.trust.busy ? "Starting…" : s.trust.label, run: run.trust, ...off(s.trust.busy ? "it is starting" : ""), title: s.trust.hint }] : []),
-    ...(s.closed && pressWord(s.closedWith) ? [{ id: "closed-result", group: "decide", tone: "s", label: `✓ ${pressWord(s.closedWith)}`, result: true, disabled: true,
-      why: "you closed it - Reopen brings it back" }] : []),
     s.closed
       ? { id: "reopen", group: "decide", tone: "s", ...(s.reopening ? { busy: true } : {}), label: s.reopening ? "Reopening…" : w.label("reopen"), run: run.reopen, ...off(s.reopening ? "it is reopening" : ""), title: w.hint("reopen") }
       // ...a live session has no primary; nor a waiting draft: its Send, under the draft, is the move (2026-10-06), so Mark done stands outlined

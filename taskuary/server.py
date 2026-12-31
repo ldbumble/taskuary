@@ -790,6 +790,7 @@ class AssistantMessageBody(AssistantSessionBody):
     target: str | None = None        # the one question these words answer (workerstate.ask_id): refused where it no longer waits - '' where he saw none
     forward: dict | None = None      # his Reply under one card, from MetaChat: {review, revision} (general.forwards)
 class DecideBody(BaseModel):
+    signature_art: dict[str, str] | None = None
     approve_system: bool = False
     shown_steps: dict = {}
     verb: str; final_text: str | None = None; note: str | None = None
@@ -1331,17 +1332,27 @@ class _HashedAssets(StaticFiles):
         from starlette.datastructures import Headers
         if scope.get('method') != 'GET' or 'gzip' not in Headers(scope=scope).get('accept-encoding', ''): return r
         import gzip, os
-        st = os.stat(r.path); key = (str(r.path), st.st_mtime_ns, st.st_size)
+        st = r.stat_result
+        key = (str(r.path), st.st_mtime_ns, st.st_size)
         body = self._gz.get(key)
         if body is None:
-            raw = await asyncio.to_thread(Path(r.path).read_bytes)
+            try:
+                raw = await asyncio.to_thread(Path(r.path).read_bytes)
+            except FileNotFoundError:
+                # A build retired this chunk between StaticFiles' lookup and the read.
+                # Repeat the safe lookup, which also checks the previous build.
+                return await super().get_response(path, scope)
             body = await asyncio.to_thread(gzip.compress, raw, 6, mtime=0)
             self._gz[key] = body
         keep = {k: r.headers[k] for k in ('cache-control', 'etag', 'last-modified') if k in r.headers}
         return Response(body, media_type=r.media_type, headers={**keep, 'Vary': 'Accept-Encoding', 'Content-Encoding': 'gzip'})
 
 
-app.mount('/assets', _HashedAssets(directory=str(_assets), check_dir=False), name='assets')
+_static_assets = _HashedAssets(directory=str(_assets), check_dir=False)
+_website = _web_root.parent.parent / 'website'
+if (_website / 'vite.config.js').is_file():
+    _static_assets.all_directories.append(str(_website / '.previous-assets'))
+app.mount('/assets', _static_assets, name='assets')
 # ...and the walk's shots of each tab. NOT under /assets: those are vite's hashed build output, and
 # these are files the repo ships and the page names by a fixed path (walk.STOPS holds `/walk/x.png`),
 # so mounting /assets never covered them. It was missing for a whole branch - the files were on disk,
@@ -2512,17 +2523,18 @@ def task_run_stop(task_id: int, run: str, request: Request):
     return {**current, 'stopped_now': stopped}
 
 @app.post('/api/tasks/{task_id}/trust')
-def task_trust(task_id: int, scope: str = '', seen: str = ''):
+def task_trust(task_id: int, scope: str = '', seen: str = '', also: str = None):
     """The owner vouches for everything on this task so far (origin.raise_to). Not on guard.AGENT_WRITES, so a session
     cannot vouch for itself; a stranger who writes afterwards lowers it again. `scope` 'org': for the sender's whole organisation
     (senders.trust_org) - everyone at that domain, by mail or Teams, from now on. `seen`: the messages the Trust he pressed was drawn for
-    (senders.unvouched) - others on the task by now, and nobody is trusted: he reads the new state first."""
+    (senders.unvouched) - others on the task by now, and nobody is trusted: he reads the new state first.
+    `also`: the other tasks the card said this press starts, where it said so (origin.starts_too) - others by now, and nothing starts either."""
     from . import origin, senders, ingest as _ing
     if not store.get_task(task_id): raise HTTPException(404, 'task not found')
     # ...a press that lifts nothing starts nothing new (pressed twice, or on the phone and the desk) - it hands only what was never given (_trusted_starts)
     lifts = store.task_has_tag(task_id, _ing.HOLD_TAG) or origin.of_task(store, task_id)[0] == 'stranger'
     h = origin.hold(store, task_id) or {}
-    try: org, others = _vouch(task_id, scope, seen)
+    try: org, others = _vouch(task_id, scope, seen, None if also is None else {int(x) for x in also.split(',') if x.strip().isdigit()})
     except senders.Moved as e: raise HTTPException(409, str(e))
     except ValueError as e: raise HTTPException(422, str(e))
     o, why = origin.of_task(store, task_id)
@@ -2534,15 +2546,15 @@ def task_trust(task_id: int, scope: str = '', seen: str = ''):
             **({'released': others} if others else {})}
 
 
-def _vouch(task_id: int, scope: str = '', seen: str = '') -> tuple:
+def _vouch(task_id: int, scope: str = '', seen: str = '', also=None) -> tuple:
     """THE ONE TRUST PRESS (the task page, the phone, Trust and start): the sender its press names is trusted (origin.raise_to ->
     senders.vouch), or with scope 'org' their organisation (senders.trust_org) - and since a trust is a person's, not a task's, every
     other task their words held starts at once, as this one does (the owner, 2026-11-11). -> (org or None, [the other tasks it started]).
     Raises ValueError where there is no organisation to name."""
     from . import origin, senders
     was = origin.held_tasks(store, but=task_id, whole=scope == 'org')
-    org = senders.trust_org(store, task_id, ACTOR, seen) if scope == 'org' else origin.raise_to(store, task_id, 'trusted', ACTOR, seen)
-    others = []
+    org = senders.trust_org(store, task_id, ACTOR, seen) if scope == 'org' else origin.raise_to(store, task_id, 'trusted', ACTOR, seen, also)
+    if also is not None: was &= also          # ...one that came in since is not started by a press that never named it
     # ...each start that breaks is kept on its own task (_trust_start), never in the way of the one he pressed
     return org, [t for t in origin.released(store, was) if _trust_start(t)[0] is not None]
 
@@ -6179,7 +6191,8 @@ def press_review(st, rid: int, body: DecideBody):
     from .chatlog import filing
     with (filing(st, rv['TaskId']) if rv.get('TaskId') else contextlib.nullcontext()):
         return land(st, rv, body.verb, body.final_text, body.note, ACTOR, cc=body.cc, reply_text=body.reply_text, anyway=body.anyway, fields=body.fields,
-                    bcc=body.bcc, subject=body.subject, closes=body.closes, always=body.always)
+                    bcc=body.bcc, subject=body.subject, closes=body.closes, always=body.always,
+                    **({'signature_art': body.signature_art} if body.signature_art else {}))
 
 # A BULK CARD (bulkcard.py): one press does every act on it, by each act's own road, in the background - its progress read here, drawn as a bar.
 # The owner's alone: no agent door (guard.AGENT_WRITES) lists it
@@ -8048,6 +8061,13 @@ def _pile_along(only: str = None, include_surfaced: bool = False, exclude: str =
     except Exception as e:
         logger.debug(f'the pile did not ride along: {e}'); return None
 
+@app.get('/api/funnel/old')
+def funnel_old(days: int = 14):
+    "What clearing everything older than `days` would close, mark read and leave - and the very rows, which the press names (concierge.old_items)."
+    from . import concierge, funnel
+    return concierge.old_items(store, max(1, days) * 24, pipe=funnel.pile(store, quiet=True).get('items') or [])          # ...the rail as kept: a count builds nothing
+
+
 @app.get('/api/funnel/pile')
 def funnel_pile(force: bool = False, current: str = None, only: str = None,
                 include_surfaced: bool = False, exclude: str = None, fyi: int = None, since: str = None):
@@ -8060,36 +8080,44 @@ def funnel_pile(force: bool = False, current: str = None, only: str = None,
 @app.get('/api/metachat')
 def metachat_read(rev: str = '', since: float = 0):
     """What waits on the owner across all tasks, and his conversation there (metachat.snapshot). `rev`: the read the page holds - unchanged, only its name comes back. A read and no more: no turn starts, nothing is marked read."""
-    from . import metachat
-    return _revisioned(metachat.snapshot(store, since), rev)
+    from . import metachat, remote_assistant
+    if not rev and not remote_assistant.elsewhere(store): metachat.ready(store)          # ...his page opening
+    return _revisioned({**metachat.snapshot(store, since), 'elsewhere': remote_assistant.elsewhere(store)}, rev)
 
-class MetaTurnBody(BaseModel): line_id: str; text: str = ''; attachments: list[str] = []; to: int | None = None; target: str | None = None; ask: bool = False; at: str | None = None; word: dict[str, dict] | None = None
+def _talks_here():
+    "One channel at a time: while he talks to the coordinator on his phone, the tab answers nothing - Walk it here (concierge/handoff/end) brings it back."
+    from . import buttons, remote_assistant
+    if on := remote_assistant.elsewhere(store): raise HTTPException(409, f"You are talking on {on['label']}. Press {buttons.label('walk_here')} first.")
+
+class MetaTurnBody(BaseModel): line_id: str; text: str = ''; attachments: list[str] = []; to: int | None = None; target: str | None = None; at: str | None = None
 class MetaPressBody(BaseModel): tid: int | None = None; again: bool = False
 
 @app.post('/api/metachat/turn')
 def metachat_turn(body: MetaTurnBody):
     "His line in MetaChat, once by its name (metachat.turn): the Assistant's to read, or straight to the task he addressed it to (`to`)."
     from . import concierge, general, metachat
+    _talks_here()
     files = prompt_images(body.attachments)
     if gone := [f for f in body.attachments if not prompt_images([f])]: raise HTTPException(422, f'{concierge._named(gone)} is no longer here, so nothing was sent. Attach it again.')
-    try: return metachat.turn(store, body.line_id, body.text, files, body.to, body.target, ask=body.ask, at=body.at, word=body.word)
+    try: return metachat.turn(store, body.line_id, body.text, files, body.to, body.target, at=body.at)
     except general.Stale as e: raise HTTPException(409, str(e))
     except ValueError as e: raise HTTPException(422, str(e))
 
-class MetaFocusBody(BaseModel): do: str; id: str | None = None; tid: int | None = None; word: dict[str, dict] | None = None; keys: list[str] = []
+class MetaFocusBody(BaseModel): do: str; id: str | None = None; tid: int | None = None; word: dict[str, dict] | None = None; done: bool = False; said: str | None = None; line_id: str | None = None
 
 @app.post('/api/metachat/focus')
 def metachat_focus(body: MetaFocusBody):
-    """What stands on his table in MetaChat (metawalk). `begin`: walk me through it all; `show`: that decision (`id`); `on`: tell him what is new, and where what stood there is through
-    with, bring the next - reads and closes nothing; `told`: these lines (`keys`) of what he was told were on his screen, and are read; `word`: what he chose so far on the list `id`; `did`: a card on `id` did what he pressed, and it may be through with; `move`: his own move on from `id`; `settle`: his `word` on each task gone through together
-    there; `reopen`: what that move put down is back - `tid`, of several."""
+    """What stands on his table in MetaChat (metawalk). `begin`: walk me through it all; `show`: that decision (`id`); `on`: where what stood there is through
+    with, bring the next - reads and closes nothing; `word`: what he chose so far on the list `id`; `did`: a card on `id` did what he pressed, and it may be through with; `move`: his Next on the card `id`, or its Mark done (`done`); `settle`: his `word` on each task gone through together
+    there; `reopen`: what that move put down is back - `tid`, of several; `fresh`: New chat."""
     from . import metawalk
-    if body.do == 'told': metawalk.told(store, body.id, body.keys)
-    elif body.do in ('reopen', 'show', 'settle', 'word'):
-        try: metawalk.show(store, body.id) if body.do == 'show' else metawalk.word(store, body.id, body.word or {}) if body.do == 'word' else metawalk.reopen(store, body.id, body.tid) if body.do == 'reopen' else metawalk.settle(store, body.id, body.word or {})
+    _talks_here()
+    his = {'said': (body.said[:120], body.line_id)} if body.said else {}          # ...the words on what he pressed, his line there as one he typed is
+    if body.do in ('reopen', 'show', 'settle', 'word', 'move', 'fresh'):
+        try: metawalk.fresh(store) if body.do == 'fresh' else metawalk.move(store, body.id, body.done, **his) if body.do == 'move' else metawalk.show(store, body.id, **his) if body.do == 'show' else metawalk.word(store, body.id, body.word or {}) if body.do == 'word' else metawalk.reopen(store, body.id, body.tid) if body.do == 'reopen' else metawalk.settle(store, body.id, body.word or {}, **his)
         except LookupError as e: raise HTTPException(409, e.args[0])
-    elif body.do in ('move', 'did'): (metawalk.move if body.do == 'move' else metawalk.did)(store, body.id)
-    elif body.do in ('begin', 'on'): (metawalk.begin if body.do == 'begin' else metawalk.advance)(store)
+    elif body.do == 'did': metawalk.did(store, body.id)
+    elif body.do in ('begin', 'on'): (metawalk.begin if body.do == 'begin' else metawalk.advance)(store, **his)
     else: raise HTTPException(422, 'no such move')
     return {'ok': True}
 
@@ -8097,6 +8125,7 @@ def metachat_focus(body: MetaFocusBody):
 def metachat_press(lid: str, body: MetaPressBody):
     "His press under a line of his: to task `tid`, read `again`, or let go."
     from . import metachat
+    _talks_here()
     if not metachat.press(store, lid, body.tid, body.again): raise HTTPException(409, 'That line was moved on already.')
     return {'ok': True}
 
@@ -9062,6 +9091,11 @@ def connectors(request: Request):
     from .dependents import picks
     got = picks(store)
     rows = [c | {'PickedFor': got.get(f"connector:{c['ConnectorId']}", [])} if c['IsAI'] or decide.is_decision(c['Type']) else c for c in rows]
+    # Hears: on a voice card, the one that hears him now (voice.pick) - another is his to choose from its own card
+    from . import voice
+    ear = voice.ready(store) if any(c['Type'] in voice.VOICE_TYPES and c['Active'] for c in rows) else {}
+    rows = [c | {'Hears': {'mine': c['ConnectorId'] == ear.get('cid'), 'by': next((x.get('Name') for x in rows if x['ConnectorId'] == ear.get('cid')), '') or ear.get('label') or ''}}
+            if c['Type'] in voice.VOICE_TYPES else c for c in rows]
     # NeedsModel: an AI card that runs only the model he names, with none named (connectorcatalog.needs_model) - its Test and its switch wait on it
     from .connectorcatalog import needs_model
     rows = [c | {'NeedsModel': needs_model(c)} if c['IsAI'] else c for c in rows]
@@ -10315,9 +10349,9 @@ def tool_run(body: dict, request: Request):
 def _first_to_answer(t: str, cards: list, body: dict, request: Request):
     """A read run on each of `cards` until one answers, that one named with its answer - two databases may both have the table, and which
     was read is part of what it says. None answering, each one's own words."""
-    from .agenttools import one_line, refusal, steps_of
+    from .agenttools import Unran, one_line, refusal, steps_of
     from .docsync import choices
-    said, signin = [], None
+    said, signin, out = [], None, None
     for c in cards:
         try: out = tool_run({**body, 'connector_id': c['ConnectorId'], '_trying': True}, request)
         except HTTPException as e: out = {'ok': False, 'error': str(e.detail)}
@@ -10328,7 +10362,8 @@ def _first_to_answer(t: str, cards: list, body: dict, request: Request):
         if out.get('signed_out'): signin = signin or c
         said.append(f"{choices([c])}: {one_line(steps_of(str(out.get('error') or 'it did not answer').strip())[0])[:400]}")
     if signin: return tool_run({**body, 'connector_id': signin['ConnectorId']}, request)       # ...his Connect card, only once no other could answer
-    return {'ok': False, 'error': refusal(f"none of his {len(cards)} connections answered - {'; '.join(said)}", 'where their words name what is wrong with the call, make it again right')}
+    return Unran({'ok': False, 'error': refusal(f"none of his {len(cards)} connections answered - {'; '.join(said)}", 'where their words name what is wrong with the call, make it again right')},
+                 getattr(out, 'cause', None), getattr(out, 'on', None))
 
 
 def _tool_ran(t: str, conn, body: dict, actor: str, request: Request, wtid=None, author: bool = False, standing: bool = False) -> dict:
@@ -10360,7 +10395,7 @@ def _tool_ran(t: str, conn, body: dict, actor: str, request: Request, wtid=None,
                     'elapsed_ms': round(1000 * (clock.monotonic() - started), 2)}
     except Exception as e:
         # ...in the words every Taskuary tool's failure takes (agenttools.failed): a field it needs and was not given is named, never "'query'"
-        from .agenttools import failed
+        from .agenttools import Unran, failed
         store.audit('tool', (conn or {}).get('ConnectorId', 0), 'run_failed', actor, detail={'type': t, 'error': str(e)[:300]})
         # ...A SIGN-IN THAT RAN OUT IS HIS CONNECT CARD, as a connection switched off is (the owner, 2026-12-28: "it should bring up the card???" -
         # his LinkedIn token expired, and its agent wrote him directions). Its own Test says which: a 401 is a missing scope on some systems
@@ -10379,7 +10414,8 @@ def _tool_ran(t: str, conn, body: dict, actor: str, request: Request, wtid=None,
         mine = {k: v for k, v in body.items() if k != 'task_id' and not k.startswith('_')}       # ...the call as its agent made it, nothing of the door's
         from .docsync import other_roads
         why = failed('run_system', e, {**mine, 'type': t, 'connector_id': (conn or {}).get('ConnectorId')})                  # ...its step a call that works
-        return {'ok': False, 'error': '\n'.join(filter(None, [why, '' if body.get('_trying') else other_roads(store, conn, wtid if wtid is not None else body.get('task_id'))]))}
+        return Unran({'ok': False, 'error': '\n'.join(filter(None, [why, '' if body.get('_trying') else other_roads(store, conn, wtid if wtid is not None else body.get('task_id'))]))},
+                     e, (conn or {}).get('Type'))
     store.audit('tool', (conn or {}).get('ConnectorId', 0), 'run', actor, detail={'type': t, 'headline': str(head)[:200]})
     from . import presspolicy
     presspolicy.spend(store, wtid, t, actor)               # ...what it spent, on its task (presspolicy.over reads it)
@@ -11277,7 +11313,7 @@ def signature_learn(body: SignatureLearnBody | None = None):
 def signature_overview():
     """Settings' signature: the switch, the default, each mailbox's own when there are several, and whether to offer the one
     the sent mail ends with (once)."""
-    return signatures.overview(store)
+    return {**signatures.overview(store), 'animated_email': True}
 
 class MailboxSignatureBody(BaseModel):
     address: str

@@ -10,15 +10,21 @@ export const jsonRows = (text) => {
 // THE SHAPE OF A DATA REPORT, read off its rows the way the server picks its chart (artifacts.chart_columns): the first column that is a
 // number in every row is the measure, the first that is not is the name, and a run of dates is one line over time rather than bars
 export const numOf = (v) => (typeof v === "number" ? v : typeof v === "string" && /^\s*-?\$?[\d,]*\.?\d+\s*$/.test(v) ? Number(v.replace(/[$,\s]/g, "")) : null);
-const DATED = /^\s*(\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}(\/\d{2,4})?|\d{4}-\d{2}|[A-Z][a-z]{2} \d{1,2})/;
+const DATED = /^\s*(\d{4}[- ]?Q[1-4]|Q[1-4]\b|FY ?'?\d{2}|(January|February|March|April|May|June|July|August|September|October|November|December)\b|\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}(\/\d{2,4})?|\d{4}-\d{2}|[A-Z][a-z]{2} \d{1,2})/;
+// a column of WHEN, never a measure: a month's, quarter's or week's number by its name, or years (2026, 202601) in every row, whatever it is
+// called (or days written 20261229), and however often one comes back - amounts that all happen to look like years lose a total, and nothing false is said
+const NTH = /(^|[ _]|fiscal)(year|month|quarter|week|period)([ _]|$)/i, WHEN = /^(19|20)\d\d((0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])?)?$/;
+const isPeriod = (rows, c) => { const v = rows.map((r) => r[c]).filter((x) => x != null && x !== "").map((x) => String(x).trim());
+  return v.every((x) => WHEN.test(x)) || (NTH.test(c.replace(/([a-z])([A-Z])/g, "$1 $2")) && v.every((x) => /^\d\d?$/.test(x) && +x <= 53)); };
 export const colWords = (c) => String(c || "").replace(/_/g, " ").trim();
 export function reportShape(rows) {
   const cols = [...new Set((rows || []).flatMap((r) => Object.keys(r)))];
-  const nums = cols.filter((c) => rows.every((r) => r[c] == null || numOf(r[c]) !== null) && rows.some((r) => numOf(r[c])));
+  const nums = cols.filter((c) => rows.every((r) => r[c] == null || numOf(r[c]) !== null) && rows.some((r) => numOf(r[c])) && !isPeriod(rows, c));
   // ...a row's id (task_id) is no measure: it numbered the rows, and a chart of it said nothing (the visual audit, 2026-11-13)
-  const lab = cols.find((c) => !nums.includes(c)) || null, val = nums.find((c) => !/(^|_)id$/i.test(c)) || null;
-  const dated = !!lab && rows.length >= 5 && rows.every((r) => DATED.test(String(r[lab] ?? "")));
-  return { cols, nums, lab, val, dated, chart: !val || rows.length < 2 ? null : dated ? "line" : "bars" };
+  // ...nor is the year or the month it was read in; and one date left out of a column of them makes the rest no parts of a whole
+  const said = (c, r) => r[c] != null && r[c] !== "", names = cols.filter((c) => !nums.includes(c)), dates = names.find((c) => rows.some((r) => said(c, r)) && rows.every((r) => !said(c, r) || isPeriod(rows, c) || DATED.test(String(r[c])))) || null, lab = names[0] || null, val = nums.find((c) => !/(^|_)id$/i.test(c)) || null;
+  const times = !!dates && dates === lab && rows.every((r) => said(lab, r)), dated = times && rows.length >= 5;
+  return { cols, nums, lab, val, dated, times, dates, chart: !val || rows.length < 2 || rows.some((r) => numOf(r[val]) === null) ? null : dated ? "line" : "bars" };
 }
 // A COLUMN OF CODES IS WRITTEN AS IT IS (walk 35: invoice ids drew as "1,001"): by its data's shape, never its name - whole numbers all one
 // width of four digits or more (an id, an invoice number, a year, a zip), or any with a leading zero. Grouping is for measures
@@ -40,13 +46,18 @@ const day = (v) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || ""));
 // row that stands out - the peak of a run of days, the largest of a ranking
 const NO_TOTAL = /avg|average|mean|median|rate|ratio|pct|percent|share|score|index|age_days|days_old/i;
 export function reportSummary(rows, shape = reportShape(rows)) {
-  const n = rows.length, { lab, val, dated } = shape;
-  const count = dated ? `${n} days` : `${n} ${n === 1 ? "row" : "rows"}`;
+  const n = rows.length, { lab, val, dated, times, dates } = shape;
+  // ...called days where each is one, and never summed: a headcount on five dates is no five headcounts
+  const count = dated && new Set(rows.map((r) => (/^\s*\d{4}-\d{2}-\d{2}/.exec(String(r[lab])) || [""])[0])).size === n ? `${n} days` : `${n} ${n === 1 ? "row" : "rows"}`;
   if (!val || !n) return count;
-  const p = places(rows, val), vs = rows.map((r) => numOf(r[val]) ?? 0), top = Math.max(...vs), at = rows[vs.indexOf(top)];
+  // ...one row adds up and ranks nothing: it says itself
+  if (n === 1) return [lab && rows[0][lab], `${fmtNum(numOf(rows[0][val]), places(rows, val))} ${colWords(val)}`].filter(Boolean).join(" · ");
+  const p = places(rows, val), vs = rows.map((r) => numOf(r[val])), had = vs.filter((v) => v !== null), top = Math.max(...had), at = rows[vs.indexOf(top)], end = vs[n - 1];
   const sum = vs.reduce((a, b) => a + b, 0), what = colWords(val);
-  const total = NO_TOTAL.test(val) ? "" : `${fmtNum(sum, p)} ${what} in all`;
-  const stand = !lab ? "" : dated ? `peak ${fmtNum(top, p)} on ${day(at[lab])}${vs.length > 1 && vs.indexOf(top) !== vs.length - 1 ? `, latest ${fmtNum(vs[vs.length - 1], p)}` : ", the latest day"}`
+  const total = dates || had.length < n || NO_TOTAL.test(val) ? "" : `${fmtNum(sum, p)} ${what} in all`;
+  // ...the last row is the latest only where the dates run that way, written so that they sort
+  const onward = rows.every((r, i) => /^\s*\d{4}(-\d{2}|\s*$)/.test(String(r[lab])) && (!i || String(r[lab]) > String(rows[i - 1][lab])));
+  const stand = !lab ? "" : times ? `peak ${fmtNum(top, p)} on ${day(at[lab])}${!onward || end === null ? "" : vs.length > 1 && vs.indexOf(top) !== vs.length - 1 ? `, latest ${fmtNum(end, p)}` : dated || /\d{4}-\d{2}-\d{2}/.test(String(at[lab])) ? ", the latest day" : ", the latest"}`
     : `largest ${at[lab]} at ${fmtNum(top, p)}${total && sum > 0 && n > 1 ? ` (${Math.round((top / sum) * 100)}%)` : ""}`;
   return [count, total, stand].filter(Boolean).join(" · ");
 }

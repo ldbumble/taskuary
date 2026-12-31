@@ -3,6 +3,7 @@
 // working it). No drag-and-drop: dragging between columns changed status behind every other rule, so a
 // card "moved to Done" skipped Mark done (the owner, 2026-09-24: "remove that feature"). House design.
 import { says, subState } from "./laneSays.js";
+import { FOCUS_RING, pressable } from "./pressable.js";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   Alert, Box, Button, Chip, CircularProgress, Dialog, DialogContent,
@@ -235,7 +236,7 @@ export default function BoardView({ onOpenTask, active = true }) {
     // the floor shows work a SESSION runs: a reply is drafted by the model triage uses and never
     // opens one, a to-do is the owner's own list. Both stay in Tasks and Review (isAgentKind).
     try { setTasks(((await api.get("/api/tasks", { params: { active: 1 } })).data.data || [])
-      .filter((t) => t.Status !== "dropped" && isAgentKind(t.Kind))); }
+      .filter((t) => t.Status !== "dropped" && isAgentKind(t.Kind))); setErr(""); }
     catch (e) { setErr(e?.response?.data?.detail || "Failed to load the board"); }
   }, []);
   useEffect(() => { load(); return active ? onLive("task-changed", load) : undefined; }, [load, active]);
@@ -253,7 +254,9 @@ export default function BoardView({ onOpenTask, active = true }) {
   }, [active, load]);
 
 
-  if (!tasks) return <CircularProgress size={22} sx={{ m: 4 }} />;
+  if (!tasks) return err
+    ? <Alert severity="error" sx={{ m: 2 }} action={<Button color="inherit" onClick={() => { setErr(""); load(); }}>Retry</Button>}>{err}</Alert>
+    : <CircularProgress size={22} sx={{ m: 4 }} />;
   return (
     // THE BOARD IS A VIEW THE ASSISTANT READS (pageView.js, the assistant audit 2026-11-02): unmarked, "switch to the wall" asked on it had
     // no page under it, and a VIEW open of the Board waited on a root that never drew
@@ -263,9 +266,6 @@ export default function BoardView({ onOpenTask, active = true }) {
           push the page sideways */}
       <Box sx={{ display: "flex", alignItems: "center", mb: 1.25, gap: 1.5, flexWrap: "wrap" }}>
         <Typography sx={{ color: INK, fontWeight: 600, fontSize: 15, flex: "1 1 auto" }}>Agent board</Typography>
-        {view === "notes" && <Typography variant="caption" sx={{ color: FAINT, fontSize: 11 }}>
-          Short-lived task and checkout coordination — agents read it before starting; hard-earned reusable discoveries belong in the Hub.
-        </Typography>}
         {view === "floor" && <Typography variant="caption" sx={{ color: FAINT, fontSize: 11 }}>
           One desk per agent that can run at once — an empty desk is capacity you are not using.
         </Typography>}
@@ -304,8 +304,8 @@ export default function BoardView({ onOpenTask, active = true }) {
             {(tasks || []).filter((t) => t.Kind !== "reply" && t.Status !== "done" && t.Status !== "dropped")
               .sort((a, b) => (live[b.TaskId] ? 1 : 0) - (live[a.TaskId] ? 1 : 0))
               .map((t) => (
-                <Box key={t.TaskId} onClick={() => setFeedTask(t.TaskId)}
-                  sx={{ px: 1.1, py: 0.5, borderRadius: 99, cursor: "pointer", fontSize: 11.5, fontWeight: 600, maxWidth: 360, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+                <Box key={t.TaskId} component="button" type="button" aria-pressed={feedTask === t.TaskId} onClick={() => setFeedTask(t.TaskId)}
+                  sx={{ ...FOCUS_RING, fontFamily: "inherit", px: 1.1, py: 0.5, borderRadius: 99, cursor: "pointer", fontSize: 11.5, fontWeight: 600, maxWidth: 360, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
                     border: `1px solid ${feedTask === t.TaskId ? "var(--tq-edge-brass, #8a7a5c)" : BORDER}`, bgcolor: feedTask === t.TaskId ? "var(--tq-tint-brass, #f1ead9)" : PANEL, color: INK }}>
                   {live[t.TaskId] ? "▮ " : ""}{t.ref} · {t.Title}
                 </Box>
@@ -348,7 +348,7 @@ export default function BoardView({ onOpenTask, active = true }) {
                 minHeight: { xs: cards.length ? 200 : 0, md: "calc(100vh - 190px)" }, alignSelf: "stretch" }}>
               {/* the mark and the count on the title's FIRST line: a title that wraps ("stopped and saved · agent stopped" on a laptop) dropped
                   both to the middle of two lines, out of line with the columns beside it (the 2026-10-27 sweep) */}
-              <Box sx={{ display: "flex", alignItems: "flex-start", gap: 0.6, px: 0.4, pb: 0.85 }}>
+              <Box sx={{ display: "flex", alignItems: "flex-start", gap: 0.6, px: 0.4, pb: cards.length ? 0.85 : 0 }}>
                 <Box sx={{ mt: "2px", flexShrink: 0, color: col.ink }}><StateGlyph mark={col.mark} size={14} /></Box>
                 <Typography variant="body2" sx={{ color: INK, fontWeight: 600, flex: 1, fontSize: 12, lineHeight: 1.5 }}>{title}</Typography>
                 <Chip size="small" label={cards.length} sx={{ height: 18, fontSize: SMALL, bgcolor: PANEL,
@@ -357,7 +357,6 @@ export default function BoardView({ onOpenTask, active = true }) {
               {col.key === "agentdone" && <Typography variant="caption" sx={{ display: "block", color: FAINT, fontSize: SMALL, px: 0.4, mb: 0.85, lineHeight: 1.3 }}>
                 Finished today, or a reply it drafted waiting for your yes — search finds older finished work.
               </Typography>}
-              {!cards.length && <Empty>Nothing here.</Empty>}
               {cards.map((t) => {
                 // a chat session reports its agent as the literal string "assistant" - the name of
                 // the thing that helps you run Taskuary, not of the agent working this task
@@ -370,8 +369,8 @@ export default function BoardView({ onOpenTask, active = true }) {
                 const who = run || t.RunStatus || assignedAgent(t.Assignee) ? (chat ? AGENT_SHOWN : brain || AGENT_SHOWN) : "";
                 const review = t.ReviewStatus && (t.ReviewStatus === "pending" || t.Status !== "done");
                 return (
-                <Box key={t.TaskId} data-tq-board-task={t.TaskId} onClick={() => onOpenTask(t.TaskId)}
-                  sx={{ ...card, ...hoverable, p: 1.1, mb: 0.9, cursor: "pointer" }}>
+                <Box key={t.TaskId} data-tq-board-task={t.TaskId} {...pressable(() => onOpenTask(t.TaskId))}
+                  sx={{ ...card, ...hoverable, ...FOCUS_RING, p: 1.1, mb: 0.9, cursor: "pointer" }}>
                   <Typography variant="body2" sx={{ color: INK, fontWeight: 600, fontSize: 12.5, lineHeight: 1.35, overflowWrap: "anywhere", textWrap: "pretty",
                     display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
                     {t.Title}

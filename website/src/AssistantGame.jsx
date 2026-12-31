@@ -9,13 +9,16 @@ import VolumeOffOutlinedIcon from "@mui/icons-material/VolumeOffOutlined";
 import WeekendOutlinedIcon from "@mui/icons-material/WeekendOutlined";
 import CloseIcon from "@mui/icons-material/Close";
 import CheckIcon from "@mui/icons-material/Check";
+import ChevronLeft from "@mui/icons-material/ChevronLeftRounded";
+import ChevronRight from "@mui/icons-material/ChevronRightRounded";
 
 import api from "./api";
 import VisitorCard from "./gameItem.jsx";
+import { browseLine, titleOf } from "./assistantGame.js";
 import { onLive } from "./live.js";
 import { byTask, watchRuns } from "./liveRuns.js";
 import { isAgentKind } from "./autostart.js";
-import { BORDER, DIM, FAINT, INK, PANEL } from "./theme.jsx";
+import { BORDER, DIM, FAINT, INK, LIFT, LIFT_EDGE, PANEL } from "./theme.jsx";
 import { studioSeats, studioTaskWaits } from "./studioModel.js";
 import { MOVES, ROUND, THINGS, call, count, freshRun, leave, letWait, lineOf, loadScore, nextRound, nextThing, roundOver, roundSays, withHeld, saveScore, scoreNow, shareText, thingsAt, visitorsOf, whoOf } from "./assistantGame.js";
 import { firstName, personName } from "./personName.js";
@@ -68,6 +71,35 @@ export default function AssistantGame({ onOpenTask, onExit, onNavigate, active =
   const listed = useMemo(() => lineOf(visitorsOf(items || []), run), [items, run]), line = withHeld(listed, held.current, begun.current), front = line[0] || null;
   if (!stamp && held.current?.key !== front?.key) hold(front);
   const visitor = held.current, over = !stamp && roundOver(run, line.length);
+  const [cursor, setCursor] = useState(null);
+  const [locked, setLocked] = useState(false);
+  const browsing = active && !stamp && !over && !office && !locked && line.length > 1;
+  const selected = browsing ? line.findIndex((v) => v.key === cursor) : -1;
+  const target = selected > 0 ? line[selected] : null;
+  useEffect(() => { setCursor(null); }, [visitor?.key, browsing]);
+  const pick = (key) => {
+    if (!browsing || !key) return;
+    setCursor(null);
+    if (key === visitor?.key) return;
+    hold(null); setNote(""); setRun((r) => call(r, key));
+  };
+  const step = (direction) => setCursor((key) => browseLine(line, key, direction));
+  useEffect(() => {
+    if (!browsing) return undefined;
+    const navigate = (e) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat ||
+          e.target?.closest?.("input, textarea, select, [contenteditable], [role=menu], [role=dialog], [role=presentation], [role=slider]")) return;
+      const key = e.key.toLowerCase();
+      if (["arrowleft", "arrowup", "a"].includes(key)) step(-1);
+      else if (["arrowright", "arrowdown", "d"].includes(key)) step(1);
+      else if (target && (key === "e" || (key === "enter" && !e.target?.closest?.("button,a,[role=button]")))) pick(target.key);
+      else if (cursor && key === "escape") setCursor(null);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", navigate);
+    return () => window.removeEventListener("keydown", navigate);
+  });
   useEffect(() => { if (front && run.at !== front.key && !over) setRun((r) => (r.at === front.key ? r : call(r, front.key))); }, [front, run.at, over]);
 
   const people = useMemo(() => (over ? line.map(figureOf) : (stamp ? line.filter((v) => v.key !== stamp.key) : line).map(figureOf)), [line, stamp, over]);
@@ -96,10 +128,22 @@ export default function AssistantGame({ onOpenTask, onExit, onNavigate, active =
       background: "radial-gradient(ellipse at 34% 46%, var(--tq-panel, #fffdfb) 0%, var(--tq-canvas, #f6f4f1) 46%, var(--tq-inset, #e9e3d8) 115%)" }}>
       <Box sx={wide ? { position: "absolute", inset: 0 } : { position: "relative", mt: "52px", height: office3D ? 226 : 12, flexShrink: 0 }}>
         <React.Suspense fallback={null}>
-          {items && office3D && <GameScene people={people} seats={seats} things={things} act={act} dark={dark} active={active} right={wide ? Math.min(560, 0.43 * window.innerWidth) + 20 : 0} onPick={(key) => { if (!stamp && !over) { hold(null); setNote(""); setRun((r) => call(r, key)); } }} />}
+          {items && office3D && <GameScene people={people} selected={target?.key} seats={seats} things={things} act={act} dark={dark} active={active} right={wide ? Math.min(560, 0.43 * window.innerWidth) + 20 : 0} onPick={pick} />}
         </React.Suspense>
       </Box>
 
+      {browsing && <Box data-tq-line-controls="" sx={{ display: "flex", alignItems: "center", gap: 0.75, p: 0.75, zIndex: 3,
+        bgcolor: PANEL, border: `1px solid ${LIFT_EDGE}`, borderRadius: 2, boxShadow: LIFT,
+        ...(wide ? { position: "absolute", bottom: 16, left: 18, width: office3D ? "min(450px, 48%)" : "min(450px, 85%)" } : { mx: 1.25, mb: 1 }) }}>
+        <IconButton size="small" aria-label="Previous visitor" onClick={() => step(-1)}><ChevronLeft fontSize="small" /></IconButton>
+        <IconButton size="small" aria-label="Next visitor" onClick={() => step(1)}><ChevronRight fontSize="small" /></IconButton>
+        <Box aria-live="polite" sx={{ minWidth: 0, flex: 1 }}>
+          <Typography noWrap sx={{ fontSize: 13, fontWeight: 600, color: INK }}>{target ? `${selected + 1}/${line.length} · ${figureOf(target).who}` : "Choose a visitor"}</Typography>
+          <Typography noWrap sx={{ fontSize: 12, color: DIM }}>{target ? titleOf(target) || "Waiting in line" : "Arrow keys to browse · E to call"}</Typography>
+        </Box>
+        {target && <Button size="small" variant="contained" disableElevation onClick={() => pick(target.key)}>Call to desk</Button>}
+        {target && <IconButton size="small" aria-label="Cancel selection" title="Cancel selection (Esc)" onClick={() => setCursor(null)}><CloseIcon fontSize="small" /></IconButton>}
+      </Box>}
       <Box sx={{ position: "absolute", top: wide ? 18 : 12, left: wide ? 22 : 16, zIndex: 2, pointerEvents: "none" }} aria-live="polite">
         {items && <><Typography sx={{ fontSize: wide ? 26 : 21, lineHeight: 1.1, fontWeight: 600, color: INK }}>{line.length ? `${line.length} in line` : "Nobody in line"}</Typography>
           <Box sx={{ display: "flex", gap: "5px", mt: 1.1 }} role="img" aria-label={`${done} of ${ROUND} this round`}>{Array.from({ length: ROUND }, (_, n) => (
@@ -111,14 +155,14 @@ export default function AssistantGame({ onOpenTask, onExit, onNavigate, active =
         <Tooltip title="Back to chat"><IconButton size="small" sx={icon} aria-label="Back to chat" onClick={onExit}><CloseIcon sx={{ fontSize: 20 }} /></IconButton></Tooltip>
       </Box>
 
-      <Box sx={wide ? { position: "absolute", zIndex: 2, right: 20, top: 58, bottom: 24, width: cardW, ...(office3D ? {} : { left: 0, right: 0, mx: "auto", width: "min(640px, 90%)" }), display: "flex", flexDirection: "column", justifyContent: "center", gap: 1.25, pointerEvents: "none", "& > *": { pointerEvents: "auto" } }
+      <Box inert={target ? "" : undefined} sx={wide ? { position: "absolute", zIndex: 2, right: 20, top: 58, bottom: 24, width: cardW, ...(office3D ? {} : { left: 0, right: 0, bottom: browsing ? 90 : 24, mx: "auto", width: "min(640px, 90%)" }), display: "flex", flexDirection: "column", justifyContent: "center", gap: 1.25, pointerEvents: "none", "& > *": { pointerEvents: "auto" } }
         : { position: "relative", zIndex: 2, p: 1.25, pt: 0, display: "flex", flexDirection: "column", gap: 1.25 }}>
         {note && !over && <Typography role="status" sx={{ ...rise, alignSelf: "flex-start", fontSize: 13, color: DIM, px: 0.5 }}>{note}</Typography>}
         {!items ? (failed ? <Sheet><Box sx={{ p: 3 }}><Typography sx={{ fontSize: 15, color: INK }}>The line could not be read.</Typography><Button sx={{ mt: 1.5 }} variant="contained" disableElevation onClick={readPile}>{btn("try_again")}</Button></Box></Sheet> : <CircularProgress size={22} sx={{ alignSelf: "center" }} />)
           : over ? <RoundOver run={run} today={today} earned={office3D ? earned : null} coming={office3D ? coming : null} left={line.length} copied={copied} onCopy={copy} onNext={() => { setNote(""); setRun((r) => nextRound(r)); }} onExit={onExit} />
           // ...whoever is next has their card laid out behind the one you are on, out of sight: they step up with everything on it, never a card that grows
           : visitor ? [visitor, line.find((v) => v.key !== visitor.key)].filter(Boolean).map((v, n) => <Sheet key={v.key} asleep={n > 0} going={!n && !!stamp} onBegin={n ? undefined : () => { begun.current = true; }}>
-            <VisitorCard asleep={n > 0 || !active} onBegin={() => { begun.current = true; }} visitor={v} next={next} waiting={line.length - 1} pile={stillHere} onLeave={dealt} onWait={wait} onOpenTask={onOpenTask} onNavigate={onNavigate} />
+            <VisitorCard asleep={n > 0 || !active || !!target || !!stamp || !!office} onLock={n ? undefined : setLocked} onBegin={() => { begun.current = true; }} visitor={v} next={next} waiting={line.length - 1} pile={stillHere} onLeave={dealt} onWait={wait} onOpenTask={onOpenTask} onNavigate={onNavigate} />
             {!n && stamp?.word && <Stamp word={stamp.word} />}</Sheet>)
           : <Sheet><Box sx={{ p: 3.5 }}>
             <Typography component="h2" sx={{ fontSize: 22, fontWeight: 600, color: INK }}>Nobody is waiting on you.</Typography>

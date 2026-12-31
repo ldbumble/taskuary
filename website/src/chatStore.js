@@ -99,6 +99,8 @@ const keep = (cur, d) => {
 // ...a chat that has drawn never draws empty: an answer with nothing in it says nothing newer of rows he has read
 export const put = (tid, d, asked = Date.now(), delta) => {
   const id = idOf(tid), cur = HELD.get(id);
+  // ...the very list held, answered again: nothing to put, and the copy is the newest word as of now
+  if (cur && d?.n && d.n[0] === cur.n[0] && d.n[1] === cur.n[1]) ASKED.set(id, Math.max(asked, ASKED.get(id) || 0));
   if (!id || !Array.isArray(d?.items) || !d.n || (cur && !newer(d.n, cur.n)) || d.n[1] < (FLOOR.get(id) || 0) || (!d.items.length && cur?.items?.length)) return false;
   ASKED.set(id, Math.max(asked, ASKED.get(id) || 0));
   set(id, caughtUp(id, keep(cur, d), delta));

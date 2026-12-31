@@ -282,6 +282,12 @@ def is_question(q: dict) -> bool:
 def asks_words(store, tid: int, target: str) -> bool:
     "Is the asking `target` a question - his questions card, or one its agent put to him?"
     return str(target).startswith('rv') or any(is_question(_public_request(e)) for e in asked_as(store, tid, target) if ask_id(e) == target)
+def asked_whole(store, tid: int, target: str) -> list:
+    "Every question the asking `target` puts to him, as he reads them, with its choices: one answer of his settles them all."
+    said = lambda q, cs: f"{q or ''} ({' / '.join(map(str, cs))})" if cs else str(q or '')
+    from .proposals import _draft, asks_of
+    if str(target).startswith("rv"): return [] if not (r := store.get_review(int(target[2:]))) else [said(q['question'], q['choices']) for q in asks_of(_draft(r))]
+    return [said(q['text'], q['choices']) for e in asked_as(store, tid, target) for q in [_public_request(e)]]
 def takes_line(store, tid: int, target: str) -> bool:
     """Is the asking `target` answered by his next line (general.take_line) - his questions card, or words an agent that takes prompts asked and waits
     for as its next one - rather than by the worker's own answer: a permission, a sign-in, or anything a terminal's screen stands on?"""

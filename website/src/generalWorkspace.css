@@ -103,7 +103,6 @@
 /* ...one height at work and done (the owner, 2026-11-23: rows that move as commands end): a row's end never nudges the chat under it */
 .tq-aui-step summary { min-height: 26px; }
 .tq-aui-tool-complete summary em { display: none; }
-.tq-aui-tool-running summary em { color: var(--tq-warning, #8a6d1f); white-space: nowrap; }
 .tq-aui-thinking { display: flex; align-items: center; gap: 5px; }
 /* THE DOTS OVER THE CHAT'S FOOT, JUST ABOVE THE BOX (GeneralWorkspace DotsSlot): a host of no height, the dots standing over it - they take no
    room, so nothing in the chat moves as they come and go. Their strip is kept under the scroller, always, so they never cover a line */
@@ -140,6 +139,8 @@
 /* ...and it waits a moment: an answer that comes at once is not announced first, and his line lands before a word is said (2026-12-25) */
 .tq-aui-viewport [data-tq-pending-reply] { animation: tqPendingIn .35s ease-out .9s both; }
 @keyframes tqPendingIn { from { opacity: 0; } to { opacity: 1; } }
+/* ...under step rows its star stands in their marks' column */
+.tq-aui-thinking .tq-pending-reply[data-tq-after-steps] { margin-left: 15px; }
 .tq-aui-thinking .tq-pending-reply { display: inline-flex; align-items: center; gap: 7px; color: var(--tq-link, #55697a); }
 @media (prefers-reduced-motion: no-preference) {
   .tq-pending-reply svg { animation: tqSpark 1.8s ease-in-out infinite; }
@@ -263,14 +264,15 @@
 .tq-aui-chat .tq-aui-footer { padding-bottom: 7px; border-top: 0; }
 .tq-aui-chat [data-tq-review-reason], [data-tq-no-agent-chat] [data-tq-review-reason] { display: none !important; }
 /* a failed step opened: why first, in plain words; the raw tool output folded under it (AgentStepRows, 2026-11-05) */
-.tq-aui-step-why { font-size: 12.5px; color: var(--tq-secondary, #5f5a50); padding: 4px 0 2px 16px; overflow-wrap: anywhere; }
-.tq-aui-step-raw > summary { font-size: 11.5px; color: var(--tq-muted, #6e685f); cursor: pointer; padding-left: 16px; }
+.tq-aui-step-why { font-size: 12.5px; color: var(--tq-secondary, #5f5a50); padding: 4px 0 2px 36px; overflow-wrap: anywhere; }
+.tq-aui-step-raw > summary { font-size: 11.5px; color: var(--tq-muted, #6e685f); cursor: pointer; padding-left: 36px; }
 
 /* a chat task's quiet lines (the owner, 2026-11-06): no AI over the box, and how a closed task closed at the stream's foot */
 .tq-aui-noai { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 0 4px 4px; color: var(--tq-muted, #6e685f); font-size: 12px; }
 .tq-aui-closed { margin: 10px 16px 4px; color: var(--tq-success, #6f8a6e); font-size: 12.5px; }
 /* an owner's press on the task (Remind me, Change, a hand-off): an event in the stream, never a bubble that reads as typed */
 .tq-aui-press > * { grid-column: 1 / -1; }
+.tq-aui-checks-more { display: flex; flex-direction: column; margin-top: 2px; }
 .tq-aui-press-line { margin: 2px 16px 10px; color: var(--tq-muted, #6e685f); font-size: 12px; }
 /* ...the turn a press let go on drawn under the same head (chatStream.continues) */
 .tq-aui-chat .tq-aui-agent-more { margin-top: -8px; }

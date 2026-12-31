@@ -22,14 +22,6 @@ export function pressSaid(verb, x = {}, on = last) {
   if (word) set({ ...(same ? on : { id: String(verb), of: "", at: "" }), word });
 }
 export const pressOver = () => { if (now) set(null); };
-// ...AND THE MOVE THAT CLOSED A TASK STAYS ITS RESULT while this page is open (the owner, 2026-11-24: "Done" stood a beat, then the closed task's row
-// drew without it): by task, so the task opened again - unfolded, Back onto it - still says what closed it beside Reopen (taskMoves closedWith).
-// closedBy(tid, verb) at the press ("" forgets it: Reopen, a close that failed); closedResult(tid, closed) as the row draws - once the task has
-// been seen closed, seen open again (reopened by anyone) it is forgotten, so a later close by somebody else never wears his word
-const closes = new Map();
-export const closedBy = (tid, verb) => { if (verb) closes.set(Number(tid), { verb, seen: false }); else closes.delete(Number(tid)); };
-export const closedResult = (tid, closed) => { const e = closes.get(Number(tid)); if (!e) return "";
-  if (closed) { e.seen = true; return e.verb; } if (e.seen) closes.delete(Number(tid)); return ""; };
 export const pressNow = () => now;
 const current = () => now;
 export const resultOf = (r, v) => (r && v && r.id === String(v.id) && r.of === (v.of || "") && r.at === (v.at || "") ? r.word : "");

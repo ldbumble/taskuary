@@ -41,6 +41,52 @@ def sources(store, tid, connector_id=None):
     return out
 
 
+def transcripts(store, tid, transcript, connector_id=None, since='', until='', subject='', offset=0, **extra):
+    """Resolve a selection against the current task's permitted calendar on every read. No imports or sync changes."""
+    from hashlib import sha256
+    from . import channels, meetings, workstreams
+    if any(extra.values()): return 'For transcripts use dates, subject, connector_id and offset only.'
+    now = datetime.now()
+    try:
+        end = datetime.fromisoformat(until + 'T00:00:00') + timedelta(days=1) if until else now + timedelta(seconds=1)
+        start = datetime.fromisoformat(since + 'T00:00:00') if since else end - timedelta(days=7)
+    except (ValueError, OverflowError):
+        return 'Use YYYY-MM-DD dates.'
+    if not timedelta(0) < end - start <= timedelta(days=31) or offset < 0:
+        return 'Use an inclusive range of at most 31 days and a nonnegative offset.'
+    cards = {}
+    for (cid, sid, kind, _), card in sources(store, tid, connector_id).items():
+        if kind == 'teams' and meetings.on(card):
+            cards.setdefault(cid, set()).add(sid)
+    if not cards:
+        return "Check Teams > Inbound > Finished meetings, the tool role and this task's access to the Teams source."
+    lines = []
+    for cid, ids in cards.items():
+        card = store.get_connector(cid, with_secret=True)
+        if not card or not meetings.on(card): continue
+        cfg, _, borrowed = channels.graph_creds(store, card)
+        if borrowed and not workstreams.wall(store, tid)(cfg['_cid']): continue
+        try:
+            rows = meetings.found_teams(store, card, start, end, source_ids=ids)
+            for m in sorted(rows, key=lambda r: r['start'], reverse=True):
+                if not start <= m['end'] < end or m['end'] > now or subject.casefold() not in m['title'].casefold(): continue
+                key = sha256(f"{cid}|{m['base']}|{m['id']}|{m['start']}".encode()).hexdigest()[:20]
+                if transcript == 'list':
+                    lines.append(f"{m['start']:%Y-%m-%d %H:%M} connector_id={cid} transcript={key} {m['title']}")
+                elif transcript == key:
+                    result = meetings.words_teams(store, card, m)
+                    body = '\n'.join(text for _, text in result.get('files', []))
+                    if not body: return result.get('why') or 'No transcript available.'
+                    stop = offset + 10000
+                    more = f'Continue with offset={stop} and the same filters.' if stop < len(body) else 'End of transcript.'
+                    return body[offset:stop] + '\n' + more
+        except meetings.NotTheirs as e:
+            return str(e)
+        except RuntimeError as e:
+            lines.append(f'Teams connector {cid}: {e}')
+    return '\n'.join(lines) or 'No matching completed Teams meeting. Check dates, connector and meeting ID.'
+
+
 def _graph(token, url, params):
     from .channels import GRAPH
     if not url.startswith(GRAPH + '/'): raise ValueError('Unexpected Graph page')

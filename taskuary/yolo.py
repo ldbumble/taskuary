@@ -93,6 +93,8 @@ def review_tool(p):
     from . import connectorcatalog, proposals, reports, scopes, presspolicy
     t = str(p.get('type') or '').strip().lower()
     if not t or t in ('mcp', 'zoho_invoice_send', 'textline_write', 'shopify_write', 'make_write') or t in proposals.POSTS: return True
+    from . import apiwrites
+    if apiwrites.unlisted(p): return True          # ...a call no row lists: nobody has said whom it reaches
     if t == 'square_write' and str(p.get('path') or '').split('?')[0].endswith('/publish'): return True
     if t == 'gohighlevel_write' and str(p.get('path') or '').endswith('/status'): return (p.get('body') or {}).get('status') != 'draft'     # ...a workflow that goes live mails and texts people
     kind = scopes.kind_of(t, p)

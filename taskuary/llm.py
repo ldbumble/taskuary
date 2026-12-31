@@ -643,7 +643,11 @@ def make_cli_llm(store, agent_name: str, model: str = None, cwd: str = None, tra
             if resume and resume != store.get_setting(f'stranger_sid:{task_id}'): resume = None
     # EVERY RUN WITH HANDS GOES OVER ACP, whatever a saved profile says (a stranger's auto only where its adapter carries the reviewer, above);
     # a run with every tool off has nothing to permit
-    prof['acp_ok'] = not no_hands and prof.get('acp_ok', True)
+    # ...but THE ASSISTANT'S OWN CONVERSATION ON CODEX (`keep`, no hands) is held open there too, `bare` (the owner, 2026-12-30: "build in way that we
+    # could use live voice to talk to it. that's how fast it should be"): `codex exec` started a process for every answer and said nothing till it was
+    # whole. Its floor is the one it has there - Codex's read-only sandbox, no network - held to it for as long as it is open, and every ask refused
+    prof['bare'] = bool(no_hands and keep and not chat and not stranger_mode and hub_agents.cli_of(prof, agent_name) == 'codex')
+    prof['acp_ok'] = prof['bare'] or not no_hands and prof.get('acp_ok', True)
     # AN AGENT'S CHAT ON A CLI WHOSE READS NO COMMAND LINE CAN KEEP (clis.confines - codex: even its read-only sandbox reads the whole disk,
     # and its only way to act alone is the bypass) works on the held road, its look and its hands alike (the owner, 2026-11-16: Codex quick
     # work listed his Documents folder without asking): over ACP every read outside the task asks and every gated act holds (gate), and
@@ -1034,7 +1038,11 @@ def _build_llm(store, pick=None, model=None, trace=None, cancel=None, resume=Non
                 elif tier and not chosen_model and want_m: config = {k: v for k, v in config.items() if k != tier}
                 # ...and the light gear THINKS LITTLE where its box names no effort: a gateway's quick model, thinking as it would, took up to 169 s
                 # to sort one mail (the owner, 2026-11-20: "it can't be 169 seconds, that's broken")
-                if gear == 'light' and not chosen_model and str(config.get('light_model') or '').strip() and full['Type'] in EFFORT_TAKERS                         and not split_effort(config[box])[1]: config = {**config, box: f"{config[box]}@low"}
+                # ...a HIPAA AI card's too with no quick model it still lists: the name its card kept was gone from the gateway, so its own model sorted
+                # each mail thinking as it would - 2,200 tokens written for 900, one mail in six cut and paid for again (measured 2026-12-30)
+                quick = str(config.get('light_model') or '').strip() or full['Type'] == 'hipaa_ai'
+                if gear == 'light' and not chosen_model and quick and full['Type'] in EFFORT_TAKERS and not split_effort(config.get(box))[1]:
+                    config = {**config, box: f"{config.get(box) or named(config, full['Type'])}@low"}
                 if chosen_model: config = {**config, 'model': chosen_model}
                 return _Cooling(store, candidate, make_llm(full['Type'], config, full.get('Secret')))
         return None
@@ -1853,7 +1861,7 @@ def make_llm(t, cfg: dict, key: str):
             # try the default again, and respect an explicitly chosen reasoning level.
             adapt = model == 'hipaa-ai' and feature in _ADAPT_AFTER_CUT and not effort and ek not in _NO_EFFORT
             adapted = adapt and thinking_key in _THINKS and _LOW_UNTIL.get(thinking_key, 0) > time.monotonic()
-            tracking['gateway'] = aiusage.gateway_headers(headers, adapted=adapted)
+            tracking['gateway'] = aiusage.gateway_headers(headers, adapted=adapted, version=cfg.get('gateway_health', True) is True)
             if model in ('hipaa-ai', 'gemini-4-hydrogen'):
                 max_tokens = max(max_tokens, _REASONING_ROOM.get(feature, 0))
 

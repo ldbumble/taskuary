@@ -134,7 +134,7 @@ def _minted(t: str, cfg: dict, key: str, base: str) -> dict:
     def mint():
         r = requests.post(url, timeout=TIMEOUT, allow_redirects=False, headers={'Accept': 'application/json', **fill(s.get('headers') or {}, f)},
                           auth=tuple(user.split(':', 1)) if user else None, **({'json': body} if s.get('style') == 'json' else {'data': body}))
-        if r.status_code >= 300: raise RuntimeError(f"{table()[t]['title']} refused the sign-in ({r.status_code}) - check what is on the card: {r.text[:200]}")
+        if r.status_code >= 300: raise no(r, f"{table()[t]['title']} refused the sign-in ({r.status_code}) - check what is on the card: {r.text[:200]}")
         j = r.json()
         tok = _dig(j, s.get('take') or 'access_token')
         if not tok: raise RuntimeError(f"{table()[t]['title']} signed in but handed back no token")
@@ -243,7 +243,7 @@ def _post_token(t, url, **kw) -> dict:
     if not url.startswith('https://'): raise RuntimeError(f"{table()[t]['title']}: the token URL must be https://")
     r = requests.post(url, timeout=TIMEOUT, allow_redirects=False, headers={'Accept': 'application/json'}, **{k: v for k, v in kw.items() if v is not None})
     if r.status_code >= 300:
-        raise RuntimeError(f"{table()[t]['title']} refused the sign-in ({r.status_code}) - check what is on the card: {r.text[:200]}")
+        raise no(r, f"{table()[t]['title']} refused the sign-in ({r.status_code}) - check what is on the card: {r.text[:200]}")
     return r.json()
 
 
@@ -330,7 +330,7 @@ def call(t: str, cfg: dict, key: str, path: str, params: dict | None = None, bod
     else: body = None
     if t == 'gohighlevel':
         location = _names('{location_id}', f)
-        if bare == '/workflows': h['Version'] = 'v4'
+        if bare == '/workflows': h['Version'] = '2021-07-28'
         query = parse_qsl(urlsplit(path).query, keep_blank_values=True)
         if post:
             if not isinstance(body, dict): raise NotARead('GoHighLevel contact search needs a JSON object')
@@ -352,6 +352,13 @@ def call(t: str, cfg: dict, key: str, path: str, params: dict | None = None, bod
     if s.get('local_tls') and urlsplit(url).hostname in ('localhost', '127.0.0.1', '::1'): kw['verify'] = False
     r = (sent(s, requests.post, url, **({'data': body} if s.get('body_as') == 'form' else {'json': body}), **kw) if post
          else sent(s, requests.get, url, **kw))
+    # Only a missing list route merits a version retry. Never replay writes or mask access errors.
+    if t == 'gohighlevel' and not post and bare == '/workflows' and r.status_code == 404:
+        kw['headers'] = {**kw['headers'], 'Version': 'v4'}
+        r = sent(s, requests.get, url, **kw)
+        if r.status_code == 404:
+            raise no(r, 'GoHighLevel GET /workflows returned 404 on 2021-07-28 and v4. Check the location and '
+                        'workflows.readonly scope. This does not establish whether workflow creation is supported.')
     if raw and r.status_code in (301, 302, 303, 307, 308) and str(r.headers.get('Location') or '').startswith('https://'):
         r = sent(s, requests.get, r.headers['Location'], timeout=TIMEOUT * 4, allow_redirects=False)
     if r.status_code >= 300 or refused(s, r): raise answered(s, a, r)      # ...a vendor that says no with a 200 too
@@ -375,6 +382,12 @@ def refused(s: dict, r) -> bool:
     return r.status_code in (401, 403) or bool(s.get('refused_when') and s['refused_when'] in (r.text or '')[:500])
 
 
+def no(r, words: str) -> RuntimeError:
+    "A vendor's no in `words`, its code kept beside them (`status`), so nothing has to read it out of them."
+    e = RuntimeError(words); e.status = r.status_code
+    return e
+
+
 def answered(s: dict, a: str, r, need: str = '') -> RuntimeError:
     "A vendor's no, in one shape for reads and writes: its code and words - and where it refused the key, what it needs and where to fix it."
     why = ''
@@ -383,7 +396,7 @@ def answered(s: dict, a: str, r, need: str = '') -> RuntimeError:
         fix = (f"sign in again on {SIGN_INS[a]}" if a in SIGN_INS and a != 'oauth' and not s.get('key') else f"sign in again on the {s['title']} card"
                if a == 'oauth' else f"put a working {s.get('key') or 'key'} on the {s['title']} card" + (f" ({s['key_page']})" if s.get('key_page') else ''))
         why = f" - the key was refused{'; it needs ' + need if need else ''} - {fix}"
-    return RuntimeError(f"{s['title']} answered {r.status_code}{why}: {(r.text or '')[:200]}")
+    return no(r, f"{s['title']} answered {r.status_code}{why}: {(r.text or '')[:200]}")
 
 
 def feed(xml: str) -> list:

@@ -514,7 +514,7 @@ def email_from_soul(soul: str):
 # from its template. AGENT.md and CODING.md left it when no agent read them any more (2026-11-23): a copy on disk stays, unshown and unread.
 # AGENTS.md ('agents', selfclose.guidance) is the one every agent reads - seeded on an install that had none, like the rest. ADVISOR.md
 # ('advisor', lookout.goals) is what the Advisor looks out for, read by its look and its twice-a-day post (the owner, 2026-11-24).
-OWNER_DOCS = ('soul', 'agents', 'job', 'digest', 'triage', 'style', 'counsel', 'advisor')     # LEARNED.md is written from the memory (memory.render), never a template
+OWNER_DOCS = ('soul', 'agents', 'job', 'digest', 'triage', 'style', 'counsel', 'advisor', 'agentsmeta')     # LEARNED.md is written from the memory (memory.render), never a template
 UNREAD_DOCS = ('agent', 'coding', 'learned-before-r10')          # ...and an old install's copies of them are never listed, searched or shown (doc_names)
 
 def _squash(s) -> str: return ' '.join(str(s or '').split())   # whitespace folded; _fold above is search's case-fold
@@ -1468,7 +1468,7 @@ _ROLES = {'outlook': 'trigger', 'teams': 'trigger', 'slack': 'trigger', 'telegra
           **dict.fromkeys(MEETING_CARDS, ''),           # ...a card that only brings meetings in brings nothing until he switches it on
           **dict.fromkeys(('github', 'openai_image', 'azure_openai_image', 'xai_image', 'image_server', 'gemini_image', 'stability_image',
                            'openrouter_image', 'replicate_image', 'runway_image', 'kling', 'gemini_stt', 'groq_stt', 'openai_stt', 'deepgram',
-                           'elevenlabs_stt', 'stt_server', 'local_whisper', 'assemblyai', 'speechmatics', 'gladia', 'azure_speech',
+                           'elevenlabs_stt', 'stt_server', 'tinyasr', 'local_whisper', 'assemblyai', 'speechmatics', 'gladia', 'azure_speech',
                            'amazon_transcribe'), '')}
 def default_roles(t) -> str: return ','.join(filter(None, (_ROLES.get(t, ''), 'tool')))
 DEFAULT_ROLES = {t: default_roles(t) for t in _ROLES}
@@ -2198,7 +2198,7 @@ class SQLiteStore:
                          ('brave_search', 'Brave Search'), ('serpapi', 'SerpApi'),
                          ('serper', 'Serper'), ('scrapingbee', 'ScrapingBee'), ('apify', 'Apify'),
                          ('gemini_stt', 'Google Gemini transcription'), ('groq_stt', 'Groq (Whisper)'), ('openai_stt', 'OpenAI transcription'), ('deepgram', 'Deepgram'),
-                         ('elevenlabs_stt', 'ElevenLabs Scribe'), ('stt_server', 'Any Whisper server'), ('local_whisper', 'Local Whisper'),
+                         ('elevenlabs_stt', 'ElevenLabs Scribe'), ('stt_server', 'Any Whisper server'), ('tinyasr', 'TinyASR'), ('local_whisper', 'Local Whisper'),
                          ('assemblyai', 'AssemblyAI'), ('speechmatics', 'Speechmatics'), ('gladia', 'Gladia'), ('azure_speech', 'Azure AI Speech'), ('amazon_transcribe', 'Amazon Transcribe'),
                          # image models (images.py). Seeded like every other card: DEFAULT_ROLES
                          # says what a type IS, but the Connections page renders from ROWS, and a

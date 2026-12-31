@@ -40,6 +40,7 @@ NEWS = 'problems:news'                # {key: what ended, and when} - the text i
 THINKING = 'problems:thinking'        # {'at': when the brain went down} for as long as the outage lasts
 AWAY = 'problems:mail_away:'          # + connector id: {'at', 'seen'} while Microsoft has the owner signed out
 OPEN = 'problems:open'                # {key: the failure as last seen, 'from' its start, 'shown' once it rang} while it lasts
+NETWORK, BACK = 'network', 'back:network'      # several things out of reach at once are one line, and so is their end (_folded, _together)
 OWN_NEWS = ('signed_out', 'thinking', 'ask')  # the first two say their own end (watch_mail, thinking), and a question's end is its answer
 
 
@@ -118,6 +119,34 @@ def _who(store, mids) -> list:
     return list(names)
 
 
+def _names(ns) -> str:
+    ns = list(dict.fromkeys(n for n in ns if n))
+    return ns[0] if len(ns) == 1 else f"{', '.join(ns[:-1])} and {ns[-1]}" if len(ns) < 7 else f"{', '.join(ns[:5])} and {len(ns) - 5} more"
+
+
+def _folded(ring: list, failing: list) -> list:
+    """A CONNECTION FAILURE IS ONE LINE, NOT ONE PER SYSTEM (the owner, 2026-12-29: "for internet failures we got failure per system instead of
+    network error. only show item specific error or connection failure specific"). Each keeps its own episode, so none says it works again
+    while it does not; what the bell reads is one, naming all that cannot be reached. One alone may be that service: it stays its own."""
+    net = [p for p in failing if p.get('net')]
+    if len(net) < 2 or not any(p.get('net') for p in ring): return ring
+    first, brain = min(net, key=lambda p: p['from']), next((p for p in net if p['key'] == 'triage'), None)
+    one = {'key': NETWORK, 'title': f'Connection problem: {len(net)} things cannot be reached', 'since': first['from'], 'from': first['from'],
+           'detail': f"{_names(p.get('name') or p['title'] for p in net)}. It is most likely this computer's network. Each is tried again by itself."
+                     + (f" {brain['detail']}" if brain else ''), 'where': 'Connections', 'connector': None, 'fix': 'Open Connections'}
+    return [one] + [p for p in ring if not p.get('net')]
+
+
+def _recent(got: dict) -> dict: return {k: e for k, e in got.items() if (_expires(e.get('at')) or 0) > datetime.now().timestamp()}
+def _together(got: dict) -> dict:
+    "{the line's key: the ends it covers}: connections that were out of reach over the same time came back as one."
+    out, end = {}, None
+    for k, e in sorted(((k, e) for k, e in got.items() if e.get('kind') == 'recovered' and e.get('net')), key=lambda x: str(x[1].get('from') or '')):
+        if end is None or str(e.get('from') or '') > end: at = f'{BACK}:{k}'; out[at] = []; end = ''
+        out[at].append(k); end = max(end, str(e.get('to') or ''))
+    return {at: ks for at, ks in out.items() if len(ks) > 1}
+
+
 def _said(store, key, e) -> dict | None:
     """One news entry in words. Counted now rather than when it ended: mail that came back in is still
     being sorted at that moment, and "2 need you" is only true once it has been."""
@@ -148,7 +177,8 @@ def _said(store, key, e) -> dict | None:
     if kind == 'recovered':
         span = f"Failed {clock(e.get('from'))} to {clock(e.get('to'))}" if e.get('from') else f"Working again since {clock(e.get('to'))}"
         return {'title': e.get('back') or f"{e.get('title')} - working again", 'detail': f"{span}: {e.get('detail')}"[:400] if e.get('detail') else span,
-                'where': e.get('where'), 'connector': e.get('connector'), 'report': e.get('report'), 'fix': 'Show me'}
+                'where': e.get('where'), 'connector': e.get('connector'), 'report': e.get('report'),
+                'fix': 'Open the report' if e.get('report') else 'Open the card' if e.get('connector') else f"Open {e.get('where') or 'Connections'}"}
     if kind == 'held':
         mids = e.get('mids') or []
         n, names = len(mids), _who(store, mids)
@@ -168,9 +198,13 @@ def _expires(stamp):
 
 def news(store) -> list:
     """What ended on its own, said quietly: the bell's calm half. Shown for a day or until dismissed."""
-    now = datetime.now().timestamp()
+    now, got = datetime.now().timestamp(), _recent(_load(store.get_setting(NEWS)))
+    for at, ks in _together(got).items():
+        es = [got.pop(k) for k in ks]
+        got[at] = {'kind': 'recovered', 'back': 'The connection is back', 'from': min(e.get('from') or '' for e in es), 'to': max(e.get('to') or '' for e in es),
+                   'at': max(e.get('at') or '' for e in es), 'detail': f"{_names(e.get('name') for e in es)} can be reached again.", 'where': 'Connections'}
     out = []
-    for k, e in sorted(_load(store.get_setting(NEWS)).items(), key=lambda kv: str(kv[1].get('at') or '')):
+    for k, e in sorted(got.items(), key=lambda kv: str(kv[1].get('at') or '')):
         expires = _expires(e.get('at'))
         if expires <= now: continue
         said = _said(store, k, e)
@@ -189,7 +223,7 @@ def _episodes(store, failing: list) -> tuple:
         e = was.get(p['key']) or {'from': p.get('since') or now}
         p['from'] = e['from']
         shown = bool(p.pop('now', False) or e.get('shown') or not _fresh(e['from'], cut))
-        got[p['key']] = {**{k: p.get(k) for k in ('title', 'back', 'detail', 'where', 'connector', 'report', 'kind')}, 'from': e['from'], 'shown': shown}
+        got[p['key']] = {**{k: p.get(k) for k in ('title', 'back', 'detail', 'where', 'connector', 'report', 'kind', 'net', 'name') if k in p or k not in ('net', 'name')}, 'from': e['from'], 'shown': shown}
         if shown: ring.append(p)
     for k, e in was.items():
         if k in got or not e.get('shown') or e.get('kind') in OWN_NEWS or _off(store, e): continue
@@ -303,11 +337,15 @@ def dismiss(store, key: str, actor: str = 'owner') -> dict:
     if key in got:                                                           # news is read once and gone
         got.pop(key); store.set_setting(NEWS, json.dumps(got), actor)
         return {'ok': True, 'key': key, 'remaining': len(collect(store))}
+    if ks := _together(_recent(got)).get(key):
+        store.set_setting(NEWS, json.dumps({k: e for k, e in got.items() if k not in ks}), actor)
+        return {'ok': True, 'key': key, 'remaining': len(collect(store))}
     live = {p['key']: p for p in collect(store, all_of_them=True)}
-    p = live.get(key)
+    net = [p for p in live.values() if p.get('net')] if key == NETWORK else []
+    p = next(iter(_folded(net, net)), None) if len(net) > 1 else live.get(key)
     if not p: raise ValueError(f'nothing failing under {key!r} - it may have already cleared')
     keep = {k: v for k, v in _dismissed(store).items() if k in live}      # forget what has gone away
-    keep[key] = signature(p)
+    keep |= {x['key']: signature(x) for x in (p, *net)}                   # ...the line and all it covers: the last one left is not news either
     store.set_setting(DISMISSED, json.dumps(keep), actor)
     store.audit('problem', 0, 'dismissed', actor, detail={'key': key, 'title': p.get('title')})
     return {'ok': True, 'key': key, 'remaining': len(collect(store))}
@@ -316,6 +354,7 @@ def dismiss(store, key: str, actor: str = 'owner') -> dict:
 def collect(store, all_of_them: bool = False) -> list:
     out = []
     from .connectorcatalog import needs_model
+    from .failures import unreached
     from .llm import needs_model as named_only
     for c in store.list_connectors():
         # an AI card on with no model (saved before setup asked for one) runs nothing: said once, here, with where to pick it - since
@@ -348,6 +387,7 @@ def collect(store, all_of_them: bool = False) -> list:
         late = err.startswith(BEHIND)
         out.append({'key': f"connector:{c['ConnectorId']}", 'title': f"{c.get('Name') or c['Type']}: {'messages are behind' if late else 'the last poll failed'}",
                     'back': f"{c.get('Name') or c['Type']} is working again",
+                    'net': unreached(err, slow=True) and not restart, 'name': c.get('Name') or c['Type'],
                     'detail': card_error(c)[:400], 'since': c.get('LastErrorAt') or '', 'where': 'Connections', 'connector': str(c['ConnectorId']),
                     'fix': 'Open the card', **({'restart': True} if restart else {}), **({'now': True} if gave_up else {})})
     s = store.get_settings()
@@ -355,6 +395,7 @@ def collect(store, all_of_them: bool = False) -> list:
     if brain:
         pick = str(s.get('triage_ai') or '')
         out.append({'key': 'triage', 'title': brain['title'], 'detail': brain['detail'], 'since': brain['since'], 'error': brain['error'][:400],
+                    'net': unreached(brain['error'], slow=True), 'name': 'the AI that sorts your mail',
                     'now': True, 'where': 'Connections', 'connector': pick[10:] if pick.startswith('connector:') else None,
                     'fix': 'Check my setup', 'kind': 'thinking'})
     # ...and an AI card answered by ANOTHER model than the one asked for (brainroute.heard): its own episode, said at once - working, so
@@ -378,6 +419,7 @@ def collect(store, all_of_them: bool = False) -> list:
         from .timewords import plural
         newest = json.loads(failed[0].get('Body') or '{}').get('fail') or ''
         out.append({'key': 'ai_turns', 'title': f"The AI failed on {plural(len(failed), 'task')}", 'detail': str(newest)[:400],
+                    'net': unreached(newest), 'name': f"the AI on {plural(len(failed), 'task')}",
                     'since': datetime.fromtimestamp(float(failed[0].get('At') or 0)).strftime('%Y-%m-%d %H:%M:%S') if failed[0].get('At') else '',
                     'back': 'The AI is answering on your tasks again', 'now': True, 'where': 'Connections', 'fix': 'Open the task',
                     'task': failed[0]['TaskId']})
@@ -404,7 +446,7 @@ def collect(store, all_of_them: bool = False) -> list:
         if not (last.get('failed') or gone): continue
         out.append({'key': f"report:{src['SourceId']}", 'title': (f"Routine did not do its job: {name}" if last.get('type') == 'agent' else f"Report failed: {name}") if last.get('failed') else f"{name} ran without {', '.join(gone)}",
                     'detail': str(last.get('error') or last.get('subject') or '')[:400], 'since': last.get('at') or '', 'where': 'Reports',
-                    'back': f"{name} ran cleanly again",
+                    'back': f"{name} ran cleanly again", 'net': bool(last.get('failed')) and unreached(last.get('error')), 'name': f'the report {name}',
                     'connector': None, 'report': src['SourceId'], 'fix': 'Open the report', 'now': True})
     # ...and a report that ran but whose send or alert did not go (reports.send_failed)
     from .reports import SEND_FAILED
@@ -425,7 +467,7 @@ def collect(store, all_of_them: bool = False) -> list:
     ring, uniq = _episodes(store, uniq)
     if all_of_them: return uniq          # the troubleshooter and the facts see a retry still at work too
     now = datetime.now().timestamp()
-    uniq = [{**p, 'expires': end} for p in ring if (end := _expires(p['from'])) > now]
+    uniq = [{**p, 'expires': end} for p in _folded(ring, uniq) if (end := _expires(p['from'])) > now]
     # ...minus the ones the owner has read, and only while they are the SAME failure
     put_down = _dismissed(store)
     # ...and the bell he reads says each in his words (say.plain) - the troubleshooter and the facts above keep the raw text

@@ -23,10 +23,10 @@ import { askedAt, chatOf, hear, land, stream } from "./chatStore.js";
 import { AttachChip, fileChips, fileState, usePromptImages, useSendWhenUp } from "./promptImages.jsx";
 import { holdUnsent, putBack } from "./unsent.js";
 import { baseName } from "./agentSteps.js";
-import { AgentSteps, turnMore, whenSeen } from "./AgentStepRows.jsx";
+import { AgentSteps, NowLine, turnMore, useWaitClock, whenSeen } from "./AgentStepRows.jsx";
 import SwarmStrip from "./SwarmStrip.jsx";
 import HeldSteps from "./HeldSteps.jsx";
-import { agentPills, calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, atChatBottom, VIEW_PLACED, wheelLetsGo, foldHolds, followAt, anchorOf, anchorShift, endAt, footOf, openAt, openRow, leaveAt, lastRow, followsNew, comeForward, revealAt, signAt, PRESSED_FOR, turnParts, withCards, cardWaits, stillOwed, turnHeads, activityHeading, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, askedFirst, runsOf, saidOf, foldShown, folding, viewHomes, viewAt, runFold, paneRuns } from "./chatStream.js";
+import { agentPills, calmParts, chatSource, waitingShown, eventsOf, turnSteps, hasParts, isPastCard, standing, heldAtEnd, atChatBottom, VIEW_PLACED, wheelLetsGo, foldHolds, followAt, anchorOf, anchorShift, endAt, footOf, openAt, openRow, leaveAt, lastRow, followsNew, comeForward, revealAt, signAt, PRESSED_FOR, turnParts, withCards, cardWaits, stillOwed, turnHeads, activityHeading, nowDoing, withMine, waitingChips, workingLine, startPending, unborn, waitingOn, askTurn, askedFirst, runsOf, saidOf, foldShown, folding, viewHomes, viewAt, runFold, paneRuns } from "./chatStream.js";
 import { activityLabel } from "./agentSteps.js";
 import { detailFor, ownDetail, useOwnDetail } from "./chatDetail.js";
 import { useChatDefaults } from "./DetailSlider.jsx";
@@ -206,6 +206,15 @@ const Arrived = ({ mail, prev = null, tid = null, onChanged = null, row = null }
 // ...what came in as a row of the chat, drawn again only when it changed (Conversation)
 const ArrivalRow = /* @__PURE__ */ React.memo(({ x, prev, tid, onChanged }) => { const row = useLand(x.id, x.words || x.head);
   return <div className="tq-aui-message tq-aui-brief" data-tq-item={x.id}><Arrived mail={[x]} prev={prev} tid={tid} onChanged={onChanged} row={row} /></div>; });
+// GITHUB'S CHECKS ARE THE AGENT'S BUSINESS, NOT A MESSAGE TO HIM (the owner, 2026-12-29, of its bubble on his side: "yes it's on agent side"): each result one
+// quiet line on the agent's side, what failed under it. Known by the sentence Taskuary writes (ci._checks_said)
+const CHECKS = /^GitHub's checks (?:ended .+?|are in) on (.+?)(?:, where this commit already is)? \(commit \w+\): (none of the|failed)/;
+export const checksOf = (x) => { if (x.kind !== "arrival" || !/^GitHub's checks /.test(x.words || "")) return null; const out = [];
+  for (const l of x.words.split("\n")) { const m = l.match(CHECKS);
+    if (m) out.push({ line: `GitHub's checks ${m[2] === "failed" ? "failed" : "passed"} on ${m[1]}`, more: [] }); else if (!out.length) return null; else if (l.trim()) out.at(-1).more.push(l); }
+  return out; };
+const ChecksRow = ({ x, rows }) => <div className="tq-aui-message tq-aui-press" data-tq-item={x.id} data-tq-checks="">{rows.map((r, i) =>
+  <div key={i} className="tq-aui-press-line">{pressLine(r.line, x.at ? when(x.at) : "")}{!!r.more.length && <div className="tq-aui-checks-more"><ArrivedWords words={r.more.join("\n")} /></div>}</div>)}</div>;
 // HOW A LINE ON THE RIGHT LANDS, whoever it is from (landLine.js): the attributes its bubble wears for the moment it takes, once
 // ...`typed`: his own, floating up out of the box he typed it in (landLine.floatUp) - from the frame that first paints it, the chat at its end by then
 const useLand = (id, words, typed = false) => { const [land, setLand] = useState(() => landingOf(id, words)), at = useRef(null);
@@ -299,8 +308,8 @@ const Fold = ({ k, label, quiet = false, children }) => {
 };
 // ONE RULE FOR EVERY FOLD OF A TURN'S WORK: it is drawn round steps of work. One with none in it - only Taskuary's own notes, as a turn the app
 // started holds before its first step - read "Along the way ▸" over nothing he could see (the overnight walk, 2026-11-11): its notes stand open
-const WorkFold = ({ k, quiet = false, parts, draw }) => { const n = folding(parts);
-  return n ? <Fold k={k} quiet={quiet} label={activityHeading(parts)}>{parts.map((p, i) => draw(p, i, "everything"))}</Fold>
+const WorkFold = ({ k, quiet = false, parts, draw, below = false }) => { const n = folding(parts);
+  return n ? <Fold k={k} quiet={quiet} label={activityHeading(parts, below)}>{parts.map((p, i) => draw(p, i, "everything"))}</Fold>
     : <>{parts.filter((p) => p.type !== "said").map((p, i) => draw(p, i, "everything"))}</>; };
 // ...a card the agent raised, where it raised it: the nodes Conversation drew for it (CardsCtx, by its turn's id and the card's)
 // ...READ HERE, NEVER HANDED DOWN THROUGH ITS TURN (his live app, 2026-12-17: Next onto a long chat held the page 2-3 s - a card is drawn anew
@@ -308,7 +317,7 @@ const WorkFold = ({ k, quiet = false, parts, draw }) => { const n = folding(part
 export const CardsCtx = React.createContext(null);
 const CardPart = ({ p, turn }) => { const got = React.useContext(CardsCtx)?.get(turn)?.get(p.card.id); return got?.length ? <div data-tq-turn-cards="">{got}</div> : null; };
 // `stood`: the words this page has drawn, those it first drew the turn with among them - they stand whole, and only what comes after flows in (Words.jsx)
-const TurnWorkView = ({ data, now, k, stood = null }) => {
+const TurnWorkView = ({ data, now, k, stood = null, below = false }) => {
   const at = React.useContext(InTask);
   const outs = React.useContext(OutputsCtx), key = foldKey(k), level = levelOf(data?.level, React.useContext(LevelCtx)), chat = React.useContext(ChatCtx);
   const parts = calmParts(data?.parts || (data?.steps ? [{ type: "work", id: "p0", steps: data.steps }] : []), now, chat);
@@ -324,12 +333,12 @@ const TurnWorkView = ({ data, now, k, stood = null }) => {
     : p.type === "exchange" ? <ReviewExchange key={p.id} exchange={p.exchange} />
     : p.type === "files" ? <StepFiles key={p.id} p={p} />
     : lvl === "everything" ? <AgentSteps key={p.id} data={{ steps: p.steps }} />
-    : <WorkFold key={p.id} k={`${key}:${p.id}`} parts={[p]} draw={draw} />;
+    : <WorkFold key={p.id} k={`${key}:${p.id}`} parts={[p]} draw={draw} below={below} />;
   // ONE LAYOUT, AT WORK AND FILED (the owner, 2026-11-23: "the live layout IS the finished layout" - words stay where they were said): the level
   // decides from the turn's first row and never again. SUMMARY: what it said and showed where it said it, each run of work between them behind
   // its own quiet "n steps" line that climbs as it works (the owner, 2026-11-17) and opens on every step at a press - keyed by its first part,
   // so the turn's end moves nothing. STEPS and EVERYTHING: every row as it comes
-  if (level === "summary") return <>{runsOf(parts).map((r) => (r.fold ? <WorkFold key={r.id} k={`${key}:${r.id}`} quiet parts={r.parts} draw={draw} />
+  if (level === "summary") return <>{runsOf(parts).map((r) => (r.fold ? <WorkFold key={r.id} k={`${key}:${r.id}`} quiet parts={r.parts} draw={draw} below={below} />
     : r.parts.map((p, i) => draw(p, i, "everything"))))}</>;
   return <>{parts.map((p, i) => draw(p, i, level))}</>;
 };
@@ -413,10 +422,12 @@ export function useConversation(tid, on, busy = false) {
   // (taskDetail.openRead - put in the one copy as it landed) is drawn and not asked again; one still on its way is waited for, never asked beside
   useEffect(() => {
     let live = true;
-    if (openRead(tid, "conv")) return undefined;
+    // ...only one it can draw: a task read again kept the older chat beside it, which was neither drawn nor asked for - a spinner with nothing on its way
+    const inHand = () => openRead(tid, "conv") && paints(tid);
+    if (inHand()) return undefined;
     const ahead = on && aheadChat(tid);
     // ...what it brought is drawn as it lands, the newest word or not; only one that is not is read again
-    if (ahead) ahead.then(() => { if (!live) return; setList(paints(tid)); if (!openRead(tid, "conv")) load(); });
+    if (ahead) ahead.then(() => { if (!live) return; setList(paints(tid)); if (!inHand()) load(); });
     else load();
     return () => { live = false; };
   }, [load]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -474,11 +485,6 @@ const TurnTime = ({ t, secs }) => {
   return <span data-tq-ran="">{when(at)}{ran ? ` · ${ran}` : ""}</span>;
 };
 const NONE = new Set();
-const useWaitClock = (on) => {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { if (!on) return undefined; setNow(Date.now()); const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [on]);
-  return on ? now : 0;
-};
 // ...THE WORKING DOTS HANG UNDER THE TRANSCRIPT, never in a turn (Transient.jsx): the newest turn at work draws them there
 export { DotsSlot, WorkCtx, LevelCtx, ChatCtx };
 // `later`: a turn after the chat's first - its agent starting again is the work going on, never "waiting for the agent" (workingLine)
@@ -488,7 +494,7 @@ const Turn = /* @__PURE__ */ React.memo(({ t, more, ran = 0, going, name, pill =
   const live = t.state === "working" || t.state === "starting";
   // ...its cards among its steps, where it raised them (chatStream.withCards): every one the server served, no second opinion
   const marks = t.cards || [], mk = marks.map((c) => `${c.id}>${c.after}:${c.status}`).join("|");
-  const base = useMemo(() => turnParts(eventsOf(withCards(turnSteps(t), marks), live), { live }), [t.steps, t.fail, live, mk]);
+  const base = useMemo(() => turnParts(eventsOf(withCards(turnSteps(t), marks), live), { live, broke: ["stopped", "failed"].includes(t.state) }), [t.steps, t.fail, t.state, live, mk]);
   const key = t.answer || t.id, at = React.useContext(OutputsCtx), step = useMemo(() => ({ skip, turn: key }), [skip, key]);
   const copy = saidOf(t);
   // ...HIS SKILLS AS IT USED THEM (skillLinks.skillTurn): each one read links to it, and one its words name that it never opened says so
@@ -505,7 +511,7 @@ const Turn = /* @__PURE__ */ React.memo(({ t, more, ran = 0, going, name, pill =
   // ...naming what no row in sight says: its rows stand open at a level that lists them, inside the newest fold he opened, and on the dock's
   // trail (no WorkCtx) always. What it is writing is its own row, streamed into it - never said again on this line
   const lastFold = runsOf(drawn).findLast((r) => r.fold), level = levelOf(t.level, React.useContext(LevelCtx));
-  const folded = useFoldOpen(lastFold ? `${foldKey(t.id)}:${lastFold.id}` : ""), work = React.useContext(InTask), open = folded || !work || level !== "summary";
+  const folded = useFoldOpen(lastFold ? `${foldKey(t.id)}:${lastFold.id}` : ""), work = React.useContext(InTask), open = folded || !work || level === "everything";
   // ...the clock its working line says a call's wait by (chatStream.waited): ticking only while a call of this turn is at work
   const now = useWaitClock(live && parts.some((p) => p.type === "work" && p.steps?.some((st) => st.status === "running" && st.at)));
   // ...read on every render, live or not: read only while live, a turn that ended dropped two hooks and React warned of their order
@@ -516,11 +522,16 @@ const Turn = /* @__PURE__ */ React.memo(({ t, more, ran = 0, going, name, pill =
   if (quiet) return null;
   // ...NEVER UNDER A CARD THAT WAITS FOR HIM, and from his press on till the agent writes (the owner, 2026-12-22, on a slow AI: "it looks like
   // nothing happens after approval" - "Once you hit button show the same thinking"): hidden under any card, it stayed away until the next words
+  // ...what it is waiting on, where that stands in rows of its own: under three commands at work "Preparing a reply" was not so
+  const atWork = live ? parts.reduce((n, p) => n + (p.type === "work" ? p.steps.filter((st) => st.status === "running").length : 0), 0) : 0;
+  // ...and in a fold, what those are, on the one line under it
+  const atOnce = live && !open && !waitOn && pressed == null ? nowDoing(parts) : [];
   const waitsUnder = last?.type === "card" && stillOwed(last.card);
   const dots = live && newest && !!slot && !waitsUnder && <Transient slot={slot}><div className="tq-aui-thinking" role="status" aria-label="The agent is at work" data-tq-after-words={said ? beat : undefined}
     data-tq-working="" {...(t.state === "starting" ? { "data-tq-starting-line": "" } : {})}>{compacting
     ? <span className="tq-shimmer" data-tq-compacting="">Compacting…</span>
-    : doing ? <span className="tq-aui-working-line tq-shimmer" data-tq-working-line="" title={doing}>{doing}</span> : <PendingReply />}</div></Transient>;
+    : atOnce.length ? <NowLine items={atOnce} slow={slow} />
+    : doing ? <span className="tq-aui-working-line tq-shimmer" data-tq-working-line="" title={doing}>{doing}</span> : <PendingReply going={atWork} stepped={open && level === "everything" && ["work", "edit"].includes(last?.type)} />}</div></Transient>;
   // ...A TURN AT WORK WITH NOTHING TO SHOW YET IS ITS DOTS ALONE (the owner's chat, 2026-12-08: "Agent · working 7s", an empty band, then the
   // dots): its head is drawn with its first words, step or card - the chat grows at its foot then, nothing above it moves
   if (dots && unborn({ drawn, marks, ask, asked, t })) return <Unborn data-tq-item={t.id} data-tq-chat-line={key} data-tq-turn={t.state}>{dots}</Unborn>;
@@ -528,7 +539,7 @@ const Turn = /* @__PURE__ */ React.memo(({ t, more, ran = 0, going, name, pill =
     {!!copy && !live && <CopyCorner text={copy} label="Copy this answer" />}
     {!more && <div className="tq-aui-role">{pill ? <span className="tq-aui-pill" data-tq-agent-pill={pill.seat} title={pill.seat ? `Agent ${pill.seat}` : undefined}>{pill.text}</span> : name}{going ?? live ? <RunClock start={turnStart(going || t)} at={turnAt(t)} /> : <TurnTime t={t} secs={ran} />}</div>}
     <div className="tq-aui-agent-body">
-      <StepCtx.Provider value={step}><TurnWorkView data={{ parts: drawn, level: t.level }} now={live} k={t.id} stood={stood} /></StepCtx.Provider>
+      <StepCtx.Provider value={step}><TurnWorkView data={{ parts: drawn, level: t.level }} now={live} k={t.id} stood={stood} below={!!dots && !open} /></StepCtx.Provider>
       {/* THE NEWEST TURN THAT FAILED carries one button (the API walk, 2026-11-18: a provider's outage left "⚠ ... 429" and nothing
           to press) - each try that failed keeps its own dated line (general.say_failure); only the newest carries the button */}
       {t.state === "failed" && !!t.fail && <div className="tq-aui-note tq-aui-note-error" role="alert" data-tq-turn-failed="">⚠ {t.fail}
@@ -620,7 +631,7 @@ export function SkillLine({ x, tid, onChanged, more }) {
    `drawCard`: the nodes of one card of the list ([{key, rid, node}]), drawn from its own rows alone (`row`, `rows`, `post`: one transcript, pass 1);
    `next`: the reply that waits, at the card it is.
    `late`: the rows of a long chat not drawn yet (lateRows.js), each its room alone - only where what stands round it draws them as they near the view */
-export function Conversation({ items: list, drawCard = null, next = null, landing = null, name, shared = false, tid, onChanged, ask = null, askAt = "", asked = {}, onAnswer = null, late = null }) {
+export function Conversation({ items: list, drawCard = null, next = null, landing = null, name, shared = false, tid, onChanged, ask = null, askAt = "", asked = {}, onAnswer = null, late = null, drawRow = null }) {
   const items = useMemo(() => (list || []).flatMap((x) => itemRows(x, !!drawCard)), [list, !drawCard]);        // ...what Taskuary made its two rows: its prompt, then the result
   // EVERY CARD STANDS WHERE THE AGENT RAISED IT (the owner, 2026-12-01: "just cards should show where the agent needs the user"): its call is
   // held at it, so nothing waits out of sight. Separate calls are separate cards, never tabs of one another (the owner, 2026-11-26); a set
@@ -666,13 +677,16 @@ export function Conversation({ items: list, drawCard = null, next = null, landin
     // once), and a card's own row is marked as one from its room on (data-tq-row-cards: chatStream.openRow never opens a chat on it)
     if (late?.has(String(x.id)) && i >= (runs?.at || 0) && !standsNow(x) && x.id !== askAt) return <div key={x.id} className="tq-aui-message" data-tq-item={x.id} data-tq-late=""
       data-tq-row-cards={x.kind === "card" ? "" : undefined} />;
+    if (x.kind === "own") return <div key={x.id} className="tq-aui-message tq-aui-own" data-tq-item={x.id}>{drawRow?.(x)}</div>;          // ...a thing the chat's own page draws (MetaChat)
     const prev = i === runs?.at ? null : items[i - 1];       // ...a run's first row starts its own chat, never under the last run's
     // ...ONE HEAD A TURN, BY ITS STORED ROWS (turnHeads): a row it went on in draws none of its own, and the head above says it works and since when
     if (x.kind === "turn") return <Turn key={x.id} slot={last <= i ? slot : null} t={x} more={heads[i].head !== i} ran={heads[i].ran} going={heads[i].live} name={x.by || name} pill={pills.get(x.id) || null} ask={x.id === askAt ? ask : null} asked={asked?.[x.id] || null}
       onAnswer={asked?.[x.id] ? onAnswer : null} skip={owned} later={first < i} newest={last <= i} />;
     if (x.kind === "line") return <ConvLine key={x.id} x={x} more={prev?.kind === "line" && (prev.auto || "") === (x.auto || "")}
       before={items[i + 1]?.kind === "line" && i + 1 !== runs?.at} />;
-    if (x.kind === "arrival") return <ArrivalRow key={x.id} x={x} prev={prev?.kind === "arrival" ? prev : null} tid={tid} onChanged={onChanged} />;
+    const checks = checksOf(x);
+    if (checks) return <ChecksRow key={x.id} x={x} rows={checks} />;
+    if (x.kind === "arrival") return <ArrivalRow key={x.id} x={x} prev={prev?.kind === "arrival" && !checksOf(prev) ? prev : null} tid={tid} onChanged={onChanged} />;
     // ...and his press that began a turn (`woke`, chatlog.read) is that turn's input, where every input stands
     if (x.woke) return <ArrivalRow key={x.id} x={wokeBy(x)} prev={null} tid={tid} onChanged={onChanged} />;
     if (x.skill || x.split) return <SkillLine key={x.id} x={x} tid={tid} onChanged={onChanged} more={prev?.kind === "press" || prev?.kind === "note"} />;
@@ -720,10 +734,12 @@ const PendingStrip = ({ items, now = false, later = "", onRetry = null, onDrop =
     className="tq-aui-arrived-more-btn" data-tq-try-again="" onClick={() => onRetry(x)}>{btn("try_again")}</button></>}</div>)}
 </div>; };
 
-function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, onClearAttachments, onAttach, pics = null,
+// ...THE ONE CHAT, whoever is talked to: a task's agent, an item's, or the one over all of them (MetaChatView: `list` its own, `start` its send, `drawRow` a row that is a thing
+// brought up, `onTyped` whether words stand in its box) - so a line lands, waits, fails and scrolls the same everywhere (the owner, 2026-12-30: "should use the same code as the agent chat")
+export function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, onClearAttachments, onAttach, pics = null,
   prompt, onPromptUsed, onAnswering, name = "Taskuary", asking, answers = null, onAnswer, acts = [], onDraftDecided,
   chat = false, reading = null, came = null, noAi = null, closedLine = "", road = null, cards = null, landing = null, drawCard = null, queued = null,  trustOnRow = false, trustQuiet = false, onHold = null, idle = "", onTrusted, hint = "", placeholder = "",
-  empty = "", list = null, reloadList = null, start = null, switchAi = null }) {
+  empty = "", list = null, reloadList = null, start = null, switchAi = null, drawRow = null, onTyped = null }) {
   // A TASK'S CHAT DRAWS THE SERVER'S LIST (Conversation) - whatever agent works it; this holds the box, what it sent, and the view's end
   const turnName = React.useContext(AgentNameCtx);
   // ...and the turn his Trust started, under it from the press (trustTask.withPressedStart) until this list has its own at work
@@ -739,18 +755,21 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
   useMemo(() => waitedFor(look, task.TaskId, (merged.pending || []).filter((x) => x.kind === "line").map((x) => x.id)), [merged, task.TaskId]);      // ...before its rows are drawn: which of his lines land
   useMemo(() => list && cameIn(look, task.TaskId, merged.items.filter((x) => !x.own && (["line", "arrival"].includes(x.kind) || x.woke)).map((x) => x.id)), [merged, task.TaskId]);      // ...and what came in while he has it open
   useEffect(() => { if (list?.items) noteChat(task?.TaskId, list.items); }, [list, task?.TaskId]);      // ...its cards' reviews, for the task (chatRows)
+  const hadIt = useRef(new Set());
   // ...let go of a line he sent only once the server's copy carries its words (chatStream.withMine `said`): placed before it is filed, it has none
   useEffect(() => { if (!list) return; const known = new Set([...list.items, ...list.pending].filter((x) => x.kind !== "line" || String(x.text || "").trim() || (x.files || []).length).map((x) => x.id));
-    setMine((m) => (m.some((l) => known.has(l.id) && !l.err) ? m.filter((l) => !known.has(l.id) || l.err) : m)); }, [list]);
+    // ...and a failed one the server had after all goes with that server's copy (MetaChat's New chat puts it away): it was said, whatever its send answered
+    const gone = (l) => (l.err ? hadIt.current.has(l.id) && !known.has(l.id) : known.has(l.id)); setMine((m) => (m.some(gone) ? m.filter((l) => !gone(l)) : m)); known.forEach((id) => hadIt.current.add(id)); }, [list]);
   // ...A LINE THAT NEVER WENT IS NEVER LOST WITH THIS CHAT: he opened another task before its send failed, or left it standing failed here - his words
   // go back in this task's box (unsent.putBack), unless the server has them after all
   const mineNow = useRef(mine); mineNow.current = mine;
   const checkingSend = useRef(new Set());  // wait for the server read before restoring a failed send
   const backIn = useRef(new Set());       // ...once each: he can leave while the read after its failure is still out
   const boxAgain = (l) => { const c = chatOf(task.TaskId);
-    if (!l.text || backIn.current.has(l.id) || [...(c?.items || []), ...(c?.pending || [])].some((x) => x.id === l.id)) return;
+    if (!l.text || backIn.current.has(l.id) || hadIt.current.has(l.id) || [...(c?.items || []), ...(c?.pending || []), ...(listNow.current?.items || []), ...(listNow.current?.pending || [])].some((x) => x.id === l.id)) return;
     backIn.current.add(l.id); putBack(task.TaskId, l.said || l.text); };
-  useEffect(() => () => mineNow.current.filter((l) => l.err && !checkingSend.current.has(l.id)).forEach(boxAgain), []);   // eslint-disable-line react-hooks/exhaustive-deps
+  // ...as the chat closes, or the page does: a reload takes nothing down first
+  useEffect(() => { const back = (e) => !e?.persisted && mineNow.current.filter((l) => l.err && !checkingSend.current.has(l.id) && !backIn.current.has(l.id)).forEach(boxAgain); window.addEventListener("pagehide", back); return () => { window.removeEventListener("pagehide", back); back(); }; }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const stick = useRef(true), pinned = useRef(null), foot = useRef(Infinity), last = useRef(null), inner = useRef(null), viewport = useRef(null), listNow = useRef(list); listNow.current = list;
   const [dotsAt, dotsHost] = useDotsHost(true);
   // A LONG CHAT DRAWS WHAT HE CAN SEE AS IT OPENS, THE REST IN THE MOMENTS AFTER (lateRows.js): which rows wait is read once, as its rows are
@@ -800,6 +819,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
     return { get, sub: (f) => c.subscribe(f), set: (f) => c.setText(typeof f === "function" ? f(get()) : f) }; }, [runtime]);
   // ...and the things he picked in it (SuggestChips.usePicks): the line typed in the box carries them, for its agent to hear what each one is
   const boxPicks = usePicks();
+  useEffect(() => { if (!onTyped) return undefined; const say = () => onTyped(!!boxWords.get().trim()); say(); return boxWords.sub(say); }, [boxWords, onTyped]);
   /* ONE ROAD FOR A LINE HE SENDS, whatever the agent is and whatever it is doing: named here, drawn at once, posted with that name - the
      server's list answers for it from then on (general.take_line: heard now by an agent at rest, kept for one at work) */
   // ...THE BOX'S FILES GO WITH THE LINE TYPED IN IT, ONCE (the Hydrogen walk, 2026-11-19: a file's chip stayed in the box after its line went and
@@ -1045,7 +1065,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
               <div className="tq-aui-welcome-title">Work on this with your assistant</div>
               <div className="tq-aui-welcome-copy">Research, plan, write, analyze, or coordinate. This conversation stays on the task.</div></div></div>}
             <RetryCtx.Provider value={retry}><AgainCtx.Provider value={again}><WaitOnCtx.Provider value={waitingOn(list)}><SlowCtx.Provider value={list?.State?.slow || ""}><DotsSlot.Provider value={dotsAt}><Conversation items={merged.items} drawCard={drawCard} next={askedFirst(asking, nextAt?.reviews) ? null : nextAt?.next || null}
-              landing={landNode} name={turnName} shared={!!task.AgentPair} tid={task.TaskId} onChanged={nextAt?.refresh} ask={askNode} askAt={askAt} asked={askedBy} onAnswer={onAnswer} late={late} /></DotsSlot.Provider></SlowCtx.Provider></WaitOnCtx.Provider></AgainCtx.Provider></RetryCtx.Provider>
+              landing={landNode} name={turnName} shared={!!task.AgentPair} tid={task.TaskId} onChanged={nextAt?.refresh} ask={askNode} askAt={askAt} asked={askedBy} onAnswer={onAnswer} late={late} drawRow={drawRow} /></DotsSlot.Provider></SlowCtx.Provider></WaitOnCtx.Provider></AgainCtx.Provider></RetryCtx.Provider>
             {/* WHAT THE SOURCE WAITS ON THE OWNER FOR, while it works too (`cards`): a CLI's screen while it asks */}
             {cards}
             {/* ...under everything only while the list names no turn for it (a read behind, a chat with no turn yet) */}
@@ -1074,7 +1094,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
             {/* A SWARM'S HELPERS AT WORK, over the box and never in the chat (SwarmStrip): lanes that change all the time would write above newer lines */}
             {chat && !!task.SwarmPick && <SwarmStrip taskId={task.TaskId} working={!!list?.working} />}
             <div className="tq-aui-over-box">
-              <PendingStrip items={merged.pending} now={!!list?.now} later={list?.later || ""} onRetry={retry} onDrop={dropLine} onNow={sendNow} />
+              <PendingStrip items={merged.pending} now={!!list?.now} later={list?.later || ""} onRetry={retry} onDrop={start ? null : dropLine} onNow={sendNow} />
               {/* NO AI: one small line over the box, its Connect an AI beside it (the owner, 2026-11-06) - the box stays the box */}
               {noAi}
             </div>
@@ -1113,7 +1133,7 @@ function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, 
                     top of the chat and never resolved): the one attach road every box takes (promptImages.usePromptImages) */}
                 {pics && <>{fileChips(pics)}{fileState(pics)}</>}</> : null}
               input={<ComposerPrimitive.Input asChild onKeyDown={onKey}><GrowBox className="tq-aui-input" placeholder={askWords || placeholder || MESSAGE} /></ComposerPrimitive.Input>}
-              onMic={micInto(boxWords.set)} words={boxWords} suggest={{ where: "task", taskId: task?.TaskId ?? null, picks: start ? null : boxPicks }}
+              onMic={micInto(boxWords.set)} words={boxWords} suggest={{ where: "task", taskId: Number(task?.TaskId) ? task.TaskId : null, picks: start ? null : boxPicks }}
               send={<button type="button" className="tq-aui-send" aria-label="Send" data-tq-send="" disabled={sendHeld} onClick={sendBox}>
                 {sendHeld ? <CircularProgress size={14} color="inherit" /> : <SendIcon fontSize="small" />}</button>} /></div>
             <div className="tq-aui-hint">{hint || "Enter sends · Shift+Enter adds a line · paste, drop or attach a file"}</div></>}
@@ -1148,7 +1168,7 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   const [connectorId, setConnectorId] = useState(() => String(pickFor(data)?.id || ""));
   const [model, setModel] = useState(() => { const p = pickFor(data); return p ? data?.session?.model || p.model || "" : ""; });
   // ...ITS FILES TAKE THE ONE ATTACH ROAD (promptImages.usePromptImages): paperclip, paste and drop alike, any file, on the box
-  const pics = usePromptImages({ files: true });
+  const pics = usePromptImages();
   const skills = useSkillNames();          // ...his skills by name: the agent's words and rows link them (skillLinks.js)
   const [error, setError] = useState("");
   const [ownPrompt, setOwnPrompt] = useState(null);

@@ -558,6 +558,7 @@ def _read_media(path: str):
         logger.warning(f'could not read the media the bridge saved ({path}): {e}'); return None
 
 
+NO_WORDS = 'there were no words in it'
 def _unheard(store, channel: str, chat: str, c, e, message_id=None):
     """Say in the chat that a voice note could not be heard - instead of the note simply never arriving. The note gets its thumb like
     any message the doorway took, and the place that fixes it is named once (the reason already names it when no connector is set up).
@@ -584,9 +585,11 @@ def _tg_hear(store, c, chat: str, v: dict, mid=None) -> str:
     if not got:
         _unheard(store, 'telegram', chat, c, 'it could not be downloaded from Telegram', mid); return ''
     data, name, mime = got
-    try: return str(voice.transcribe(store, data, mime, name)['text'] or '').strip()
+    try: said = str(voice.transcribe(store, data, mime, name)['text'] or '').strip()
     except Exception as e:
         _unheard(store, 'telegram', chat, c, e, mid); return ''
+    if not said: _unheard(store, 'telegram', chat, c, NO_WORDS, mid)
+    return said
 
 
 def _hear(store, c, jid: str, m: dict) -> str:
@@ -595,11 +598,13 @@ def _hear(store, c, jid: str, m: dict) -> str:
     import os
     from . import voice
     data = _read_media(m.get('audio'))
-    if data is None: return ''
+    if data is None: _unheard(store, 'whatsapp', jid, c, 'its recording did not arrive', m.get('id')); return ''
     mime = (m.get('mime') or 'audio/ogg').split(';')[0]
-    try: return str(voice.transcribe(store, data, mime, os.path.basename(m['audio']))['text'] or '').strip()
+    try: said = str(voice.transcribe(store, data, mime, os.path.basename(m['audio']))['text'] or '').strip()
     except Exception as e:
         _unheard(store, 'whatsapp', jid, c, e, m.get('id')); return ''
+    if not said: _unheard(store, 'whatsapp', jid, c, NO_WORDS, m.get('id'))
+    return said
 
 
 def poll_whatsapp(store, c, sources: list, llm=None, file_only=False) -> int:

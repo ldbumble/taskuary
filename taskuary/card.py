@@ -220,7 +220,7 @@ def _ask(store, tid, q: dict, kind: str) -> dict:
 
 
 # ...the tasks whose questions could not be read, for the read that must say so rather than show none (metachat.snapshot)
-UNREAD = contextvars.ContextVar('card_unread', default=None)
+UNREAD, _LOST = contextvars.ContextVar('card_unread', default=None), contextvars.ContextVar('card_lost', default=None)
 def _asks(store, tid: int) -> list:
     """The agent's question and the steps handed to him on a page, as cards: the question the live run is asking (workerstate.asking_of - its
     group as one), else the ones a run that is over was still asking (left_asking, which the page draws) or an agent at rest still asks
@@ -237,6 +237,7 @@ def _asks(store, tid: int) -> list:
     except Exception as e:
         from loguru import logger
         if (u := UNREAD.get()) is not None: u.add(int(tid))
+        if (lost := _LOST.get()) is not None: lost.append(int(tid))
         logger.debug(f'card: the questions on task {tid} were not read - {e}')
     return out + [_ask(store, tid, q, ON_PAGE) for q in cq.on_page(store, tid)]
 
@@ -256,7 +257,11 @@ def waiting(store, tid, asks: bool = True, trust: bool = True) -> list:
     its Trust stands in front of them all (origin.keeps_him: the page draws no other card to press until he trusts them)."""
     if store is None or not str(tid or '').isdigit(): return []
     # ...one read of a page asks it once (cardqueue.fresh): its detail, its Send and close and its pill each ask
-    return cq.fresh(store, ('cards', int(tid), bool(asks), bool(trust)), lambda: _waiting(store, int(tid), asks, trust))
+    key, was = ('cards', int(tid), bool(asks), bool(trust)), _LOST.set(lost := [])
+    try: return cq.fresh(store, key, lambda: _waiting(store, int(tid), asks, trust))
+    finally:
+        _LOST.reset(was)
+        if lost: cq.unkeep(store, key)
 
 
 def _waiting(store, tid: int, asks: bool, trust: bool = True) -> list:

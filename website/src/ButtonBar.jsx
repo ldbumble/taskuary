@@ -16,7 +16,7 @@ export const ROW_LOOK = {
   [BTN]: ROW_BTN, "& .MuiButton-startIcon": { mr: 0.75, ml: 0 },
   "& .tq-ab.row:hover:not(:disabled), & .MuiButton-root:hover": { bgcolor: "var(--tq-panel, #f1f4f7)", borderColor: ACCENT, boxShadow: "none" },
   [FILL]: LIT, "& .tq-ab.row.p:hover:not(:disabled), & .MuiButton-contained:not(.MuiButton-containedError):hover": { bgcolor: "#46586a", borderColor: "#46586a" },
-  "& .MuiButton-containedError": { bgcolor: "error.main", borderColor: "error.main", color: "#fff" }, "& .MuiButton-containedError:hover": { bgcolor: "error.dark" },
+  "& .MuiButton-containedError": { bgcolor: "error.main", borderColor: "error.main", color: "error.contrastText" }, "& .MuiButton-containedError:hover": { bgcolor: "error.dark" },
   "& .MuiButton-root.Mui-disabled": { opacity: 0.5, color: INK }, "& .MuiButton-contained.Mui-disabled": { ...LIT, opacity: 0.45 },
   "& .tq-row-sep": { width: "1px", height: 18, bgcolor: "var(--tq-inset, #d8d1c5)", flexShrink: 0 } };
 // a dialog's actions: under its content, left, one button tall - `children` in order, the main move first

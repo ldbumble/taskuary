@@ -687,6 +687,14 @@ def _provider_options(store) -> list:
     return out
 
 
+def _card_models(store, o: dict) -> list:
+    """Every model AI card `o` can run, its own first - as last listed (llm.connector_models), shaped as a CLI's are. It carried only the one
+    its box names, so Dual mode's lists offered one model of a card that has several.
+    Not listed yet, or an AI with no card of its own: none, and each picker does what it did."""
+    ms = o.get('connector_id') and (llm_mod.connector_models(store, o['connector_id'], for_picker=True) or {}).get('models')
+    return [{'id': m, 'label': m} for m in dict.fromkeys([o.get('model'), *ms]) if m] if ms else []
+
+
 def brain_options(store, keep: str = '') -> list:
     """The brains a general hand-off can choose - one entry per CLI tool that runs here, then the API connectors. A hand-off
     asks which BRAIN runs the job; which PROFILE it is, is a separate question (the 2026-09-16 split)."""
@@ -701,7 +709,7 @@ def brain_options(store, keep: str = '') -> list:
     out = [{**o, 'agent': o['pick'][4:], 'models': climodels.catalog(o['cmd'])['models'], 'browser': True,
             'signed_out': tests.get(o['pick'][4:]) is False}
            for o in options if o.get('type') == 'cli' and hub_agents.runs_here(brains.get(o['pick'][4:]))]
-    options = [{**o, 'browser': False} if o.get('type') != 'cli' else o for o in options]
+    options = [{**o, 'browser': False, 'models': _card_models(store, o)} if o.get('type') != 'cli' else o for o in options]
     out += [o for o in options if o.get('type') != 'cli']
     # ...but a pick already in use never vanishes from its own picker. Collapsing five Claude
     # profiles into one entry would otherwise blank the dropdown of a chat running on the fourth.
@@ -1798,7 +1806,7 @@ def reads_hub(task: dict | None) -> bool:
 
 
 def dock_task(store, actor='owner') -> tuple[dict, bool]:
-    """Return the one durable guide conversation shared by desktop and remote chat - MetaChat's is its own (metachat.SEAT) - made where there is none,
+    """Return the one durable guide conversation of the desk, or of whoever talks with the coordinator: MetaChat's and each phone chat's is its own (metachat.seat) - made where there is none,
     once: two first writes at the same time make one."""
     if task := dock_of(store): return task, False
     with store.one_write():
@@ -1813,8 +1821,8 @@ def dock_task(store, actor='owner') -> tuple[dict, bool]:
         store.audit('task', tid, 'create_assistant_dock', actor)
         return store.get_task(tid), True
 def _dock_key() -> str:
-    from . import metachat, railwalk
-    return 'assistant_dock_task_id' + (f':{metachat.SEAT}' if railwalk.seat() == metachat.SEAT else '')
+    from . import railwalk
+    return 'assistant_dock_task_id' + (f':{s}' if (s := railwalk.seat()) else '')
 def dock_of(store) -> dict | None:
     "That conversation as it stands - None where nothing was said yet: a read makes none."
     raw = store.get_setting(_dock_key())
@@ -1830,9 +1838,8 @@ def retire_dock(store, actor='owner'):
     restart a new chat should be there not same chat"): the dock task id lives in settings, so
     without this the same conversation - and the same model session - came back forever. A dock
     nobody said anything in is left alone, or every launch would archive an empty guide task."""
-    raw = store.get_setting('assistant_dock_task_id')
-    task = store.get_task(int(raw)) if str(raw or '').isdigit() else None
-    if not (task and is_dock(task) and task.get('Status') not in ('done', 'dropped')): return None
+    task = dock_of(store)
+    if not task: return None
     if not history(store, task['TaskId']): return None
     from . import concierge
     store.update_task(task['TaskId'], {'Status': 'done'}, actor)

@@ -115,7 +115,7 @@ def finish_evidence(store, tid):
     note says who finished it and what it found. A ten-minute window around the close stood in for this and got it
     wrong: sending the drafted reply closed a task seconds after the agent's note, and an answered task came back as
     "agent finished" (TQ-0726, TQ-0734)."""
-    from . import checkback
+    from . import channels, checkback
     t = store.get_task(tid) or {}
     if str(t.get('UpdatedBy') or '') in OWNER_ACTORS: return None
     # A routine can reuse the same task. Only its latest run decides whether a result is owed.
@@ -143,7 +143,7 @@ def finish_evidence(store, tid):
         if body.startswith('The agent closed this itself'):
             return {'who': c.get('Actor') if c.get('Actor') not in (None, '', 'assistant', 'agent', 'system') else 'The agent',
                     'summary': body.split(':', 1)[1].strip() if ':' in body else ''}
-        if c.get('Actor') == 'router' and 'this task came from was' in body:
+        if c.get('Actor') == 'router' and ('this task came from was' in body or body.endswith(channels.ENDED_SAID)):
             kind = 'pull request' if 'pull request' in body else 'issue' if 'issue' in body else 'item'
             return {'who': f'Its {kind}', 'summary': body}
     return None

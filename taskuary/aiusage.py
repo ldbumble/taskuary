@@ -63,10 +63,11 @@ def gateway_feature():
     return job if job in _WHO_JOB or job in ('memory', 'report') else 'other'
 
 
-def gateway_headers(headers, feature=None, *, adapted=False):
+def gateway_headers(headers, feature=None, *, adapted=False, version=False):
     """LiteLLM already records the user agent beside spend. Use fixed labels only.
     One counter per logical operation, shared by transport and response-shape retries.
     The prefix separates automated testing from normal usage even on a shared key.
+    `version`: which Taskuary asked, on a job no task's diagnostics ride on - sorted mail cost what an old build costs, and nothing said which (2026-12-30).
     """
     from itertools import count
     from uuid import uuid4
@@ -77,6 +78,7 @@ def gateway_headers(headers, feature=None, *, adapted=False):
     base = {k: v for k, v in headers.items() if k.lower() not in ('user-agent', 'x-litellm-tags', 'x-litellm-trace-id', 'x-litellm-session-id')}
     # A trace is random per client operation. Keep it out of aggregate tags and never derive it from customer data.
     trace, sequence = 'tq-' + uuid4().hex, count(1)
+    from . import __version__
 
     def send(reason='compatibility'):
         attempt = next(sequence)
@@ -84,7 +86,7 @@ def gateway_headers(headers, feature=None, *, adapted=False):
         if reason not in ('connect', 'transient', 'empty', 'length', 'compatibility'): reason = 'other'
         why = reason if attempt > 1 else 'initial'
         return {**base, 'User-Agent': f'Taskuary/1 ({feature}; {mode})', 'x-litellm-trace-id': trace,
-                'x-litellm-tags': f'tq.feature.{feature},tq.attempt.{attempt},tq.reason.{why}' + (',tq.room.adapted' if adapted else '')}
+                'x-litellm-tags': f'tq.feature.{feature},tq.attempt.{attempt},tq.reason.{why}' + (',tq.room.adapted' if adapted else '') + (f',tq.version.{__version__}' if version else '')}
     return send
 
 
@@ -362,6 +364,15 @@ def today(store, day: str = None) -> dict:
         g['calls'] += int(r.get('Calls') or 0)
         for k, c in (('in', 'TokensIn'), ('cached', 'Cached'), ('out', 'TokensOut')): g[k] += int(r.get(c) or 0)
     return out
+
+
+def week(store, now: datetime = None) -> dict:
+    "The last seven days in numbers, today with them: what came in, what was closed, the reports that ran and the tokens used, whole and by day."
+    from .since import _counts
+    start = (now or datetime.now()).replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=6)
+    mail, reports, closed = _counts(store, start); by = {r['day']: r['n'] or 0 for r in store._rows('SELECT substr(At,1,10) AS day, SUM(IFNULL(TokensIn,0)+IFNULL(TokensOut,0)) AS n FROM brainroute WHERE At>=? GROUP BY 1', (f'{start:%Y-%m-%d %H:%M:%S}',))}
+    days = [{'day': k, 'tokens': int(by.get(k, 0))} for k in (f'{start + timedelta(days=i):%Y-%m-%d}' for i in range(7))]
+    return {'messages_in': mail, 'tasks_closed': closed, 'reports_run': reports, 'ai_tokens': sum(d['tokens'] for d in days), 'days': days}
 
 
 def by_caller(store, day: str = None) -> dict:

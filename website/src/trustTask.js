@@ -12,6 +12,6 @@ export const TRUST_PRESS = { "data-tq-trust-press": "" };
 // ...and the turn it starts stands under it from the press (trustStart.js) - let go where its answer says nothing started, or it failed
 // ...`seen`: the messages the pressed Trust was drawn for (senders.unvouched) - others there by now, and the server trusts nobody and says so
 // ...and one that cannot name them is refused here: sent without, it trusted whoever was there by then
-export const trustTask = (tid, scope = "", seen = "") => seen
-  ? pressStarts(tid, () => api.post(`/api/tasks/${Number(tid)}/trust`, null, { params: { ...(scope ? { scope } : {}), seen } }).then((r) => r.data))
+export const trustTask = (tid, scope = "", seen = "", also = null) => seen
+  ? pressStarts(tid, () => api.post(`/api/tasks/${Number(tid)}/trust`, null, { params: { ...(scope ? { scope } : {}), seen, ...(also ? { also: also.map((x) => x.tid).join(",") } : {}) } }).then((r) => r.data))
   : Promise.reject(new Error("Nobody was trusted - this page is out of date. Reload it and press again."));

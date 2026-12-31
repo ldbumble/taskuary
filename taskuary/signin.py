@@ -503,6 +503,7 @@ def phone_line(store, tid: int) -> str:
 
 # ── the agent asked ──────────────────────────────────────────────────────────────────────────────────────────────────────
 _TRIED = {}                     # (tid, site) -> when a saved sign-in was last typed for it
+_WENT = {}                      # ...and when the site last took it: only a password it did NOT take waits AGAIN before it is typed again
 
 
 def _chat(sid) -> bool:
@@ -742,7 +743,9 @@ def needs(store, tid: int, sid: str, claimed: str = '', fill=None, watch=..., wh
     # fill, it drew the pane for the seconds the server typed - for a step the owner had nothing to do in. It is raised only when the
     # fill fails, and then the owner is the way on.
     # ...or kept anew since it was last tried (the agent reset it, or signed up again): that one has not been tried
-    if row and (_now() - last >= AGAIN or (row.get('SavedAt') or 0) > last):
+    # ...AND ONE THE SITE TOOK IS TYPED AGAIN WHENEVER IT IS ASKED FOR (his ADP, 2026-12-30: the password went in, the phone check after it timed
+    # out, and three times he said to do it again he was handed "your step" instead) - the wait is for a password that may lock his account
+    if row and (_now() - last >= AGAIN or (row.get('SavedAt') or 0) > last or _WENT.get(tried, 0) >= last > 0):
         _TRIED[tried] = _now()
         # ...AND THE TASK IS AT WORK WHILE IT IS TYPED, as it is from a mail's hand-over to its pass (turnend.start - the one mark): the agent's
         # turn had ended and nothing of its own ran, so for those seconds the header read "agent done" with Mark done lit (2026-11-14)
@@ -767,10 +770,8 @@ def needs(store, tid: int, sid: str, claimed: str = '', fill=None, watch=..., wh
         turnend.start(store, tid, handed=True)
         threading.Thread(target=typed, args=(store, tid, sid, site, rid, fill or type_in, ask, origin, *(() if account is None else (account,))), daemon=True, name=f'signin-{tid}').start()
         return {'site': site, 'auto': True, 'typed': over}
-    ask()
-    if row:
-        store.add_comment(tid, 'taskuary', 'agent', f'{site} asked to sign in again within minutes of the saved sign-in - it may be out '
-                                                    'of date, so it was not tried twice. Sign in yourself, or update it on the fill page.')
+    # ...WHY IT IS HIS STEP IS SAID ON IT, and so to its agent (hand_over answers with it): held back in silence, the agent asked for it again and again
+    ask(f'{text}. The saved sign-in did not go in minutes ago, so it was not typed again' if row else None)
     return {'site': site, 'auto': False, **({'accounts': have} if (have := offered(store, sid, site)) else {})}
 
 
@@ -780,6 +781,7 @@ def _auto(store, tid, sid, site, rid, fill, ask=None, origin='', account=None):
     from . import vault
     row = usable(store, site, origin or None, account) or saved(store, site, account) or {}
     own = row.get('Site') or site            # ...the site it is kept under: he may have allowed it on another (set_origin)
+    tried = (tid, site) if account is None else (tid, site, acct(account))
     if account is None and row: account = _user(row) if row.get('User') else ''
     try:
         user, pw = vault.unseal(row.get('User') or '') or '', vault.unseal(row.get('Secret') or '')
@@ -793,6 +795,7 @@ def _auto(store, tid, sid, site, rid, fill, ask=None, origin='', account=None):
         if ask and not code and asks_code(sid, f=(f := fields_of(sid))) and not (f or {}).get('password'): return ask()
         typing(store, tid, site, sid)
         got = fill(sid, site, user, pw, **({'code': code} if code else {}), **({'extra': ex} if ex else {}), origin=origin) or {}
+        _WENT[tried] = _now()
         _used(store, own, tid, confirm=False, user=account)
         # THE PASSWORD WENT IN AND THE SITE ASKS A CODE NOBODY KEEPS: that step is the owner's, on the page, and it is said in one line - the
         # agent is not told "signed in" over a code prompt (the recorded walk, 2026-11-11: it was, read the page, said so and ended; nothing
@@ -1527,7 +1530,8 @@ STILL = ("(() => { " + DEEP + " const a = deepActive(), f = a && a.form; return 
          "loose: !!f && [...f.elements].some((e) => e.tagName === 'TEXTAREA') || !!f && !!f.querySelector('[contenteditable=\"\"], [contenteditable=true]') }; })()")
 
 
-EVENTS_KEPT = ('Runtime.bindingCalled', 'Page.fileChooserOpened')       # the events a connection keeps: a binding's call, a file picker opened
+# the events a connection keeps: a binding's call, a file picker opened, a frame's script world (browsergate.pressable)
+EVENTS_KEPT = ('Runtime.bindingCalled', 'Page.fileChooserOpened', 'Runtime.executionContextCreated')
 class Cdp:
     """One DevTools connection to a session's Chrome, attached to the tab the agent is on. A refusal is said by WHICH call, never
     with the call's parameters - one of them is the password."""

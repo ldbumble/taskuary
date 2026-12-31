@@ -358,9 +358,10 @@ def _drop_stale_hold(store, t: dict, why: str):
     store._exec('UPDATE task SET Tags=? WHERE TaskId=?', (','.join(x for x in tags if x != HOLD_TAG) or None, t['TaskId']))
     store.audit('task', t['TaskId'], 'hold_cleared', 'agent', 'agent', detail={'why': why})
 
-def raise_to(store, tid: int, to: str, actor: str, seen: str = ''):
+def raise_to(store, tid: int, to: str, actor: str, seen: str = '', also=None):
     """The owner's say-so: everything on the task so far counts as `to`, and everyone who wrote it since his last press is trusted (senders.vouch).
-    `seen`: the messages the Trust he pressed was drawn for (senders.unvouched): others there by now, and nobody is trusted (senders.Moved)."""
+    `seen`: the messages the Trust he pressed was drawn for (senders.unvouched): others there by now, and nobody is trusted (senders.Moved).
+    `also`: the other tasks it said it starts (starts_too), held against what it would start in the write that trusts them."""
     if to not in ('trusted', 'owner'): raise ValueError(f'cannot raise a task to {to!r}')
     with store.one_write():
         t, ms = store.get_task(tid) or {}, store.list_messages(tid)
@@ -368,6 +369,8 @@ def raise_to(store, tid: int, to: str, actor: str, seen: str = ''):
             from .ingest import is_ours
             who = dict.fromkeys(str(m.get('FromEmail') or m.get('FromName') or 'this sender') for m in filter(senders.since(t), ms) if not is_ours(m))
             raise senders.Moved(f"The messages here changed since, so nobody was trusted. A press now trusts {', '.join(who) or 'nobody new'}.")
+        if also is not None and set(also) != set(starts_too(store, tid)):
+            raise senders.Moved('What this starts changed since you saw it, so nobody was trusted. It is up to date now: press again if you still want it.')
         last = max((m['MessageId'] for m in ms), default=0)
         # ...never whom an earlier press covered: one he has since taken back in Settings stays taken back unless they write again
         senders.vouch(store, filter(senders.since(t), ms))
@@ -545,7 +548,26 @@ def heard(store, tid, msgs=None) -> list:
 # ...TRUST IS A PRESS ON A PERSON, NOT A TASK (the owner, 2026-11-11: "Trust starts the held agent"; the roads audit, 2026-11-19 #6): Omar
 # Keller held on two tasks, trusted on one, stayed held on the other until a second Trust. The press remembers him (senders.vouch, read by
 # of_message on every task); these two say which of his other tasks it released, so the press starts them too
-def held_tasks(store, but=None, whole: bool = False) -> set:
+def trust_covers(store, tid: int) -> dict:
+    """What a Trust on `tid` does, before it is pressed, as the press itself does it (senders.vouches): {wrote: the newest of what is held, to judge its sender by; starts: the other tasks it lets go, each held for nobody
+    it does not cover; people: who else it trusts beside the one it names; hold: the held line itself, read before the rest - its button,
+    its warning and the messages its press carries are of the same moment as the names, whatever else on the page was read since}."""
+    if not (h := hold(store, tid)) or not h.get('seen'): return {'starts': [], 'people': [], 'hold': None, 'wrote': []}
+    of = lambda ms: [(str(w).lower(), str(k).lower(), n) for w, k, n in senders.vouches(store, ms)]
+    t, ms = store.get_task(tid) or {}, store.list_messages(tid); past = senders.since(t)
+    kept = of(filter(past, ms)); known = {(w, k) for w, k, _ in kept}
+    # ...the one its button names, by who they are: a display name is spelled as each mail spells it
+    m = senders.whom(store, ms, past, _memo(store), senders.start_held(t)); named = {k for _, k, _ in of([m] if m else [])[-1:]}          # ...its last: a mail's own sender, after whom it forwards
+    held = [m for m in ms if m['MessageId'] in (h.get('mids') or ())]
+    def goes(t):
+        mids = set((hold(store, t) or {}).get('mids') or ())
+        each = [{(w, k) for w, k, _ in of([m])} for m in store.list_messages(t) if m['MessageId'] in mids]
+        return bool(each) and all(x and x <= known for x in each)
+    return {'starts': [t for t in sorted(held_tasks(store, but=tid, settle=False)) if goes(t)], 'hold': h,
+            'wrote': [{'who': m.get('FromName') or m.get('FromEmail') or '', 'text': (b := str(m.get('BodyText') or ''))[:4000], 'cut': len(b) > 4000} for m in held[-3:]], 'before': len(held[:-3]),
+            'people': list({k: f'{n} ({k})' if '@' in k and n.lower() != k else n for _, k, n in kept if n and k not in named}.values())}
+def starts_too(store, tid: int) -> list: return trust_covers(store, tid)['starts']
+def held_tasks(store, but=None, whole: bool = False, settle: bool = True) -> set:
     """The open tasks an untrusted sender's words hold now, other than `but` - read before a Trust press on `but`. A TRUST IS A PERSON'S (the
     owner, 2026-12-14: "all buttons instant" - Trust judged every held task in the home again, ~5,000 statements and a third of a second on a
     home of 300 strangers' tasks, for the two its person wrote): the press remembers whoever wrote on `but`, and the outside author a mail of
@@ -556,7 +578,7 @@ def held_tasks(store, but=None, whole: bool = False) -> set:
     # ...ORIGIN IS WRITTEN BY THE CHAT LOG'S WORKER (judge, chatlog._job): a Trust pressed a beat after a sender's second mail landed read that
     # task as never judged and left it held - what the writes before this read queued is written first (chatlog.settled), and one the app
     # stopped before judging has no origin yet: it is judged here like the rest
-    chatlog.settled()
+    if settle: chatlog.settled()          # ...never by a page's read, which waits on no writer
     q, p = "SELECT TaskId FROM task WHERE Status NOT IN ('done', 'dropped') AND (Origin='stranger' OR Origin IS NULL OR Tags LIKE ?)", [f'%{HOLD_TAG}%']
     from .ingest import is_ours
     # ...whoever wrote on it but him (vouch remembers none of his own): his address is on half his mail, and every task with it was judged

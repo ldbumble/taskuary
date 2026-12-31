@@ -42,6 +42,12 @@ export function lineOf(visitors, run) {
 // list while the card is still asking whether that was everything
 export const withHeld = (line, held, begun) => (held && begun && !line.some((v) => v.key === held.key) ? [held, ...line] : line);
 export const call = (run, key) => ({ ...run, at: key, back: run.back.filter((k) => k !== key) });
+// Browsing doesn't reorder the queue or touch a task. Only calling changes the desk.
+export function browseLine(line, selected, step) {
+  if (line.length < 2) return null;
+  const at = Math.max(0, line.findIndex((v) => v.key === selected));
+  return line[(at + step + line.length) % line.length].key;
+}
 export const letWait = (run, key) => ({ ...run, at: null, back: [...run.back.filter((k) => k !== key), key] });
 // `move` null: they left without being dealt with (an agent is drafting their reply, or it was settled somewhere else) - no mark in the round
 export const leave = (run, v, move, now = Date.now()) => ({ ...run, at: null, back: run.back.filter((k) => k !== v.key),

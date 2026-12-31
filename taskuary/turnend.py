@@ -17,7 +17,7 @@ def file(store, tid: int, sid: str, road: str, reply: str, trace=None, *,
     starts another turn. `none_said`: its words where it said none; `answer`: its words are filed as the task's answer (a chat's - a coding
     road's are its record); `wire`: the wire it ran on where `road` names its kind of session (a chat's 'api' on ACP or a kept CLI: ran_on).
     -> {end: needs_him|done, filed, cards, reply}: needs_him where a step it handed him or a card waits on him - a fact - else done."""
-    from . import browserview, card, chatlog, general, verdicts, workerstate as ws
+    from . import browserview, card, chatlog, gatewayhealth, general, verdicts, workerstate as ws
     # ...ITS LAST WORDS ARE ITS ANSWER, FILED AS WRITTEN (locked rule 6): what it asks or sets up is its tools' (ask_owner, propose, show)
     reply = (reply or '').strip() or none_said
     # ...ITS END AND ITS WORDS ARE ONE FILING (chatlog.ending): the chat is not at rest between the two, so its turn is never closed without them
@@ -29,6 +29,7 @@ def file(store, tid: int, sid: str, road: str, reply: str, trace=None, *,
         handed = bool(browserview.handing(store, tid))
         rid = general.file_answer(store, tid, reply) if answer else None
         cards = [c['id'] for c in card.waiting(store, tid) if c['state'] == 'pending']
+    gatewayhealth.safe(gatewayhealth.ended, tid, 'waiting' if handed or cards else 'finished')
     if rid is not None: kept(store, tid, rid, trace or [], t0 or time.time())
     ran_on(store, tid, sid, wire or road)
     verdicts.after_turn(store, tid)              # ...his presses queued behind the turn run now (verdicts._queue)
@@ -66,7 +67,8 @@ def kept(store, tid: int, rid: int, trace: list, t0: float) -> None:
 
 def cut(store, tid: int, sid: str, road: str, said: str = '', failed: bool = False, wire: str = '') -> None:
     "A turn his Stop ended (or, `failed`, one that failed): one record on every road."
-    from . import verdicts, workerstate as ws
+    from . import gatewayhealth, verdicts, workerstate as ws
+    gatewayhealth.safe(gatewayhealth.ended, tid, 'failed' if failed else 'stopped')
     try: ws.record(store, tid, sid, 'failed' if failed else 'stopped', text=str(said or '')[:4000], source=road)
     except Exception as e: logger.debug(f'task {tid}: the cut turn was not recorded - {e}')
     ran_on(store, tid, sid, wire or road)

@@ -43,6 +43,8 @@ import AboutYou from "./AboutYou.jsx";
 import UpdateCard from "./UpdateCard.jsx";
 import SystemUpdateAltIcon from "@mui/icons-material/SystemUpdateAlt";
 import api from "./api";
+import { readSignature } from "./signatureRead.js";
+import AgentSignature from "./AgentSignature.jsx";
 import { useSaveNote } from "./SaveNote.jsx";
 import { PANEL2, BORDER, DIM, FAINT, INK, ACCENT2, card, label, mono, ACTION_COLORS } from "./theme.jsx";
 import { ChannelIcon, Empty, useAgents } from "./ui.jsx";
@@ -102,7 +104,7 @@ function SignatureSetting({ value, save }) {
       setAcct({ accounts: data.accounts || [] });
       if (data.offer) api.post("/api/signature/learn", {}, { timeout: 120_000 }).then(({ data: d }) => live && d.signature && setOffer(d.signature)).catch(() => {});
     }).catch(() => {});
-    return () => { live = false; };
+    return () => { live = false; readSignature(); };          // ...the next card opens with what was set here
   }, []);
   const read = async () => {
     setBusy(true); setNote(""); setOffer("");
@@ -117,34 +119,46 @@ function SignatureSetting({ value, save }) {
     .then(() => setBoxes((bs) => (bs || []).map((b) => (b.address === address ? { ...b, signature } : b))))
     .catch(() => setNote(`Couldn't save the one for ${address}.`));
   return (
-    <Box data-tq-signature="" sx={{ display: "flex", flexDirection: "column", gap: 1, width: "100%", maxWidth: 460 }}>
-      {offer && !text.trim() && (
-        <Box data-tq-signature-offer="" sx={{ border: `1px solid ${BORDER}`, borderRadius: 1.5, bgcolor: "var(--tq-panel, #fff)", px: 1.5, py: 1 }}>
-          <Typography sx={{ fontSize: 12, color: DIM, mb: 0.5 }}>Your sent mail ends with this - is it your signature?</Typography>
-          <Typography sx={{ fontSize: 12.5, color: INK, whiteSpace: "pre-line" }}>{offer}</Typography>
-          <Box sx={{ display: "flex", gap: 1, mt: 1 }}>
-            <Button size="small" variant="contained" disableElevation onClick={() => { setText(offer); save(offer); setOffer(""); }}>Use this</Button>
-            <Button size="small" onClick={() => setOffer("")}>Not this</Button>
+    <Box data-tq-signature="" sx={{ display: "grid", alignItems: "center", columnGap: 2, rowGap: 1.25,
+      gridTemplateColumns: "minmax(0, 1fr) auto", containerType: "inline-size",
+      "&:has([data-saved-animation])": { gridTemplateColumns: "repeat(2, minmax(0, 1fr))" },
+      "& > *": { "@container (max-width: 850px)": { gridColumn: "1 / -1" } },
+      "&:has([data-agent-editor]) > :not([data-agent-editor])": { display: "none" },
+      "& > [data-agent-editor]": { gridColumn: "1 / -1" } }}>
+      <Box sx={{ display: "flex", flexDirection: "column", gap: 1.25, minWidth: 0 }}>
+        {offer && !text.trim() && (
+          <Box data-tq-signature-offer="" sx={{ border: `1px solid ${BORDER}`, borderRadius: 1.5, bgcolor: "var(--tq-panel, #fff)", px: 1.5, py: 1 }}>
+            <Typography sx={{ fontSize: 12, color: DIM, mb: 0.5 }}>Your sent mail ends with this - is it your signature?</Typography>
+            <Typography sx={{ fontSize: 12.5, color: INK, whiteSpace: "pre-line" }}>{offer}</Typography>
+            <Box sx={{ display: "flex", gap: 1, mt: 1 }}>
+              <Button size="small" variant="contained" disableElevation onClick={() => { setText(offer); save(offer); setOffer(""); }}>Use this</Button>
+              <Button size="small" onClick={() => setOffer("")}>Not this</Button>
+            </Box>
           </Box>
+        )}
+        <TextField multiline minRows={2} size="small" value={text} onChange={(e) => setText(e.target.value)}
+          sx={{ bgcolor: "var(--tq-panel, #fff)" }} label="Default signature · plain text" placeholder="Enter your name and sign-off"
+          InputLabelProps={{ shrink: true }} inputProps={{ style: { fontSize: 13 }, "aria-label": "Email signature" }}
+          onBlur={() => text !== value && save(text.trim())} />
+        {!text.trim() && !!acct.accounts.length && (
+          <Box component="details" data-tq-account-signature="" sx={{ fontSize: 12, color: DIM, "& summary": { cursor: "pointer" } }}>
+            <summary>Signatures found in sent mail</summary>
+            {acct.accounts.map((account) => <Box key={account.address} sx={{ mt: 1, whiteSpace: "pre-line", overflowWrap: "anywhere" }}>
+              <strong>{account.address}</strong>{"\n"}{account.signature}
+            </Box>)}
+          </Box>
+        )}
+      </Box>
+      <AgentSignature value={text} disabled={busy} onUse={(v) => { setText(v); save(v); setNote(""); }}>
+        <Button size="small" variant="outlined" disabled={busy} onClick={read}>{busy ? "Reading…" : "Read from sent mail"}</Button>
+      </AgentSignature>
+      {note && <Typography role="status" sx={{ gridColumn: "1 / -1", fontSize: 12, color: DIM }}>{note}</Typography>}
+      {!!boxes?.length && <Box component="details" sx={{ gridColumn: "1 / -1", fontSize: 13, color: DIM, "& summary": { cursor: "pointer" } }}>
+        <summary>Mailbox signatures{boxes.some((b) => b.signature) && ` (${boxes.filter((b) => b.signature).length} custom)`}</summary>
+        <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))", gap: 1.5, mt: 1.5 }}>
+          {boxes.map((b) => <MailboxSignature key={b.address} box={b} save={saveBox} />)}
         </Box>
-      )}
-      <TextField multiline minRows={3} value={text} onChange={(e) => setText(e.target.value)} sx={{ bgcolor: "var(--tq-panel, #fff)" }}
-        label={boxes?.length > 1 ? "Default - for any mailbox without its own" : undefined}
-        inputProps={{ style: { fontSize: 12.5 }, "aria-label": "Email signature" }} onBlur={() => text !== value && save(text.trim())} />
-      <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
-        <Button size="small" variant="outlined" disabled={busy} onClick={read}>{busy ? "Reading…" : "Read it from my sent mail"}</Button>
-        {note && <Typography sx={{ fontSize: 12, color: DIM }}>{note}</Typography>}
-      </Box>
-      {(boxes || []).map((b) => <MailboxSignature key={b.address} box={b} save={saveBox} />)}
-      <Box sx={{ border: `1px solid ${BORDER}`, borderRadius: 1.5, bgcolor: "var(--tq-panel, #fff)", px: 1.5, py: 1, fontSize: 12.5, whiteSpace: "pre-line", color: INK }}>
-        {"Hi Erin,\n\nThanks - that's done.\n\n"}{text.trim() || acct.accounts[0]?.signature
-          || <span style={{ color: DIM }}>(no signature - the sign-off you taught it, else your name)</span>}
-      </Box>
-      {!text.trim() && !!acct.accounts.length && (
-        <Typography data-tq-account-signature="" sx={{ fontSize: 12, color: DIM }}>
-          Nothing typed here, so each email uses the signature its own mailbox’s sent mail ends with{acct.accounts.length > 1 ? ` (above: ${acct.accounts[0].address}'s)` : ""}.
-        </Typography>
-      )}
+      </Box>}
     </Box>
   );
 }
@@ -804,18 +818,21 @@ function SettingsPages({ q, setQ, onNavigate, onJump, onSections, docSel, setDoc
     const asked = only?.knob === s.Name;
     return (
       <Box key={s.Name} data-tq-knob={s.Name} {...(asked ? { "data-tq-asked": "" } : {})}
-        sx={{ display: "flex", alignItems: { xs: "stretch", sm: "center" }, flexDirection: { xs: "column", sm: "row" },
+        sx={{ display: "flex", alignItems: m.type === "signature" ? "stretch" : { xs: "stretch", sm: "center" },
+        flexDirection: m.type === "signature" ? "column" : { xs: "column", sm: "row" },
         // ...ITS FRAME INSIDE IT (the owner, 2026-12-07: "weird fit" - an outline 4px out ran past the column, its words flush at the frame's
         // edge): every row keeps the same padding whether it is framed or not, and the frame is drawn on its inside edge - nothing moves for it
-        gap: { xs: 1, sm: 3 }, py: 2.5, px: 1.5, borderRadius: 1, borderBottom: `1px solid ${BORDER}`, ...(asked ? { boxShadow: "inset 0 0 0 2px var(--tq-success, #6f8a6e)" } : {}) }}>
+        gap: m.type === "signature" ? 1.5 : { xs: 1, sm: 3 }, py: 2.5, px: 1.5, borderRadius: 1, borderBottom: `1px solid ${BORDER}`, ...(asked ? { boxShadow: "inset 0 0 0 2px var(--tq-success, #6f8a6e)" } : {}) }}>
         <Box sx={{ flex: 1, minWidth: 0, cursor: m.help ? "pointer" : "default" }}
           onClick={() => m.help && setHelp({ title: m.label, body: m.help })}>
           {/* the line every description was missing: what shipped, and whether this is still it. Quiet on purpose - it is a fact you
               check, not a thing to read - and ON THE NAME'S LINE, cut short where it runs out: a line of its own under the words grew the row
               21px at the flip, moved the switch out from under a second press (the screen walk, 2026-12-02) */}
           <Typography sx={{ color: INK, fontWeight: 600, fontSize: 13.5, display: "flex", alignItems: "center", gap: 0.75, minWidth: 0 }}>
-            <Box component="span" sx={{ flexShrink: 0 }}>{m.label}</Box>
-            {m.help && <HelpOutlineIcon sx={{ fontSize: 15, color: "var(--tq-muted, #cfc9bf)", flexShrink: 0 }} />}
+            <Box component="span" sx={{ minWidth: 0, flexShrink: 0, maxWidth: "calc(100% - 40px)", overflowWrap: "anywhere" }}>{m.label}</Box>
+            {m.help && <IconButton size="small" aria-label={`Help for ${m.label}`} sx={{ flexShrink: 0, color: DIM, my: -0.5 }}>
+              <HelpOutlineIcon sx={{ fontSize: 16 }} />
+            </IconButton>}
             {defaultNote(s, m) && <Typography component="span" variant="caption" data-tq-knob-changed="" title={defaultNote(s, m)}
               sx={{ color: FAINT, fontWeight: 400, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{defaultNote(s, m)}</Typography>}
           </Typography>
@@ -861,7 +878,7 @@ function SettingsPages({ q, setQ, onNavigate, onJump, onSections, docSel, setDoc
             <Typography variant="body2" sx={{ color: DIM }}>
               {/* the page title above already says what these are; this line is the door to the rules of the rules */}
               <Typography component="button" type="button" variant="body2" onClick={() => setHelp(SECTION_HELP.policies)}
-                sx={{ color: "var(--tq-link, #55697a)", cursor: "pointer", border: 0, background: "none", padding: 0, font: "inherit", "&:hover": { textDecoration: "underline" } }}>
+                sx={{ color: "var(--tq-link, #55697a)", cursor: "pointer", border: 0, background: "none", padding: 0, minHeight: 36, font: "inherit", "&:hover": { textDecoration: "underline" } }}>
                 How precedence works →
               </Typography>
             </Typography>
@@ -961,7 +978,7 @@ function SettingsPages({ q, setQ, onNavigate, onJump, onSections, docSel, setDoc
             after the fact breaks every hash from that point on. <b>Verify</b> recomputes the chain and says whether the record you see is
             the record that was written.
             <Typography component="button" type="button" variant="body2" onClick={() => setHelp(SECTION_HELP.audit)}
-              sx={{ color: "var(--tq-link, #55697a)", cursor: "pointer", border: 0, background: "none", padding: 0, font: "inherit", ml: 0.75, "&:hover": { textDecoration: "underline" } }}>
+              sx={{ color: "var(--tq-link, #55697a)", cursor: "pointer", border: 0, background: "none", padding: 0, minHeight: 36, font: "inherit", ml: 0.75, "&:hover": { textDecoration: "underline" } }}>
               How to read it →
             </Typography>
           </Typography>
@@ -1276,7 +1293,7 @@ export default function SettingsView({ onNavigate, browse = null, browseState = 
     const where = about ? "About you" : "Settings";
     return browse({
       title: where, wide: about && section === "memory", onePage: onePage(section, SHELF), lands: !!(open && browseState.knob),
-      summary: about ? "how you sound, how you do your job, and what Taskuary has learned" : "how Taskuary works for you",
+      summary: about ? "Your profile, documents and memory" : "",
       sections: mine.map((k) => ({ key: k, label: label(k) })),
       section: asking ? "" : section,
       // a section that is one page opens from its chip, with no card to press first (settingsMap.onePage)
@@ -1461,8 +1478,15 @@ const auditWho = (r) => ACTOR_LABEL[r.Actor] || r.Actor || r.ActorType || "?";
 const AuditHistory = () => {
   const [rows, setRows] = useState(null);
   const [q, setQ] = useState("");
-  useEffect(() => { api.get("/api/audit/recent", { params: { limit: 300 } }).then(({ data }) => setRows(data.data || [])).catch(() => setRows([])); }, []);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(() => {
+    setFailed(false);
+    api.get("/api/audit/recent", { params: { limit: 300 } })
+      .then(({ data }) => setRows(data.data || [])).catch(() => setFailed(true));
+  }, []);
+  useEffect(load, [load]);
   const words = useMemo(() => logWords(rows || [], auditWho), [rows]);
+  if (failed) return <Alert severity="error" action={<Button color="inherit" onClick={load}>Retry</Button>}>Couldn't load the activity log.</Alert>;
   if (rows === null) return <CircularProgress size={16} sx={{ display: "block", mt: 3 }} />;
   const said = readWords(q, words), who = auditWho;
   const shown = rows.filter((r) => passes(said.on, r) && (!said.plain || matches(said.plain, r.Actor, r.Action, r.EntityType, r.EntityId, r.Detail || "")));
@@ -1475,7 +1499,7 @@ const AuditHistory = () => {
       </Box>
       {!shown.length && <Empty>Nothing matches.</Empty>}
       {shown.map((r) => (
-        <Box key={r.Id} sx={{ display: "grid", gridTemplateColumns: "150px 110px 150px minmax(0, 1fr) 70px", gap: 1.5, alignItems: "baseline", py: 0.75, borderBottom: `1px solid ${BORDER}` }}>
+        <Box key={r.Id} sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "150px 110px 150px minmax(0, 1fr) 70px" }, overflowWrap: "anywhere", gap: 1.5, alignItems: "baseline", py: 0.75, borderBottom: `1px solid ${BORDER}` }}>
           <Typography variant="caption" sx={{ ...mono, color: FAINT, fontSize: 11 }}>{String(r.CreatedAt || "").slice(0, 16)}</Typography>
           <Typography variant="caption" sx={{ color: r.ActorType === "human" ? "var(--tq-success, #47654a)" : DIM, fontWeight: 600 }}>{who(r)}</Typography>
           <Typography variant="caption" sx={{ color: INK, fontWeight: 600 }}>{String(r.Action || "").replace(/_/g, " ")}</Typography>

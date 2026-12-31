@@ -564,7 +564,7 @@ export function splitRow(row, on, desk = false) {
 // its group's list; a verb not listed goes where its kind says (an agent's verb to Agent, a closing one to Finish), else to More. `change` is
 // the Change ▾ menu. Change THIS table to move a button - the row, its dividers and its fold all read it.
 export const TASK_GROUPS = [
-  ["finish", "Finish", ["closed-result", "done", "reopen", "close-note", "send_close", "approve", "elsewhere"]],
+  ["finish", "Finish", ["done", "reopen", "close-note", "send_close", "approve", "elsewhere"]],
   ["later", "Pass on", ["hand", "remind", "nat", "watch", "defer", "let_go", "not_ours", "not_ours_sender", "not_ours_kind", "block_sender"]],
   ["agent", "Agent", ["run-another", "send-general", "start-agent", "continue", "rerun", "diff", "attach", "email-file", "prepare",
     "reply", "palt", "reject", "email", "copy", "accept_invite", "decline_invite", "propose_time", "find_time"]],
@@ -585,7 +585,7 @@ export const taskButtons = (by, skip = () => false) => {
   return xs.map((x, n) => [x, ...rankIn(x), n]).sort((a, b) => a[1] - b[1] || a[2] - b[2] || a[3] - b[3]).map(([x]) => x);
 };
 // what never folds: Mark done (a closed task's Reopen in its place, and the result of the press that closed it beside it) and the lit move
-export const pinnedMove = (v) => !!v && (isDone(v) || ["reopen", "closed-result"].includes(verbKey(v)) || v.tone === "p");
+export const pinnedMove = (v) => !!v && (isDone(v) || verbKey(v) === "reopen" || v.tone === "p");
 // THREE MOVES AND MORE ▾ (the owner, 2026-12-24: "there shouldn't be 8 ... there should be like 3 or 4", over 2026-10-28's as many as fit): what never
 // folds, then the ones pressed most, in the row's own order; the rest wait in the ▾ at any width. One left over takes the ▾'s place.
 // ...`decide`: what this task alone asks of him - a failed send's fix, a time to find, Stop watching - stands before any everyday move; and a move he

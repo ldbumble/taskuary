@@ -289,28 +289,30 @@ def shared_signin(url) -> bool:
     "Is `url` on a sign-in site a read card shares with other services (its `via`), with no address of its own to say which it signs in to?"
     from . import connectorcatalog as cat
     return '?' not in str(url or '') and any(_on(url, (c.get('reads') or {}).get('via') or ()) for c in cat.cards())
-def connected_tools(store, tid, url) -> str:
-    """Suggest tools in this task's profile. A name match never grants access or selects a credential."""
-    from . import connectorcatalog as cat, docsync, connectorops, signin
+def serves(kind: str, url, place: dict = None) -> bool:
+    "Is `url` (an address, or a service's name) connector type `kind`'s own - by its name, its hosts, or where a card of it points (`place`)."
+    from . import connectorcatalog as cat, connectorops, signin
     value = str(url or '').strip().lower()
-    if not value: return ''
+    if not value: return False
     host = _site(value if '://' in value else 'https://' + value)
     domain = signin.registrable(host).split('.')[0] if host and '.' in host else ''
-    matches = []
-    for c, tools in docsync.tool_cards(store, tid):
-        if cat.signed_out(c): continue
-        spec = cat.by_type(c['Type']) or {}
-        # A custom instance can have a domain unrelated to the product name.
-        place = docsync.place(c['Type'], docsync._cfg(c))
-        hosts = connectorops.hosts(c['Type'])
-        for key in ('host', 'server', 'url', 'base_url', 'instance_url', 'domain'):
-            if address := place.get(key):
-                if h := _site(address if '://' in address else 'https://' + address): hosts.add(h)
-        names = {str(n).lower() for n in (c['Type'], spec.get('title'), *spec.get('aliases', ())) if n}
-        if not (value in names or _on(value, hosts) or
-                (len(domain) >= 3 and any(domain == re.sub('[^a-z0-9]', '', n) for n in names))):
-            continue
-        matches.append(f"{spec.get('title') or c['Type']} (connector_id {c['ConnectorId']}): {', '.join(tools)}")
+    spec, hosts = cat.by_type(kind) or {}, connectorops.hosts(kind)
+    # A custom instance can have a domain unrelated to the product name.
+    for key in ('host', 'server', 'url', 'base_url', 'instance_url', 'domain'):
+        if address := (place or {}).get(key):
+            if h := _site(address if '://' in address else 'https://' + address): hosts.add(h)
+    names = {str(n).lower() for n in (kind, spec.get('title'), *spec.get('aliases', ())) if n}
+    return value in names or _on(value, hosts) or len(domain) >= 3 and any(domain == re.sub('[^a-z0-9]', '', n) for n in names)
+def serving(store, tid, url) -> list:
+    "[(card, its tools)] of task `tid`'s signed-in connections that serve `url`."
+    from . import connectorcatalog as cat, docsync
+    return [(c, tools) for c, tools in docsync.tool_cards(store, tid)
+            if not cat.signed_out(c) and serves(c['Type'], url, docsync.place(c['Type'], docsync._cfg(c)))] if str(url or '').strip() else []
+def connected_tools(store, tid, url) -> str:
+    """Suggest tools in this task's profile. A name match never grants access or selects a credential."""
+    from . import connectorcatalog as cat
+    matches = [f"{(cat.by_type(c['Type']) or {}).get('title') or c['Type']} (connector_id {c['ConnectorId']}): {', '.join(tools)}"
+               for c, tools in serving(store, tid, url)]
     if not matches: return ''
     return ('Use the available connection first: ' + '; '.join(matches) +
             '. Search find_tools by operation before using the browser or looking for email codes. Only if the browser is required, '
@@ -562,6 +564,51 @@ def abandoned(ev, go):
     finally: GONE.reset(t)
 
 
+# WHAT ANSWERS A CLICK CAN BE CLICKED (a workflow builder, 2026-12-30: "Unit" stood on the page as plain words, with no ref, because nothing in its markup
+# says it is a control - its agent handed the owner a pick a person makes with one press): before the page is read, each piece of words that listens
+# for a press and does not look it is given the pointer a control has, which is what agent-browser gives refs by. Any site, any frame of it - inside a
+# frame agent-browser reads roles alone, never the pointer, so there it is given a button's role
+PRESSABLE = """((framed) => { const own = /^(A|BUTTON|INPUT|SELECT|TEXTAREA|OPTION|SUMMARY|LABEL)$/; let n = 0;
+  const hears = (e) => { const l = getEventListeners(e), k = Object.keys(e).find((x) => x.startsWith('__reactProps$')), p = (k && e[k]) || {};
+    return l.click || l.mousedown || l.pointerdown || p.onClick || p.onMouseDown || p.onPointerDown; };
+  for (const e of document.querySelectorAll('body *')) {
+    if (n >= 300) break;
+    if (own.test(e.tagName) || e.hasAttribute('role') || e.hasAttribute('tabindex') || !hears(e)) continue;
+    const words = (e.innerText || '').trim(), r = e.getBoundingClientRect();
+    if (!words || words.length > 80 || !r.width || !r.height || e.querySelector('a, button, input, select, textarea, [role]')) continue;
+    if (framed) { e.setAttribute('role', 'button'); n++; }
+    else if (getComputedStyle(e).cursor !== 'pointer') { e.style.cursor = 'pointer'; n++; }
+  }
+  return n; })"""
+def pressable(sid: str) -> int:
+    "Mark what answers a click on the session's page and in every frame of it -> how many. Never in the way of the read it goes before."
+    from . import signin
+    n, c = 0, None
+    def look(top=''):
+        "Each frame of the attached page asked in its own script world: Chrome tells a frame's listeners to that frame alone."
+        c.events.clear(); c.call('Runtime.enable', timeout=4); got = 0
+        for e in c.drain():
+            x = (e.get('params') or {}).get('context') or {}; at = x.get('auxData') or {}
+            if e.get('method') != 'Runtime.executionContextCreated' or not at.get('isDefault'): continue
+            r = c.call('Runtime.evaluate', {'expression': f"{PRESSABLE}({json.dumps(at.get('frameId') != top)})", 'contextId': x['id'], 'returnByValue': True,
+                                            'includeCommandLineAPI': True}, timeout=4)
+            got += int((r.get('result') or {}).get('value') or 0)
+        return got
+    try:
+        c = signin.connect(sid); tree, page = c.call('Page.getFrameTree').get('frameTree') or {}, c.session
+        n, mine = look(tree['frame']['id']), {f['frame']['id'] for f in _frames(tree)}
+        for t in c.call('Target.getTargets', top=True).get('targetInfos') or []:
+            if t.get('type') != 'iframe' or t.get('parentFrameId') not in (None, *mine): continue
+            c.session = c.call('Target.attachToTarget', {'targetId': t['targetId'], 'flatten': True}, top=True)['sessionId']
+            try: n += look()
+            finally: c.call('Target.detachFromTarget', {'sessionId': c.session}, top=True); c.session = page
+    except Exception as e: logger.debug(f'browsergate: what answers a click on the page of {sid} was not marked - {e}')
+    finally:
+        if c: c.close()
+    return n
+def _frames(t: dict) -> list: return [t, *(x for k in t.get('childFrames') or [] for x in _frames(k))] if t else []
+
+
 def _run(sid: str, args: list, wait: float, tag: str, cwd: str = None) -> tuple:
     """(exit code, output) of one agent-browser command in this session's browser (`tag`: what it is, for the reader). Output to a file
     (spawn.output): the daemon inherits a pipe and it never ends. `cwd`: the agent's folder, for an act that names a file by a relative path. A load
@@ -572,6 +619,7 @@ def _run(sid: str, args: list, wait: float, tag: str, cwd: str = None) -> tuple:
     exe = browserview.program()
     if not exe: raise RuntimeError('agent-browser is not installed')
     if (g := GONE.get()) is not None and g.is_set(): raise RuntimeError(f'{LATE} - its answer was already given')
+    if args[:1] == ['snapshot']: pressable(sid)
     t0 = time.time()
     _ = browserview.began(sid) if args and _moves(args) else browserview.unstick(sid)
     try: rc, said = spawn.output([exe, '--session', browserview.session_name(sid), *args], wait,
@@ -587,9 +635,25 @@ DRIVER = '[agent-browser]'
 # file box only, and most composers hide theirs behind a button - "Node is not a file input element". The button is pressed with the browser's
 # file picker intercepted (DevTools Page.setInterceptFileChooserDialog), and the files go to the box the picker was opened for - any site
 PICKER_WAIT = 10
+def _rich(sid, ref) -> bool:
+    "Does box `ref` hold words and no value - a box the page makes editable, as a composer is?"
+    try:
+        rc, v = _run(sid, ['get', 'value', ref], 15, 'fill')
+        if rc == 0 and str(v or '').strip(): return False
+        rc, x = _run(sid, ['get', 'text', ref], 15, 'fill')
+        return rc == 0 and bool(str(x or '').strip())
+    except Exception as e: logger.debug(f'browsergate: what box {ref} held was not read - {e}'); return False
+
+
 def run_act(sid, args, wait, tag, cwd=None):
     """Direct and approved uploads use the same picker. Never click after a timeout or an unrelated failure."""
     opts = {'cwd': cwd} if cwd else {}
+    # A FILL REPLACES WHAT THE BOX HELD, in a box of words the page makes editable too (2026-12-30: the driver put the new words in front of the old ones
+    # there and said Done, and its read-back found the words it looked for): emptied first, as a person does it - all of it selected, then deleted
+    if args[:1] == ['fill'] and len(args) == 3 and _rich(sid, args[1]):
+        for step in (['focus', args[1]], ['press', 'Control+a'], ['press', 'Delete']):
+            rc, said = _run(sid, step, 15, tag, **opts)
+            if rc != 0: return rc, said
     rc, said = _run(sid, args, wait, tag, **opts)
     if (args[:1] != ['upload'] or len(args) < 3 or rc <= 0 or rc == 124
             or not re.search(r'not (?:an? )?file input|not (?:an? )?input element|not (?:an? )?input\[type=file\]', str(said), re.I)):

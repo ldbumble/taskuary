@@ -62,7 +62,7 @@ const BARS = 12;     // a ranking past a dozen is the table's job; the table und
 // a data report: what it found in a line, the chart its rows make (the server's pick, artifacts.chart_columns), then every row
 function rowsView(rows, name) {
   const shape = reportShape(rows), { lab, val } = shape, what = lab ? `${colWords(val)} by ${colWords(lab)}` : colWords(val);
-  const pts = rows.slice(0, shape.chart === "line" ? rows.length : BARS).map((r, i) => ({ label: lab ? String(r[lab] ?? "") : `#${i + 1}`, value: numOf(r[val]) ?? 0 }));
+  const pts = rows.slice(0, shape.chart === "line" ? rows.length : BARS).map((r, i) => ({ label: lab ? String(r[lab] ?? "") : `#${i + 1}`, value: numOf(r[val]) }));
   return view(name, [words(reportSummary(rows, shape)),
     shape.chart && { type: "chart", props: { kind: shape.chart === "line" ? "line" : "bar", title: cap(what), points: pts } },
     { type: "table", props: { columns: shape.cols.map((k) => cap(colWords(k))), rows: rows.map((r) => shape.cols.map((k) => r[k] ?? null)) } }]);
@@ -82,23 +82,17 @@ export function reportView(text, name = "") {
 }
 
 // an Advisor's idea: what it noticed and what to do, and its pitch - what it rests on is its Came from (ideaSource)
-// ...and the thread it is about under the pitch, as the card off the table says it (ideaSource's Based on): the page opens on this turn with its
-// Came from folded to an arrow, and "Draft a reply on the existing thread" named no thread and nobody (the owner, 2026-11-25)
 // ...ITS TITLE ONCE, the page's own head (the owner, 2026-12-14, of the quiet line: its title, then the same words again): the turn is what it
 // found - what to do, or a line with nothing to do but say what its looks did, its why (the looks behind it, as a report says its run)
-// ...and WHAT IT LOOKED AT to get there, each search and each thing it opened, folded under it (the owner, 2026-12-28: "advisor should also show in
-// expand the research that it did to get to the idea")
+// ...and WHAT DRIVES IT, never what was searched on the way (the owner, 2026-12-30: "you should show what drives the idea not what you searche"): why, then each
+// mail and task it cites, a link with the very words it took from there
 const plain = (s) => String(s).replace(/\s+/g, " ").trim().replace(/[\\`*_[\]<>]/g, "\\$&");
-function lookedAt(a) {
-  const seen = (Array.isArray(a.research) ? a.research : []).filter((r) => String(r?.text || "").trim());
-  return !!seen.length && { type: "text", props: { fold: `What it looked at · ${seen.length}`,
-    text: seen.map((r) => { const href = citeHref(r.ref); return `- ${href ? `[${plain(r.text)}](${href})` : plain(r.text)}`; }).join("\n") } };
-}
+const citedAs = (e) => { const name = plain(String(e.label || e.ref || "").trim().replace(/^task (\w+): /, "").replace(/:$/, "")), href = citeHref(e.link || e.ref);
+  return `- ${href ? `[${name}](${href})` : name}${e.quote ? `  \n  “${plain(e.quote)}”` : ""}`; };
 export function ideaView(card) {
-  const a = card?.action || {}, look = a.type === "lookout", on = look && (ideaSource(card).rows.find(([k]) => k === "Based on") || [])[1];
-  const lead = String((look ? a.next_step || a.suggest : a.suggest) || "").trim() || (a.type === "note" ? String(a.why || "").trim() : "");
-  return view("", [lead && lead !== card?.title && words(lead),
-    look && a.pitch && words(`**Pitch** - ${a.pitch}`), on && words(`**Based on** - ${on}`), look && lookedAt(a)]);
+  const a = card?.action || {}, look = a.type === "lookout", why = String(a.why || "").trim(), cites = look && Array.isArray(a.evidence) ? a.evidence : [];
+  const lead = String((look ? a.next_step || a.suggest : a.suggest) || "").trim() || (a.type === "note" ? why : "");
+  return view("", [lead && lead !== card?.title && words(lead), look && why && words(why, "Why"), cites.length > 0 && words(cites.map(citedAs).join("\n"), "What it comes from"), look && a.pitch && words(a.pitch, "Pitch")]);
 }
 
 // THE PROMPT RIGHT, THE IDEA LEFT - ON ITS PAGE AND IN THE TASK IT BECOMES (the owner, 2026-12-23: "right side is input into advisor prompt and left side is

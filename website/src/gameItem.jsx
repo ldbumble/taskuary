@@ -92,12 +92,14 @@ function Reply({ item, busy, run, onClose, onDraft }) {
     </Box></Box>;
 }
 
-export default function VisitorCard({ visitor, asleep = false, next, waiting, pile, onBegin, onLeave, onWait, onOpenTask, onNavigate }) {
+export default function VisitorCard({ visitor, asleep = false, next, waiting, pile, onBegin, onLeave, onWait, onOpenTask, onNavigate, onLock }) {
   const item = visitor.item, bundle = item.kind === "fyis", closing = ["wrapup", "agentdone"].includes(item.kind), toRead = bundle || ["fyi", "report"].includes(item.lane) || item.kind === "report";
   const [again, setAgain] = useState(0), [busy, setBusy] = useState(false), [err, setErr] = useState("");
   const [review, setReview] = useState(undefined);           // undefined: not read yet; null: nothing to approve
   const [chips, setChips] = useState(null), [mode, setMode] = useState(""), [prop, setProp] = useState(null), [repo, setRepo] = useState(null), [asked, setAsked] = useState(null);
   const [menu, setMenu] = useState(null), [remind, setRemind] = useState(null), [open, setOpen] = useState(null), [went, setWent] = useState("");
+  const locked = !!(busy || mode || prop || repo || menu || remind || went);
+  useEffect(() => { onLock?.(locked); return () => onLock?.(false); }, [locked, onLock]);
   const task = useGet(item.tid ? `/api/tasks/${item.tid}` : null, again), talk = useGet(closing && item.tid ? `/api/tasks/${item.tid}/conversation` : null, again), [steps, setSteps] = useState(null), live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   useEffect(() => { try { const a = JSON.parse(task?.task?.Checklist || "[]"); setSteps(Array.isArray(a) ? a.filter((c) => c?.text && !c.out) : []); } catch { setSteps([]); } }, [task]);
@@ -173,7 +175,7 @@ export default function VisitorCard({ visitor, asleep = false, next, waiting, pi
   const showLead = !review && !mode && !asking && !repo && !went && review !== undefined && chips !== null;
   keys.current = showLead ? (toRead ? [{ verb: "" }, ...lead] : lead) : [];
   useEffect(() => {
-    if (asleep || went) return undefined;
+    if (asleep || went || locked) return undefined;
     // 1, 2, 3 press the buttons in their order; W lets them wait. No key ever sends: Send is its own button
     const f = (e) => { if (e.target?.closest?.("input, textarea, [contenteditable=true], [role=menu], [role=dialog], [role=presentation]") || e.metaKey || e.ctrlKey || e.altKey || e.repeat || busy) return;
       const m = keys.current[Number(e.key) - 1];

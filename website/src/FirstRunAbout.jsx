@@ -8,6 +8,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Box, Button, Checkbox, Chip, CircularProgress, TextField, Typography } from "@mui/material";
 import api from "./api";
+import AgentSignature from "./AgentSignature.jsx";
 import { DIM, FAINT, INK } from "./theme.jsx";
 import { useVerbs } from "./actionRow.js";
 import { Md } from "./md.jsx";
@@ -149,7 +150,8 @@ export default function FirstRunAbout({ onSaved, onLeave, onBack, onSource, sour
   ].filter(Boolean), !hidden);
   if (!data) return err ? <Typography role="alert" sx={{ color: BAD, fontSize: 13 }}>{err} Trying again in a moment.</Typography> : <CircularProgress size={16} aria-label="Reading what Taskuary knows about you" />;
 
-  const set = (k) => (e) => { touched.current.add(k); const v = e.target.value; setA((x) => ({ ...x, [k]: v })); };
+  const change = (k, v) => { touched.current.add(k); setA((x) => ({ ...x, [k]: v })); };
+  const set = (k) => (e) => change(k, e.target.value);
   const systems = (f) => { touched.current.add("systems"); setA((x) => ({ ...x, systems: f(x.systems) })); };
   const has = (s) => a.systems.includes(s);
   const add = () => { const v = other.trim(); if (v && !has(v)) { systems((x) => [...x, v]); setSeen((x) => [...new Set([...x, v])]); } setOther(""); };
@@ -178,8 +180,10 @@ export default function FirstRunAbout({ onSaved, onLeave, onBack, onSource, sour
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 1.5 }}>
           {field("name", "Your name")}{field("role", "Your job title")}
           <Box sx={{ gridColumn: { sm: "1 / -1" } }}>{field("org", "Your organisation")}</Box>
-          <Box sx={{ gridColumn: { sm: "1 / -1" } }}>{field("signature", "Your email signature", { multiline: true, rows: 4,
-            helperText: "Goes under the emails your agents write for you. Leave it empty for none." })}</Box>
+          <Box sx={{ gridColumn: { sm: "1 / -1" }, minWidth: 0 }}>{field("signature", "Your email signature", { multiline: true, minRows: 4,
+            helperText: "Your agents can use this in email drafts. You can edit it before sending." })}
+            <AgentSignature value={a.signature} profile={a} onUse={(v) => change("signature", v)} />
+          </Box>
         </Box>
         <Box>
           {label("systems", "Systems you work in")}

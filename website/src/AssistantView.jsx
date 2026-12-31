@@ -40,7 +40,7 @@ import { covers, mine, wroteBy } from "./liveSeq.js";
 import { adviceShown, stripWord } from "./advice.js";
 import { Md, looksMd } from "./md.jsx";
 import { chatMd, refParts, refNumber } from "./mdText.js";
-import { ChannelIcon, TaskuaryMark, fmtTime12 } from "./ui.jsx";
+import { TaskuaryMark, fmtTime12 } from "./ui.jsx";
 import { ASSISTANT_NAME } from "./kinds.js";
 // TASKUARY'S MARK IN THE CHAT (the owner, 2026-09-28: "the taskuary logo is blue and very obvious ... you can change the
 // taskuary logo ... at least how it shows in the assistant"): its six-point star drawn in Taskuary's sage, outlined like
@@ -69,6 +69,7 @@ import { AgentAsk } from "./RunForm.jsx";
 import CloseNote from "./CloseNote.jsx";
 import { startsItems } from "./ItemSections.jsx";
 import { handToItem } from "./itemHand.js";
+import PhoneDoor from "./PhoneDoor.jsx";
 import { afterCancel, afterConfirm, afterExecute, holdsProposal, notStarted, proposalSay } from "./proposalCard.js";
 import { AGENT_VERBS, nothingNext, LEVEL_META, LEVEL_ROLE, arrivals, isUrgent, asPressed, withOpened, filtered, stillLeaving, bandsOf, canAdvance as canWalkOn, cardFor, currentItemFromPile, displayRevision, drawOrder, fillCaps, followsItem, foldsAs, inOrder, interactiveCardIndex, drawnKey, tableCardIndex, keysOf, liveBrowseId, pastView, lastActIndex, chipsOf, receiptChips, CAPPED, FLOOR, FOOT_PX, levelLabel, nextMarkerKey, backMarkerKey, tabStop, trimCaps, ROW_PX, railBook, refreshCurrentPresentation, refreshPilePresentation, rowMeta, itemVerbs, tableItemOf, settledHistory, sinceOpener, tableDrawn, walkOf, walkPlace } from "./funnelPile.js";
 import { FYI_PAGE, ageHover, subLine, answersTo, awayFromClear, closedElsewhere, coveredByReload, fyiHasRoom, fyiTail, heldSince, latestLine, pileRows, pinOf, rowKeys, sameRow } from "./funnelPile.js";
@@ -2002,6 +2003,8 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     setErr("");
     if (!beside) { turnFlight.current = walkOut.current = true; setBusy(true); setFlight({ from: key && key === currentRef.current?.key ? null : currentRef.current?.key || null }); }
     pickedRef.current = !!key;
+    // ...what named the row, said in the log: a closed task came back three seconds after his Done, and nothing told a row press from a link or the browser's Back (2026-12-30)
+    const cameBy = popped.current || byUrl.current ? "open-address" : "open";
     navHow.current = "push";                         // every move is a step of the one list both Backs walk (appLinks.navBack), Next too
     if (!byUrl.current) { urlWant.current = ""; popped.current = false; }    // ...a move of his own: no address request waits any more
     // the row the press moves FROM: the one on the table, or the one the press names
@@ -2082,7 +2085,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     let failed = null, data = null, timed = null;
     try {
       const press = `p${Date.now()}${Math.random().toString(36).slice(2, 7)}`, was = takeMove();
-      timed = watchMove({ press, how: key ? "open" : how, pressed, ahead: drew?.tid || null });
+      timed = watchMove({ press, how: key ? cameBy : how, pressed, ahead: drew?.tid || null });
       // ...and the task the move puts on the table is on screen: the touch that keeps its agent's CLI open rides the move (server _walk_answer),
       // so the view drawn at this press posts none beside it (taskDetail.touched)
       // ...AND ITS OPEN IS READ AT THE PRESS, BESIDE THE MOVE - never inside it (the owner, 2026-12-14: "next is still not instant why?" - "and
@@ -2808,15 +2811,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
         <button type="button" className="tq-chip" onClick={() => onNavigate?.("Reports")}
           title="Your reports and routines - run one now, or see what each found">Run a report or routine</button>
         {/* Only offer chats the owner has already configured. Pairing lives in Phone & chats. */}
-        {(state?.doorways || []).map((d) => {
-          const active = state.handoff?.channel === d.channel && state.handoff.chat === d.chat;
-          return <button key={d.channel} type="button" className="tq-chip tq-chip-chat" disabled={busy || !canAdvance}
-            onClick={() => handOver(d, active ? "resume" : "desktop")}
-            title={active ? "Send the saved card to your phone again" : "Start in your private chat. The desktop stays available."}>
-            <ChannelIcon channel={d.channel.replace(/_bot$/, "")} sx={{ fontSize: 14 }} />
-            {active ? `Resume on ${d.label}` : `Walk me through them in ${d.label}`}
-          </button>;
-        })}
+        <PhoneDoor doors={state?.doorways || []} handoff={state?.handoff} disabled={busy || !canAdvance} onGo={handOver} />
       </div>
     </div></div>
   );

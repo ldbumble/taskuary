@@ -95,8 +95,11 @@ def tidy(text: str) -> str:
     return _FENCE.sub('', t).strip() if marked or re.search(r'\bCALL:', t, re.I) else t.strip()
 def _call_json(s: str) -> dict:
     """The CALL's JSON - the FIRST one, when the model wrote two CALL lines (the greedy match takes both, and was no JSON at all)."""
-    try: got = json.loads(s)
-    except ValueError: got = json.JSONDecoder().raw_decode(s)[0]
+    def once(pairs):          # ...a field given twice names two things: whom it is for is not the last one's to say
+        if len(dict(pairs)) < len(pairs): raise ValueError('a field was given twice')
+        return dict(pairs)
+    try: got = json.loads(s, object_pairs_hook=once)
+    except json.JSONDecodeError: got = json.JSONDecoder(object_pairs_hook=once).raw_decode(s)[0]
     if not isinstance(got, dict): raise ValueError('a CALL is one JSON object')
     return got
 # what the owner can decide about the thing on the table - each is a button the card already has
@@ -719,7 +722,8 @@ def parse_decision(text: str) -> tuple[str, dict | None]:
     # the decision is about ANOTHER item, named (PW-121) - in `ref` too, as HOW YOU ACT says a task the owner names goes: a live "mark it
     # done" called close with ref TQ-0004 and the ref was thrown away (2026-11-02)
     if (on := str(p.get('on') or p.get('ref') or '').strip()): d['on'] = on
-    if p.get('new') is True or str(p.get('new')).lower() == 'true': d['new'] = True  # a job of its own, not the item's hand-off
+    if verb == 'next' and isinstance(p.get('rows'), list): d['rows'] = p['rows']          # ...rows of what the coordinator was shown (metawalk.hand)
+    if (n := str(p.get('new')).lower()) in ('true', 'false'): d['new'] = n == 'true'  # a job of its own, not the item's hand-off - and "no" is kept as said (metachat.gate)
     if verb in ('next', 'remember') and str(p.get('section') or '').strip(): d['section'] = str(p['section']).strip()[:40]   # a rail heading (rail_section); a memory's place
     return text[:m.start()].strip(), d
 
@@ -1594,7 +1598,7 @@ def _page(store, tid: int, table: dict | None, href: str, said: str) -> dict:
     """An act whose button lives on a page: that page, opened beside the answer (appLinks), and where to press on it - said by the page's
     name, never "beside this", so the line is still true after a reload, when nothing is beside it."""
     from . import metachat, railwalk
-    if railwalk.seat() == metachat.SEAT: return metachat.linked(store, href, said.removeprefix('Opened ').rstrip('.'))
+    if metachat.here(): return metachat.linked(store, href, said.removeprefix('Opened ').rstrip('.'), why=str((_TURN.get() or {}).get('lead') or ''))
     record(store, tid, 'assistant', said)
     return {'say': said, 'options': [], 'chips': chips_for(store, table), 'decision': None, 'open': href}
 
@@ -1645,6 +1649,12 @@ def _paged(store, tid: int, item: dict | None, kind: str, p: dict, text: str, ac
     """rule.change, deleted.restore, hub.comment, hub.vote (the whole-app design, 2026-10-28): each one's button is a page's alone, so the desk
     brings that page up at the thing, to press there; a phone, with no page, asks yes or no and runs the page's own road (server)."""
     if kind == 'page.open':
+        # ...a task or a message by its handle: itself, where its buttons are
+        if (on := str(p.get('ref') or p.get('on') or '').strip()) and routes():
+            it = funnel.item_for_key(store, key) if (key := _resolve_named(store, on, None)) and key != '?' else None
+            if not it or not (it.get('tid') or it.get('mid')): raise CallMiss(f'Nothing is named {on}. Nothing was opened.')
+            msg = key.split(':', 1)[1] if key.startswith('msg:') else '' if it.get('tid') else it['mid']          # ...a message named is that message, its task's or not
+            return _page(store, tid, item, f'#msg={int(msg)}' if msg else f"#task={int(it['tid'])}", f"Opened {it.get('title') or on}.")
         href, said = page_href(p.get('page'), p.get('query'))
         if not routes(): raise CallMiss(f'{said} is on the desk - a phone has no page to bring up. Nothing was opened.')
         return _page(store, tid, item, href, f'Opened {said}.')
@@ -2326,20 +2336,23 @@ def _handoff_title(store, tid: int, text: str) -> str:
     return _title_cut(bare or text.strip())
 
 
-def _handoff_brief(store, tid: int, text: str) -> str:
+def _handoff_brief(store, tid: int, text: str, about: str = '') -> str:
     """The words to hand the agent: what the owner just said, with what the conversation was on when
     they said it - "send it to the coding agent until it works" is a brief only with the report named."""
     rows = general.chat_rows(store, tid)
-    prior = [_MARK.sub('', c.get('Body') or '').strip() for c in rows[-6:-1]]
-    ctx = ' '.join(_cut(b, 200) for b in prior if b)
-    return f"{text.strip()}\n\nWhat we were talking about:\n{_cut(ctx, 900)}" if ctx else text.strip()
+    from . import metachat, metawalk
+    # ...from MetaChat, all he was shown there too, in its order: "the report before Gail" is named by nothing else
+    if op := metachat._OP.get(): ctx = metawalk.spoken(store, tid, TURNS - 1, op['OpId'])
+    else: ctx = _cut(' '.join(_cut(b, 200) for c in rows[-6:-1] if (b := _MARK.sub('', c.get('Body') or '').strip())), 900)
+    ctx = '\n\n'.join(x for x in (about.strip(), ctx) if x)
+    return f"{text.strip()}\n\nWhat we were talking about:\n{ctx}" if ctx else text.strip()
 
 
 def _turns(store, tid: int, n: int = TURNS, but: str = None) -> str:
     "`but`: the name of the line being answered, which is said on its own."
-    rows = [c for c in general.chat_rows(store, tid) if not (but and c.get('LineId') == but)][-n:]
-    return '\n'.join(f"{'YOU' if c.get('ActorType') == general.ASSISTANT_TYPE else 'OWNER'}: {_cut(_MARK.sub('', c.get('Body') or ''), 500)}{_card_said(c.get('Body'))}"
-                     for c in rows)
+    return '\n'.join(map(_turn_line, [c for c in general.chat_rows(store, tid) if not (but and c.get('LineId') == but)][-n:]))
+def _turn_line(c: dict) -> str:
+    return f"{'YOU' if c.get('ActorType') == general.ASSISTANT_TYPE else 'OWNER'}: {_cut(_MARK.sub('', c.get('Body') or ''), 500)}{_card_said(c.get('Body'))}"
 
 
 def _card_said(body: str) -> str:
@@ -2355,27 +2368,31 @@ def _card_said(body: str) -> str:
     return f" [{'its card' if card.get('kind') == 'proposal' else 'brought up'}: {named}]" if named else ''
 
 
-def _system(store, llm=None) -> str:
+def who(store) -> str:
+    "Who the owner is, as every model that speaks with them is told: their own documents, and their memory."
     # the document first, the machine contract last; never the tools block - the assistant runs nothing
     # SOUL.md is who the owner is - their work, people, systems and repositories. The chat read none of it and
     # asked which repository "taskuary" was (2026-09-24 audit). Read whole, as COUNSEL is: a cut drops a section.
     soul = str(store.doc('soul') or '').strip()
-    who = (f"WHO THE OWNER IS (their own document - context about their work; its reply rules are for text sent to OTHERS):\n{soul}\n\n"
+    told = (f"WHO THE OWNER IS (their own document - context about their work; its reply rules are for text sent to OTHERS):\n{soul}\n\n"
            if soul else '')
     # ...and the job itself - responsibilities, people, cadences, what to protect - so "what should I do first" has a measure
     from .triage import job_doc
     job = job_doc(store)
-    if job: who += f"THE OWNER'S JOB (their own document - weigh what matters by it):\n{job}\n\n"
+    if job: told += f"THE OWNER'S JOB (their own document - weigh what matters by it):\n{job}\n\n"
     # ...and their MEMORY, whole: what they said, the facts, what they confirmed of what was learned - "what should I do first" weighed a job
     # the owner had said they no longer care about like any other (the owner, 2026-10-27: every decision-maker reads the memory)
     from . import memory
     try: mem = memory.whole(store, 'assistant', target='chat', subject=True)
     except Exception: mem = ''
-    if mem: who += ("WHAT YOU KNOW ABOUT THE OWNER (their memory - what they said, each under its subject, the facts about their people, and "
+    if mem: told += ("WHAT YOU KNOW ABOUT THE OWNER (their memory - what they said, each under its subject, the facts about their people, and "
                     f"what was learned from what they did that they confirmed; weigh it, the documents above outrank it):\n{mem}\n\n")
+    return told
+def _system(store, llm=None) -> str:
+    told = who(store)
     # ...and the documents that are NOT here, by name: the tool index says docs.search is "how Taskuary itself works", so "how do I usually
     # sign off?" had no road to STYLE.md the model could see (2026-11-02)
-    who += ('THEIR OTHER DOCUMENTS are not above - STYLE.md (how they write: greeting, sign-off, tone), TRIAGE.md: docs.search reads one '
+    told += ('THEIR OTHER DOCUMENTS are not above - STYLE.md (how they write: greeting, sign-off, tone), TRIAGE.md: docs.search reads one '
             'whole with `section` "your doc style" (triage).\n\n')
     # ...and the repositories a coding job can open in: the model picks one by name (`as`) and code only checks it is one of these
     from . import terminal as term
@@ -2390,8 +2407,11 @@ def _system(store, llm=None) -> str:
     # or behind (2026-11-02); the bug report already says it (bugreport.py)
     from . import __version__
     from . import devphone          # ...and on the phone in Developer mode, the coding agents' tools - nowhere else
-    contract = shipped.prompt('concierge-phone' if DELIVERY.get() == PHONE else 'concierge-desk', in_part=IN_PART, owner=_owner(store))
-    return f"{_counsel(store)}\n\n{who}{where}{pages}{devphone.block()}THIS IS TASKUARY {__version__}.\n\n{contract}"
+    from . import metachat, railwalk
+    # ...HOW THE COORDINATOR WORKS IS HIS FILE (the owner, 2026-12-30): AGENTSMETA.md; the code beside it says only where its words and CALLs go
+    if metachat.here(): contract = metachat.guidance(store) + '\n\n' + shipped.prompt('concierge-meta', in_part=IN_PART, owner=_owner(store), where='their private chat on their phone' if DELIVERY.get() == PHONE else 'MetaChat')
+    else: contract = shipped.prompt('concierge-phone' if DELIVERY.get() == PHONE else 'concierge-desk', in_part=IN_PART, owner=_owner(store))
+    return f"{_counsel(store)}\n\n{told}{where}{pages}{devphone.block()}THIS IS TASKUARY {__version__}.\n\n{contract}"
 
 
 def pages_block(store) -> str:
@@ -2497,6 +2517,7 @@ def _ask(store, llm, tid: int, item: dict | None, instruction: str, pile_items: 
 PHONE_ACTOR = 'assistant-phone'
 
 
+KEPT = contextvars.ContextVar('kept_rows', default=None)     # ...the rows said while one line of his is read, by the reader that asks (metachat._read)
 def record(store, tid: int, role: str, text: str, card: dict = None, phone: bool = False, files=None, line: str = None):
     # A presentation revision is transport freshness, not conversation meaning.  Persisting it
     # made the same adjacent card into a second durable turn when surfacing changed only its read
@@ -2522,7 +2543,10 @@ def record(store, tid: int, role: str, text: str, card: dict = None, phone: bool
     add = store.add_comment if line else getattr(store, 'add_comment_once', store.add_comment)
     # ...A STORE THAT REFUSES THE WRITE NEVER SWALLOWS WHAT IS SAID (a disk I/O error): the line is still answered, and the failure logged
     # ...and his line keeps what he attached to it, a field beside the words (store.add_comment: on the record, as a desk line's are)
-    try: return add(tid, actor, actor_type, body, **({'files': list(files)} if files else {}), **({'line_id': line} if line else {}))
+    try:
+        cid = add(tid, actor, actor_type, body, **({'files': list(files)} if files else {}), **({'line_id': line} if line else {}))
+        if role != 'user' and (kept := KEPT.get()) is not None: kept.append(cid)
+        return cid
     except Exception as e:
         logger.warning(f"the Assistant's line was not kept on task {tid} - {e}"); return None
 
@@ -2749,7 +2773,7 @@ def pipe_holds(store) -> str:
     return waiting_line(items) + (f' From {top}, among others.' if len(who) > 3 else f' From {top}.' if top else '')
 
 
-def select_items(store, sel: dict) -> list:
+def select_items(store, sel: dict, pipe: list = None) -> list:
     """The items a SELECTOR describes. Every field is optional and they AND together; an empty selector
     matches nothing, deliberately - "clear everything" is asked for by name (`everything: true`), never by
     leaving them all blank. `contains` keeps the items whose title MEANS it (embeddings, textsim) - or, with no embedder, carries it
@@ -2769,7 +2793,7 @@ def select_items(store, sel: dict) -> list:
     older = sel.get('older_than_hours')
     # ...or the ROWS THEMSELVES, the handles pipe.read printed (bulk.py): "the spam" is a judgement no field can say (2026-10-28)
     keys = bulk_mod.handles(sel['keys']) if sel.get('keys') else None
-    out, pipe = [], _pipe(store)
+    out, pipe = [], _pipe(store) if pipe is None else pipe
     if about:
         near = textsim.rank(store, about, [(i['key'], i.get('title')) for i in pipe if i.get('key')])
         near = {k for k, _ in near} if near is not None else {i.get('key') for i in pipe if about.lower() in str(i.get('title') or '').lower()}
@@ -2813,12 +2837,39 @@ def clear_refused(e) -> str:
     return t[:160] or type(e).__name__
 
 
+def age_words(hours) -> str:
+    "Hours as a person says them: 336 is 2 weeks, 72 is 3 days, 30 is 30 hours."
+    h = int(float(hours))
+    return plural(h // 168, 'week') if h and h % 168 == 0 else plural(h // 24, 'day') if h >= 48 and h % 24 == 0 else plural(h, 'hour')
+
+
+# OLD THINGS GO TOGETHER, COUNTED FIRST (the owner, 2026-12-30: "remove anything older than x amoutn of days"; "maybe on filter button"): the filter's line
+# and his words read this one count, and the press closes exactly the rows counted - one that moved since is old no more, and stays
+def old_items(store, hours, verb: str = 'close', sel: dict | None = None, pipe: list = None) -> dict:
+    """What a clear of everything older than `hours` would do -> {tasks: closed, notices: marked read, stay: left alone, select: the very rows counted}."""
+    hits = select_items(store, {**(sel or {'everything': True}), 'older_than_hours': float(hours)}, pipe)
+    go = [i for i in hits if not bulk_mod.refusal(i, verb) and not (verb == 'clear' and lanes.on_you(i))]
+    opened = {i['tid'] for i in go if i.get('tid') and (store.get_task(i['tid']) or {}).get('Status') not in ('done', 'dropped', None)} if verb == 'close' else set()
+    tasks = sum(i.get('tid') in opened for i in go)
+    return {'tasks': tasks, 'notices': len(go) - tasks, 'stay': len(hits) - len(go), 'select': {'keys': [i['key'] for i in go], 'older_than_hours': float(hours)}}
+
+
+def _ask_old(store, tid: int, item: dict | None, kind: str, sel: dict, actor: str) -> dict | None:
+    "His words asking for an age to go: the count, and his yes. None when nothing that old may go."
+    o = old_items(store, sel['older_than_hours'], kind.split('.')[1], sel)
+    if not (n := len(o['select']['keys'])): return None
+    said = [f"{plural(o['tasks'], 'task')} closed"] * bool(o['tasks']) + [f"{plural(o['notices'], 'item')} marked read"] * bool(o['notices'])
+    stay = f". {o['stay']} {'stays' if o['stay'] == 1 else 'stay'}: an agent or your own answer is on {'it' if o['stay'] == 1 else 'them'}" if o['stay'] else ''
+    prop = _propose_raw(store, tid, kind, 0, {'select': o['select']}, f"Clear {plural(n, 'item')} {_set_words(sel)}", ', '.join(said) + stay, WAITS, actor, item)
+    return {'say': prop['say'], 'options': [], 'chips': [], 'decision': None, 'proposal': prop}
+
+
 def _set_words(sel: dict) -> str:
     """A set, said: "from Gail", "about the export" - what the receipt names so the owner reads which ones."""
     sel = {k: v for k, v in (sel or {}).items() if v not in (None, '', [], False)}
     # ...in words: "kind: fyi" was the selector's own field read out (F23) - what it IS is the count's noun (_set_noun)
     bits = ([f"from {sel['sender']}"] if sel.get('sender') else []) + ([f"about {sel['contains']}"] if sel.get('contains') else []) \
-        + ([f"older than {plural(int(float(sel['older_than_hours'])), 'hour')}"] if str(sel.get('older_than_hours') or '').replace('.', '', 1).isdigit() else []) \
+        + ([f"older than {age_words(sel['older_than_hours'])}"] if str(sel.get('older_than_hours') or '').replace('.', '', 1).isdigit() else []) \
         + [f"{k}: {v}" for k, v in sel.items() if k not in ('sender', 'contains', 'everything', 'kind', 'lane', 'category', 'older_than_hours', 'keys')]
     return ' '.join(bits) or ('' if _what_of(sel) else 'in the pipe')
 
@@ -2858,9 +2909,11 @@ def close_selected(store, sel: dict, actor: str = 'owner') -> dict:
     # ...never a draft waiting for its Send, an agent at work or a goal: Mark done would throw the draft away (bulk.refusal, 2026-10-28)
     refused = [(i, w) for i in hits if (w := bulk_mod.refusal(i, 'close'))]
     hits = [i for i in hits if not bulk_mod.refusal(i, 'close')]
+    # ...put down for its age, never done: nobody finished it, and a task marked done has what its agent learned written up (skill_learn.closed)
+    end = 'dropped' if sel.get('older_than_hours') else 'done'
     for i in hits:
         try:
-            if i.get('tid'): close_task(store, int(i['tid']), actor)
+            if i.get('tid'): close_task(store, int(i['tid']), actor, status=end)
             if _clear_one(store, i['key'], actor, 'closed by the owner'): done.append(i)
         except (ValueError, RuntimeError) as e: logger.warning(f"concierge: {i['key']} was not closed - {e}")
     return {'done': len(done), 'stuck': len(hits) - len(done), 'titles': [i['title'] for i in done][:8], 'links': [bulk_mod.link(i) for i in done],
@@ -3414,6 +3467,7 @@ def call_turn(store, tid: int, call: dict, item: dict | None, text: str, actor: 
         hits = select_items(store, sel)
         if not any(v not in (None, '', [], False) for v in sel.values()):
             raise CallMiss(f'{kind} needs `select` naming the set - a sender, words, a kind. Nothing was changed.')
+        if kind == 'pipe.close' and sel.get('older_than_hours') and not sel.get('keys') and (asked := _ask_old(store, tid, item, kind, sel, actor)): return asked
         if not hits:
             # ...said whole when the set is only a kind or a lane: "Nothing waiting is , so nothing was closed." (the rail audit, 2026-11-02)
             sw = _set_words(sel)
@@ -3443,6 +3497,7 @@ def call_turn(store, tid: int, call: dict, item: dict | None, text: str, actor: 
         return {'say': say_, 'options': [], 'chips': [], 'decision': {'verb': 'next' if off else 'setting'}, 'did': kind}
     if kind == 'pipe.clear':
         sel = params.get('select') or {}
+        if sel.get('older_than_hours') and not sel.get('keys') and (asked := _ask_old(store, tid, item, kind, sel, actor)): return asked
         hits = select_items(store, sel)
         # what is on the table: the walk's own, or the item the turn is about (a batch is its members)
         table_keys = ({i['key'] for i in _on_the_table(store, actor) if i.get('key')}
@@ -4262,7 +4317,7 @@ def his_words(kind: str, params: dict) -> dict:
 
 
 def setup_task(store, text: str, actor: str = 'owner', title: str = '', kind: str = SETUP_KIND,
-               agent_job: bool = False, repo: str = None, said: str = None, door: str = 'the Assistant chat', files=None, debate=None, swarm=None) -> dict:
+               agent_job: bool = False, repo: str = None, said: str = None, door: str = 'the Assistant chat', files=None, debate=None, swarm=None, made_=None) -> dict:
     """'Set up a report that...': a task with the owner's words in it, opened for the agent that can
     walk them through it. `kind` is 'general' for a walk-through and 'coding' for a hand-off the owner
     asked for (concierge's `coding_agent` verb), which is the only path that starts an agent in a checkout.
@@ -4281,7 +4336,8 @@ def setup_task(store, text: str, actor: str = 'owner', title: str = '', kind: st
     # leading verb off it, and "Add Erin to payroll" became "Erin to payroll" (the owner, 2026-10-11: no word lists)
     title = general.title_of(title) or general.title_of(words)
     from . import browserview
-    tid = store.create_task({'Title': title, 'Summary': own, 'Goal': own, 'Files': list(files or []), 'Kind': kind, 'Status': 'open', 'Priority': 'normal', 'OriginBase': 'owner',
+    with store.one_write():          # ...with whoever asked for it told in the same write: stopped after it, it is never made twice
+        tid = store.create_task({'Title': title, 'Summary': own, 'Goal': own, 'Files': list(files or []), 'Kind': kind, 'Status': 'open', 'Priority': 'normal', 'OriginBase': 'owner',
                              # a CODING hand-off is the owner's own job, not a Taskuary set-up: marked
                              # assistant:setup it read as "Taskuary's own work" and opened in Taskuary's
                              # checkout, whatever it was about (the owner, 2026-09-24: an issue in another repository)
@@ -4293,6 +4349,7 @@ def setup_task(store, text: str, actor: str = 'owner', title: str = '', kind: st
                              # the checkout the owner confirmed on the card is the override (terminal.repo_tag)
                              'Tags': browserview.WANTS if kind == SETUP_KIND and not agent_job else (f'repo:{repo}' if repo else '')}, actor,
                             **({'swarm': swarm} if swarm else {}), **({'debate': json.dumps(debate)} if debate else {}))
+        if made_: made_(tid)
     # ...and a file he attached is the task's own, in its folder, named there (outputs.take_in_ask - New's own road too)
     from . import outputs
     files = outputs.take_in_ask(store, tid, actor)
@@ -4588,7 +4645,7 @@ def no_brain() -> str:
 
 
 def handoff_task(store, text: str, kind: str = 'coding', actor: str = 'owner', title: str = None, dock_tid: int = None, repo: str = None,
-                 said: str = None, door: str = '', files=None, pick: str = None, model: str = None, debate=None, swarm=None) -> dict:
+                 said: str = None, door: str = '', files=None, pick: str = None, model: str = None, debate=None, swarm=None, about: str = '', made_=None) -> dict:
     """THE ONE START FROM THE OWNER'S WORDS (F1, the walks 2026-11-18): New's box (server /api/start), the Assistant's hand-off (the confirmed
     `task.create_from_text`), a phone's - each hands his words and files here, and the task is made and its agent started only then (PW-124).
     What the work is - a code fix, a routine, a report, research - is the agent's to do with its tools; nothing here picks a form. A start
@@ -4596,7 +4653,8 @@ def handoff_task(store, text: str, kind: str = 'coding', actor: str = 'owner', t
     nothing reads it for a join, a summary, to-dos or a difficulty first - it is a task of its own, and its agent reads his words.
     `door`: '' for the Assistant's chat, whose talk rides to the agent as Taskuary's brief - else where he typed it ("New"), with no chat.
     `said`: his words as typed, where `text` is a rewording; `files`: what he attached to them, a field beside them (store.files_json).
-    `pick`/`model`: the AI he chose for it on New's chooser, None for the one routing picks."""
+    `pick`/`model`: the AI he chose for it on New's chooser, None for the one routing picks. `about`: what stood before him as he said it.
+    `made_`: told the task as soon as it is made."""
     job = str(text or '').strip()
     if not job: raise ValueError('say what the agent should do')
     # ...DEVELOPER MODE OFF, A CODING JOB IS A GENERAL AGENT'S, as at the dispatch door (server._dispatch_one): refused here instead, New said
@@ -4605,7 +4663,7 @@ def handoff_task(store, text: str, kind: str = 'coding', actor: str = 'owner', t
     if kind == 'coding' and not hub_agents.developer_mode(store): kind = 'general'
     if kind != 'task' and (why := start_refusal(store, kind)): raise ValueError(why)
     tid = dock_tid or general.dock_task(store, actor)[0]['TaskId']
-    brief = job if door else _handoff_brief(store, tid, job)
+    brief = job if door else _handoff_brief(store, tid, job, about)
     # ...HIS WORDS ARE THE TASK'S OWN MESSAGE, AND ONLY HIS WORDS (recorded on the real CLI, 2026-11-15: the new task's bubble read his ask
     # and then "What we were talking about: remember that payroll questions go to Gail Got it - ..." - the Assistant's chat, in his name).
     # A general agent hears the brief as Taskuary's first prompt (below); a coding one is seeded from the task itself, so it keeps the brief
@@ -4613,14 +4671,14 @@ def handoff_task(store, text: str, kind: str = 'coding', actor: str = 'owner', t
     # ...TITLED BY WHAT IT IS: the job as written (his words at New; the model's at the Assistant), never his sentence around it - 'Start a
     # new task "find a dentist ..."' was the title of the dentist task (walk 9, 44)
     made = setup_task(store, job if kind == 'general' else brief, actor, title=title or _handoff_title(store, tid, general.his_line(job)['text']), kind=kind, agent_job=kind == 'general',
-                      repo=repo, said=said, door=door or 'the Assistant chat', files=files, **({'swarm': swarm} if swarm else {}), **({'debate': debate} if debate else {}))
+                      repo=repo, said=said, door=door or 'the Assistant chat', files=files, made_=made_, **({'swarm': swarm} if swarm else {}), **({'debate': debate} if debate else {}))
     if kind == 'general':
         # ...AT WORK FROM THE MOMENT IT IS MADE (the bug hunt, 2026-11-12: New opened the task at once, and for the seconds its outputs were
         # read before the first turn it said "agent done" with Mark done lit, over an agent that had not begun): a start in flight, as
         # every other start is (turnend.start), until the first turn ends
         turnend.start(store, made['taskId'])
         try: session = general.start_session(store, made['taskId'], actor=actor, pick=pick, model=model)
-        except Exception: turnend.unstart(store, made['taskId']); raise
+        except Exception as e: turnend.unstart(store, made['taskId']); raise
         def first_turn():
             try:
                 # ...never a second line in the owner's name: their words are the task's own message already, and the chat drew them twice (the
@@ -5385,6 +5443,9 @@ def _outcome_line(kind: str, p: dict, o: dict | None) -> str:
                        ' - say it again and they go too.' if o.get('stuck') else '')
                     )
         return ' Nothing waiting matches those words.'
+    if kind == 'pipe.close':
+        return (f" Cleared {plural(o['done'], 'item')}. Search still finds them." if o.get('done') else ' None of those could go just then - they are still on the rail.') \
+            + (f" {plural(o['stuck'], 'item')} would not go." if o.get('stuck') else '')
     if kind in bulk_mod.VERBS:
         v = bulk_mod.VERBS[kind]
         if not o.get('done'): return ' None of those could go just then - they are still on the rail.'
@@ -5550,7 +5611,7 @@ def _past(store, op: dict, ref: str) -> str:
     if kind == 'task.create_from_message' and str((op.get('params') or {}).get('kind')) == 'task' and o.get('ref'): return f"{o['ref']} is on your list."
     if kind == 'message.file': return f'{ref} filed as not ours.' if ref.startswith('TQ-') else f'Filed as not ours: {ref}.' if ref else 'Filed as not ours.'
     # ...and a set marked read is its count and what it was: "Done - <the tool's description>." led it (the overnight walk, 2026-10-26)
-    if kind in ('pipe.clear', 'agents.stop') or kind in bulk_mod.VERBS: return _outcome_line(kind, op.get('params') or {}, o).strip()
+    if kind in ('pipe.clear', 'pipe.close', 'agents.stop') or kind in bulk_mod.VERBS: return _outcome_line(kind, op.get('params') or {}, o).strip()
     if kind == 'task.defer' and ref.startswith('TQ-'):
         if not o.get('remindAt'): return f'{ref} is back on your rail now.'
         return f"{ref} is away until {o['when']} - back in front of you that morning." + (f" {o['warn']}" if o.get('warn') else '')
@@ -5873,7 +5934,8 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
     typed = text
     # ...and only where numbered chips ARE drawn - the phone, or a card under its line. An item drawn as its task's view shows the task's
     # own row, with no numbers and not those chips: "2" over TQ-1141 became Mark done, a button not on screen, and closed it (2026-10-26)
-    numbered = not routes() or not (item and item.get('tid') and item.get('kind') not in TASK_VIEW_NOT)
+    from . import metachat, railwalk
+    numbered = not metachat.here() and (not routes() or not (item and item.get('tid') and item.get('kind') not in TASK_VIEW_NOT))          # ...MetaChat draws no numbers
     if item and numbered and text.strip().lstrip('#').rstrip('.').strip().isdigit():
         words = [c['label'] for c in chips_for(store, item)]
         i = int(text.strip().lstrip('#').rstrip('.').strip())
@@ -5882,16 +5944,16 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
     # mark, so the Advisor's decision and SELECT's values, read after it, each rebuilt the whole pipe this turn had just built - 150-260 ms
     # of every typed turn on a fresh home before the model was asked, more on a real mailbox. Read here they take the build above; the
     # conversation so far is read here too, so it holds what came before this line and never the line itself, said again below it.
-    from . import metachat, railwalk, toolcatalog
+    from . import metachat, metawalk, railwalk, toolcatalog
     # ...IN METACHAT ITS MODEL LOOKS UP, SHOWS AND OFFERS, and one door hears whatever else it asks for (metachat.gate)
-    meta = railwalk.seat() == metachat.SEAT; reads_ = metachat.reads if meta else toolcatalog.runs_now
+    meta = metachat.here(); reads_ = metachat.reads if meta else toolcatalog.runs_now
     own_cli = llm is None and is_cli(store)
     llm = _brain_for(store, tid, llm, trace, cancel)
     if llm and not own_cli: llm = _Timed(llm, cancel)     # the turn's one clock (TURN_WAIT)
     if llm and images: llm = _Showing(llm, images)        # what he showed rides every call of the turn, a look-up's answer too (walk 9, 43)
     adv_d = _decision(store, item) if llm else {}
     picks = toolcatalog.select_values(store, p['items']) if llm else ''
-    so_far = _turns(store, tid, TURNS - 1, line) if llm else ''
+    so_far = (metawalk.spoken if meta else _turns)(store, tid, TURNS - 1, line) if llm else ''
     # the dock has the owner's words now; the item has them with the answer, once the turn knows it was about the item
     turn = _TURN.get()
     if not line: record(store, tid, 'user', typed, files=images)                       # ...`line`: one on record already, by that name (metachat.turn)
@@ -5900,7 +5962,7 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
     if item: turn.update(item=item, said=typed, aside=meta)                                 # ...MetaChat's is his conversation there, and no task's
     turn['trace'] = trace                           # the app's own trouble draws its steps as they happen (_trouble)
     rec = lambda role, body, card=None: record_related(store, tid, item, role, body, card)
-    table = table_line(store, item)
+    table = '\n'.join(x for x in (table_line(store, item), meta and metachat.before_him(store)) if x)
     # ...AN AI CARD WHOSE HARNESS DOES NOT RUN HERE NOW answers in the card's own line, its press on the card - never on the card's gateway
     # directly, nor as "connect an AI" over a card that is connected (the owner, 2026-12-01)
     if not llm and (nr := waits(store)):
@@ -5940,17 +6002,20 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
                       # what the owner handed over and where each stands (asks.py) - "where's the tab check?", "add Omar to that"
                       + (f"{asks_block}\n\n" if (asks_block := _asks_block(store, p)) else '')
                       # ...said whole once per conversation, then "unchanged" while it is (rail_for_turn - the owner, 2026-10-27)
-                      + (f"{rail_sent}\n\n" if (rail_sent := rail_for_turn(llm, tid, rail := _rail_block(p, store=store))) else '')
+                      # ...the coordinator has every row with what it needs to speak of it, numbered
+                      + (f'{metawalk.hand(store)}\n\n' if meta else '')
+                      + (f"{rail_sent}\n\n" if not meta and (rail_sent := rail_for_turn(llm, tid, rail := _rail_block(p, store=store))) else '')
                       + (f"CONVERSATION SO FAR:\n{so_far}\n\n" if so_far else '')
                       # ...the row's buttons are the CANVAS's now, by id; the Advisor's evidence stays, for "why?"
                       + ((f"{adv}\n\n" if (adv := _advice_block(store, item, adv_d)) else '') if item else '')
+                      + (f"{was}\n\n" if meta and (was := metachat.before_him(store)) else '')
                       + f"{OWNER_SAYS}{text}\n"
                       # A PICTURE WITH THE LINE (the owner, 2026-09-30): an API brain sees it, a CLI brain reads the file it names
                       + (f"{shown_files(images)}\n" if images else '')
                       # ...and WHAT A FILE SAYS, read here (attachtext): the API brain cannot open a path, and the CLI one runs with its tools off
                       + (f"{said}\n" if images and (said := attachtext.block(attachtext.of_paths(images), 'WHAT THE ATTACHED FILES SAY')) else ''))
         raw, call = parse_call(str(llm(system, asked, max_tokens=MAX_TOKENS) or '').strip())
-        rail_read(llm, tid, rail, rail_sent)
+        if not meta: rail_read(llm, tid, rail, rail_sent)
         # A LOOK-UP runs at once and comes straight back, because it changes nothing and waits for
         # nobody. The model then answers with what it read - one round only, so a question can never
         # become an unbounded search (the owner, 2026-09-07: "read should be immediate").
@@ -6010,7 +6075,7 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
     if isinstance(failed, TurnOut): call = None          # ...the time is up: no look-up is run again for a question nobody will be asked
     # A TURN THAT ASKED FOR CODING WORK WITH NO CODING HERE ENDS ON SEND TO AGENT, never on "I can't" (handoff_verb): it read a coding-only
     # look-up and stopped there with words alone - the owner's words are the general agent's brief
-    if coded and not (failed or call or decision or options): decision, reply = {'verb': 'coding_agent', 'text': text, **({} if item else {'new': True})}, ''
+    if coded and not meta and not (failed or call or decision or options): decision, reply = {'verb': 'coding_agent', 'text': text, **({} if item else {'new': True})}, ''
     if call:
         # A MISS IS THE MODEL'S TO FIX, not the owner's to read. "No setting by that name - settings.list <group> names
         # them" is written for the model, and it reached the owner word for word (the 2026-09-24 audit). The model gets
@@ -6024,7 +6089,7 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
                 trace and trace('tool', call['kind'], {'params': call['params']})
                 ask = (f"{table}\n\nYou looked up {call['kind']} and it says:\n{_cut(found, read_chars(call['kind']))}\n\nThe owner asked: {text}\n"
                        'The action CALLed again with the exact name you read runs.')
-            elif meta and (out := metachat.gate(store, call['kind'], call.get('params') or {})): return out
+            elif meta and (out := metachat.gate(store, call['kind'], call.get('params') or {}, reply)): return out
             else:
                 off = table_op_verb(call) if item else None
                 if off and not is_button(store, item, off):
@@ -6067,7 +6132,7 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
     # else's message, "what's waiting on me" a certificate notice - 10 of 63 real asks (the 2026-09-24 debug). The
     # model pulls an item in itself when the owner names one: task.read, timeline.search, or DECIDE ... ON:.
     verb = (decision or {}).get('verb')
-    if meta and decision: return metachat.gate(store, verb, decision)
+    if meta and decision: return metachat.gate(store, verb, decision, reply)
     if decision and handoff_verb(store, verb) != verb:
         decision, verb = {**decision, 'verb': 'regular_agent'}, 'regular_agent'
         # ...and with DEVELOPER MODE OFF the general agent takes it, said in one clause with where the switch is (the owner, 2026-11-02)

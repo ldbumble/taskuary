@@ -18,16 +18,16 @@ the prompt box plus a mic, and the text goes wherever the box goes.
 import base64, hashlib, io, json, os, re, sys, tempfile, time, uuid, wave
 import requests
 from loguru import logger
-from . import words
+from . import tinyasr, words
 
 # four more (the owner, 2026-11-08: "all the ones that say coming soon just add them now"), each a file in and its text out over the
 # vendor's own REST call with a key - AssemblyAI, Speechmatics and Gladia upload, submit and poll; Azure's fast transcription answers at once
 POLLED = ('assemblyai', 'speechmatics', 'gladia', 'azure_speech')
-VOICE_TYPES = ('gemini_stt', 'groq_stt', 'openai_stt', 'deepgram', 'elevenlabs_stt', 'stt_server', 'local_whisper', *POLLED, 'amazon_transcribe')
+VOICE_TYPES = ('gemini_stt', 'groq_stt', 'openai_stt', 'deepgram', 'elevenlabs_stt', 'stt_server', 'tinyasr', 'local_whisper', *POLLED, 'amazon_transcribe')
 NEEDS_KEY = {'gemini_stt', 'groq_stt', 'openai_stt', 'deepgram', 'elevenlabs_stt', *POLLED}
 LABELS = {'groq_stt': 'Groq (Whisper)', 'openai_stt': 'OpenAI transcription', 'deepgram': 'Deepgram',
           'elevenlabs_stt': 'ElevenLabs Scribe', 'stt_server': 'Any Whisper server (OpenAI-compatible)',
-          'local_whisper': 'Local Whisper (on this machine)', 'gemini_stt': 'Google Gemini transcription',
+          'local_whisper': 'Local Whisper (on this machine)', 'tinyasr': 'TinyASR (on this computer)', 'gemini_stt': 'Google Gemini transcription',
           'assemblyai': 'AssemblyAI', 'speechmatics': 'Speechmatics', 'gladia': 'Gladia', 'azure_speech': 'Azure AI Speech',
           'amazon_transcribe': 'Amazon Transcribe', 'hipaa_ai': 'HIPAA AI'}
 # THE HIPAA AI CARD HEARS TOO (the owner, 2026-11-09: "the voice thing does still not work on windows????"): a client whose only AI is
@@ -90,16 +90,18 @@ def save_vocabulary(store, terms, actor: str = 'owner') -> list:
     return clean
 
 
+CHOSEN = 'voice_ai'          # connector:<id> - the card he chose to hear him; blank: the first that can
 def pick(store):
-    """The first active voice connector that can actually run - a key where one is needed - else a HIPAA AI card with its access code."""
-    cs = [c for c in store.list_connectors() if c['Active']]
+    """The card he chose, while it can run - else the first active voice connector that can (a key where one is needed), else a HIPAA AI card with its access code."""
+    cs = [c for c in store.list_connectors() if c['Active']]; his = str(store.get_setting(CHOSEN) or '')
+    cs.sort(key=lambda c: f"connector:{c['ConnectorId']}" != his)
     c = next((c for c in cs if c['Type'] in VOICE_TYPES and (c['HasSecret'] or c['Type'] not in NEEDS_KEY)), None)         or next((c for c in cs if c['Type'] in GATEWAY_TYPES and c['HasSecret']), None)
     return store.get_connector(c['ConnectorId'], with_secret=True) if c else None
 
 
 def ready(store) -> dict:
     c = pick(store)
-    return {'ready': bool(c), 'provider': c['Type'] if c else None, 'label': LABELS.get(c['Type']) if c else None,
+    return {'ready': bool(c), 'cid': c['ConnectorId'] if c else None, 'provider': c['Type'] if c else None, 'label': LABELS.get(c['Type']) if c else None,
             'vocabulary': vocabulary(store), 'builtin': None if c else builtin()}
 
 
@@ -120,6 +122,7 @@ def transcribe(store, data: bytes, mime: str = 'audio/ogg', name: str = 'audio.o
     elif t == 'deepgram': text, model = _deepgram(cfg, key, data, mime, terms)
     elif t == 'elevenlabs_stt': text, model = _elevenlabs(cfg, key, data, mime, name, terms)
     elif t == 'local_whisper': text, model = _local(cfg, data, name, terms)
+    elif t == 'tinyasr': text, model = tinyasr.transcribe(cfg, data, terms)
     elif t == 'amazon_transcribe': text, model = _transcribe_aws(cfg, key, data, mime, name)
     elif t in POLLED:
         if not key: raise RuntimeError(f'{LABELS[t]}: no API key saved')

@@ -1,55 +1,60 @@
-// HIS AGENTS IN THE ONE CONVERSATION (MetaChatView): one that needs him or is done says so in it, a line each, and those at work share one gray row over
-// his box, each its own line running into it. A press opens that row where it stands into a row per agent, and folds it again.
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { label } from "./buttons.js";
-import { fanOf } from "./metachat.js";
+// ALL OF IT IN ONE LOOK, BESIDE THE ONE CONVERSATION (MetaChatView): a picture with its labels, a word or a task's name each and never a sentence - what is said is said in the chat (the
+// owner, 2026-12-30: "just visuals of what's going on", then "you need to label things ... it's okay to have words but not long text"). Every agent of his going round one middle - at work
+// nearest it, then those that wait for him, then what was done in the last day; under it each at work, its steps running along its line; those that need him; the day, an hour a column; and
+// what his inbox holds. To look at only: nothing here is pressed.
+import React from "react";
+import { dayOf, orbitOf } from "./metachat.js";
 
-const Pic = ({ d, size = 18, ...at }) => <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden {...at}><path d={d} /></svg>;
-const inks = (r) => ({ "--l": r.light, "--d": r.dark });
+const SHAPE = { task: "M4 12.5l5 5L20 6.5", watching: "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12ZM12 14.6a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2Z", later: "M12 7v5l3.5 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z", reports: "M5 20V11M12 20V4M19 20v-6",
+  ideas: "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3Z", fyi: "M12 11v6M12 7.3v.1M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z" };
+const Pic = ({ d, size }) => <svg x={-size / 2} y={-size / 2} viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>;
+const inks = (r) => (r.light ? { "--l": r.light, "--d": r.dark } : undefined);
 
-// 0 folded to 1 open, there in GLIDE ms: the box, its lines and their pictures are all drawn from this one number, so none runs ahead of another
-const GLIDE = 280, ease = (x) => 1 - (1 - x) ** 3, calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-function useGlide(open) {
-  const [t, setT] = useState(open ? 1 : 0), at = useRef(t); at.current = t;
-  useEffect(() => { const to = open ? 1 : 0, from = at.current; if (from === to) return undefined; if (calm()) { setT(to); return undefined; }
-    let f = 0, t0 = 0; const tick = (now) => { t0 ||= now; const x = Math.min(1, (now - t0) / GLIDE); setT(from + (to - from) * ease(x)); if (x < 1) f = requestAnimationFrame(tick); };
-    f = requestAnimationFrame(tick); return () => cancelAnimationFrame(f); }, [open]);
-  return t;
-}
-
-const HEAD = 44, PAD = 6;
-export function AtWork({ rows, open, onOpen, onOpenTask }) {
-  const box = useRef(null), [left, setLeft] = useState(0), t = useGlide(open && rows.length > 1), n = rows.length, one = n === 1 ? rows[0] : null, now = one || rows.reduce((a, r) => (r.moved > a.moved ? r : a));
-  // ...the room beside the box is the lines' own: with none (a phone) the row says who works by their pictures
-  useLayoutEffect(() => { const size = () => setLeft(Math.round(box.current.offsetLeft)); size(); const o = new ResizeObserver(size); o.observe(box.current.parentElement); return () => o.disconnect(); }, []);
-  const lines = left >= 110, high = !lines ? 48 : n > 8 ? 30 : 34, all = n * high + PAD, tall = Math.min(all, Math.max(150, window.innerHeight * 0.45)), whole = all <= tall, h = HEAD + t * tall;
-  const press = one ? { "data-tq-meta-open": one.tid, onClick: () => onOpenTask(one.tid) } : { "data-tq-meta-fold": "", "aria-expanded": open, onClick: onOpen };
-  return <section ref={box} className="tq-mt-work" data-tq-meta-now="" data-narrow={lines ? undefined : ""} aria-label="At work" style={{ height: h }}>
-    {lines && <Lines rows={rows} left={left} t={t} mid={h - HEAD / 2} high={high} fade={whole ? 1 : 1 - t} pics={!one && (n < 7 || left >= 180)} />}
-    {!one && t > 0 && <div className="tq-mt-all" data-tq-meta-all="" style={{ height: t * tall, opacity: t, overflowY: whole ? "hidden" : "auto" }}>
-      {rows.map((r) => <button key={r.tid} type="button" className="tq-mt-row" data-tq-meta-open={r.tid} title={`${r.title}\n${r.says}`} style={{ height: high, ...inks(r) }} onClick={() => onOpenTask(r.tid)}>
-        <span>{(!lines || !whole) && <Pic d={r.icon} />}</span><b>{r.title}</b><i key={r.says} className="tq-shimmer">{r.says}</i><time>{r.at}</time></button>)}</div>}
-    <button type="button" className="tq-mt-head" {...press} title={one ? `${one.title}\n${one.says}` : undefined}>
-      {lines && !one ? <em>{n}</em> : <span className="tq-mt-pics">{rows.slice(0, 4).map((r) => <span key={r.tid} style={inks(r)}><Pic d={r.icon} /></span>)}</span>}
-      <b>{one ? one.title : lines ? "agents working" : `${n} working`}</b><i key={now.says} className="tq-shimmer" style={{ opacity: 1 - t }}>{now.says}</i>{one ? <time>{one.at}</time> : <u aria-hidden />}</button>
-  </section>;
-}
-// EACH AGENT'S LINE, in from the page's edge with the picture of what it is at: all into the one row, or each to its own
-function Lines({ rows, left, t, mid, high, fade, pics }) {
-  return <svg className="tq-mt-lines" width={left + 48} height="1" style={{ left: -left, opacity: fade }} aria-hidden>
-    {fanOf(rows.length, { left, t, mid, high, pics }).map(({ d, x, y }, i) => { const r = rows[i]; return <g key={r.tid} style={{ ...inks(r), "--i": i }}>
-      <linearGradient id={`tq-mt-ink-${r.tid}`} gradientUnits="userSpaceOnUse" x1="0" x2={left}><stop offset="0" stopColor="currentColor" stopOpacity="0" /><stop offset="1" stopColor="currentColor" stopOpacity=".7" /></linearGradient>
-      <path d={d} stroke={`url(#tq-mt-ink-${r.tid})`} /><path d={d} pathLength="100" className="tq-mt-glint" />
-      <Pic d={r.icon} size={16 + 2 * t} x={x - 8 - t} y={y - 8 - t} opacity={pics ? 1 : t} /></g>; })}
+function Sky({ rows, asks, done }) {
+  const rounds = orbitOf([{ key: "work", rows, room: 34 }, { key: "asks", rows: asks, room: 22 }, { key: "done", rows: done, room: 14 }]), half = Math.max(...rounds.map((o) => o.r)) + 20, works = rounds[0];
+  return <svg className="tq-mt-sky" viewBox={`${-half} ${-half} ${2 * half} ${2 * half}`} aria-hidden data-on={rows.length ? "" : undefined}>
+    <circle className="tq-mt-halo" r={works.r - 22} />
+    {rounds.map((o) => <circle key={o.key} className="tq-mt-path" r={o.r} />)}
+    {works.of.map((x, i) => <g key={x.tid} style={{ ...inks(x), "--i": i }}><line className="tq-mt-beam" x1={x.x * .69} y1={x.y * .69} x2={x.x * .4} y2={x.y * .4} /></g>)}
+    {rounds[2].of.map((x, i) => <circle key={x.tid} data-kind="done" cx={x.x} cy={x.y} r="4" style={{ "--i": i }} />)}
+    {rounds[1].of.map((x, i) => <g key={x.tid} data-kind="asks" transform={`translate(${x.x} ${x.y})`} style={{ "--i": i }}><circle className="tq-mt-call" r="7" /><circle r="7" /></g>)}
+    {works.of.map((x, i) => <g key={x.tid} className="tq-mt-star" transform={`translate(${x.x} ${x.y})`} style={{ ...inks(x), "--i": i }}><g><circle r="14" /><Pic d={x.icon} size={15} /></g></g>)}
+    <text className="tq-mt-n" y="8">{rows.length}</text>
   </svg>;
 }
 
-// WHAT AN AGENT SAYS TO HIM: whose task, its words, and the one press - `r.d` opens its card in this conversation, work that is done opens where it stands (`children`)
-export function Says({ r, down, open, onPress, onOpenTask, children }) {
-  return <section className="tq-mt-says" data-kind={r.d ? "you" : "done"} {...(r.d ? { "data-tq-meta-line": r.id } : { "data-tq-meta-done": r.tid })} {...(down ? { "data-tq-meta-down": r.id } : {})}>
-    <Pic d={r.icon} size={20} /><h2>{r.title}</h2><time>{r.at}</time>
-    <p>{!open && <span>{r.says}</span>} <button type="button" {...(r.d ? { "data-tq-meta-show": r.id } : { "aria-expanded": !!open })} onClick={onPress}>{r.d ? (r.d.kind === "question" ? label("answer_agent") : r.mail ? "Read it" : "Look") : open ? "Fold it" : "See its work"}</button>
-      {open && <button type="button" data-tq-meta-open={r.tid} onClick={() => onOpenTask(r.tid)}>Open the task</button>}</p>
-    {open && <div>{children}</div>}
-  </section>;
+// ...one agent at work: its task and what it does, over the steps it made, which come along its line to the one it is on
+const W = 300, H = 34, END = W - 18, GAP = 27, ROOM = Math.floor((END - 24) / GAP);
+const Lane = ({ x, i }) => { const trail = (x.trail || []).slice(-ROOM);
+  return <li data-tq-meta-agent={x.tid} data-kind="work" style={{ ...inks(x), "--i": i }}>
+    <p><b>{x.title}</b><span>{x.did}</span></p>
+    <svg className="tq-mt-lane" viewBox={`0 0 ${W} ${H}`} aria-hidden>
+      <line className="tq-mt-rail" x1="4" x2={END - 14} y1={H / 2} y2={H / 2} /><line className="tq-mt-flow" x1="4" x2={END - 14} y1={H / 2} y2={H / 2} />
+      {trail.map((s, n) => { const back = trail.length - n; return <g key={s.id} className="tq-mt-bead" style={{ ...inks(s), transform: `translate(${END - 6 - back * GAP}px, ${H / 2}px)`, opacity: Math.max(.25, 1 - back * .1) }}><circle r="9" /><Pic d={s.icon} size={10} /></g>; })}
+      <g transform={`translate(${END} ${H / 2})`} className="tq-mt-head"><circle className="tq-mt-call" r="13" /><circle r="13" /><Pic key={x.icon} d={x.icon} size={14} /></g>
+    </svg></li>; };
+// ...as many as there is room for, and how many more
+const Part = ({ kind, word, rows, most, draw }) => rows.length > 0 && <section data-tq-meta-kind={kind}><h2>{word}</h2><ul>{rows.slice(0, most).map(draw)}{rows.length > most && <li className="tq-mt-more">{rows.length - most} more</li>}</ul></section>;
+// ...the day, up to now at its right edge: a mark for each thing done, in its hour, as many as there is room for one on another
+const TALL = 5, ROW = 13;
+function Day({ done }) {
+  const hours = dayOf(done), step = W / 24;
+  return <svg className="tq-mt-day" data-tq-meta-day={done.length} viewBox={`0 0 ${W} ${TALL * ROW + 12}`} aria-hidden>
+    {hours.map((of, h) => <g key={h} transform={`translate(${h * step + step / 2} ${TALL * ROW})`} data-now={h === 23 ? "" : undefined}><rect className="tq-mt-hour" x={-step / 2 + 1.5} y="5" width={step - 3} height="2.5" rx="1.25" />
+      {of.slice(0, TALL).map((tid, n) => <rect key={tid} className="tq-mt-brick" x={-step / 2 + 1.5} y={-n * ROW - 8} width={step - 3} height="10.5" rx="2.5" style={{ "--i": h }} />)}</g>)}
+  </svg>;
+}
+
+export function Agents({ rows, asks = [], done, doneAll, inbox }) {
+  const kinds = [["work", rows.length, "working"], ["asks", asks.length, "need you"], ["done", Math.max(doneAll || 0, done.length), "done"]], holds = Object.entries(inbox || {});
+  return <aside className="tq-mt-agents" data-tq-meta-now={rows.length} aria-label="All your agents">
+    <Sky rows={rows} asks={asks} done={done} />
+    <ul className="tq-mt-key">{kinds.map(([k, n, w]) => <li key={k} data-kind={k} data-none={n ? undefined : ""}><i aria-hidden /><b>{n}</b> {w}</li>)}</ul>
+    <div className="tq-mt-lanes">
+      <Part kind="asks" word="Need you" rows={asks} most={4} draw={(x, i) => <li key={x.tid} className="tq-mt-ask" data-tq-meta-agent={x.tid} data-kind="asks" style={{ "--i": i }}><i aria-hidden /><b>{x.title}</b></li>} />
+      <Part kind="work" word="Working now" rows={rows} most={4} draw={(x, i) => <Lane key={x.tid} x={x} i={i} />} />
+    </div>
+    <section className="tq-mt-last"><h2>Done in the last 24 hours</h2><Day done={done} /><p aria-hidden><span>24h ago</span><span>now</span></p></section>
+    {holds.length > 0 && <ul aria-label="In your inbox" className="tq-mt-tally" data-tq-meta-inbox="">{holds.map(([k, s]) => <li key={k} data-tq-meta-count={k} data-none={s.n ? undefined : ""}><svg viewBox="-12 -12 24 24" width="17" height="17"><Pic d={SHAPE[k] || SHAPE.fyi} size={24} /></svg><b>{s.n}</b><span>{s.word}</span></li>)}</ul>}
+  </aside>;
 }

@@ -13,7 +13,7 @@ from .kinds import ASSISTANT
 # the settings a brain is picked on, in the words their own pages use (settings_schema labels the rest)
 BRAIN_WORDS = {'triage_ai': 'AI that sorts your mail', 'concierge_ai': f'AI for {ASSISTANT}',
                'assistant_ai': 'AI for task agents', 'judge_ai': 'AI that decides where reports go',
-               'suggest_by': 'AI for prompt completion'}
+               'suggest_by': 'AI for prompt completion', 'voice_ai': 'AI that turns your voice into text'}
 ORDER = ('workflow', 'report', 'brain', 'card', 'draft', 'rule', 'skill', 'source')
 
 

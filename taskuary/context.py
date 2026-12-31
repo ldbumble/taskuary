@@ -40,6 +40,21 @@ def _report(store, tid: int) -> str:
     return next((report_body(c.get('Body')) for c in reversed(store.list_comments(tid)) if c['CommentId'] > since and is_report(c.get('Body'))), '')
 
 
+SHUTS = ('close_from_assistant', 'closed_by_road')       # ...every close writes one of them (concierge.close_task)
+def _last_said(store, tid: int) -> str:
+    "...and where it wrote no report, its agent's own last words: what it found, and what it waits for."
+    from .chatlog import _newest_turn
+    return str(json.loads((_newest_turn(store, tid) or {}).get('Body') or '{}').get('text') or '').strip()
+
+
+def _shut(store, tid: int) -> dict:
+    "Who closed it, and the look its agent still set: the same failure again under either is not news."
+    from .checkback import of_task
+    last = next((a for a in store.list_audit('task', tid) if a.get('Action') in SHUTS), None); cb = of_task(store.get_task(tid))
+    return {**({'closed_by': 'the owner'} if last and last.get('ActorType') == 'human' and last.get('Actor') == 'owner' else {}),
+            **({'looks_again': f"{cb['at'][:16]}: {_short(cb['what'], 200)}"} if cb else {})}
+
+
 def task_text(t: dict) -> str:
     """What a task is about, as its similarity is read (textsim): its title and its summary."""
     return f"{t.get('Title') or ''}\n{t.get('Summary') or ''}".strip()
@@ -676,7 +691,7 @@ def recent_closures(store, msg: dict, days: int = RECENT_DAYS, limit: int = RECE
     out.sort(key=lambda r: -r['_rank'])          # the query is newest-first and sort is stable: recency breaks ties
     # ...and only NOW read the reports: _report is a comment scan per task, and a chatty sender can
     # match twenty closures for the three this hands over. This runs inside the triage funnel.
-    return [{k: v for k, v in {**r, 'ended': _short(_report(store, r['tid']) or r['summary'], RECENT_CHARS)}.items()
+    return [{k: v for k, v in {**r, **_shut(store, r['tid']), 'ended': _short(_report(store, r['tid']) or _last_said(store, r['tid']) or r['summary'], RECENT_CHARS)}.items()
              if k not in ('_rank', 'summary')} for r in out[:limit]]
 
 

@@ -6,7 +6,8 @@ recipes may start. A completion message, process exit or native status can trigg
 check. A CLI must answer the test prompt before setup reports a working connection.
 """
 import os, re, threading, time, webbrowser
-from . import aisetup, cliinstall
+from . import aisetup, cliinstall, redact
+from loguru import logger
 
 KIND = aisetup.KIND                   # a set-up is a setup task, and Done already knows it
 finish = aisetup.finish               # ...so its ending is aisetup's, unchanged
@@ -49,7 +50,9 @@ def answers(profile):
     ask = 'Reply with exactly: ok'
     result, _, _ = agents.run_cli(profile, ask, lambda *a: None)
     # ...the word, wherever it stands: an AI that says "OK!" or puts a usage line under it has answered, and is not sent to sign in again
-    return bool(re.search(r'\bok\b', str(result or '').replace(ask, ''), re.I))        # ...never the question echoed back
+    ok = bool(re.search(r'\bok\b', str(result or '').replace(ask, ''), re.I))        # ...never the question echoed back
+    if not ok: logger.info(f"the test of {profile.get('cmd')} was answered: {redact.scrub(str(result or 'nothing at all'))[:600]}")
+    return ok
 
 
 def signed_in(name: str):
@@ -72,6 +75,12 @@ def refused(name: str) -> bool:
     from . import terminal as term
     t = next((t for t in reversed(list(term.SESSIONS.values())) if getattr(t, 'setup', '') == name), None)
     if not t or t.signin.ready or t.signin.alive(): return False
+    # The process can exit before the Windows terminal reader delivers its last line.
+    # Wait only for a submitted code, and only until the reader drains or the budget expires.
+    until = time.monotonic() + 0.75
+    while getattr(t.signin, 'sent', '') and getattr(t, 'alive', False) and time.monotonic() < until:
+        time.sleep(0.025)
+    if t.signin.ready: return False
     rows = [r.strip() for r in term.plain(t.tail_chars(30000)).splitlines() if r.strip()]
     asked = max((i for i, r in enumerate(rows) if _ASK.search(r)), default=-1)
     after_prompt = rows[asked + 1:]
@@ -252,7 +261,8 @@ class Signin:
                 if now - start > 900: return
                 # A Windows relay can outlive the login process. Use the CLI's own status,
                 # never a success phrase from terminal output. Only the normal setup test selects an AI.
-                if self.url and now >= probe and not self.probing and self.t.setup in STATUS:
+                # Some login methods finish without printing a URL that the relay can capture.
+                if now >= probe and not self.probing and self.t.setup in STATUS:
                     self.probing = True
                     threading.Thread(target=self._probe, daemon=True).start()
                     probe = now + 20

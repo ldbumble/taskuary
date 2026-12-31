@@ -5212,6 +5212,7 @@
       "group": "Agent tools",
       "planned": false,
       "desc": "Thousands of third-party endpoints behind one key, billed per call with no subscription. Agents search and inspect the catalogue free. Set what each task may spend and paid lookups run within it; anything that posts, sends or deletes waits for your press.",
+      "capabilities": ["SEO data", "SEO research", "keyword research", "keyword search volume", "search rankings", "competitor research", "backlinks", "company data", "people and contact data", "social media data", "scraping", "ads data"],
       "match": [
         "treg"
       ]
@@ -5222,6 +5223,7 @@
       "group": "Agent tools",
       "planned": false,
       "desc": "A pay-per-call marketplace of data endpoints - scrapers, Reddit, LinkedIn, X, Google Maps, people data - behind one key. Agents search and inspect it free; a paid run waits for your press.",
+      "capabilities": ["scraping", "social media data", "people data", "map listings"],
       "match": [
         "monid"
       ]

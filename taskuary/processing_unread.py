@@ -572,7 +572,8 @@ def card_for(store, item, compact, live_state, now, states=None, noise=None, lea
         units = view.get('processing_read', {}).get('units', ())
         # ...nor an Advisor idea about it: the idea is the Advisor's own card, and one never opened kept a result the
         # owner had read on the rail for days (2026-09-25)
-        read = read | {'unread': any(not u.get('read') for u in units if u.get('entity_kind') not in ('task', 'idea', *(('review',) if mine else ()))
+        # ...nor a run of its agent: what one found is finished['unread']'s, and a turn that failed while he read the result brought it back at Next (2026-12-30)
+        read = read | {'unread': any(not u.get('read') for u in units if u.get('entity_kind') not in ('task', 'idea', 'run', *(('review',) if mine else ()))
                                      and not (u.get('entity_kind') == 'message' and u.get('local_id') in ours))}
     if finished: card['title'] = task.get('Title') or card['title']
     # OUR OWN SEND IS A RECEIPT, NOT AN ARRIVAL. A report's alert files the message it just sent so

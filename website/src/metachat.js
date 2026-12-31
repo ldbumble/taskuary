@@ -99,10 +99,13 @@ export function laid(talk = []) {
   }
   return out;
 }
+// WHAT IT SAYS AS IT IS WRITTEN (live.WORDS: {line, text}) stands in the turn of the line, or the press (`step`), it answers - and in no other
+export const heard = (items, words, step) => { const at = words && (words.line === step?.line_id ? "step" : `t:${words.line}:0`);
+  return words ? items.map((x) => (x.id === at && x.kind === "turn" && x.state !== "done" && !x.steps.length ? { ...x, state: "working", steps: [{ k: "said", id: "saying", text: words.text }] } : x)) : items; };
 export const titleOf = (r) => r.d?.title || r.item?.title || (r.sweep ? `${r.sweep.length} tasks open for a while` : `${r.news?.length || 0} things to know`);
 // WHAT HIS MOVING ON DID to a thing shown (metawalk._leave), said once under it
 export const cameOf = (r) => { const { did, why = "", undone } = r.came || {}; if (undone) return "It is back.";
-  return { later: `Back ${r.came?.until}.`, closed: why ? `Closed: ${why}` : "Marked done.", unread: "Still unread.", below: "It comes again below.", read: r.news && did === "read" && r.came.keys.length < r.news.length ? `${r.came.keys.length} of ${r.news.length} marked read.` : "Marked read.", kept: why ? `Stays open: ${why}.` : "Stays open.", handed: "With its agent now.", new: "Something new came, so it is below as it is now." }[did] || ""; };
+  return { later: `Back ${r.came?.until}.`, closed: why ? `Closed: ${why}` : "Marked done.", unread: "Still unread.", below: "It comes again below.", read: r.news && did === "read" && r.came.keys.length < r.news.length ? `${r.came.keys.length} of ${r.news.length} marked read.` : "Marked read.", kept: why ? `Stays open: ${why}.` : "Stays open.", handed: "With its agent now.", cleared: r.came?.words, new: "Something new came, so it is below as it is now." }[did] || ""; };
 // WHAT ONLY INFORMS HIM, as the server told it: [{under, items}] in its order, and what each says beside its title - what its agent did, else its own words, and whose
 export const newsBy = (news) => [...news.reduce((by, c) => by.set(c.under, [...(by.get(c.under) || []), c]), new Map())].map(([under, items]) => ({ under, items }));
 const bare = (s) => String(s || "").trim().replace(/[\s.]+$/, "");

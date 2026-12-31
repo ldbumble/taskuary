@@ -10,12 +10,9 @@ jobs:
       fail-fast: false
       matrix:
         what:
-          - rc:old:1
-          - rc:old:2
-          - rc:old:3
-          - rc:new:1
-          - rc:new:2
-          - rc:new:3
+          - tb:new:1440:light
+          - tb:new:1440:dark
+          - tb:new:390:light
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6

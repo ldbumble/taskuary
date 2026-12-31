@@ -285,7 +285,8 @@ def _copilot_line(st: dict, j) -> None:
 
 def _gemini_file(ext: str):
     """gemini names no file by id: the chat file that carries it (layout from its docs - sessionfiles)."""
-    for p in sorted((_home() / '.gemini' / 'tmp').glob('*/chats/session-*.json*'), key=lambda p: -p.stat().st_mtime)[:200]:
+    from .sessionfiles import gemini_tmp
+    for p in sorted(gemini_tmp().glob('*/chats/session-*.json*'), key=lambda p: -p.stat().st_mtime)[:200]:
         try:
             if ext in p.read_text(encoding='utf-8', errors='replace')[:4000] or p.stem.endswith(ext[:8]): return p
         except OSError: continue

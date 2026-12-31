@@ -9,6 +9,7 @@ The Shared voice vocabulary page has the same button: history -> the names, syst
 speech recogniser gets wrong, merged into the one list every voice connector reads (voice.py).
 """
 import re
+from contextvars import ContextVar
 from collections import Counter
 from datetime import datetime, timedelta
 from loguru import logger
@@ -87,6 +88,13 @@ def _page(tok, url, params, cap):
     return out[:cap]
 
 
+class NoSentExamples(RuntimeError):
+    pass
+
+
+_history_error = ContextVar('history_error', default=False)
+
+
 def _graph_mail(store, days):
     """(sent, inbox, mailboxes) across every active Graph mailbox; empty when Outlook is not
     connected. Filter and orderby ride the SAME property - Graph rejects a mixed pair."""
@@ -102,6 +110,7 @@ def _graph_mail(store, days):
         if c['ConnectorId'] not in toks:
             try: cfg, sec, _ = graph_creds(store, c); toks[c['ConnectorId']] = graph_token(cfg, sec)
             except Exception as e:
+                _history_error.set(True)
                 logger.warning(f"history read failed for {c.get('Name') or 'an Outlook card'}: {e}"); toks[c['ConnectorId']] = None
         tok = toks[c['ConnectorId']]
         if not tok: continue
@@ -111,11 +120,14 @@ def _graph_mail(store, days):
                   '$filter': f'receivedDateTime gt {since}'}
         try:
             # each message knows its mailbox: with mailboxes at more than one organisation the job is read per organisation (gen_job)
-            sent += [{**m, 'mailbox': upn} for m in _page(tok, f'{GRAPH}/users/{upn}/mailFolders/sentitems/messages',
-                     {**common, '$select': 'id,subject,toRecipients,receivedDateTime,conversationId,body'}, SENT_CAP)]
+            sent_params = {'$top': 50, '$orderby': 'sentDateTime desc', '$filter': f'sentDateTime gt {since}',
+                           '$select': 'id,subject,toRecipients,sentDateTime,conversationId,body'}
+            sent += [{**m, 'mailbox': upn, 'receivedDateTime': m.get('sentDateTime') or m.get('receivedDateTime')}
+                     for m in _page(tok, f'{GRAPH}/users/{upn}/mailFolders/sentitems/messages', sent_params, SENT_CAP)]
             inbox += [{**m, 'mailbox': upn} for m in _page(tok, f'{GRAPH}/users/{upn}/mailFolders/inbox/messages',
                       {**common, '$select': 'id,subject,from,receivedDateTime,conversationId'}, INBOX_CAP)]
         except Exception as e:
+            _history_error.set(True)
             logger.warning(f'history read failed for {upn}: {e}')
     return sent, inbox, n
 
@@ -128,6 +140,7 @@ def _imap_sent(store, days):
     _status('running', 'reading your Sent folder over IMAP...')
     try: rows = imapmail.sent_history(store, days, cap=IMAP_SENT_CAP, progress=_status)
     except Exception as e:
+        _history_error.set(True)
         logger.warning(f'history: no IMAP sent mail read - {e}')
         return []
     # shaped like a Graph message so one reader serves both
@@ -166,7 +179,12 @@ def _sent_samples(store, days):
     """(the sent mails the model reads, what was read, the evidence lines) - every mailbox's sent folder, spread across the window,
     or Taskuary's own record of the owner's replies; raises when there is nothing the owner wrote."""
     from .channels import _body
-    sent, _inbox, n, how = sent_mail(store, days)
+    token = _history_error.set(False)
+    try:
+        sent, _inbox, n, how = sent_mail(store, days)
+        read_error = _history_error.get()
+    finally:
+        _history_error.reset(token)
     samples = []
     for m in sent:
         t = cut_quoted(_body(m))
@@ -179,7 +197,9 @@ def _sent_samples(store, days):
         samples += [f'--- approved draft\n{style_sample(str(r["FinalText"]))}' for r in finals]
         src = f'no mailbox history to read - used {len(samples)} replies Taskuary itself has seen'
     if not samples:
-        raise RuntimeError('no sent mail to learn from - connect a mailbox (Outlook, Gmail or IMAP) and let one sync '
+        if read_error:
+            raise RuntimeError('Could not read sent mail. Check mailbox access on Connections and try again.')
+        raise NoSentExamples('no sent mail to learn from - connect a mailbox (Outlook, Gmail or IMAP) and let one sync '
                            'run, or approve a few drafts first')
     step = max(1, len(samples) // STYLE_SAMPLES)          # spread across the window, not just last week
     picked = samples[::step][:STYLE_SAMPLES]

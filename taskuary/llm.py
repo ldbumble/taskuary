@@ -799,7 +799,7 @@ def make_cli_llm(store, agent_name: str, model: str = None, cwd: str = None, tra
 
 def build_llm(store, pick=None, model=None, trace=None, cancel=None, resume=None,
               cli_tools: bool = False, extra_env: dict = None, research: bool = False, fallback_user=None,
-              gear: str = 'light', keep: str = None, task_id=None, job: str = None, hold_sid: str = None, pinned=False):
+              gear: str = 'light', keep: str = None, task_id=None, job: str = None, hold_sid: str = None, pinned=False, verify_pick=False):
     """The brain, or the demo's script. Everything in the app asks for its brain here, which is
     the one place a demo can be told to answer without a key, a CLI, or a request that leaves
     the machine (demo.py).
@@ -808,6 +808,10 @@ def build_llm(store, pick=None, model=None, trace=None, cancel=None, resume=None
     site in taskuary/ names one (tests/test_brainroute.py); a caller that does not is triage, as it always was."""
     from . import demo, brainroute, origin, aiusage
     r = brainroute.choose(store, job or 'triage', task=task_id, want_pick=pick, want_model=model, gear=gear)
+    if verify_pick:
+        if not pick or r.pick != pick or r.tier == 'held' or r.off:
+            raise ValueError('The selected AI cannot run this check.')
+        r = r._replace(chain=[], escalate='')
     if pinned:
         if not pick or not model or r.pick != pick or r.tier == 'held' or r.off:
             raise ValueError('The selected agent is unavailable or restricted for this task.')

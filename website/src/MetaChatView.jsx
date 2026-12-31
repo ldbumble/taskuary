@@ -21,11 +21,12 @@ import { chatCard } from "./chatCard.jsx";
 import { closeoutOf } from "./reviewProposal.js";
 import { VIEW_PLACED } from "./chatStream.js";
 import { onLive } from "./live.js";
-import { began, adviceOf, agentsOf, askIn, cameOf, chose, cardIn, firstOf, headline, isDown, isOver, keepChose, laid, landedOver, newsBy, receiptOf, retryIn, saidOf, settledIn, slotsOf, taskOf, titleOf, wants, wordStands } from "./metachat.js";
+import { began, adviceOf, agentsOf, askIn, cameOf, chose, cardIn, firstOf, headline, heard, isDown, isOver, keepChose, laid, landedOver, newsBy, receiptOf, retryIn, saidOf, settledIn, slotsOf, taskOf, titleOf, wants, wordStands } from "./metachat.js";
 import { useNewest } from "./newest.js";
 import { latest } from "./singleFlight.js";
 import { usePromptImages } from "./promptImages.jsx";
 import PickList from "./PickList.jsx";
+import { MovedPast } from "./PassedCard.jsx";
 import { ALERT_INK, DIM, FAINT, INK } from "./theme.jsx";
 import { Agents } from "./MetaAgents.jsx";
 import "./metaThreads.css";
@@ -113,9 +114,9 @@ function Whole({ c, turn, active, onDone, onOpenTask }) {
     : <MessageCard {...props} />;
 }
 // ...and what became of it, with the way back
-function Came({ r, onReopen }) {
+function Came({ r, onReopen, beside }) {
   const came = cameOf(r);
-  return came && <Typography role="status" data-tq-meta-came={r.came.did} sx={{ fontSize: 12.5, color: DIM, mt: 0.75 }}>{came}{" "}
+  return came && <Typography role="status" data-tq-meta-came={r.came.did} sx={{ fontSize: 12.5, color: DIM, mt: beside ? 0 : 0.75 }}>{came}{" "}
     {["closed", "read"].includes(r.came.did) && !r.came.undone && <Box component="button" type="button" data-tq-meta-reopen="" onClick={() => onReopen(r)} sx={{ ...link, fontSize: 12.5 }}>Reopen</Box>}</Typography>;
 }
 // WHAT ONLY INFORMS HIM, brought up as one card (metawalk._put): the short account of it, and under that a line each by what it is, each opening where it stands. It is
@@ -127,14 +128,19 @@ const Week = ({ w }) => { const top = Math.max(1, ...w.days.map((d) => d.tokens)
     <div className="tq-mt-weekdays" role="img" aria-label={`AI tokens by day: ${w.days.map((d) => `${d.day} ${n(d.tokens)}`).join(", ")}`}>{w.days.map((d) => <span key={d.day} title={`${n(d.tokens)} tokens`}><i style={{ height: `${Math.max(3, 100 * d.tokens / top)}%` }} /><small>{new Date(`${d.day}T12:00:00`).toLocaleDateString("en-US", { weekday: "short" })}</small></span>)}</div>
   </figure>; };
 // WHAT IT SAYS WITH NOTHING OF HIS INBOX UNDER IT: its words, and his week where it speaks of that
-function Says({ r, focus, at, move }) { const { box, head } = useBrought(focus, at);
-  return <Box ref={box} component="section" data-tq-meta-says="" aria-label="From your assistant" sx={{ minWidth: 0 }}><Words at={head} why={r.why} />{r.week && <Week w={r.week} />}<Moves r={r} move={move} /></Box>; }
+// ...or what is old, counted: one press clears the very rows counted (metawalk.clear_old)
+function Says({ r, focus, at, move, onClear }) { const { box, head } = useBrought(focus, at);
+  return <Box ref={box} component="section" data-tq-meta-says="" aria-label="From your assistant" sx={{ minWidth: 0 }}><Words at={head} why={r.why} />{r.week && <Week w={r.week} />}
+    {r.old && <button type="button" className="tq-chip primary" data-tq-meta-clear="" disabled={!move || move.busy || !!r.came} onClick={() => onClear(r)}>Clear {r.old.n}</button>}
+    <Moves r={r} move={move} />{r.came?.did === "cleared" && <Came r={r} />}</Box>; }
 function News({ r, active, focus, at, move, onReopen, onOpenTask }) {
   const flip = (set) => (k) => set((o) => { const n = new Set(o); if (!n.delete(k)) n.add(k); return n; }), { box, head } = useBrought(focus, at), by = newsBy(r.news);
   const [open, setOpen] = useState(() => new Set()), [shut, setShut] = useState(() => new Set()), turn = flip(setOpen), fold = flip(setShut);
-  useLayoutEffect(() => { let over = box.current.offsetHeight - (roomOf(box.current)?.clientHeight || Infinity);
+  // ...and the lines folded before he saw them, until he opens their heading: his Next is no word on those (metawalk.move `unseen`)
+  const never = useRef(new Set()); at.unseen = { ...at.unseen, [r.id]: () => r.news.filter((c) => never.current.has(c.under)).map((c) => c.key) }; by.forEach(({ under }) => { if (never.current.has(under) && !shut.has(under)) never.current.delete(under); });
+  useLayoutEffect(() => { if (r.open) return; let over = box.current.offsetHeight - (roomOf(box.current)?.clientHeight || Infinity);
     const long = [...box.current.querySelectorAll("[data-tq-meta-lines]")].sort((a, b) => b.offsetHeight - a.offsetHeight).filter((e) => { const fold = over > 0; over -= e.offsetHeight; return fold; });
-    if (long.length) setShut(new Set(long.map((e) => e.getAttribute("data-tq-meta-lines")))); }, []);
+    if (long.length) setShut(never.current = new Set(long.map((e) => e.getAttribute("data-tq-meta-lines")))); }, []);
   return <Box ref={box} component="section" data-tq-meta-news={r.came ? "" : "unread"} aria-label="For you to know" sx={{ minWidth: 0 }}>
     <Words at={head} title={r.news.length === 1 ? "One thing to know." : `${r.news.length} things to know.`} why={r.why} />
     {by.map(({ under, items }) => <Box key={under} sx={{ mb: 1 }}>
@@ -143,7 +149,9 @@ function News({ r, active, focus, at, move, onReopen, onOpenTask }) {
       {!shut.has(under) && <div data-tq-meta-lines={under}>{items.map((c) => <Box key={c.key} sx={{ fontSize: 13.5, color: INK, py: 0.5 }}>
         <Box data-tq-meta-line-of={c.key} sx={{ display: "flex", flexWrap: "wrap", columnGap: 1, alignItems: "baseline", minWidth: 0 }}>
           <Box component="button" type="button" data-tq-meta-tell={c.key} aria-expanded={open.has(c.key)} onClick={() => turn(c.key)} sx={{ ...link, whiteSpace: "normal", textAlign: "left", textDecoration: "underline", textDecorationColor: "color-mix(in srgb, currentColor 35%, transparent)", "&:hover": { textDecorationColor: "currentColor" } }}>{c.title}</Box>
-          {saidOf(c) && <Typography component="span" sx={{ flexBasis: "100%", fontSize: 12.5, color: DIM, minWidth: 0, overflowWrap: "anywhere" }}>{saidOf(c)}</Typography>}</Box>
+          {saidOf(c) && <Typography component="span" sx={{ flexBasis: "100%", fontSize: 12.5, color: DIM, minWidth: 0, overflowWrap: "anywhere" }}>{saidOf(c)}</Typography>}
+          {/* ...and the mails this one line stands for, each by its name: they are read with it */}
+          {c.thread_items?.map((m) => <Typography key={m.key || m.mid} component="span" data-tq-meta-with={m.key} sx={{ flexBasis: "100%", fontSize: 12.5, color: DIM, minWidth: 0, overflowWrap: "anywhere" }}>{[m.who, m.title || m.subject].filter(Boolean).join(": ")}</Typography>)}</Box>
         {open.has(c.key) && <Box sx={{ my: 1 }}><Whole c={c} turn={c.turn} active={active} onDone={() => {}} onOpenTask={onOpenTask} /></Box>}</Box>)}</div>}</Box>)}
     <Moves r={r} move={move} next="batch" />
     <Came r={r} onReopen={onReopen} />
@@ -174,7 +182,7 @@ function Sweep({ r, focus, at, move, onWord, onSettle, onReopen, onOpenTask }) {
         <PickList native name={`What to do with ${x.title}`} value={w.is} disabled={off} onPick={(is) => set(x.tid, { is })}
           options={[{ value: "wanted", label: "Keep it open" }, { value: "over", label: label("close") }, { value: "later", label: label("defer") }]} />
           {w.is === "later" && <input type="date" aria-label={`The day ${x.title} comes back`} value={w.until} disabled={off} onChange={(e) => set(x.tid, { until: e.target.value })} style={field} />}
-        {r.came && <Came r={{ id: r.id, came }} onReopen={() => onReopen(r, x.tid)} />}</Box>; })}
+        {r.came && <Came beside r={{ id: r.id, came }} onReopen={() => onReopen(r, x.tid)} />}</Box>; })}
     <Press tone="p" word="approve" state="action" disabled={off || !wordStands(word)} data-tq-meta-settle="" onClick={settle} style={{ marginTop: 8 }} />
     <Moves r={r} move={move} />
   </Box>;
@@ -243,11 +251,11 @@ export default function MetaChatView({ onOpenTask, active = true }) {
   const talk = data?.talk || [], waits = data?.decisions || [], walk = data?.walk || {}, away = data?.elsewhere || null, table = talk.find((r) => r.id === walk.focus && !r.came) || null;
   const [clock, setClock] = useState(() => Date.now()); useEffect(() => { setClock(Date.now()); const t = setInterval(() => setClock(Date.now()), 30000); return () => clearInterval(t); }, [data]);
   // WHAT IT SAYS, AS IT IS WRITTEN (live.WORDS): drawn in the turn at work until the read brings the whole of it
-  const [saying, setSaying] = useState(""), at_work = !!data?.busy || !!step; useEffect(() => onLive("words", (ev) => ev.text && setSaying(ev.text)), []); useEffect(() => { setSaying(""); }, [at_work, talk.findLast?.((r) => r.role === "user")?.id]);          // ...never the words of the turn before
+  const [saying, setSaying] = useState(null); useEffect(() => onLive("words", (ev) => ev.text && setSaying({ line: ev.line, text: ev.text })), []);
   const agents = agentsOf(data), place = useRef({ press: { current: false } }).current, pick = useRef({}), tried = useRef("");
   // HIS WALK IS THE SERVER'S (metawalk): each step is asked of it, and what stands on his table is the read's - in every tab, and after a restart
-  const go1 = useCallback(async (what, id = null, more = {}) => { const mine = { what, id, ...(more.said ? { said: more.said, line_id: more.line_id = lineName() } : {}) }; setStep(mine); setStuck(""); if (["show", "begin", "move", "settle"].includes(what)) place.press.current = true;
-    const why = await api.post("/api/metachat/focus", { do: what, id, ...more }, { timeout: 0 }).then(() => "", (e) => e?.response?.data?.detail || "That did not arrive. Try again.");
+  const go1 = useCallback(async (what, id = null, more = {}) => { const mine = { what, id, said: more.said, line_id: lineName() }; setStep(mine); setStuck(""); if (["show", "begin", "move", "settle"].includes(what)) place.press.current = true;
+    const why = await api.post("/api/metachat/focus", { do: what, id, ...more, line_id: mine.line_id }, { timeout: 0 }).then(() => "", (e) => e?.response?.data?.detail || "That did not arrive. Try again.");
     await go(); setStep((s) => (s === mine ? null : s)); if (what === "on") setLag(!!why); if (why && !["on", "did"].includes(what)) { setStuck(why); place.press.current = false; } return !why; }, [go, place]);
   const did = async (id, n = 1) => { if (!await go1("did", id)) setTimeout(() => did(id, n + 1), retryIn(n)); };          // ...said until it is heard
   const show = useCallback((d, said) => { go1("show", d.id, { said }); }, [go1]);
@@ -277,15 +285,15 @@ export default function MetaChatView({ onOpenTask, active = true }) {
   // ...what he pressed is his line at once, under the name the server keeps it by
   const said = step?.said && !talk.some((r) => r.id === step.line_id) ? [{ kind: "line", id: step.line_id, text: step.said, at: null, files: [] }] : [];
   // ...the one chat's list of it: what is being fetched for him is a turn at work at its foot, as an answer being written is
-  const spoken = saying && at_work ? [{ k: "said", id: "saying", text: saying }] : [];
-  const list = useMemo(() => data && { items: [...(data.earlier ? [{ kind: "own", id: "earlier", earlier: true }] : []), ...laid(talk), ...said, ...(steps && !data.busy ? [{ kind: "turn", id: "step", state: spoken.length ? "working" : "starting", cards: [], steps: spoken }] : [])].map((x) => (spoken.length && x.kind === "turn" && x.state === "working" && !x.steps.length ? { ...x, steps: spoken } : x)), pending: [], asked: {}, working: !!data.busy }, [data, steps, said.length, saying, at_work]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const list = useMemo(() => data && { items: heard([...(data.earlier ? [{ kind: "own", id: "earlier", earlier: true }] : []), ...laid(talk), ...said, ...(steps && !data.busy ? [{ kind: "turn", id: "step", state: "starting", cards: [], steps: [] }] : [])], saying, step), pending: [], asked: {}, working: !!data.busy }, [data, steps, said.length, saying, step]);   // eslint-disable-line react-hooks/exhaustive-deps
   const under = table && talk.at(-1)?.id !== table.id && !step && !data?.busy && !said.length;
-  const moves = (r) => (r.id === table?.id ? { below: !!under, busy: !!going || step?.id === r.id, go: (done, said) => go1("move", r.id, { said, ...(done ? { done } : {}) }) } : null);
+  const moves = (r) => (r.id === table?.id ? { below: !!under, busy: !!going || step?.id === r.id, go: (done, said) => { const unseen = place.unseen?.[r.id]?.(); return go1("move", r.id, { said, ...(done ? { done } : {}), ...(unseen?.length ? { unseen } : {}) }); } } : null);
   const back = () => { const e = document.querySelector(`[data-tq-metachat] [data-tq-item="${CSS.escape(table.id)}"]`); e?.scrollIntoView({ block: "start" }); e?.querySelector("[data-tq-meta-why]")?.focus({ preventScroll: true }); };
-  const draw = (x) => (x.earlier ? <Box component="button" type="button" data-tq-meta-earlier="" onClick={earlier} sx={{ ...link, fontSize: 12.5, justifySelf: "center" }}>Show earlier</Box>
+  // ...greyed where it stands while he talks elsewhere, as a card moved past is: one place acts at a time, and nothing here is hidden
+  const draw = (x) => (x.earlier ? row(x) : <MovedPast on={!!away}>{row(x)}</MovedPast>), row = (x) => (x.earlier ? <Box component="button" type="button" data-tq-meta-earlier="" onClick={earlier} sx={{ ...link, fontSize: 12.5, justifySelf: "center" }}>Show earlier</Box>
         : x.under ? <Under r={x.under} busy={!!going} onPress={press} />
         : x.again ? <>{x.again.why && <p className="tq-mt-words">{x.again.why}</p>}<p className="tq-mt-words tq-mt-past" data-tq-meta-up-again={x.again.d?.id || x.again.id}>{titleOf(x.again)} came up again further down.</p></>
-        : x.shown.news && !x.shown.news.length ? <Says r={x.shown} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} />
+        : x.shown.news && !x.shown.news.length ? <Says r={x.shown} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onClear={(r) => go1("clear_old", r.id, { said: `Clear ${r.old.n}` })} />
         : x.shown.news ? <News r={x.shown} active={active} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onReopen={(r) => go1("reopen", r.id)} onOpenTask={onOpenTask} />
         : x.shown.sweep ? <Sweep r={x.shown} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onWord={(r, word) => tell(r.id, "word", { word }).then(async (ok) => ok && (await go(), true))} onSettle={(r, word) => go1("settle", r.id, { word, said: label("approve", "action") })} onReopen={(r, tid) => go1("reopen", r.id, { tid })} onOpenTask={onOpenTask} />
         : x.shown.item ? <Item r={x.shown} active={active} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onDid={(r) => did(r.id)} onReopen={(r) => go1("reopen", r.id)} onOpenTask={onOpenTask} />
@@ -295,15 +303,15 @@ export default function MetaChatView({ onOpenTask, active = true }) {
   const head = headline(data || {}, late), walks = away ? <div data-tq-meta-away=""><p className="tq-mt-words">You are talking on {away.label}.</p><button type="button" className="tq-chip primary" title={hint("walk_here")} disabled={!!going} onClick={home}>{label("walk_here")}</button></div> : begins && !step && <button type="button" className="tq-chip primary" title={hint("walk")} data-tq-meta-begin="" onClick={() => go1(walk.on && walk.ready ? "on" : "begin", null, { said: label("walk") })}>{label("walk")}</button>;
   return <Box data-tq-metachat="" className="tq-mt" sx={{ mx: { xs: -1.5, md: -1.75 }, my: { xs: -1.5, md: -2.25 } }}>
     <h1 className="tq-mt-sr" aria-live="polite" data-tq-meta-head="">{!data ? (late ? head.rest : "Reading what is waiting…") : [head.needs, head.rest].filter(Boolean).join(" ")}</h1>
-    <div className="tq-mt-chat" data-tq-meta-history="" {...pics.drop}>
+    <div className="tq-mt-chat" data-tq-meta-history="" {...(away ? {} : pics.drop)}>
     {/* ...the regular page's New chat, its icon and its word: this one is put away and he starts at the top - nothing is closed and nothing marked read */}
-    {!!data && (talk.length > 0 || walk.on) && <Tooltip title="New chat"><span className="tq-mt-new"><IconButton size="small" aria-label="New chat" data-tq-meta-new="" disabled={!!going || !!step || !!data.busy} onClick={async () => { if (!await go1("fresh")) return; about.current.clear(); if (holds) began(stood.current = {}); }}><EditNoteIcon sx={{ fontSize: 19, color: DIM }} /></IconButton></span></Tooltip>}
+    {!!data && (talk.length > 0 || walk.on) && <Tooltip title="New chat"><span className="tq-mt-new"><IconButton size="small" aria-label="New chat" data-tq-meta-new="" disabled={!!away || !!going || !!step || !!data.busy} onClick={async () => { if (!await go1("fresh")) return; about.current.clear(); if (holds) began(stood.current = {}); }}><EditNoteIcon sx={{ fontSize: 19, color: DIM }} /></IconButton></span></Tooltip>}
     <AssistantThread task={HERE} chat list={list} reloadList={go} start={start} drawRow={draw} onTyped={setTyped} selectionRef={pick} attachmentsRef={files} pics={pics} onAttach={pics.add}
       onClearAttachments={(paths) => (paths == null ? pics.clear() : [paths].flat().forEach(pics.remove))}
-      placeholder={table?.d?.kind === "question" ? "Answer, or say next to come back to it" : "Ask, or say what you want done"}
+      off={!!away} placeholder={away ? `You are talking on ${away.label}` : table?.d?.kind === "question" ? "Answer, or say next to come back to it" : "Ask, or say what you want done"}
       reading={!steps && <Hello head={head} first={firstOf(waits)} more={(data?.on_you || waits.length) - firstOf(waits).length} old={late || missed} works={agents.work.length} begin={walks} />}
       cards={<>
-        {under && <Standing r={table} move={{ ...moves(table), below: false }} onGo={back} />}
+        {under && <MovedPast on={!!away}><Standing r={table} move={{ ...moves(table), below: false }} onGo={back} /></MovedPast>}
         {walks && talk.length > 0 && <div className="tq-mt-start">{head.needs && !table && !away && <p className="tq-mt-words">{head.needs}</p>}{walks}</div>}
         {walk.on && !table && !walk.ready && !waits.length && !step && !missed && !late && <Typography data-tq-meta-end="" sx={{ fontSize: 13.5, color: DIM, mb: 3 }}>{walk.left ? "That is everything new. What you left open is still in your inbox." : "That is everything for now."}</Typography>}</>}
       noAi={(missed || late || lag && rest || stuck) && <div className="tq-mt-end">

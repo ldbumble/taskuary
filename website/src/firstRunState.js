@@ -6,11 +6,22 @@ import api from "./api";
 let last = null, at = 0, flight = null;
 const subs = new Set();
 
+export function publishFirstRun(data) {
+  flight = null;
+  last = data;
+  at = Date.now();
+  subs.forEach((f) => f(data));
+  return data;
+}
+
 export function readFirstRun(fresh = 0, opts = {}) {
   if (fresh && last && Date.now() - at < fresh) return Promise.resolve(last);
-  if (!flight) flight = api.get("/api/setup/first-run", opts)
-    .then(({ data }) => { last = data; at = Date.now(); subs.forEach((f) => f(data)); return data; })
-    .finally(() => { flight = null; });
+  if (!flight) {
+    const pending = api.get("/api/setup/first-run", { timeout: 30_000, ...opts })
+      .then(({ data }) => flight === pending ? publishFirstRun(data) : last)
+      .finally(() => { if (flight === pending) flight = null; });
+    flight = pending;
+  }
   return flight;
 }
 

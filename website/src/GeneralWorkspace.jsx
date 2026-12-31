@@ -739,7 +739,7 @@ const PendingStrip = ({ items, now = false, later = "", onRetry = null, onDrop =
 export function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, onClearAttachments, onAttach, pics = null,
   prompt, onPromptUsed, onAnswering, name = "Taskuary", asking, answers = null, onAnswer, acts = [], onDraftDecided,
   chat = false, reading = null, came = null, noAi = null, closedLine = "", road = null, cards = null, landing = null, drawCard = null, queued = null,  trustOnRow = false, trustQuiet = false, onHold = null, idle = "", onTrusted, hint = "", placeholder = "",
-  empty = "", list = null, reloadList = null, start = null, switchAi = null, drawRow = null, onTyped = null }) {
+  empty = "", list = null, reloadList = null, start = null, switchAi = null, drawRow = null, onTyped = null, off = false }) {
   // A TASK'S CHAT DRAWS THE SERVER'S LIST (Conversation) - whatever agent works it; this holds the box, what it sent, and the view's end
   const turnName = React.useContext(AgentNameCtx);
   // ...and the turn his Trust started, under it from the press (trustTask.withPressedStart) until this list has its own at work
@@ -1085,7 +1085,8 @@ export function AssistantThread({ task, onAsked, onStop, selectionRef, attachmen
               space"): its host stands at the transcript's end, in the scroller - never over the box, a band of room under the steps */}
           {dotsHost}</div>
         </div>
-          <div className="tq-aui-footer">
+          {/* ...`off`: greyed and taking nothing, where he speaks to this conversation from another place */}
+          <div className="tq-aui-footer" {...(off ? { inert: "", "data-tq-box-off": "" } : {})}>
             {/* HIS LINE THAT WAITS IS PINNED JUST OVER THE BOX until the agent takes it, then it lands in the chat where it was heard (the owner,
                 2026-11-15: under the turn at work it went down the screen for as long as that turn wrote - a minute, on a terminal). It keeps its
                 place whatever the turn does: a little room between it and the box, each line in its own border. Every kind of agent, one strip */}

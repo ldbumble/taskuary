@@ -20,7 +20,7 @@ export default function ClearOld() {
     setBusy(true);
     try {
       const o = await runOperation(api, "pipe.close", 0, { select: old.select });
-      setSaid(`✓ Cleared ${o.done}. Search still finds them.${o.stuck ? ` ${o.stuck} would not go.` : ""}`); setOld(null);
+      setSaid(o.said); setOld(null);
     } catch (e) { setSaid(opError(e, "Nothing was cleared - try again.")); }
     setBusy(false);
   };

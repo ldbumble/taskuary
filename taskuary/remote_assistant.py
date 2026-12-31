@@ -16,7 +16,7 @@ Only messages the owner themself sent in that named, private chat are accepted. 
 chats and groups continue through the normal funnel. And the chat is SPOKEN TO only while the owner is talking
 in it (in_session): nothing reaches the owner's phone that the owner did not start there.
 """
-import collections, json, re, threading, time
+import collections, json, re, threading, time, uuid
 
 from loguru import logger
 from . import kinds as task_kinds
@@ -359,7 +359,7 @@ def clear_phone(store, channel, chat):
     if handed_back(store, channel, chat):
         store.set_setting(HANDED_KEY, '', 'owner')
     forget_offered(store, channel, chat)
-    for k in (NOTE_KEY, AGENT_KEY, EDIT_KEY, ANSWER_KEY, 'phone_create', 'phone_paused'):
+    for k in (OFFER_KEY, NOTE_KEY, AGENT_KEY, EDIT_KEY, ANSWER_KEY, 'phone_create', 'phone_paused'):
         store.set_setting(f'{k}:{channel}:{chat}', '', 'owner')
     hung_up(store, channel, chat)
     from . import railwalk
@@ -459,6 +459,8 @@ def end_handoff(store, actor: str = 'owner', note: str = CLOSED) -> dict:
     store.audit('task', task['TaskId'], 'assistant_handoff_end', actor, detail={'channel': h['channel']})
     concierge.record(store, task['TaskId'], 'assistant',
                      f"Back at the desk. The walkthrough on {LABELS[h['channel']]} has ended.")
+    from . import metachat, metawalk, railwalk
+    with railwalk.seated(metachat.SEAT): metawalk.again(store)          # ...what stood in the tab as he left it, as it is by now
     c = connector_for_chat(store, h['channel'], h['chat'])
     strict = c and listens(store, c) in ('during', 'off')
     try: send(store, h['channel'], h['chat'], 'Walk ended. Start again from the desktop.' if strict else farewell(store, h['channel'], note), h.get('connector_id'))
@@ -852,6 +854,15 @@ def closed_note(older: list) -> str:
     return f"{said} {plural(len(older), 'earlier message')} {'was' if len(older) == 1 else 'were'} not acted on: {named}."
 
 
+def _good_pick(store, channel: str, chat: str, question: str, poll: bool, spoken: bool, offer: dict = None) -> bool:
+    "Is what he sent one of the choices standing in this chat?"
+    now = standing_offer(store, channel, chat); o = offer or now
+    return o['id'] == now['id'] and not (spoken and not poll) and resolve_index(store, channel, chat, question, poll=poll, words=o['words'])[1]
+def _line_of(owed) -> str:
+    "His message as a line of the coordinator's, by the message's own name: it is answered once (metachat.heard)."
+    return f'ph-{uuid.uuid5(uuid.NAMESPACE_URL, str(owed)).hex}'
+
+
 def intercept(store, channel: str, chat: str, text: str, *, from_me=False, taskuary=False, connector=None,
               message_id=None, poll=False, arrived=None, heard=False, closed=None, images=None) -> bool:
     """Claim an owner-authored question before it can be discarded or triaged.
@@ -864,9 +875,18 @@ def intercept(store, channel: str, chat: str, text: str, *, from_me=False, tasku
     if taskuary: return True
     question = str(text or '').strip()
     if not from_me or not (question or images) or not enabled(store, channel, chat, connector): return False
-    if not _claim(channel, message_id): return True         # already answered; swallow the second sighting
+    # A redelivery after a restart must leave the saved choice and its execution state to recovery.
+    if message_id:
+        key = f'{channel}:{chat}:{message_id}'
+        pending = ledger(store, OWED_KEY)
+        if (key in pending or str((pending.get(f'{channel}:{chat}') or {}).get('mid')) == str(message_id)
+                or key in ledger(store, PHONE_RECEIPTS) or store.get_operation(_line_of(key))):
+            return True
+    if not _claim(channel, message_id): return True
+    offer = answered_offer(store, channel, str(chat), None if poll else arrived) if poll or bare_number(question) and not heard else None
     # `images`: a call for what the message showed (messengers.chat_pictures) - fetched only now, for the owner's own chat, once
     images = images() if callable(images) else list(images or [])
+    if not (question or images): return True               # ...nothing of it could be read, and he was told so (chat_pictures)
     c = connector_for_chat(store, channel, chat, connector)
     # The answer outlives the poll that heard the question, and a poll hands its workers a single
     # writer thread it CLOSES when the cycle ends (channels._Writer) - a store call after that waits
@@ -874,12 +894,18 @@ def intercept(store, channel: str, chat: str, text: str, *, from_me=False, tasku
     threading.Thread(target=_locked_respond,
                      args=(getattr(store, '_store', store), channel, str(chat), question, c.get('ConnectorId'),
                            message_id, bool(poll), arrived, bool(heard), closed, images),
+                     kwargs={'offer': offer} if offer is not None else {},
                      name=f'taskuary-{channel}-assistant', daemon=True).start()
     return True
 
 
 def _locked_respond(store, channel: str, chat: str, question: str, connector_id: int, message_id=None, poll=False,
-                    arrived=None, spoken=False, closed=None, images=None, late: str = ''):
+                    arrived=None, spoken=False, closed=None, images=None, late: str = '', offer: dict = None, doing: bool = False, owed: str = None):
+    # OWED from here until this process has answered it: a restart in between leaves it written down, and the next process answers it (flush_owed) -
+    # "is the page finished?" asked three seconds before a restart was never answered (walk 6, H4). Each message under its own name: two in a row are two
+    owed = owed or f'{channel}:{chat}:{message_id or uuid.uuid4().hex}'
+    _book(store, OWED_KEY, owed, {'words': question, 'mid': message_id, 'cid': connector_id, 'images': list(images or []), 'at': time.time(), 'boot': STARTED,
+                                  'channel': channel, 'chat': chat, 'poll': poll, 'spoken': spoken, 'offer': offer, 'doing': doing})
     # the thumb goes up BEFORE the lock: it says "heard you", and it must not wait behind the turn
     # already answering (which is exactly when the owner most needs to know they were heard)
     if message_id and channel not in assistant_bots.KINDS:
@@ -892,26 +918,22 @@ def _locked_respond(store, channel: str, chat: str, question: str, connector_id:
     # A PICK DOES NOT QUEUE BEHIND THE MODEL (2026-09-25: a poll tap got its thumb and then waited a minute - the
     # typed turn before it was still waiting on the model). A tap or a typed number is a button: it stops the turn
     # in flight, whose answer would only have buried it, and runs at once.
-    if poll or question.strip().isdigit():
+    # ...one that is good: a choice that is gone, a number that is none of them or one sent with a file stops nothing he asked
+    if not images and _good_pick(store, channel, chat, question, poll, spoken, offer):
         with _locks_guard: busy = _turns.get(key)
         if busy: busy.set()
     # the desktop hears the turn START (it shows the typing dots, as for its own turns) and END (it reads the
     # conversation at once instead of on its 30 s tick)
     from . import live
     live.emit(live.CHAT, thinking=True, channel=channel)
-    # ...and OWED from here until this process has answered it: a restart in between leaves it written down, and the next process answers it
-    # (flush_owed) - "is the page finished?" asked three seconds before a restart was never answered (walk 6, H4)
-    owed = f'{channel}:{chat}'
-    _book(store, OWED_KEY, owed, {'words': question, 'mid': message_id, 'cid': connector_id, 'images': list(images or []), 'at': time.time(),
-                                  'boot': STARTED})
     try:
         heard = time.time()
         with lock:
             ev = threading.Event()
             with _locks_guard: _turns[key] = ev
-            said = getattr(_SAID, 'n', 0)
+            said, _SAID.owed = getattr(_SAID, 'n', 0), owed
             try:
-                respond(store, channel, chat, question, connector_id, poll=poll, cancel=ev, heard=spoken, closed=closed, images=images, late=late,
+                respond(store, channel, chat, question, connector_id, poll=poll, cancel=ev, heard=spoken, closed=closed, images=images, late=late, offer=offer, doing=doing,
                         said_at=min(heard, float(arrived) + 1) if arrived else heard)         # WhatsApp's stamp is a whole second
                 # ...A TURN THAT SAID NOTHING SAYS SO (walk 10, 2026-11-23: a photo and "what is this?" got a thumb, six model calls and then
                 # silence, with nothing in the log): one line with the way on, and why in the log - never a turn that just stops
@@ -922,8 +944,7 @@ def _locked_respond(store, channel: str, chat: str, question: str, connector_id:
             finally:
                 with _locks_guard:
                     if _turns.get(key) is ev: _turns.pop(key, None)
-                rec = ledger(store, OWED_KEY).get(owed) or {}
-                if rec.get('mid') == message_id and rec.get('words') == question: _book(store, OWED_KEY, owed, None)
+                _SAID.owed = None; _settle_owed(store, owed, channel, chat, message_id)
         # WHERE A SLOW TURN SPENT ITS TIME (2026-09-25: a poll tap took a minute and the log could not say why):
         # from reaching the bridge to being heard here, and from heard to answered
         lag = f'{heard - float(arrived):.1f}s to be heard, ' if arrived else ''
@@ -1151,12 +1172,13 @@ def walk(store, actor: str = 'owner', opener: bool = True) -> str:
 
 
 def respond(store, channel: str, chat: str, question: str, connector_id: int, poll: bool = False, cancel=None, heard: bool = False,
-            closed: list = None, images: list = None, late: str = '', said_at: float = None):
+            closed: list = None, images: list = None, late: str = '', said_at: float = None, offer: dict = None, doing: bool = False):
     """Answer synchronously; the poller runs this on a serialized background worker. `cancel` is set when a pick
     arrives behind this turn: the model's answer is dropped, never sent after the pick's.
     `images`: the pictures the owner sent with it, kept under attachments/ - shown to the Assistant as the desktop's are, and named
     to an agent the words go on to - as files beside the words (a hand-off's `files`, Continue's `images`), named in a prompt only (with_files).
-    `said_at`: when he wrote it - a line that waited behind the turn before it is no answer to what that turn asked."""
+    `said_at`: when he wrote it - a line that waited behind the turn before it is no answer to what that turn asked. `offer`: the choices he had as he
+    picked (answered_offer). `doing`: a process that ended had begun on what he said, so it is not done a second time."""
     from . import concierge, general
     images = list(images or [])
     if images and not str(question or '').strip(): question = PICTURE_ONLY
@@ -1188,30 +1210,39 @@ def respond(store, channel: str, chat: str, question: str, connector_id: int, po
             item, asked = concierge.restore_current(store, tid), shown_asking(store, channel, chat)
             # ...the question his words answer is the one he was SHOWN, never one its agent asked since
             if item: item = concierge.as_shown(item, asked)
+            line = _line_of(getattr(_SAID, 'owed', None) or uuid.uuid4())
+            if doing and not store.get_operation(line):
+                send(store, channel, chat, stuck(store, 'It had begun on that, so I cannot say whether it was done. Look at it before you ask again.'), connector_id)
+                return
             creating = f'phone_create:{channel}:{chat}'
             pending_task = store.get_setting(creating)
-            question, picked = (question, False) if pending_task and not poll else resolve_index(store, channel, chat, question, poll=poll)   # "2" is the words we numbered
+            current = standing_offer(store, channel, chat)
+            # ...OF THE LIST HE WAS ANSWERING: another came since, and the same number or word there is another act
+            if offer and offer['id'] != current['id'] and (poll or offer['words']) and (not pending_task or poll):
+                stale_tap(store, channel, chat, connector_id, spent=True)
+                return
+            question, picked = (question, False) if (pending_task or heard) and not poll else resolve_index(store, channel, chat, question, poll=poll, words=(offer or current)['words'])
             # A PICK IS THE BUTTON: what the desktop's click would run, run here in code - the model reads only
             # words (the owner, 2026-09-25: the phone matches the desktop exactly). A list answers ONE reply:
             # whatever comes next, the old numbers are gone, so a stale "2" can never fire.
-            acts = acts_for(store, channel, chat)
-            try: offered = json.loads(store.get_setting(f'{OFFERED_KEY}:{channel}:{chat}') or '[]') or []
-            except ValueError: offered = []
+            acts, offered = current['acts'], current['words']
             # A NUMBER TELEGRAM NEVER SHOWED is not acted on silently (A18): it says what the choices are, under them. An agent asking on
             # the table may want a number for an answer - there it is words, as typed
-            if not pending_task and channel == 'telegram' and not picked and bare_number(question) and offered and (item or {}).get('kind') != 'agent':
-                send(store, channel, chat, f'"{question.strip()}" is not one of the choices here - the buttons have no numbers on Telegram. '
-                                           f'Tap one: {", ".join(_tg_buttons(store, chat) or offered)}.', connector_id, choices=offered)
+            # ...and on any channel a number that is none of them is no word to a conversation he has elsewhere: it stays there
+            if (not pending_task and (channel == 'telegram' or coordinating(store) and not is_here(store, channel, chat)) and not picked and not heard and bare_number(question) and offered
+                    and (item or {}).get('kind') != 'agent'):
+                send(store, channel, chat, f'"{question.strip()}" is not one of the choices here - ' + (f'pick 1 to {len(offered)}.' if channel == 'whatsapp' else
+                                           f'the buttons have no numbers on {LABELS[channel]}. Tap one: {", ".join(_tg_buttons(store, chat) or offered)}.'), connector_id, choices=offered)
                 return
             act = acts.get(question) if picked else None
-            if act and not images and coordinating(store): speaks_here(store, channel, chat, connector_id)          # ...a tap is talking here, as words are
+            # ...a pick takes no file: said before the choices are spent, nothing dropped unsaid
+            if act and images:
+                from .workerstate import PICK_ONLY
+                send(store, channel, chat, f"Not sent: {PICK_ONLY['why']}." if act.get('t') == 'answer' else 'Nothing was done: a choice takes no file. Pick it alone, or say what the file is for.', connector_id, choices=offered)
+                return
             # a pick that IS words (Try again): the same line goes to the model again, as if typed
             if act and act.get('t') == 'ask': question, picked, act = str(act.get('text') or question), False, None
-            # ...a pick takes no file: said before the choices are spent, nothing dropped unsaid
-            if act and act.get('t') == 'answer' and images:
-                from .workerstate import PICK_ONLY
-                send(store, channel, chat, f"Not sent: {PICK_ONLY['why']}.", connector_id, choices=offered)
-                return
+            if act and coordinating(store): speaks_here(store, channel, chat, connector_id)          # ...a tap that is good is talking here, as words are
             # ...spent by a PICK now; words spend it only when their answer goes out - a tap made while the model is
             # still thinking about typed words must find its list (PickJumpsTheQueueTests)
             if picked: forget_offered(store, channel, chat)
@@ -1334,9 +1365,9 @@ def respond(store, channel: str, chat: str, question: str, connector_id: int, po
                 send(store, channel, chat, run_act(store, land_pick, item), connector_id)
                 return
             if not picked and coordinating(store):
-                from . import general, metachat, metawalk
-                speaks_here(store, channel, chat, connector_id); went = {}
-                said = coordinated(store, lambda: went.update(metachat.turn(store, general.new_line_id(), question, images, at=metawalk.state(store)['focus'], cancel=cancel)))
+                from . import metachat, metawalk
+                speaks_here(store, channel, chat, connector_id)
+                said = coordinated(store, lambda: metachat.heard(store, line, question, images, at=metawalk.state(store)['focus'], cancel=cancel), line=line)
                 if cancel is not None and cancel.is_set(): return          # ...a pick came in behind it and answers instead: its choices stand
                 forget_offered(store, channel, chat)
                 send(store, channel, chat, said, connector_id)
@@ -1511,42 +1542,70 @@ def coordinating(store) -> bool:
     if railwalk.seat() in ('', metachat.SEAT): return False
     try: return bool(concierge.pick(store)) and not concierge.waits(store)
     except Exception: return False
-def coordinated(store, act, lead: str = '') -> str:
-    "What it said and brought up as `act()` ran, as one message of this chat."
-    from . import chatformat, metachat
-    was = {r['id'] for r in metachat.talk(store)[0]}; act()
-    rows = [r for r in metachat.talk(store)[0] if r['id'] not in was or r['role'] == 'user' and r.get('state') not in ('done', None)]
-    new = [r for r in rows if r['id'] not in was]; card = next((r for r in reversed(new) if r['role'] == 'shown'), None)
-    said = [lead] + [_line_went(store, r) if r['role'] == 'user' else str(r.get('text') or '') for r in new if r is not card and r['role'] != 'shown']
-    said = '\n\n'.join(unlinked(x) for x in said if x)
+def coordinated(store, act, lead: str = '', line: str = None) -> str:
+    "What it said and brought up as `act()` ran, as one message of this chat: what that turn itself recorded - of his `line`, on the line's own row, whichever process answered it."
+    from . import chatformat, concierge, metachat
+    at = concierge.KEPT.set(kept := [])
+    try: came = act()
+    finally: concierge.KEPT.reset(at)
+    if line: kept = metachat._params(store.get_operation(line)).get('said') or []
+    rows = [r for r in metachat.talk(store)[0] if r['id'] in {k if isinstance(k, str) else f'c{k}' for k in kept}]; card = next((r for r in reversed(rows) if r['role'] == 'shown'), None)
+    said = '\n\n'.join(unlinked(x) for x in (lead, *((_week_said(r) if r['role'] == 'shown' else str(r.get('text') or '')) for r in rows if r is not card), _line_went(store, came) if line else '') if x)
     if card: return chatformat.BREAK.join(x for x in (said, _brought(store, card)) if x)
-    # ...ALL CLEAR ONLY WHERE IT IS: nothing brought up is not nothing waiting
-    n = len(metachat.waiting(store)[0]) if not said else 0
-    return turn_text({'say': said or (f"{plural(n, 'thing')} still {'waits' if n == 1 else 'wait'} for you. Say what you want to see, or press Next." if n else 'Nothing else needs you right now.'), 'item': None}, store=store, extra=_on_from_here(store))
+    if not said and not line: return _nothing_new(store)
+    return turn_text({'say': said or EMPTY_ANSWER, 'item': None}, store=store, extra=_on_from_here(store))
+def _week_said(r: dict) -> str:
+    "Its words, and his week's numbers where it speaks of that."
+    w = r.get('week'); return '\n'.join(x for x in (unlinked(r.get('why') or ''), w and f"{w.get('messages_in', 0)} messages in, {w.get('tasks_closed', 0)} tasks closed, {w.get('reports_run', 0)} reports run, {w.get('ai_tokens', 0):,} AI tokens in the last 7 days.") if x)
+def _nothing_new(store) -> str:
+    "His press brought up nothing: what stands before him still, or - ALL CLEAR ONLY WHERE IT IS - what is left, as his records have it."
+    from . import card, metachat, metawalk, railwalk
+    if here := _here(store): return here
+    waits = metachat.waiting(store)[0]; n = len(waits)
+    said = ('Some of what waits for you could not be read just now. Press Next to look again.' if card.UNREAD.get()
+            else f"{plural(n, 'thing')} still {'waits' if n == 1 else 'wait'} for you. Say what you want to see, or press Next." if n
+            else 'That is everything new. What you left open is still in your inbox.' if metawalk.seen(store, waits, railwalk._rows(store))['left'] else 'Nothing else needs you right now.')
+    return turn_text({'say': said, 'item': None}, store=store, extra=_on_from_here(store))
+def _here(store) -> str:
+    "What stands before him in this chat, drawn again - '' where nothing does: one settled on another channel since is over, and is never asked again."
+    from . import metachat, metawalk
+    at = metawalk.standing(store); r = next((r for r in metachat.talk(store)[0] if r['id'] == at), None) if at else None
+    return _brought(store, r) if r else ''
+def _onto(store, item: dict | None) -> str:
+    "What he opened from a menu here, on the coordinator's own table: his Next is off what he is looking at. '' where no coordinator speaks."
+    from . import metawalk
+    if not item or not coordinating(store) or not metawalk.bring_up(store, tid=item.get('tid'), mid=item.get('mid'), key=item.get('key'), rid=item.get('rid')): return ''
+    return _here(store)
 def _opens(store, again: bool) -> str:
     "Walk me through it, sent here from the desk: this chat's conversation goes on where it stood (`again`), or begins anew."
-    from . import metachat, metawalk
-    # ...still his to decide: one settled on another channel since is over, and is never asked again
-    if again and (at := metawalk.standing(store)) and (r := next((r for r in metachat.talk(store)[0] if r['id'] == at), None)): return _brought(store, r)
-    if not again: metawalk.fresh(store)
+    from . import metawalk
+    if again:
+        metawalk.again(store)
+        if here := _here(store): return here
+    else: metawalk.fresh(store)
     return coordinated(store, lambda: metawalk.advance(store) if again and metawalk.going(store) else metawalk.begin(store))
 def speaks_here(store, channel: str, chat: str, connector_id):
     "ONE CHANNEL AT A TIME (the owner, 2026-12-30: \"WE should not allow both. eihter whatsapp/teams or metachat tab\"): he wrote here, so the coordinator is here, and the tab says so."
-    if (h := handoff(store)) and h['channel'] == channel and h.get('chat') == chat: return
+    if is_here(store, channel, chat): return
     store.set_setting(HANDOFF_KEY, json.dumps({'channel': channel, 'chat': chat, 'connector_id': connector_id, 'at': _now()}), 'owner'); store.set_setting(HANDED_KEY, '', 'owner')
+def is_here(store, channel: str, chat: str) -> bool: return bool((h := handoff(store)) and h['channel'] == channel and h.get('chat') == chat)
 def elsewhere(store) -> dict | None:
     "The chat he talks to the coordinator in now, where that is not the MetaChat tab."
     h = handoff(store)
     return {'channel': h['channel'], 'label': LABELS[h['channel']]} if h else None
-def _on_from_here(store) -> list:
+def _on_from_here(store, back: bool = False) -> list:
+    "...`back`: something else stood before him, so what comes next is that - moving on from here is no word on it."
     from . import concierge
-    return [(concierge.CHIP_WORDS['next'], {'t': 'next'}), (MENU, {'t': 'menu'})]
+    return [(concierge.CHIP_WORDS['next'], {'t': 'next', **({'back': True} if back else {})}), (MENU, {'t': 'menu'})]
 def _line_went(store, r: dict) -> str:
     "What came of words he had passed on: whom they went to - followed up here when that agent is done with them."
     from .store import task_ref
-    if r.get('state') in (None, 'done', 'running'): return ''
+    if r['state'] == 'done': return ''
+    if r['state'] in ('running', 'unfinished'): return 'That is not finished, and what it did so far is not known. Ask again to go on.'
     on = f"{task_ref(r['tid'])} {r.get('title') or ''}".strip() if r.get('tid') else ''
-    if r['state'] in ('has', 'waiting', 'unsure', 'stopped'): return f'Passed on to the agent on {on}.' + (f' {PROMISE_LINE}' if promise(store, r['tid']) else '')
+    if r['state'] == 'unsure': return f"It is not known whether the agent on {on} has this. {r.get('why') or 'Open the task to see.'}"
+    if r['state'] == 'stopped': return f'The agent on {on} stopped before it finished with this.'
+    if r['state'] in ('has', 'waiting'): return f'Passed on to the agent on {on}.' + (f' {PROMISE_LINE}' if promise(store, r['tid']) else '')
     if r['state'] == 'trust': return f'Kept for the agent on {on}, until you trust who wrote it.'
     return f"{f'That was not sent to {on}.' if on else 'I could not answer that.'} {r.get('why') or ''} Say it again to try once more.".replace('  ', ' ')
 def _brought(store, r: dict) -> str:
@@ -1556,34 +1615,45 @@ def _brought(store, r: dict) -> str:
     many = r.get('sweep') or r.get('news') or []
     if r.get('sweep') or len(many) > 1:
         says = {'over': 'close it', 'later': 'put it away until', 'wanted': 'keep it'}
-        lines = [f"· {x.get('title') or ''}" + (f" - {says[x['is']]}{' ' + x['until'] if x.get('until') else ''}" if x.get('is') in says else f" - {unlinked(x.get('summary') or x.get('preview') or '')[:140]}" if x.get('summary') or x.get('preview') else '') for x in many]
+        lines = [f"· {x.get('title') or ''}" + (f" - {says[x['is']]}{' ' + x['until'] if x.get('until') else ''}" if x.get('is') in says else f" - {unlinked(x.get('summary') or x.get('preview') or '')}" if x.get('summary') or x.get('preview') else '') + _folded(x) for x in many]
         do = [('Do that', {'t': 'meta_settle', 'id': r['id'], 'word': {str(x['tid']): {'is': x.get('is') or 'wanted', 'until': x.get('until') or ''} for x in many}})] if r.get('sweep') else []
         return turn_text({'say': '\n'.join(x for x in (why, '', *lines) if x is not None).strip(), 'item': None}, store=store, extra=do + _on_from_here(store))
-    if w := r.get('week'):
-        why = '\n'.join(x for x in (why, f"{w.get('messages_in', 0)} messages in, {w.get('tasks_closed', 0)} tasks closed, {w.get('reports_run', 0)} reports run, {w.get('ai_tokens', 0):,} AI tokens in the last 7 days.") if x)
+    if (o := r.get('old')) and not r.get('came'):
+        return turn_text({'say': why, 'item': None}, store=store, extra=[(f"Clear {o['n']}", {'t': 'meta_clear', 'id': r['id']})] + _on_from_here(store))
+    if r.get('week'): why = _week_said(r)
     # ...the decision it spoke of, never another that waits on the same task
     key = (f"review:{r['d']['rids'][0]}" if r['d'].get('rids') else f"task:{r['d']['tid']}") if r.get('d') else (r.get('item') or (many[0] if many else {})).get('key')
     item = (funnel.next_item(store, key) or funnel.item_for_key(store, key)) if key else None
+    why = '\n'.join(x for x in (why, _folded(r.get('item') or (many[0] if many else {})).strip()) if x)
     if not item: return turn_text({'say': why or 'That one was settled meanwhile.', 'item': None}, store=store, extra=_on_from_here(store))
     st = railwalk.state(store); railwalk._put(st, item, railwalk._rows(store)); railwalk._write(store, st)          # ...the card his next tap is about
     # ...its words are a message of their own, over the card: a card's layout has no place for them, and a card alone does not say what he decides or why
     return chatformat.BREAK.join(x for x in (why, turn_text({'say': '', 'item': item, 'chips': concierge.chips_for(store, item)}, store=store)) if x)
+def _folded(x: dict) -> str:
+    "...and the mails one line stands for, each by its name: his Next reads them with it, and nothing is read that he was not shown."
+    return ''.join(f"\n   {t.get('who') or ''}: {t.get('title') or t.get('subject') or ''}" for t in x.get('thread_items') or ())
 def _next_said(store, lead: str = '') -> str:
-    "His Next here: off what stands before him, settled by nothing, and on to what it says next."
+    "What it says next, once nothing stands before him."
     from . import metawalk
-    return coordinated(store, lambda: (metawalk.move(store, metawalk.state(store)['focus']), metawalk.advance(store) if metawalk.going(store) else metawalk.begin(store)), lead)
+    return coordinated(store, lambda: metawalk.advance(store) if metawalk.going(store) else metawalk.begin(store), lead)
 
 
-def _goes_on(store, said: str, tid, rid: int = None) -> str:
+def _goes_on(store, said: str = '', tid=None, rid: int = None, key: str = None) -> str:
     """What he pressed is done (`said`), and the conversation goes on. WHAT IS DONE IS SAID WHATEVER COMES NEXT: a next thing that failed read "Not done" over
-    a letter that had gone. And only what he settled is moved off the table - another thing standing there is still his to read."""
+    a letter that had gone. And only what he settled - by its task, its card or its row's key - is moved off the table: another thing standing there is still his to read."""
     from . import metawalk
-    f = metawalk._row(store, metawalk.state(store)['focus']) or {}; d = f.get('d') or {}
-    its = (rid in d['rids'] if rid and d.get('rids') else bool(tid) and d.get('tid') == tid) if d else bool(tid) and (f.get('item') or {}).get('tid') == tid
-    if its or not f or f.get('came'):
-        try: return _next_said(store, said)
-        except Exception as e: logger.warning(f'phone: what comes next was not read - {e}')
-    return turn_text({'say': said, 'item': None}, store=store, extra=_on_from_here(store))
+    kind, _, n = str(key or '').partition(':'); tid, rid = int(n) if kind == 'task' and n.isdigit() else tid, int(n) if kind == 'review' and n.isdigit() else rid
+    f = metawalk._row(store, metawalk.state(store)['focus']) or {}; d, stands = f.get('d') or {}, metawalk.standing(store)
+    news = f.get('news') or []
+    shown = f.get('item') or (news[0] if len(news) == 1 else {})
+    its = (rid in d['rids'] if rid and d.get('rids') else bool(tid) and d.get('tid') == tid) if d else (
+        bool(tid) and shown.get('tid') == tid or bool(key) and shown.get('key') == key)
+    try:
+        if f and (its or not stands): metawalk.move(store, f['id']); stands = metawalk.standing(store)
+        if not stands: return _next_said(store, said)
+        if not said: return _here(store)
+    except Exception as e: logger.warning(f'phone: what comes next was not read - {e}')
+    return turn_text({'say': said or 'What comes next could not be read. Press Next to try again.', 'item': None}, store=store, extra=_on_from_here(store, bool(stands)))
 
 
 def _settled_the_table(prop: dict, item: dict | None) -> bool:
@@ -1822,7 +1892,7 @@ def stale_tap(store, channel: str, chat: str, connector_id=None, spent: bool = F
     try: live = json.loads(store.get_setting(f'{OFFERED_KEY}:{channel}:{chat}') or '[]') or []
     except ValueError: live = []
     owner_spoke(store, channel, chat)                 # a tap is the owner talking here
-    try: send(store, channel, chat, said, connector_id, choices=live or None)
+    try: send(store, channel, chat, said if live else stuck(store, said.split(' The choices')[0].split(' - the choices')[0].rstrip('.') + '.'), connector_id, choices=live or None)
     except Exception as e: logger.warning(f'{channel}: could not answer a tap on an older list - {e}')
 
 
@@ -1914,9 +1984,9 @@ def urgent_news(store, out: dict | None) -> tuple[str, list]:
     return line, [(f"Open {i.get('ref') or _cut(i.get('title') or 'it', 40)}", {'t': 'open', 'key': i['key']}) for i in news]
 
 
-def _on(store, actor: str, said: list, extra=None, **kw) -> str:
+def _on(store, actor: str, said: list, extra=None, about: str = None, **kw) -> str:
     """The receipt lines, then what comes next (_move_on) - the row below, down the whole rail (Q6: no section end)."""
-    if coordinating(store): return _next_said(store, '\n\n'.join(_CHOICES_BLOCK.sub('', x).strip() for x in said if x))
+    if coordinating(store): return _goes_on(store, '\n\n'.join(_CHOICES_BLOCK.sub('', x).strip() for x in said if x), key=about or kw.get('done_with'))
     nxt, lead = _move_on(store, actor, **kw)
     # THE RECEIPT IS ITS OWN BUBBLE, and the choices are the next card's alone (F14): a receipt's own picks (Open TQ-…, Mark done on
     # the task it just sent for) rode the same poll as the card under it - two Nexts, and a Mark done for a different task
@@ -2089,6 +2159,7 @@ def _run_act(store, act: dict, item: dict | None, actor: str = 'owner') -> str:
             sec = act.get('section') or ''
             nxt = railwalk.section(store, sec, actor)
             if not nxt.get('item'): return f"Nothing in {funnel.SECTION_WORDS.get(sec, sec)} right now."
+            if here := _onto(store, nxt['item']): return here
             return carry_out(store, nxt, nxt.get('item'), actor)
         if t in ('phone_view', 'phone_nav'):
             from . import phone_walk
@@ -2100,7 +2171,10 @@ def _run_act(store, act: dict, item: dict | None, actor: str = 'owner') -> str:
         if t == 'next':
             # the desktop's Next: the row directly below the one on this chat's table, after leaving it (railwalk.next) - this chat's
             # own walk: the desk stays where it is (railwalk.seat)
-            if coordinating(store): return _next_said(store)
+            if coordinating(store):
+                from . import metawalk
+                if act.get('back') and (here := _here(store)): return here
+                metawalk.move(store, metawalk.state(store)['focus']); return _goes_on(store)
             here = (item or {}).get('key')
             out = concierge.surface(store, actor=actor, from_key=here)
             news, opens = urgent_news(store, out)
@@ -2109,10 +2183,15 @@ def _run_act(store, act: dict, item: dict | None, actor: str = 'owner') -> str:
             from . import metawalk
             try: metawalk.settle(store, act['id'], act['word'])
             except LookupError as e: return stuck(store, str(e.args[0]))
-            return _next_said(store, 'Done.')
+            return _goes_on(store, 'Done.')
+        if t == 'meta_clear':           # what is old, as it was counted
+            from . import metawalk
+            try: metawalk.clear_old(store, act['id'])
+            except LookupError as e: return stuck(store, str(e.args[0]))
+            return _goes_on(store, metawalk._row(store, act['id'])['came']['words'])
         if t == 'open':                 # one item by name - one the walk already showed and would not repeat yet
             nxt = concierge.surface(store, act.get('key'), actor=actor)
-            return carry_out(store, nxt, nxt.get('item'), actor)
+            return _onto(store, nxt.get('item')) or carry_out(store, nxt, nxt.get('item'), actor)
         if t == 'stay':
             # Cancel under a question about a card goes back to THAT card, its choices under it: "Left it - nothing moved." with
             # nothing to tap was a dead end (the 2026-10-22 re-walk). A section being walked stays walked
@@ -2127,7 +2206,7 @@ def _run_act(store, act: dict, item: dict | None, actor: str = 'owner') -> str:
             from .store import task_ref
             said = f'{task_ref(tid_)} closed.' if concierge.close_task(store, tid_, actor) else f'{task_ref(tid_)} was already closed.'
             here = (item or {}).get('key')
-            return _on(store, actor, [said], done_with=here)
+            return _on(store, actor, [said], about=f'task:{tid_}', done_with=here)
         if t == 'hand':
             # THE ANSWER TO "What should it do?": the hand-off's own proposal, carrying those words (or none - the item alone is the
             # job), run at once; only a repository still to choose is asked after it
@@ -2239,7 +2318,8 @@ def _trust(store, tid: int, key: str, actor: str, seen: str = '') -> str:
     try: out = server.task_trust(tid, seen=seen)
     except HTTPException as e: return stuck(store, f'Not done - {e.detail}. Nothing moved.')
     from .store import task_ref
-    back = concierge.surface(store, key, actor=actor)
+    try: back = concierge.surface(store, key, actor=actor)
+    except Exception as e: logger.warning(f'phone: the card was not read after a trust - {e}'); back = {}          # ...the trust is given, whatever comes after it
     said = (f'Trusted - {task_ref(tid)} is no longer held, and its agent takes it from here.' if out.get('started')
             else f'Trusted - {task_ref(tid)} is no longer held, but nothing has started on it.')
     return turn_text(back, said, store=store) if back.get('item') else stuck(store, said)
@@ -3443,6 +3523,7 @@ _OFFERED = re.compile(r'^\s*(\d+) · (.+?)\s*$', re.M)
 
 
 ACTS_KEY = 'remote_acts'
+OFFER_KEY = 'remote_offer'                   # {id, at}: the list standing in a chat by a name of its own, and when it reached him - two lists can read alike
 SHOWN_KEY = 'remote_shown'                   # the question the last card sent to a chat showed: what his next words there answer
 _ACTS = threading.local()                    # label -> act, the question drawn (`asked`) and the one whose words were asked for (`answer`), gathered while a turn is written, kept when it is sent
 
@@ -3464,10 +3545,18 @@ def offers(text: str) -> dict:
 
 def keep_offered(store, channel: str, chat: str, choices=(), acts=None, asked=None, answer=None, **_) -> None:
     "...kept against the chat, all at once - by the message that arrived (send): one that did not leaves the card he has as it stands."
+    choices = list(choices)
     with store.one_write():
         if choices:
-            store.set_setting(f'{OFFERED_KEY}:{channel}:{chat}', json.dumps(list(choices)), 'assistant')
+            before = standing_offer(store, channel, chat)
+            store.set_setting(f'{OFFERED_KEY}:{channel}:{chat}', json.dumps(choices), 'assistant')
             store.set_setting(f'{ACTS_KEY}:{channel}:{chat}', json.dumps(acts or {}), 'assistant')
+            if choices != before['words'] or (acts or {}) != before['acts'] or not before['id']:
+                store.set_setting(f'{OFFER_KEY}:{channel}:{chat}', json.dumps({
+                    'id': uuid.uuid4().hex, 'at': time.time(), 'prior': bool(before['words'] or before.get('was')),
+                    'words': choices, 'acts': acts or {},
+                }), 'assistant')
+        elif not standing_offer(store, channel, chat)['id']: store.set_setting(f'{OFFER_KEY}:{channel}:{chat}', '', 'assistant')
         if asked is not None: store.set_setting(f'{SHOWN_KEY}:{channel}:{chat}', json.dumps(asked), 'assistant')
         # ...asked for (`at`) before his last word here, or in a chat he has since stopped, it is over: a message that lands late asks nothing again
         if answer and 0 < _sessions(store).get(f'{channel}:{str(chat).strip()}', 0) <= answer['at']:
@@ -3482,7 +3571,34 @@ def shown_asking(store, channel: str, chat: str) -> dict:
 
 
 def forget_offered(store, channel: str, chat: str):
+    "The list is spent: what he said is being done from here, and the record of his message says so - done once, whatever ends this process."
+    if (key := getattr(_SAID, 'owed', None)) and (rec := ledger(store, OWED_KEY).get(key)): _book(store, OWED_KEY, key, {**rec, 'doing': True})
+    was = standing_offer(store, channel, chat)
     for k in (OFFERED_KEY, ACTS_KEY): store.set_setting(f'{k}:{channel}:{chat}', '', 'assistant')
+    store.set_setting(f'{OFFER_KEY}:{channel}:{chat}', json.dumps({'was': was['words'] or was.get('was') or []}), 'assistant')          # ...until something is said here again (keep_offered)
+
+
+def standing_offer(store, channel: str, chat: str) -> dict:
+    "Read the list and its actions together so a newer list cannot change what a pick does."
+    def of(k):
+        try: return json.loads(store.get_setting(f'{k}:{channel}:{chat}') or 'null')
+        except ValueError: return None
+    offer = {'id': '', 'at': 0, **(of(OFFER_KEY) or {})}
+    if 'words' not in offer: offer.update(words=of(OFFERED_KEY) or [], acts=of(ACTS_KEY) or {})
+    return offer
+
+
+def answered_offer(store, channel: str, chat: str, arrived=None) -> dict:
+    "...as his message reached us: the one it answers, whatever is sent before its turn comes. Written before that list went out, it answers one that is gone."
+    o = standing_offer(store, channel, chat)
+    if not o['id'] and o.get('was'): return {'id': 'gone', 'words': o['was']}
+    if arrived:
+        # The phone timestamp has one-second resolution. When two lists could be current
+        # in that second, ask for a new pick before changing anything.
+        stamp = float(arrived)
+        if stamp + 1 <= o['at'] or o.get('prior') and stamp <= int(o['at']):
+            return {**o, 'id': 'gone'}
+    return o
 
 
 def acts_for(store, channel: str, chat: str) -> dict:
@@ -3506,7 +3622,7 @@ def poll_labels(words: list) -> list:
     return [_poll_cut(f'{i} · {w}') if cut.count(c) > 1 else c for i, (w, c) in enumerate(zip(words, cut), 1)]
 
 
-def resolve_index(store, channel: str, chat: str, text: str, poll: bool = False) -> tuple[str, bool]:
+def resolve_index(store, channel: str, chat: str, text: str, poll: bool = False, words: list = None) -> tuple[str, bool]:
     """"2" as an answer - because WE numbered the options a moment ago. Returns (words, picked).
 
     The code indexes the list it offered; it reads no words and knows no verbs (the intent model still
@@ -3517,10 +3633,9 @@ def resolve_index(store, channel: str, chat: str, text: str, poll: bool = False)
     wrote, off a message that showed them what it was about, so nothing is left to confirm (PW: the
     owner, 2026-09-15, having answered "1" to "Send the reply" and been asked "1 · yes, go ahead" -
     "this is confusing? I wrote 1 but it asked me again?"). Their own words stay a suggestion, because
-    there we are reading intent and can be wrong.
+    there we are reading intent and can be wrong. `words`: the list he answered, else the one standing.
     """
-    try: words = json.loads(store.get_setting(f'{OFFERED_KEY}:{channel}:{chat}') or '[]') or []
-    except ValueError: words = []
+    words = standing_offer(store, channel, chat)['words'] if words is None else words
     # a WhatsApp poll's vote arrives as the option's own words (cut to the poll's 100 characters): the TAP is a pick.
     # Only a vote the bridge marked as one - the same words TYPED are words, and go to the model (the owner,
     # 2026-09-25: "Only if you type 1 or hit poll that's clicking a pill")
@@ -3555,7 +3670,8 @@ def bare_number(text: str) -> bool: return str(text or '').strip().lstrip('#').r
 # memory. Two durable records per chat, channel-blind: OWED - heard, its answer still being written (a process that died with it owes it, and
 # the next one answers it, saying it is late); LOST - an answer that did not arrive, sent again once the link takes it (flush_owed).
 LOST_KEY = 'phone_undelivered'              # {"<channel>:<chat>": {text, choices, cid, at}} - an answer that never arrived
-OWED_KEY = 'phone_owed'                     # {"<channel>:<chat>": {words, mid, cid, images, at, boot}} - heard, not yet answered
+OWED_KEY = 'phone_owed'                     # {"<channel>:<chat>:<message>": {words, mid, cid, images, at, boot, channel, chat, poll, spoken, offer, doing}} - heard, not yet answered
+PHONE_RECEIPTS = 'phone_receipts'            # recently completed inbound message IDs, including picks with no MetaChat line
 RETRY_PAUSES = (1.0, 3.0, 9.0)             # a failed send is tried again after each - a blip passes, a dead link does not
 LATE = 'My last message did not reach you - here it is now.'
 _LEDGER = threading.Lock()
@@ -3584,6 +3700,31 @@ def _book(store, key: str, chat_key: str, rec: dict | None):
         store.set_setting(key, json.dumps(d), 'assistant')
 
 
+def _settle_owed(store, key, channel, chat, message_id):
+    with _LEDGER, store.one_write():
+        pending = ledger(store, OWED_KEY)
+        if message_id:
+            receipts = ledger(store, PHONE_RECEIPTS)
+            mid = f'{channel}:{chat}:{message_id}'
+            receipts.pop(mid, None)
+            receipts[mid] = 1
+            store.set_setting(PHONE_RECEIPTS, json.dumps(dict(list(receipts.items())[-500:])), 'assistant')
+        pending.pop(key, None)
+        store.set_setting(OWED_KEY, json.dumps(pending), 'assistant')
+
+
+def _recover_owed(store):
+    """Reserve the previous process's messages once, even if the link and chat clock retry together."""
+    with _LEDGER:
+        pending = ledger(store, OWED_KEY)
+        owed = [(key, rec) for key, rec in pending.items() if rec.get('boot') != STARTED]
+        if owed:
+            for key, rec in owed:
+                pending[key] = {**rec, 'boot': STARTED}
+            store.set_setting(OWED_KEY, json.dumps(pending), 'assistant')
+    return sorted(owed, key=lambda item: item[1].get('at') or 0)
+
+
 def _busy(store, channel: str, chat: str) -> bool:
     with _locks_guard: return any(k[0] == _sid(store) and k[1] == channel and str(k[3]) == str(chat) for k in _turns)
 
@@ -3592,16 +3733,16 @@ def flush_owed(store) -> int:
     """Pay what each chat is owed: a question a previous process heard and died answering is answered now, said late; an answer that
     did not arrive goes again (no retry pauses here - still down, the next look tries again). Run on the chat clock (push_alerts) and the
     moment WhatsApp's link is back (wabridge.check_link). -> how many went."""
-    n = 0
-    for k, rec in ledger(store, OWED_KEY).items():
-        if rec.get('boot') == STARTED: continue                       # this process is still answering it
-        _book(store, OWED_KEY, k, None)
-        ch, chat = k.split(':', 1)
-        if rec.get('mid') and not _claim(ch, rec['mid']): continue      # ...or a redelivery of it was answered already
-        late = f'Taskuary restarted before I could answer "{_cut(rec.get("words") or "", 80)}" - here is the answer now.'
-        threading.Thread(target=_locked_respond, args=(getattr(store, '_store', store), ch, chat, str(rec.get('words') or ''), rec.get('cid')),
-                         kwargs={'arrived': rec.get('at'), 'images': rec.get('images') or None, 'late': late}, name=f'taskuary-{ch}-owed', daemon=True).start()
+    n, by = 0, collections.defaultdict(list)
+    for k, rec in _recover_owed(store):
+        ch, chat = rec.get('channel') or k.split(':', 1)[0], rec.get('chat') or k.split(':', 1)[1]
         n += 1
+        by[ch, chat].append(((getattr(store, '_store', store), ch, chat, str(rec.get('words') or ''), rec.get('cid')),
+                             {'message_id': rec.get('mid'), 'arrived': rec.get('at'), 'images': rec.get('images') or None, 'owed': k, **{x: rec[x] for x in ('poll', 'spoken', 'offer', 'doing') if rec.get(x)},
+                              'late': f'Taskuary restarted before I could answer "{_cut(rec.get("words") or "", 80)}" - here is the answer now.'}))
+    # ...one after another in a chat, as he wrote them
+    for (ch, _chat), owed in by.items():
+        threading.Thread(target=lambda owed: [_locked_respond(*a, **kw) for a, kw in owed], args=(owed,), name=f'taskuary-{ch}-owed', daemon=True).start()
     for k, rec in ledger(store, LOST_KEY).items():
         ch, chat = k.split(':', 1)
         if _busy(store, ch, chat) or not rec.get('text'): continue     # a turn is answering there: its answer carries the note

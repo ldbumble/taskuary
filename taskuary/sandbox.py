@@ -130,7 +130,8 @@ def _under(p, root) -> bool:
     try: return Path(p).resolve().is_relative_to(Path(root).resolve())
     except (OSError, ValueError): return False
 
-_HOMES = (('CLAUDE_CONFIG_DIR', 'claude'), ('CODEX_HOME', 'codex'), ('AGENT_BROWSER_HOME', 'agent-browser'), ('GH_CONFIG_DIR', 'gh'))   # ...gh's own, empty: the gate's gh runs with his card's (shellgate.host_run)
+# ...Gemini's too: his own ~/.gemini is a denied place, so on a new Mac it never started and read as "needs you to sign in" for good (clean machines, 2026-12-30)
+_HOMES = (('CLAUDE_CONFIG_DIR', 'claude'), ('CODEX_HOME', 'codex'), ('GEMINI_CLI_HOME', 'gemini'), ('AGENT_BROWSER_HOME', 'agent-browser'), ('GH_CONFIG_DIR', 'gh'))   # ...gh's own, empty: the gate's gh runs with his card's (shellgate.host_run)
 def walled_env(env=None) -> dict:
     """A walled agent's environment: what Taskuary put there for it (its session's variables, a card's key, the CLI's switches) and, of his
     own, only terminal.STRICT_ENV's names - a GITHUB_TOKEN he has set would otherwise ride along. TASKUARY_TOKEN only where it is one
@@ -153,7 +154,7 @@ def walled_env(env=None) -> dict:
 
 def home_ready() -> list:
     "The agent home as a walled start needs it: its folders there, his settings, skills and MCP servers in it where they changed -> the copies made."
-    for d in ('claude', 'codex', 'agent-browser', 'gh', 'tmp'): (agent_home() / d).mkdir(parents=True, exist_ok=True)
+    for d in (*(d for _, d in _HOMES), 'tmp'): (agent_home() / d).mkdir(parents=True, exist_ok=True)
     from . import sandboxsetup
     return sandboxsetup.sync()
 

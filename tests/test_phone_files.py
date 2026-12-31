@@ -71,7 +71,7 @@ class TelegramFileTests(PhoneFiles):
         for bad in ('../secret.txt', str(config.home() / 'config.toml'), 'C:/Windows/win.ini', '..\\secret.txt', 'sub/../../secret.txt'):
             acts = ra.acts_for(self.s, 'telegram', self.chat)
             acts[pick] = {'t': 'files', 'tid': tid, 'paths': [bad]}
-            self.s.set_setting(f'{ra.ACTS_KEY}:telegram:{self.chat}', json.dumps(acts), 't')
+            ra.keep_offered(self.s, 'telegram', self.chat, ra.standing_offer(self.s, 'telegram', self.chat)['words'], acts)
             said = text_of(self.ph.tap(pick))
             self.assertEqual(self.ph.docs, [], bad)
             self.assertIn('was not sent', said, bad)

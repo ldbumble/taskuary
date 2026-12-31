@@ -16,7 +16,7 @@ Only messages the owner themself sent in that named, private chat are accepted. 
 chats and groups continue through the normal funnel. And the chat is SPOKEN TO only while the owner is talking
 in it (in_session): nothing reaches the owner's phone that the owner did not start there.
 """
-import collections, hashlib, json, re, threading, time, uuid
+import collections, json, re, threading, time, uuid
 
 from loguru import logger
 from . import kinds as task_kinds
@@ -860,7 +860,7 @@ def _good_pick(store, channel: str, chat: str, question: str, poll: bool, spoken
     return o['id'] == now['id'] and not (spoken and not poll) and resolve_index(store, channel, chat, question, poll=poll, words=o['words'])[1]
 def _line_of(owed) -> str:
     "His message as a line of the coordinator's, by the message's own name: it is answered once (metachat.heard)."
-    return 'ph-' + hashlib.sha1(str(owed).encode()).hexdigest()[:24]
+    return f'ph-{uuid.uuid5(uuid.NAMESPACE_URL, str(owed)).hex}'
 
 
 def intercept(store, channel: str, chat: str, text: str, *, from_me=False, taskuary=False, connector=None,
@@ -875,10 +875,15 @@ def intercept(store, channel: str, chat: str, text: str, *, from_me=False, tasku
     if taskuary: return True
     question = str(text or '').strip()
     if not from_me or not (question or images) or not enabled(store, channel, chat, connector): return False
-    # already answered, or being answered - by this process or, told by its line, by one before it: swallow the second sighting
-    # ...looked up before it is claimed: a claim made here for one still owed read as answered to flush_owed, and nobody finished it
-    owed = f'{channel}:{chat}:{message_id}'
-    if message_id and (owed in ledger(store, OWED_KEY) or store.get_operation(_line_of(owed))) or not _claim(channel, message_id): return True
+    # A redelivery after a restart must leave the saved choice and its execution state to recovery.
+    if message_id:
+        key = f'{channel}:{chat}:{message_id}'
+        pending = ledger(store, OWED_KEY)
+        if (key in pending or str((pending.get(f'{channel}:{chat}') or {}).get('mid')) == str(message_id)
+                or key in ledger(store, PHONE_RECEIPTS) or store.get_operation(_line_of(key))):
+            return True
+    if not _claim(channel, message_id): return True
+    offer = answered_offer(store, channel, str(chat), None if poll else arrived) if poll or bare_number(question) and not heard else None
     # `images`: a call for what the message showed (messengers.chat_pictures) - fetched only now, for the owner's own chat, once
     images = images() if callable(images) else list(images or [])
     if not (question or images): return True               # ...nothing of it could be read, and he was told so (chat_pictures)
@@ -889,7 +894,7 @@ def intercept(store, channel: str, chat: str, text: str, *, from_me=False, tasku
     threading.Thread(target=_locked_respond,
                      args=(getattr(store, '_store', store), channel, str(chat), question, c.get('ConnectorId'),
                            message_id, bool(poll), arrived, bool(heard), closed, images),
-                     kwargs={'offer': answered_offer(store, channel, str(chat), arrived)} if poll or bare_number(question) and not heard else {},
+                     kwargs={'offer': offer} if offer is not None else {},
                      name=f'taskuary-{channel}-assistant', daemon=True).start()
     return True
 
@@ -939,7 +944,7 @@ def _locked_respond(store, channel: str, chat: str, question: str, connector_id:
             finally:
                 with _locks_guard:
                     if _turns.get(key) is ev: _turns.pop(key, None)
-                _SAID.owed = None; _book(store, OWED_KEY, owed, None)
+                _SAID.owed = None; _settle_owed(store, owed, channel, chat, message_id)
         # WHERE A SLOW TURN SPENT ITS TIME (2026-09-25: a poll tap took a minute and the log could not say why):
         # from reaching the bridge to being heard here, and from heard to answered
         lag = f'{heard - float(arrived):.1f}s to be heard, ' if arrived else ''
@@ -1211,17 +1216,16 @@ def respond(store, channel: str, chat: str, question: str, connector_id: int, po
                 return
             creating = f'phone_create:{channel}:{chat}'
             pending_task = store.get_setting(creating)
-            question, picked = (question, False) if (pending_task or heard) and not poll else resolve_index(store, channel, chat, question, poll=poll, words=(offer or {}).get('words'))   # "2" is the words we numbered
+            current = standing_offer(store, channel, chat)
             # ...OF THE LIST HE WAS ANSWERING: another came since, and the same number or word there is another act
-            if picked and offer and offer['id'] != standing_offer(store, channel, chat)['id']:
+            if offer and offer['id'] != current['id'] and (poll or offer['words']) and (not pending_task or poll):
                 stale_tap(store, channel, chat, connector_id, spent=True)
                 return
+            question, picked = (question, False) if (pending_task or heard) and not poll else resolve_index(store, channel, chat, question, poll=poll, words=(offer or current)['words'])
             # A PICK IS THE BUTTON: what the desktop's click would run, run here in code - the model reads only
             # words (the owner, 2026-09-25: the phone matches the desktop exactly). A list answers ONE reply:
             # whatever comes next, the old numbers are gone, so a stale "2" can never fire.
-            acts = acts_for(store, channel, chat)
-            try: offered = json.loads(store.get_setting(f'{OFFERED_KEY}:{channel}:{chat}') or '[]') or []
-            except ValueError: offered = []
+            acts, offered = current['acts'], current['words']
             # A NUMBER TELEGRAM NEVER SHOWED is not acted on silently (A18): it says what the choices are, under them. An agent asking on
             # the table may want a number for an answer - there it is words, as typed
             # ...and on any channel a number that is none of them is no word to a conversation he has elsewhere: it stays there
@@ -1231,13 +1235,13 @@ def respond(store, channel: str, chat: str, question: str, connector_id: int, po
                                            f'the buttons have no numbers on {LABELS[channel]}. Tap one: {", ".join(_tg_buttons(store, chat) or offered)}.'), connector_id, choices=offered)
                 return
             act = acts.get(question) if picked else None
-            # a pick that IS words (Try again): the same line goes to the model again, as if typed
-            if act and act.get('t') == 'ask': question, picked, act = str(act.get('text') or question), False, None
             # ...a pick takes no file: said before the choices are spent, nothing dropped unsaid
             if act and images:
                 from .workerstate import PICK_ONLY
                 send(store, channel, chat, f"Not sent: {PICK_ONLY['why']}." if act.get('t') == 'answer' else 'Nothing was done: a choice takes no file. Pick it alone, or say what the file is for.', connector_id, choices=offered)
                 return
+            # a pick that IS words (Try again): the same line goes to the model again, as if typed
+            if act and act.get('t') == 'ask': question, picked, act = str(act.get('text') or question), False, None
             if act and coordinating(store): speaks_here(store, channel, chat, connector_id)          # ...a tap that is good is talking here, as words are
             # ...spent by a PICK now; words spend it only when their answer goes out - a tap made while the model is
             # still thinking about typed words must find its list (PickJumpsTheQueueTests)
@@ -1640,7 +1644,10 @@ def _goes_on(store, said: str = '', tid=None, rid: int = None, key: str = None) 
     from . import metawalk
     kind, _, n = str(key or '').partition(':'); tid, rid = int(n) if kind == 'task' and n.isdigit() else tid, int(n) if kind == 'review' and n.isdigit() else rid
     f = metawalk._row(store, metawalk.state(store)['focus']) or {}; d, stands = f.get('d') or {}, metawalk.standing(store)
-    its = (rid in d['rids'] if rid and d.get('rids') else bool(tid) and d.get('tid') == tid) if d else bool(tid) and (f.get('item') or {}).get('tid') == tid or key in (f.get('marks') or ())
+    news = f.get('news') or []
+    shown = f.get('item') or (news[0] if len(news) == 1 else {})
+    its = (rid in d['rids'] if rid and d.get('rids') else bool(tid) and d.get('tid') == tid) if d else (
+        bool(tid) and shown.get('tid') == tid or bool(key) and shown.get('key') == key)
     try:
         if f and (its or not stands): metawalk.move(store, f['id']); stands = metawalk.standing(store)
         if not stands: return _next_said(store, said)
@@ -3538,11 +3545,17 @@ def offers(text: str) -> dict:
 
 def keep_offered(store, channel: str, chat: str, choices=(), acts=None, asked=None, answer=None, **_) -> None:
     "...kept against the chat, all at once - by the message that arrived (send): one that did not leaves the card he has as it stands."
+    choices = list(choices)
     with store.one_write():
         if choices:
-            store.set_setting(f'{OFFERED_KEY}:{channel}:{chat}', json.dumps(list(choices)), 'assistant')
+            before = standing_offer(store, channel, chat)
+            store.set_setting(f'{OFFERED_KEY}:{channel}:{chat}', json.dumps(choices), 'assistant')
             store.set_setting(f'{ACTS_KEY}:{channel}:{chat}', json.dumps(acts or {}), 'assistant')
-            store.set_setting(f'{OFFER_KEY}:{channel}:{chat}', json.dumps({'id': uuid.uuid4().hex, 'at': time.time()}), 'assistant')
+            if choices != before['words'] or (acts or {}) != before['acts'] or not before['id']:
+                store.set_setting(f'{OFFER_KEY}:{channel}:{chat}', json.dumps({
+                    'id': uuid.uuid4().hex, 'at': time.time(), 'prior': bool(before['words'] or before.get('was')),
+                    'words': choices, 'acts': acts or {},
+                }), 'assistant')
         elif not standing_offer(store, channel, chat)['id']: store.set_setting(f'{OFFER_KEY}:{channel}:{chat}', '', 'assistant')
         if asked is not None: store.set_setting(f'{SHOWN_KEY}:{channel}:{chat}', json.dumps(asked), 'assistant')
         # ...asked for (`at`) before his last word here, or in a chat he has since stopped, it is over: a message that lands late asks nothing again
@@ -3566,14 +3579,26 @@ def forget_offered(store, channel: str, chat: str):
 
 
 def standing_offer(store, channel: str, chat: str) -> dict:
-    "The list standing in a chat: {id, at, words} - no id where none does."
-    of = lambda k: json.loads(store.get_setting(f'{k}:{channel}:{chat}') or 'null')
-    return {'id': '', 'at': 0, **(of(OFFER_KEY) or {}), 'words': of(OFFERED_KEY) or []}
+    "Read the list and its actions together so a newer list cannot change what a pick does."
+    def of(k):
+        try: return json.loads(store.get_setting(f'{k}:{channel}:{chat}') or 'null')
+        except ValueError: return None
+    offer = {'id': '', 'at': 0, **(of(OFFER_KEY) or {})}
+    if 'words' not in offer: offer.update(words=of(OFFERED_KEY) or [], acts=of(ACTS_KEY) or {})
+    return offer
+
+
 def answered_offer(store, channel: str, chat: str, arrived=None) -> dict:
     "...as his message reached us: the one it answers, whatever is sent before its turn comes. Written before that list went out, it answers one that is gone."
     o = standing_offer(store, channel, chat)
     if not o['id'] and o.get('was'): return {'id': 'gone', 'words': o['was']}
-    return {**o, 'id': 'gone'} if arrived and float(arrived) < o['at'] - CLOSED_GRACE else o
+    if arrived:
+        # The phone timestamp has one-second resolution. When two lists could be current
+        # in that second, ask for a new pick before changing anything.
+        stamp = float(arrived)
+        if stamp + 1 <= o['at'] or o.get('prior') and stamp <= int(o['at']):
+            return {**o, 'id': 'gone'}
+    return o
 
 
 def acts_for(store, channel: str, chat: str) -> dict:
@@ -3646,6 +3671,7 @@ def bare_number(text: str) -> bool: return str(text or '').strip().lstrip('#').r
 # the next one answers it, saying it is late); LOST - an answer that did not arrive, sent again once the link takes it (flush_owed).
 LOST_KEY = 'phone_undelivered'              # {"<channel>:<chat>": {text, choices, cid, at}} - an answer that never arrived
 OWED_KEY = 'phone_owed'                     # {"<channel>:<chat>:<message>": {words, mid, cid, images, at, boot, channel, chat, poll, spoken, offer, doing}} - heard, not yet answered
+PHONE_RECEIPTS = 'phone_receipts'            # recently completed inbound message IDs, including picks with no MetaChat line
 RETRY_PAUSES = (1.0, 3.0, 9.0)             # a failed send is tried again after each - a blip passes, a dead link does not
 LATE = 'My last message did not reach you - here it is now.'
 _LEDGER = threading.Lock()
@@ -3674,6 +3700,31 @@ def _book(store, key: str, chat_key: str, rec: dict | None):
         store.set_setting(key, json.dumps(d), 'assistant')
 
 
+def _settle_owed(store, key, channel, chat, message_id):
+    with _LEDGER, store.one_write():
+        pending = ledger(store, OWED_KEY)
+        if message_id:
+            receipts = ledger(store, PHONE_RECEIPTS)
+            mid = f'{channel}:{chat}:{message_id}'
+            receipts.pop(mid, None)
+            receipts[mid] = 1
+            store.set_setting(PHONE_RECEIPTS, json.dumps(dict(list(receipts.items())[-500:])), 'assistant')
+        pending.pop(key, None)
+        store.set_setting(OWED_KEY, json.dumps(pending), 'assistant')
+
+
+def _recover_owed(store):
+    """Reserve the previous process's messages once, even if the link and chat clock retry together."""
+    with _LEDGER:
+        pending = ledger(store, OWED_KEY)
+        owed = [(key, rec) for key, rec in pending.items() if rec.get('boot') != STARTED]
+        if owed:
+            for key, rec in owed:
+                pending[key] = {**rec, 'boot': STARTED}
+            store.set_setting(OWED_KEY, json.dumps(pending), 'assistant')
+    return sorted(owed, key=lambda item: item[1].get('at') or 0)
+
+
 def _busy(store, channel: str, chat: str) -> bool:
     with _locks_guard: return any(k[0] == _sid(store) and k[1] == channel and str(k[3]) == str(chat) for k in _turns)
 
@@ -3683,11 +3734,9 @@ def flush_owed(store) -> int:
     did not arrive goes again (no retry pauses here - still down, the next look tries again). Run on the chat clock (push_alerts) and the
     moment WhatsApp's link is back (wabridge.check_link). -> how many went."""
     n, by = 0, collections.defaultdict(list)
-    for k, rec in sorted(ledger(store, OWED_KEY).items(), key=lambda kv: kv[1].get('at') or 0):
-        if rec.get('boot') == STARTED: continue                       # this process is still answering it
+    for k, rec in _recover_owed(store):
         ch, chat = rec.get('channel') or k.split(':', 1)[0], rec.get('chat') or k.split(':', 1)[1]
-        if rec.get('mid') and not _claim(ch, rec['mid']): _book(store, OWED_KEY, k, None); continue      # ...or a redelivery of it was answered already
-        _book(store, OWED_KEY, k, {**rec, 'boot': STARTED}); n += 1
+        n += 1
         by[ch, chat].append(((getattr(store, '_store', store), ch, chat, str(rec.get('words') or ''), rec.get('cid')),
                              {'message_id': rec.get('mid'), 'arrived': rec.get('at'), 'images': rec.get('images') or None, 'owed': k, **{x: rec[x] for x in ('poll', 'spoken', 'offer', 'doing') if rec.get(x)},
                               'late': f'Taskuary restarted before I could answer "{_cut(rec.get("words") or "", 80)}" - here is the answer now.'}))

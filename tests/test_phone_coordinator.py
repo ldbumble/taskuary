@@ -138,6 +138,19 @@ def test_a_pick_about_one_thing_marks_nothing_else_read_and_next_comes_back_to_i
     out = _acts(s, {'t': 'close', 'tid': a}); assert s.get_task(a)['Status'] == 'done' and 'closed' in out and _unread(s, 'The lift is fixed', 'The office is closed') and _table(s)['id'] == was
     back = next(x for x in (ra._ACTS.rows or {}).values() if x['t'] == 'next'); out = _acts(s, back); assert 'The lift is fixed' in out and _unread(s, 'The lift is fixed', 'The office is closed')
     _acts(s, {'t': 'next'}); assert not _unread(s, 'The lift is fixed') and not _unread(s, 'The office is closed')
+
+
+def test_a_receipt_about_one_notice_leaves_the_batch_open(phone):
+    s, _, _, says = phone
+    _news(s, says, 'The lift is fixed', 'The office is closed')
+    batch = _table(s)
+    with railwalk.seated(SEAT):
+        out = ra._goes_on(s, 'The lift notice was put away.', key=batch['news'][0]['key'])
+    assert 'The lift notice was put away.' in out
+    assert _table(s)['id'] == batch['id']
+    assert _unread(s, 'The office is closed')
+
+
 def test_every_mail_a_line_stands_for_is_named_before_next_reads_it(phone):
     s, c, sent, says = phone; notice(s, 'Rota for May', 't1'); notice(s, 'Rota for May, corrected', 't1'); notice(s, 'The lift is fixed', 'n1'); walkworld.reconcile(s)
     folded = [r for r in railwalk._rows(s) if r.get('thread')]; assert len(folded) == 1 and len(folded[0]['thread_items']) == 1

@@ -636,7 +636,7 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
         def after(gone, was=()):
             st = contextlib.ExitStack()
             if (no := st.enter_context(in_line(store, tid, gone, what, own=own, behind=was))):
-                with st: return acp.pick(params.get('options'), False) if no.over else _no(params, iid, held, told, ctx, no.words, own=True, moved=(no.rids, top))
+                with st: return acp.pick(params.get('options'), False) if no.over else _no(params, iid, held, told, ctx, no.words, moved=(no.rids, top))
             return ends(st, decide(params), gone)
         st, was = contextlib.ExitStack(), ahead(store, tid, own)
         if st.enter_context(in_line(store, tid, lambda: False, what, wait=False, own=own)) is None:
@@ -662,8 +662,8 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
         if answer != ALLOWED and held is not None: held[iid] = why if answer == HELD else f'Taskuary refused it: {why}'
         # ...AND THE AGENT HEARS TASKUARY'S OWN REASON: the adapter's answer is "User refused permission to run tool" whoever said no
         step = step_of(t['command'])
-        if answer == REFUSED and press_state(why): return _no(params, iid, None, told, ctx, why, own=True)
-        if answer == REFUSED and why: out = _no(params, iid, None, told, ctx, f'{step} was not run - ' + f"Taskuary's own answer, not the owner's: {why}", own=True)
+        if answer == REFUSED and press_state(why): return _no(params, iid, None, told, ctx, why)
+        if answer == REFUSED and why: out = _no(params, iid, None, told, ctx, f'{step} was not run - ' + f"Taskuary's own answer, not the owner's: {why}")
         elif answer == HELD and why and told is not None: told.append({'words': f'{step} was not run yet - {why}', 'tell': False})
         name = t['name'] or str(tc.get('title') or 'tool')
         (logger.info if answer == ALLOWED else logger.warning)(f'acp permission: {name} {answer}' + (f' - {why}' if why else ''))
@@ -681,7 +681,7 @@ def answerer(ctx: dict, trace=None, held: dict = None, told: list = None):
             iid = str(tc.get('toolCallId') or '')
             words = (f"{f'`{cmd[:200]}`' if cmd else 'That step'} was not run - Taskuary's own answer, not the owner's: its check failed "
                      f"({' '.join(str(e).split())[:160] or type(e).__name__}); nothing ran; try it again or raise it as a card with propose")
-            return _no(params, iid, held, told, ctx, words, own=True)
+            return _no(params, iid, held, told, ctx, words)
         return acp.Later(lambda gone: sure(lambda: out.run(gone), params)) if isinstance(out, acp.Later) else out
     return lambda params: sure(lambda: permit(params), params)
 
@@ -697,20 +697,20 @@ def _settled(rid, gone, params, iid, t, held, told, ctx, trace, why) -> dict:
     return _no(params, iid, held, told, ctx, words)
 
 
-def _no(params, iid, held, told, ctx, words: str, own: bool = False, moved: tuple = None) -> dict:
-    """A call answered no - his Dismiss, his press that did it for the agent, or Taskuary's own refusal (`own`) - as ONE answer on every adapter:
+def _no(params, iid, held, told, ctx, words: str, moved: tuple = None) -> dict:
+    """A call answered no - his Dismiss, his press that did it for the agent, or Taskuary's own refusal - as ONE answer on every adapter:
     the reject that lets its turn go on (acp.pick: "No, continue without running it" before a cancel), its words the call's own (`held`: its
     step reads them, chatlog.step - a failed step with its reason) and the turn's (_heard). Never a second road into the turn beside the answer.
-    WHERE THAT ANSWER CAN ONLY END ITS TURN (codex-acp's only reject cancels: a file change, a command asked outside its sandbox) only his own No
-    to that very step ends it, told at the next turn; any other no - Taskuary's, his press that did the act (press_state), a step let go because a
-    card was settled or set aside before it ran - rides ON the answer (acp.SAID) and the same turn goes on from its words (acp.prompt - the owner,
-    2026-12-14: a routine ended at a refused step, "not acceptable.."; 2026-12-24: his line past a waiting card ended the turn). `moved`: (the
+    WHERE THAT ANSWER CAN ONLY END ITS TURN (codex-acp's only reject cancels: a file change, a command asked outside its sandbox) every
+    no - his own, Taskuary's, his press that did the act, a step let go because a card was settled or set aside before it ran - rides ON the
+    answer (acp.SAID) and the same turn goes on from its words (acp.prompt - the owner, 2026-12-14: a routine ended at a refused step, "not
+    acceptable.."; 2026-12-24: his line past a waiting card ended the turn). `moved`: (the
     cards it waited at, the newest event as it began to wait) - what moved the chat past them goes on with it (_moved_by)."""
     from . import acp, chatlog
     out = acp.pick(params.get('options'), False)
     if held is not None: held[iid] = words
     chatlog.answer(iid, words)
-    if (own or press_state(words)) and acp.ends(out): return acp.carrying(out, _moved_by(ctx, words, *moved) if moved else words)
+    if acp.ends(out): return acp.carrying(out, _moved_by(ctx, words, *moved) if moved else words)
     _heard(told, ctx, words)
     return out
 
@@ -752,7 +752,7 @@ def _pressed(token, gone, params, iid, t, held, told, ctx, trace) -> dict:
     aside = bool(rid) and ok is False and proposals.passed(store.get_review(rid))             # ...set aside: never his no
     if trace: trace('permission', t['name'] or 'tool', {'tool_call_id': iid, 'answer': 'unanswered' if ok is None else 'approved' if ok else 'dismissed', 'why': words})
     if ok and held is not None: held.pop(iid, None)
-    return _no(params, iid, held, told, ctx, words, own=aside, moved=([rid], top) if aside else None) if ok is False else acp.pick(params.get('options'), bool(ok))
+    return _no(params, iid, held, told, ctx, words, moved=([rid], top) if aside else None) if ok is False else acp.pick(params.get('options'), bool(ok))
 
 
 # ── ONE DECISION AND ONE WAIT FOR A CLI'S OWN CALL, EVERY ROAD: the ACP permit above and Claude's PreToolUse hook (hooks.browser) each only

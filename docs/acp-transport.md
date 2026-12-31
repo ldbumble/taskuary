@@ -187,8 +187,8 @@ never asks.
 - A no is **the step's answer, never the turn's end**. It is the reject that lets the turn go on (codex-acp's "No,
   continue without running it", claude-agent-acp's `reject`), and its words reach the agent mid-turn. Where an
   adapter's only reject cancels the turn (codex-acp's `cancel`: a file change, a command asked outside its sandbox),
-  Taskuary's own refusal, or his press that did the act, rides on the answer (`acp.SAID`). The same session then goes
-  on from those words (`acp.prompt`, at most `CARRY_MAX` times). Only his own No, or his Stop, ends a turn there.
+  the no - his own, Taskuary's, or his press that did the act - rides on the answer (`acp.SAID`). The same session then
+  goes on from those words (`acp.prompt`) for as long as the agent does something it had not done. Only his Stop ends it.
 
 Each answer is a `permission` event in the run trace (`{tool_call_id, answer, why}`) and a log line. The step a held
 call ends as reads **held for the owner**, not "failed": the tracer shows Taskuary's words for a call it did not

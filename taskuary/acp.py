@@ -58,7 +58,7 @@ class DiedMidTurn(ACPAgentError, PartWay):
 
 class CutShort(ACPAgentError, PartWay):
     """A turn its adapter cancelled itself at a no (codex-acp's only reject, `cancel`, where a call asks to leave its workspace) that it could not
-    go on from - his no on a card, or one of Taskuary's own it only asked for again - and no Stop of his: stopped part-way at that step, in the sentence for it
+    go on from - one it only asked for again - and no Stop of his: stopped part-way at that step, in the sentence for it
     (clipool.ended_early), never filed as an answer on its half sentence."""
 
 
@@ -87,7 +87,7 @@ class Later:
 
 
 ENDS_TURN = ('cancel', 'abort')     # the optionIds of a reject that aborts its turn (codex-acp), picked only where no other reject is offered
-SAID = '_said'                      # an answer's own words (gate: Taskuary's refusal), kept by the client for its turn - never sent: ACP has no field for them
+SAID = '_said'                      # an answer's own words (gate._no), kept by the client for its turn - never sent: ACP has no field for them
 
 
 def ends(out: dict) -> bool:
@@ -101,8 +101,7 @@ def pick(options: list, allow: bool) -> dict:
     kinds = ALLOW_KINDS if allow else REJECT_KINDS
     # ...A NO THAT LETS THE TURN GO ON BEFORE ONE THAT CANCELS IT (codex-acp: "No, continue without running it" beside "No, and tell Codex what
     # to do differently", both reject_once - the second aborts the turn: Codex's own `abort` beside its `denied`). Where a cancel is the only
-    # reject (codex-acp's file change, a command asked outside its sandbox), Taskuary's own no rides on it (SAID) and its turn goes on from those
-    # words (prompt); his no ends it there, told at the next turn (agents.tell_rest)
+    # reject (codex-acp's file change, a command asked outside its sandbox), the no rides on it (SAID) and its turn goes on from those words (prompt)
     o = next((o for k in kinds for last in (False, True) for o in options or [] if o.get('kind') == k and (str(o.get('optionId')) in ENDS_TURN) == last), None)
     return {'outcome': 'selected', 'optionId': o['optionId']} if o else {'outcome': 'cancelled'}
 
@@ -122,7 +121,7 @@ class ACPClient:
     joins, _turn = False, False          # a prompt sent mid-turn joins that turn (clis `joins`, steer); a turn is at work (prompt)
     cancels, ended, owed, refused = 0, 0, (), ''   # ...read by prompt() before any request (a client built bare has them too); the step its last no refused
     helpers = None                       # the helpers its session started (acphelpers.Helpers)
-    carry = ()                           # the words of a no of Taskuary's own whose answer ended the turn (SAID): what its turn goes on with
+    carry = ()                           # the words of a no whose answer ended the turn (SAID): what its turn goes on with
 
     def __init__(self, cmd, args=None, cwd=None, env=None, timeout=1200, on_update=None, permit=None, task=None):
         self.timeout, self.on_update, self.session_id, self.permit = timeout, on_update, None, permit
@@ -436,7 +435,7 @@ class ACPClient:
             # A REFUSED STEP IS THE STEP'S ANSWER, NEVER THE TURN'S END (the owner, 2026-12-14: "why do i keep on getting this?? not acceptable.." -
             # an unattended routine's turn ended at "a step that was not run" on a hard rule of Taskuary's, its words never heard): where the only
             # reject its adapter offered cancelled the turn (codex-acp's `cancel`), the same session goes on, once per refusal, from what that
-            # refusal said - the gate's own words, as the step's answer the adapter had no field for. His Stop, or his no, still ends it (no carry)
+            # refusal said - the gate's own words, as the step's answer the adapter had no field for. His Stop still ends it (no carry)
             # ...FOR AS LONG AS ITS AGENT GOES ON: told a no, one that only asks for that same step again - no step it had not already made, no no it
             # had not already heard - is at its end there, part-way, said so (CutShort). A fact of what it did, never how many it was refused
             while r.get('stopReason') == 'cancelled' and self.cancels == n0 and self.carry and self._alive:

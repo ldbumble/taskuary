@@ -3,7 +3,7 @@
 // and only those are links.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isPath, lookup, forget, pathOf, pathsIn } from "../src/localPaths.js";
+import { isPath, linkedPath, lookup, forget, pathOf, pathsIn } from "../src/localPaths.js";
 
 test("a home folder written as Downloads\\x, its closing stop left out, is a path", () => {
   assert.deepEqual(pathsIn("Saved and verified both scripts in Downloads\\night-scripts."), ["Downloads\\night-scripts"]);
@@ -74,4 +74,12 @@ test("a task's chat draws the agent's words as written, links added, a code bloc
   assert.match(html, /<a href="\/api\/task-outputs\/1\/Costs\.xlsx[^>]*><code[^>]*>\/home\/alex\/\.taskuary\/scratch\/outputs\/TQ-0001\/Costs\.xlsx<\/code><\/a>/, "the task's file is a link, its path whole");
   assert.match(html, /<a href="#task=2"[^>]*>TQ-0002<\/a>/, "a task it names is a link, its ref as written");
   assert.match(html, /href="https:\/\/payworth\.example\/pricing\?plan=team#tiers"/);
+});
+
+test("a link the agent wrote to a file on this computer keeps its link, and the app's own and the web's stay theirs", async () => {
+  assert.equal(linkedPath("C:%5CUsers%5Calex%5CDownloads%5Cthe%20form.pdf"), "C:\\Users\\alex\\Downloads\\the form.pdf");
+  assert.equal(linkedPath("file:///C:/Users/alex/Downloads/form.pdf"), "C:/Users/alex/Downloads/form.pdf");
+  assert.equal(linkedPath("file:///Users/alex/form.pdf"), "/Users/alex/form.pdf");
+  assert.equal(linkedPath("Downloads/form.pdf"), "Downloads/form.pdf");
+  for (const u of ["/reports", "/api/task-outputs/7/a.pdf", "#task=7", "https://northwind.example/Users/a", "javascript:alert(1)", "mailto:a@b.example", ""]) assert.equal(linkedPath(u), null, u);
 });

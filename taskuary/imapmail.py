@@ -175,7 +175,13 @@ def _smtp(host: str, cfg: dict, timeout: int = 30):
         return S
     except Exception as e:
         if S: S.close()
-        if isinstance(e, ssl.SSLCertVerificationError): raise tls_error(e, host, port, not whole) from e
+        if isinstance(e, ssl.SSLCertVerificationError):
+            # A HOST CAN CARRY ITS OWN CERTIFICATE ON 465 AND ITS MAIL FILTER'S ON 587: the approved email stopped at 587 while the other door was
+            # right. Checked just as strictly, and nothing was sent or signed in to yet
+            if not whole:
+                try: return _smtp(host, {**cfg, 'smtp_port': 465}, timeout)
+                except (OSError, smtplib.SMTPException, RuntimeError): pass
+            raise tls_error(e, host, port, not whole) from e
         raise
 
 

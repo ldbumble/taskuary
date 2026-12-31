@@ -35,6 +35,16 @@ export function links(bit) {
   }
   return got.sort((a, b) => a[0] - b[0]);
 }
+// ...AND A LINK THE AGENT WROTE TO ONE ("[Open the PDF](C:/Users/alex/Downloads/form.pdf)") IS ITS LINK: the markdown's own address check knows only the
+// web, so it was emptied and drew as plain words. "/reports" stays the app's own address: a bare / is a path only where a home or temp folder starts it
+const ON_DISK = new RegExp(`^(?:[A-Za-z]:[\\\\/]|~[\\\\/]|/(?:Users|home|tmp|private|var)/|(?:${HOMES})[\\\\/])`);
+export const linkedPath = (href) => {
+  let s = String(href ?? "").trim();
+  try { s = decodeURIComponent(s); } catch { /* a stray % - read it as written */ }
+  const file = /^file:\/+/i.test(s);
+  if (file) s = s.replace(/^file:\/+/i, "").replace(/^(?![A-Za-z]:)/, "/");
+  return s.length > 3 && !/[\r\n]/.test(s) && (file || ON_DISK.test(s)) ? s : null;
+};
 export const PATH_SCHEME = "tq-path:";
 export const pathOf = (href) => { const h = String(href ?? ""); if (!h.startsWith(PATH_SCHEME)) return null;
   try { return decodeURIComponent(h.slice(PATH_SCHEME.length)); } catch { return null; } };

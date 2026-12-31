@@ -185,6 +185,10 @@ class ImapTests(unittest.TestCase):
             self.assertEqual(imapmail.sends(c(465)), ''); plain.assert_not_called(); whole.return_value.starttls.assert_not_called()
             self.assertEqual(whole.call_args[0], ('smtp.host.example', 465))
             self.assertEqual(imapmail.sends(c('')), ''); plain.return_value.starttls.assert_called_once(); self.assertEqual(plain.call_args[0], ('smtp.host.example', 587))
+            wrong = imapmail.ssl.SSLCertVerificationError('Hostname mismatch'); plain.return_value.starttls.side_effect = wrong; whole.reset_mock()
+            self.assertEqual(imapmail.sends(c('')), '', "587 shows another host's certificate, 465 its own: it goes by 465"); self.assertEqual(whole.call_args[0], ('smtp.host.example', 465))
+            whole.side_effect = wrong
+            with mock.patch.object(imapmail, 'peer_cert', return_value=([], '')): self.assertIn('587 refused the TLS check', imapmail.sends(c('')))
             plain.side_effect = OSError('timed out'); self.assertIn('smtp.host.example, port 587, did not answer', imapmail.sends(c('')))
 
     def test_a_file_name_with_accents_or_quotes_goes_as_a_proper_header(self):

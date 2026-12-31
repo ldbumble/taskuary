@@ -184,6 +184,8 @@ def wait(token: str, timeout: float = None, gone=None, *, approval=None) -> tupl
         w = _W.get(str(token))
         if w is None or not w['live']: return None, ''
         w['n'] += 1
+    from . import gatewayhealth
+    gatewayhealth.safe(gatewayhealth.waited)
     c = w.get('at'); at = c and c[:2]
     try:
         with _waiter(at, [c[2]] if c else [], gone) as heard:
@@ -257,6 +259,7 @@ def hold(rids, settled, gone=None, timeout: float = None, at=None) -> bool:
     """Wait while the cards `rids` of task `at` (store, task id) stand: True once `settled()` says every one of them is, False when the wait
     ended first (`gone()`: the call's session is over; `timeout`; shutdown) - the cards then stay, and his press wakes the agent once, as for
     any card no call waits on. `rids` empty: a call behind another's card (agenttools.in_line), which waits at none of its own."""
+    from . import gatewayhealth
     from .workerstate import STOP
     rids = [r if isinstance(r, str) else int(r) for r in rids]
     with _waiter(at, rids, gone) as heard:
@@ -270,4 +273,5 @@ def hold(rids, settled, gone=None, timeout: float = None, at=None) -> bool:
                 from loguru import logger; logger.warning(f'presswait: the hold on cards {rids} ran out after {timeout:.0f}s')
                 return False
             if STOP.is_set() or (gone and gone()): return False
+            gatewayhealth.safe(gatewayhealth.waited)
             _until_moved(at, was, gone, end if not todo else min(end or 1e18, time.time() + SETTLE_EVERY / 10))

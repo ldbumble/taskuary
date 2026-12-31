@@ -445,6 +445,22 @@ def test_a_number_that_reached_us_long_after_he_wrote_it_answers_no_newer_list(m
     hears('2', 'm2', arrived=int(time.time())); _until(lambda: ran.called)
 
 
+def test_a_number_from_the_second_a_list_changed_is_refused(monkeypatch):
+    s, sent, hears = _chat(monkeypatch)
+    offer(s, {'say': 'The export job failed again.', 'item': ITEM, 'chips': CHIPS})
+    offer(s, NEXT_CARD)
+    changed = int(ra.standing_offer(s, 'whatsapp', JID)['at'])
+    ran = mock.Mock(return_value='Next up.')
+    monkeypatch.setattr(ra, 'run_act', ran)
+
+    hears('2', 'm1', arrived=changed)
+    _until(lambda: sent and not ra.ledger(s, ra.OWED_KEY))
+    assert 'nothing ran' in sent[-1][0]
+    ran.assert_not_called()
+    hears('2', 'm2', arrived=changed + 1)
+    _until(lambda: ran.called and not ra.ledger(s, ra.OWED_KEY))
+
+
 def test_a_press_the_last_process_had_begun_on_is_never_made_twice_and_one_it_had_not_is_made(monkeypatch):
     s, sent, hears = _chat(monkeypatch); offer(s, NEXT_CARD); died = []
     ran = mock.Mock(side_effect=lambda st, *a, **k: died.append(st.get_setting(ra.OWED_KEY)) or 'Next up.'); monkeypatch.setattr(ra, 'run_act', ran)
@@ -452,3 +468,28 @@ def test_a_press_the_last_process_had_begun_on_is_never_made_twice_and_one_it_ha
     ra.flush_owed(s); _until(lambda: not ra.ledger(s, ra.OWED_KEY)); assert ran.call_count == 1 and 'I cannot say whether it was done' in sent[-1][0]
     offer(s, NEXT_CARD); rec = json.loads(died[0]); k, = rec; rec[k].update(doing=False, mid='m9', offer=ra.standing_offer(s, 'whatsapp', JID)); s.set_setting(ra.OWED_KEY, json.dumps(rec), 't'); _restarts(monkeypatch)
     ra.flush_owed(s); _until(lambda: ran.call_count == 2 and not ra.ledger(s, ra.OWED_KEY))
+
+
+def test_a_redelivered_pick_cannot_replace_an_owed_pick_or_run_after_it_is_recovered(monkeypatch):
+    s, sent, hears = _chat(monkeypatch)
+    offer(s, NEXT_CARD)
+    owed = f'whatsapp:{JID}:m1'
+    old = {'words': '2', 'mid': 'm1', 'cid': s.get_connector_by_type('whatsapp')['ConnectorId'],
+           'at': time.time(), 'boot': ra.STARTED, 'channel': 'whatsapp', 'chat': JID, 'doing': True}
+    s.set_setting(ra.OWED_KEY, json.dumps({owed: old}), 't')
+    ran = mock.Mock(return_value='Next up.')
+    monkeypatch.setattr(ra, 'run_act', ran)
+
+    _restarts(monkeypatch)
+    hears('2', 'm1')
+    assert ra.ledger(s, ra.OWED_KEY) == {owed: old}
+    assert ra.flush_owed(s) == 1
+    _until(lambda: sent and not ra.ledger(s, ra.OWED_KEY))
+    assert 'I cannot say whether it was done' in sent[-1][0]
+
+    offer(s, NEXT_CARD)
+    _restarts(monkeypatch)
+    with mock.patch.object(ra.threading, 'Thread') as thread:
+        hears('2', 'm1')
+        thread.assert_not_called()
+    ran.assert_not_called()

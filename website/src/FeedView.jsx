@@ -27,6 +27,7 @@ import { SIDE_NAV } from "./sideNav.js";
 import { localDay, tsMs, tzNow } from "./ui.jsx";
 import { refreshToday, useCalendarToday } from "./calendarToday.js";
 import NewSheet from "./NewSheet.jsx";
+import ClearOld from "./ClearOld.jsx";
 import AddIcon from "@mui/icons-material/Add";
 import { processingErrorMessage, processingTransportLimit, unreadProcessingRows } from "./processingAll.js";
 import { fyiTail, pileRows } from "./funnelPile.js";
@@ -154,6 +155,7 @@ function FilterButton({ cat, pick, channels, srcByChannel, srcQ, setSrcQ, onChan
           <Button size="small" onClick={() => { onChange("", ""); close(); }}
             sx={{ mt: 0.75, fontSize: 11, textTransform: "none", color: "var(--tq-link, #55697a)" }}>Show everything</Button>
         )}
+        <ClearOld />
       </Popover>
     </>
   );

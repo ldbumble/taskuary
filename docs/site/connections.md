@@ -700,8 +700,8 @@ agent runs on and as your triage brain is normal and cheap, and it is the light 
 A card under **AI · voice** turns speech into text: a voice note that arrives (a WhatsApp voice
 message) and the microphone beside each box. Groq (Whisper), OpenAI transcription, Google Gemini
 transcription, Deepgram and ElevenLabs Scribe take a key; **Any Whisper server** points at one you
-run; **Local Whisper** runs on this computer with no key, and the audio never leaves it
-(`pip install taskuary[voice]`). **Amazon Transcribe** runs on your own AWS account: each clip goes
+run. Two run on this computer with no key, and the audio never leaves it: **TinyASR**, a small fast
+model for each language, and **Local Whisper** (`pip install taskuary[voice]`). **Amazon Transcribe** runs on your own AWS account: each clip goes
 to the S3 bucket named on the card, a job transcribes it, and the clip and its transcript are both
 deleted once read. With no voice card a voice note still lands, filed with a line
 saying it was not transcribed and why, its audio attached so one click transcribes it later.

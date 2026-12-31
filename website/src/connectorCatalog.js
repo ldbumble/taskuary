@@ -196,7 +196,7 @@ const ONE = { outlook: "Outlook mailbox", gmail: "Gmail account", imap: "IMAP ma
   sftp: "SFTP server", winrm: "Windows machine", azure: "Azure subscription", azdo: "Azure DevOps organization", teller: "bank",
   simplefin: "bank", amazon_sp: "seller account", ollama: "Ollama server", chatgpt: "ChatGPT account", hipaa_ai: "HIPAA AI access code", stt_server: "Whisper server",
   image_server: "image server", prometheus: "Prometheus server", screen: "strategy screen",
-  whatsapp: null, imessage: null, knowledge: null, handbook: null, local_whisper: null,
+  whatsapp: null, imessage: null, knowledge: null, handbook: null, local_whisper: null, tinyasr: null,
   coingecko: null, frankfurter: null, yahoo: null, sec_edgar: null, fred: null };
 const BY_TYPE = Object.fromEntries(catalogue.cards.map((c) => [c.type, c]));
 const shortName = (t) => t.replace(/\s*\(.*?\)\s*/g, " ").replace(/\s+(\/|-)\s.*$/, "").trim();

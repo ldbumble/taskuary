@@ -212,6 +212,48 @@ class TheRowsASweepNeverTouches(unittest.TestCase):
         self.assertEqual(got, {spam[0], real[0]})
 
 
+class OldThingsGoTogether(unittest.TestCase):
+    """The owner, 2026-12-30: "remove anything older than x amoutn of days" - counted first, then the very rows counted, wherever he asks it."""
+    def old(self):
+        s = store(); W = 24 * 7
+        def todo(title, hours):
+            t = s.create_task({'Title': title, 'Kind': 'task', 'Status': 'todo', 'Assignee': 'owner'}, 'owner')
+            s._exec('UPDATE task SET CreatedAt=?, UpdatedAt=? WHERE TaskId=?', (ago(hours), ago(hours), t)); s._exec('UPDATE audit SET CreatedAt=? WHERE EntityId=?', (ago(hours), t)); return t
+        tids = [todo('Order new badges', 3 * W), todo('Renew the Spendly seat', 5 * W), todo('Call Gail back', 24)]
+        drafted = todo('Answer Ray about the renewal', 4 * W)
+        s.add_review({'TaskId': drafted, 'Kind': 'reply', 'Status': 'pending', 'DraftText': 'Hi Ray - yes.'})
+        mids = [notice(s, 3 * W, 'Trainly', 'news@vendor.example', 'Trainly weekly', 'Your progress.'), notice(s, 5, 'Payworth', 'billing@vendor.example', 'Invoice ready', 'It is ready.')]
+        funnel.invalidate(); return s, tids, drafted, mids
+
+    def test_the_filter_counts_then_clears_those_very_rows(self):
+        from fastapi.testclient import TestClient
+        s, (a, b, new), drafted, (om, nm) = self.old(); c = TestClient(server.app)
+        with mock.patch.object(terminal, 'live_sessions', return_value=[]):
+            got = c.get('/api/funnel/old?days=14').json()
+            self.assertEqual((got['tasks'], got['notices'], got['stay']), (2, 1, 1), got)
+            self.assertEqual(s.get_task(a)['Status'], 'todo', 'a count changes nothing')
+            op = c.post('/api/operations', json={'kind': 'pipe.close', 'target': 0, 'params': {'select': got['select']}}).json()
+            with mock.patch('taskuary.skill_learn.learn') as learn: out = c.post(f"/api/operations/{op['id']}/execute", json={'version': op['version']}).json()['outcome']
+        self.assertEqual((out['done'], out['stuck']), (3, 0), out)
+        self.assertEqual([s.get_task(t)['Status'] for t in (a, b, new, drafted)], ['dropped', 'dropped', 'todo', 'todo'], 'put down, never called done')
+        self.assertFalse(learn.called); self.assertEqual({i.get('mid') for i in rail(s)} & {om, nm}, {nm})
+
+    def test_words_wait_for_his_yes_at_the_desk_and_on_a_phone(self):
+        for phone in (False, True):
+            s, (a, b, new), *_ = self.old(); words = "Clear 3 items older than 2 weeks"
+            with mock.patch.object(concierge, 'routes', return_value=not phone):
+                out = call(s, 'pipe.close', select={'everything': True, 'older_than_hours': 336})
+                self.assertIn(words, out['say']); self.assertIn('2 tasks closed, 1 item marked read. 1 stays', out['say']); self.assertIn(concierge.WAITS, out['say'])
+                self.assertEqual(s.get_task(a)['Status'], 'todo', 'nothing goes before his yes')
+                # ...what is new since the count is old no more
+                s.add_message({'ExternalId': 'late', 'ConversationId': 'late', 'Channel': 'email', 'Subject': 'Badges', 'FromName': 'Erin Blake', 'FromEmail': 'erin@northwind.example', 'SentAt': ago(0), 'BodyText': 'Any news?', 'TaskId': b, 'Status': 'triaged'}); funnel.invalidate()
+                with mock.patch.object(terminal, 'live_sessions', return_value=[]): done = concierge.run_proposal(s, operations.get(s, out['proposal']['id']), 'owner')
+            self.assertEqual([s.get_task(t)['Status'] for t in (a, b, new)], ['dropped', 'todo', 'todo'], done)
+
+    def test_an_age_is_said_as_a_person_says_it(self):
+        self.assertEqual([concierge.age_words(h) for h in (6, 72, 336, 168, 30)], ['6 hours', '3 days', '2 weeks', '1 week', '30 hours'])
+
+
 class SummarizeMyRail(unittest.TestCase):
     """A summary is a longer answer, not a card: after pipe.read the answer gets 900 tokens and is asked for the rail's sections."""
     def test_pipe_read_then_a_grouped_answer_with_room(self):

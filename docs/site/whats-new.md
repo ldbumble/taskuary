@@ -2,6 +2,13 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.51 - 2026-12-30
+
+- Old items go together from the filter's menu, counted before anything does
+- The gateway can see which step an agent struggled at, not only that it did
+- TinyASR hears on this computer: a voice card with no key, no server and no audio sent
+- A sorted mail's request says which version of Taskuary asked
+
 ## 0.5.1.50 - 2026-12-30
 
 - Words on a page that answer a click can be clicked by an agent

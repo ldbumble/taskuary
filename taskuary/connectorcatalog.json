@@ -1559,6 +1559,19 @@
       ]
     },
     {
+      "type": "tinyasr",
+      "title": "TinyASR",
+      "group": "AI — voice",
+      "planned": false,
+      "desc": "Speech to text on this computer, no key and no server. A small model for each of 75 languages, fast on an ordinary laptop. The audio never leaves the computer.",
+      "match": [
+        "tinyasr",
+        "tiny asr",
+        "local speech to text",
+        "offline transcription"
+      ]
+    },
+    {
       "type": "local_whisper",
       "title": "Local Whisper",
       "group": "AI — voice",

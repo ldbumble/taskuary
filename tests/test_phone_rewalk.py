@@ -291,10 +291,10 @@ class UnheardVoiceTests(PhoneCase):
         self.assertEqual(getattr(self.ph, 'reacted', 0), 1, 'the note gets its thumb')
         return said
 
-    def test_a_note_with_no_words_in_it_is_said_and_the_card_is_not_offered_again(self):
+    def test_a_note_with_no_words_in_it_sends_nothing(self):
         from taskuary import voice
-        with mock.patch.object(voice, 'transcribe', return_value={'text': '   '}): (said, btns), = self.ph.voice()
-        self.assertIn('there were no words in it', said); self.assertEqual(btns, [])
+        with mock.patch.object(voice, 'transcribe', return_value={'text': '   '}):
+            self.assertEqual(self.ph.voice(), [], 'a silent note: nothing said, nothing offered again')
 
     def test_no_voice_connector_names_the_place_once(self):
         said = self._heard()

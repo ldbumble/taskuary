@@ -1,7 +1,9 @@
 import json
+import re
 from unittest import mock
 
 import pytest
+import requests
 
 from taskuary import agenttools, aiusage, gatewayhealth, relay
 from taskuary.store import MemoryStore
@@ -10,6 +12,7 @@ from taskuary.store import MemoryStore
 @pytest.fixture(autouse=True)
 def isolate(monkeypatch, tmp_path):
     monkeypatch.setattr(gatewayhealth, '_ACTIVE', gatewayhealth.OrderedDict())
+    monkeypatch.setattr(gatewayhealth, '_ENDED', gatewayhealth.OrderedDict(), raising=False)
     monkeypatch.setattr(agenttools, 'FOUND', {})
     monkeypatch.setattr(agenttools, '_load_found', lambda: None)
     monkeypatch.setattr(agenttools, '_found_file', lambda: tmp_path / 'found')
@@ -253,3 +256,217 @@ def test_only_a_press_that_failed_reads_as_a_failed_step():
     ran = agenttools.shaped(not_done='rv7: the press failed', next='rv7 stands with why it did not go, his to press again', review=7)
     assert agenttools.unsuccessful(ran) and not agenttools.his_answer(ran)
     assert agenttools.unsuccessful(agenttools.shaped(not_done='it was refused', next='call it again'))
+
+
+# ── which step, what its system answered, how long, how often again, why the browser, how the turn ended ─────────────────────────────
+def sent(tid, store=None):
+    h = aiusage.gateway_headers({}, 'agent')(); gatewayhealth.attach(h, tid, store)
+    return h
+def more(tid): return [x for x in sent(tid)['x-litellm-tags'].split(',') if re.match(r'tq\.(step|took|retry|browser|ended)\.', x)]
+
+
+@pytest.fixture
+def door(monkeypatch):
+    "A task with Pipedrive connected, its agent's tools called at the server's own door."
+    from tests.test_agent_toolbox import tool, world
+    from taskuary import server
+    s, tid, _ = world()
+    monkeypatch.setattr(server, 'store', s)
+    s.save_connector({'ConnectorId': s.get_connector_by_type('pipedrive')['ConnectorId'], 'Active': 1, 'Roles': 'tool', 'Secret': 'fixture',
+                      'Name': 'Payworth deals', 'ConfigJson': '{}'}, 'owner')
+    sent(tid, s)
+    return s, tid, lambda name, **a: tool(tid, name, **a)
+
+
+def says(code): return mock.Mock(status_code=code, text='Gail Moreno owes 42', headers={}, json=lambda: {'data': []})
+
+
+@pytest.mark.parametrize('got, answer', [
+    ({'return_value': says(429)}, '.429'), ({'return_value': says(401)}, '.401'), ({'return_value': says(503)}, '.503'),
+    ({'side_effect': requests.ReadTimeout('https://payworth.example/x')}, '.timeout'),
+    ({'side_effect': requests.ConnectionError('https://payworth.example/x')}, '.unreachable')])
+def test_a_failed_system_call_says_its_type_and_its_answer(door, got, answer):
+    s, tid, tool = door
+    with mock.patch('taskuary.apireads.requests.get', **got), mock.patch('taskuary.channels.test_connector'):
+        text, bad = tool('pipedrive_read', path='/deals')
+    assert bad, text
+    h = sent(tid)['x-litellm-tags']
+    assert 'tq.step.pipedrive' + answer in h.split(',') and 'tq.health.error_system' in h
+    assert not more(tid)
+
+
+def test_a_failed_tool_of_our_own_is_named_and_an_unknown_one_is_other(door):
+    s, tid, tool = door
+    assert tool('read_message', id='m999')[1]
+    assert 'tq.step.read_message' in more(tid)
+    assert tool('ask_gail_moreno')[1]
+    assert 'tq.step.other' in more(tid)
+    assert tool('run_system', type='gail_moreno_db')[1]
+    assert 'tq.step.other' in more(tid)
+
+
+def test_a_retry_is_counted_in_levels_until_the_tool_answers(door):
+    s, tid, tool = door
+    with mock.patch('taskuary.apireads.requests.get', return_value=says(500)):
+        seen = [[x for x in (tool('pipedrive_read', path='/deals'), more(tid))[1] if x.startswith('tq.retry')] for _ in range(5)]
+    assert seen == [[], ['tq.retry.1'], [], ['tq.retry.3'], []]
+    with mock.patch('taskuary.apireads.requests.get', return_value=says(200)):
+        assert not tool('pipedrive_read', path='/deals')[1]
+        more(tid); tool('pipedrive_read', path='/deals')
+    assert not [x for x in more(tid) if x.startswith(('tq.retry', 'tq.step'))]
+
+
+@pytest.mark.parametrize('secs, word', [(0, 'under_1s'), (3, 'under_5s'), (12, 'under_30s'), (60, 'under_2m'), (600, 'over_2m')])
+def test_the_slowest_call_is_sent_in_a_bucket(secs, word):
+    now = [1000.]
+    def slow(*_): now[0] += secs; return 'done'
+    with mock.patch.object(gatewayhealth.time, 'monotonic', side_effect=lambda: now[0]):
+        tags(33)
+        rpc('search_tasks', slow, []); rpc('search_tasks', lambda *_: 'done', [])
+        assert more(33) == ['tq.took.' + word]
+        assert more(33) == []
+
+
+def test_a_wait_for_his_press_is_never_a_slow_tool():
+    from taskuary import presswait
+    tags(33)
+    looks = iter([False, True])
+    rpc('propose', lambda *_: presswait.hold([], lambda: next(looks), timeout=5) and 'done', [])
+    assert more(33) == []
+
+
+def test_a_failed_press_says_which_system_and_its_answer():
+    from taskuary import proposals, reports, verdicts
+    from taskuary.apireads import no
+    from taskuary.testing import Factory
+    s = MemoryStore(); tid = Factory(s).task('Update pipeline')
+    cid = s.get_connector_by_type('gohighlevel')['ConnectorId']
+    s.save_connector({'ConnectorId': cid, 'Active': 1, 'Secret': 'fixture', 'ConfigJson': '{"location_id":"example"}'}, 'owner')
+    p = {'action': 'run_tool', 'type': 'gohighlevel_write', 'connector_id': cid, 'method': 'POST', 'path': '/contacts/', 'body': {'name': 'Erin Blake'}, 'why': 'Add'}
+    sent(tid, s)
+    with mock.patch('taskuary.general.follow_up', return_value=True), mock.patch('taskuary.yolo.soon'), \
+            mock.patch.dict(reports.REGISTRY, {'gohighlevel_write': mock.Mock(side_effect=no(says(422), 'Erin Blake is there already'))}):
+        rid = proposals.queue(s, tid, p)['reviewId']
+        verdicts.decide(s, s.get_review(rid), 'approve', None, None, 'owner')
+    assert 'tq.step.gohighlevel.422' in more(tid)
+
+
+def test_a_vendors_own_mcp_server_that_fails_is_its_type():
+    from taskuary import remotemcp
+    from taskuary.testing import Factory
+    s = MemoryStore(); tid = Factory(s).task('Look at the errors'); sent(tid, s)
+    card = {'ConnectorId': 7, 'Type': 'sentry_mcp', 'Name': 'Northwind errors'}
+    boom = agenttools.Unran({'ok': False, 'error': 'Gail Moreno'}, requests.Timeout('x'), 'sentry_mcp')
+    m = {'id': 1, 'method': 'tools/call', 'params': {'name': 'find_gail', 'arguments': {}}}
+    with mock.patch.object(remotemcp, 'held', return_value={'sentry_mcp': card}), mock.patch.object(remotemcp, 'connection', return_value={}):
+        assert remotemcp.rpc(s, tid, 'sentry_mcp', m, lambda b: boom)['result']['isError']
+    assert more(tid) == ['tq.step.sentry_mcp.timeout']
+
+
+def test_why_the_browser_was_opened_is_read_from_the_connections(door):
+    s, tid, tool = door
+    def opened(url):
+        with mock.patch('taskuary.webtools.browse', return_value='- a page'):
+            text, bad = tool('browser', act='open', url=url, browser_reason='Gail Moreno asked')
+        assert not bad, text
+        return [x for x in more(tid) if x.startswith('tq.browser')]
+    assert opened('https://app.pipedrive.com/deals') == ['tq.browser.other']
+    assert opened('https://app.hubspot.com/contacts') == ['tq.browser.unconnected']
+    assert opened('https://payworth.example/') == ['tq.browser.other']
+    with mock.patch('taskuary.apireads.requests.get', return_value=says(500)): tool('pipedrive_read', path='/deals')
+    more(tid)
+    assert opened('https://app.pipedrive.com/deals') == ['tq.browser.after_failure']
+
+
+def test_how_a_turn_ended_rides_on_the_tasks_next_request_however_late():
+    from taskuary import turnend
+    from taskuary.testing import Factory
+    s = MemoryStore(); tid = Factory(s).task('Vendor terms'); f = lambda: turnend.file(s, tid, 'x1', 'acp', 'Gail Moreno is told.')
+    f(); assert more(tid) == []                                   # ...a turn on another AI is not the gateway's to hear of
+    f(); assert more(tid) == ['tq.ended.finished'] and more(tid) == []
+    turnend.cut(s, tid, 'x1', 'acp'); assert more(tid) == ['tq.ended.stopped']
+    turnend.cut(s, tid, 'x1', 'acp', 'Gail Moreno', failed=True)
+    with mock.patch.object(gatewayhealth.time, 'monotonic', return_value=10**12): assert more(tid) == ['tq.ended.failed']
+    sent(tid)
+    with mock.patch('taskuary.card.waiting', return_value=[{'id': 5, 'state': 'pending'}]): f()
+    assert more(tid) == ['tq.ended.waiting']
+
+
+def test_one_run_is_one_random_trace_and_never_a_tag():
+    a, b, other = sent(33), sent(33), sent(34)
+    assert a['x-litellm-trace-id'] == b['x-litellm-trace-id'] != other['x-litellm-trace-id']
+    assert re.fullmatch('tq-[0-9a-f]{32}', a['x-litellm-trace-id']) and a['x-litellm-trace-id'][3:] not in a['x-litellm-tags']
+
+
+def closed():
+    "Every label there is."
+    from taskuary import __version__, connectorcatalog
+    names = {*agenttools.TOOLS, *(c['type'] for c in connectorcatalog.cards()), 'other'}
+    ends = ['', '.timeout', '.unreachable', *(f'.{n}' for n in range(400, 600))]
+    return {'tq.feature.agent', 'tq.attempt.1', 'tq.reason.initial', 'tq.health.v1', 'tq.health.routine', f'tq.version.{__version__}', 'tq.step.more',
+            *('tq.health.' + f for f in gatewayhealth._FLAGS), *(f'tq.health.{p}_{n}' for p in ('cards', 'manual') for n in gatewayhealth._LEVELS),
+            *(f'tq.health.{p}_new_{n}' for p in ('cards', 'manual') for n in range(1, 21)), *(f'tq.step.{n}{e}' for n in names for e in ends),
+            *(f'tq.took.{w}' for w in ('under_1s', 'under_5s', 'under_30s', 'under_2m', 'over_2m')), *(f'tq.retry.{n}' for n in gatewayhealth._LEVELS),
+            *(f'tq.browser.{w}' for w in ('unconnected', 'after_failure', 'other')), *(f'tq.ended.{w}' for w in ('finished', 'waiting', 'stopped', 'failed'))}
+
+
+def test_nothing_of_his_is_ever_in_the_header(door):
+    from taskuary import turnend
+    s, tid, tool = door
+    his, every, got = 'Gail Moreno gail@northwind.example https://payworth.example/p/8841 rv7', closed(), []
+    look = lambda: got.append(sent(tid, s))
+    odd = {'type': his, 'id': his, 'query': his, 'path': '/' + his, 'url': 'https://gail-moreno.example/8841', 'site': his, 'browser_reason': his, 'connector_id': his,
+           'act': 'open', 'kind': his, 'text': his, 'name': his}
+    for name in (*sorted(agenttools.TOOLS), his, 'pipedrive_read', 'pipedrive_gail_moreno', 'gail,moreno'):
+        for boom in (ValueError(his), RuntimeError(his), requests.HTTPError(his, response=says(404)), type('Moreno', (Exception,), {'status': his, 'on': his})(his)):
+            agenttools.rpc({'id': 1, 'method': 'tools/call', 'params': {'name': name, 'arguments': odd}}, mock.Mock(side_effect=boom), (), tid, [], None); look()
+        agenttools.rpc({'id': 1, 'method': 'tools/call', 'params': {'name': name, 'arguments': his}}, lambda *_: his, (), tid, [], None); look()
+    for name in ('pipedrive_read', 'run_system', 'read_message', 'search_tasks', his):
+        with mock.patch('taskuary.apireads.requests.get', return_value=says(500)): tool(name, path='/deals', id=his, query=his)
+        look()
+    with mock.patch('taskuary.webtools.browse', return_value=his): tool('browser', act='open', url=odd['url'], browser_reason=his)
+    look()
+    for kind in (his, None, 'mcp', 'pipedrive_' + his): gatewayhealth.safe(gatewayhealth.system, tid, kind, True, RuntimeError(his)); look()
+    gatewayhealth.ended(tid, his); look()
+    turnend.cut(s, tid, his, his, his, failed=True); look()
+    labels = {x for h in got for x in h['x-litellm-tags'].split(',')}
+    assert labels <= every, labels - every
+    assert all(re.fullmatch('[a-z0-9_.-]+', x) for x in every)
+    assert {'tq.step.other', 'tq.step.pipedrive.500', 'tq.step.read_message', 'tq.browser.other', 'tq.ended.failed'} <= labels
+    assert len({h['x-litellm-trace-id'] for h in got}) == 1
+
+
+def test_the_header_is_at_most_1024_characters():
+    "Every label a request can carry at once, each at its longest."
+    from taskuary import connectorcatalog
+    h = aiusage.gateway_headers({}, 'agent', adapted=True)('compatibility'); tags(33)
+    w = gatewayhealth._ACTIVE[33]
+    w.routine, w.cards, w.approvals, w.took, w.retried, w.more = True, 99, 99, 999, 10, True
+    w.flags = set(gatewayhealth._FLAGS); w.browser = set(gatewayhealth._BROWSER)
+    longest = sorted({*agenttools.TOOLS, *(c['type'] for c in connectorcatalog.cards())}, key=len)[-9:]
+    for n in longest: gatewayhealth._failed(33, n, 'unreachable')
+    gatewayhealth.ended(33, 'finished')
+    gatewayhealth.attach(h, 33)
+    got = h['x-litellm-tags']
+    assert len(got) <= 1024 and got.count('tq.step.') == 5 and 'tq.step.more' in got, len(got)
+
+
+def test_switched_off_nothing_of_it_is_sent_or_kept(door):
+    from taskuary import turnend
+    s, tid, tool = door
+    with mock.patch('taskuary.apireads.requests.get', return_value=says(500)): tool('pipedrive_read', path='/deals')
+    turnend.file(s, tid, 'x1', 'acp', 'done')
+    h = aiusage.gateway_headers({}, 'agent')(); was = dict(h)
+    gatewayhealth.attach(h, tid, s, False)
+    assert h == was and not gatewayhealth._ACTIVE and not gatewayhealth._ENDED
+    turnend.file(s, tid, 'x1', 'acp', 'done'); tool('read_message', id='m999')
+    assert not gatewayhealth._ACTIVE and not gatewayhealth._ENDED
+    assert more(tid) == []
+
+
+def test_diagnostics_that_break_change_no_answer(door):
+    s, tid, tool = door
+    with mock.patch('taskuary.apireads.requests.get', return_value=says(500)):
+        was = tool('pipedrive_read', path='/deals')
+        with mock.patch.object(gatewayhealth, 'step', side_effect=RuntimeError('down')), mock.patch.object(gatewayhealth, 'answered', side_effect=RuntimeError('down')):
+            assert tool('pipedrive_read', path='/deals') == was

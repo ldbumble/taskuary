@@ -1951,6 +1951,11 @@ def _database_answer(r, typed):
     return _out(encode(lo), fence_it=True)
 
 
+class Unran(dict):
+    "A system's call that failed, as its door answers it - with what raised it and the card type it ran on, for this process alone."
+    def __init__(self, said: dict, cause=None, on=None): super().__init__(said); self.cause, self.on = cause, on
+
+
 def _system(store, tid: int, a: dict, doors: dict, skip, typed: str) -> str:
     "One call of a connected system's executor by the one road (server.tool_run): a read's answer, or the card a write is - `typed`: the tool it came in as."
     # ...and a write to many (its tool's `items`, systemtools.taken) is propose's one list card, each item filed by propose's own door (_many)
@@ -1970,7 +1975,9 @@ def _system(store, tid: int, a: dict, doors: dict, skip, typed: str) -> str:
         card = {**{k: a[k] for k in ('after_press', 'then', 'todo', 'replaces') if k in a}, **{k: v for k, v in r['write'].items() if k != 'action'}}
         return raised_says(store, _card_call(store, tid, 'propose', {**card, 'kind': 'system'}, doors, skip))
     # ...and a run that failed is not done, in the one shape every refusal takes - never "Done" around its error
-    if isinstance(r, dict) and r.get('ok') is False and r.get('error'): raise ValueError(r['error'])
+    if isinstance(r, dict) and r.get('ok') is False and r.get('error'):
+        e = ValueError(r['error']); e.on = getattr(r, 'on', None)
+        raise e from getattr(r, 'cause', None)
     # ...a report's rows come back as records, the shape a view's table and chart take as they are (viewspec.records)
     if isinstance(r, dict) and (rs := __import__('taskuary.viewspec', fromlist=['x']).records(r.get('output'))): r = {**{k: v for k, v in r.items() if k != 'output'}, 'rows': rs}
     # ...and what came back is said first, from the run's own record: an answer of nothing is said as nothing, never "ok" over "{}" (the
@@ -2927,7 +2934,7 @@ def rpc(msg: dict, run, skip=(), tid=None, told: list = None, store=None) -> dic
         VIA.set(FIND if asked == FIND and name != FIND else '')          # ...a found tool run through find_tools (_run_of), for the record
         # ...and a name that is none of them is answered as every refusal is, with the way on - never the protocol's bare error
         if name not in TOOLS or name in skip:
-            if name not in TOOLS: gatewayhealth.safe(gatewayhealth.flag, tid, 'missing_tool')
+            if name not in TOOLS: gatewayhealth.safe(gatewayhealth.missing, tid)
             with door('tool'): return ok({'content': [{'type': 'text', 'text': no_tool(name, store, tid, skip)}], 'isError': True})
         # ...EVERY CALL ON THE RECORD BY ITS SHAPE (shape): the one door every road's call of a Taskuary tool comes in at
         logger.info(f"tools: {name} called{' through ' + VIA.get() if VIA.get() else ''} with {json.dumps(shape(args), ensure_ascii=False)[:1200]}")
@@ -2936,12 +2943,13 @@ def rpc(msg: dict, run, skip=(), tid=None, told: list = None, store=None) -> dic
         from .redact import scrub, scrub_json
         had = set(found_on(tid))
         ends = at_work(store, tid, name, args, p.get('_meta'))
-        schema_error, why = False, None
+        schema_error, why, err = False, None, None
+        gatewayhealth.safe(gatewayhealth.began)
         def invoke():
-            nonlocal schema_error, why
+            nonlocal schema_error, why, err
             try: return run(name, args)
             except Exception as e:
-                schema_error, why = isinstance(e, SchemaError), gatewayhealth.safe(gatewayhealth.reason, e)
+                schema_error, why, err = isinstance(e, SchemaError), gatewayhealth.safe(gatewayhealth.reason, e), e
                 raise
         try: said, bad = reply(name, invoke, args)
         except BaseException as e:
@@ -2950,7 +2958,7 @@ def rpc(msg: dict, run, skip=(), tid=None, told: list = None, store=None) -> dic
         if ends: ends(said, bad)
         out = ok({'content': [{'type': 'text', 'text': scrub(said) if bad else scrub_json(said)},
                               *({'type': 'image', 'data': b, 'mimeType': m} for m, b in getattr(said, 'pictures', ()))], 'isError': bad})
-        gatewayhealth.safe(gatewayhealth.outcome, tid, name, said, bad, why)
+        gatewayhealth.safe(gatewayhealth.outcome, tid, name, said, bad, why, args, err, store)
         if schema_error: gatewayhealth.safe(gatewayhealth.flag, tid, 'schema_error')
         # A rejected input can load an eligible built-in's schema. No retry or grant.
         refresh = schema_error and name != 'run_system' and FIND not in skip and tid and name not in had

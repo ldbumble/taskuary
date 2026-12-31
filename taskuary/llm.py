@@ -1861,7 +1861,7 @@ def make_llm(t, cfg: dict, key: str):
             # try the default again, and respect an explicitly chosen reasoning level.
             adapt = model == 'hipaa-ai' and feature in _ADAPT_AFTER_CUT and not effort and ek not in _NO_EFFORT
             adapted = adapt and thinking_key in _THINKS and _LOW_UNTIL.get(thinking_key, 0) > time.monotonic()
-            tracking['gateway'] = aiusage.gateway_headers(headers, adapted=adapted)
+            tracking['gateway'] = aiusage.gateway_headers(headers, adapted=adapted, version=cfg.get('gateway_health', True) is True)
             if model in ('hipaa-ai', 'gemini-4-hydrogen'):
                 max_tokens = max(max_tokens, _REASONING_ROOM.get(feature, 0))
 

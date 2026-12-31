@@ -47,6 +47,26 @@ def on_ai(when):
     st = get('/api/setup/first-run')
     if st['step'] != 'ai' or st.get('ai_confirmed'): fail(f"{when}: setup stands on {st['step']}, not on the AI step")
     return st
+def hold_profile():
+    """The user's profile kept as it is for the first minutes on a computer in use: Windows still walking it, so neither it nor AppData is open to
+    the agents. Node looks at a folder it may not open by listing the one above, so holding AppData alone hid the crash (2026-12-30)."""
+    import ctypes, threading
+    from pathlib import Path
+    from taskuary import sandbox_win as sw
+    def go():
+        home, n = str(Path.home()), 0
+        while True:
+            try:
+                s = sw.sid()
+                if s and any(k != getattr(sw, 'ROOT_OK', None) for t_, k, _ in sw._own(home, s) if t_ == 0):
+                    pd, acl = sw._dacl(home)
+                    try: sw._set_alone(home, pd, sw._without(acl, s))
+                    finally: ctypes.windll.kernel32.LocalFree(pd)
+                    n += 1; print(f'the profile is held unopened ({n})', flush=True) if n < 4 else None
+            except Exception as e: print('could not hold the profile:', e, flush=True)
+            time.sleep(.2)
+    threading.Thread(target=go, daemon=True).start()
+
 def front(n=10):
     if os.environ.get('NO_WINDOW') == '1': return              # ...opened in his browser: no window of its own
     for _ in range(n):
@@ -54,6 +74,7 @@ def front(n=10):
         except urllib.error.HTTPError as e: return fail(f'no window to show ({e.code})')
         time.sleep(.2)
 
+if os.name == 'nt': hold_profile()
 st = on_ai('first opened'); front(); say('his folders:', (st.get('wall') or {}).get('line') or 'nothing said')
 for ai in [a for a in st['ais'] if a['runs']]:
     name, t = ai['name'], time.time()

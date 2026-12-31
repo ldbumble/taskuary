@@ -360,8 +360,9 @@ export function activityHeading(parts, below = false) {
   const count = plural(all.reduce((n, r) => n + callsOf(r), 0), "step");
   if (!rows.length) return { count, action: "" };
   const row = rows.findLast(r => r.status === "running" || r.running)
-    || rows.findLast(r => ["held", "error", "refused", "notdone"].includes(r.status))
-    || rows.find(r => r.kind === LEADS) || rows.at(-1);
+    || rows.findLast(r => ["held", "error", "notdone"].includes(r.status))
+    // ...one refused call the agent went on from never names the work of the rest (2026-12-31: "5 steps · Not run" over four that ran)
+    || rows.find(r => r.kind === LEADS && r.status !== "refused") || rows.findLast(r => r.status !== "refused") || rows.at(-1);
   const state = { held: "Awaiting approval", error: "Failed", refused: "Not run", notdone: "Incomplete", none: "No results", recovered: "Retried successfully" }[row.status];
   let action = row.status === "refused" ? "" : activityLabel(row);
   // ...several of its own at work are said as that - one alone read as all it was doing, and the line under it names the newest (workingLine)

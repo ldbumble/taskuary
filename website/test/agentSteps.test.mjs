@@ -433,15 +433,29 @@ test("a failed call is its own step, failed, its output folded - never a note wi
   assert.equal(stepsOf([{ type: "error", detail: { result: "The provider refused." } }])[0].kind, "error");
 });
 
-test("every one of Taskuary's own tools reads as what it did; reading the tool list is no step", async () => {
+test("every one of Taskuary's own tools reads as what it did, and nothing an agent does is hidden", async () => {
   const own = JSON.parse(fs.readFileSync(new URL("../../taskuary/owntools.json", import.meta.url), "utf8")).tools;
-  const kinds = JSON.parse(fs.readFileSync(new URL("../../taskuary/stepkinds.json", import.meta.url), "utf8")).machinery;
-  const key = (n) => n.toLowerCase().replace(/[^a-z0-9]/g, "");
-  for (const n of own.filter((x) => !kinds.includes(key(x)))) {
+  for (const n of own) {
     const s = describeCall(`mcp__taskuary__${n}`, {}).summary;
     assert.doesNotMatch(s, /^Used |taskuary|_/, `${n} reads ${s}`);
   }
-  assert.deepEqual(stepsOf([{ type: "tool_call", name: "mcp__taskuary__find_tools", detail: { tool_call_id: "f", args: { query: "propose_reply" } } }]), []);
+  assert.deepEqual(stepsOf([{ type: "tool_call", name: "mcp__taskuary__find_tools", detail: { tool_call_id: "f", args: { query: "propose_reply" } } }]).map((s) => s.summary), ["Read how the propose reply tool works"]);
+  // ...any AI's own calls too (the owner, 2026-12-31: "we should not hide anything the model is doing")
+  assert.deepEqual([["ToolSearch", { query: "select:WebSearch" }], ["Skill", { skill: "dataviz" }], ["wait", {}], ["mcp__taskuary__tick", { item: "4" }], ["Bash", { command: "taskuary --tick 4" }]]
+    .map(([name, args]) => stepsOf([{ type: "tool_call", name, detail: { tool_call_id: "x", args } }]).map((s) => s.summary).join()),
+    ["Looked for tools for 'WebSearch'", "Read the skill 'dataviz'", "Waited for its helpers", "Ticked a to-do", "Ticked a to-do"]);
+});
+
+// The owner, 2026-12-31, over "5 steps - Not run ... Read 2 web pages": "why don't i see it trying that?"
+test("a look for tools shows what it was for and found, a connection is named by the tool it ran, and a step handed over is never a page read", () => {
+  const call = (name, id, detail, out) => [{ type: "tool_call", name: `mcp__taskuary__${name}`, detail: { tool_call_id: id, args: {}, ...detail } }, { type: "tool_result", name: id, detail: { tool_call_id: id, result: out } }];
+  const steps = stepsOf([...call("find_tools", "a", { args: { query: "LinkedIn connections" }, did: "Looked for tools for “LinkedIn connections” - found LinkedIn" }, "Done: LinkedIn (connector_id 91)"),
+    ...call("run_system", "b", { title: "mcp.taskuary.linkedin_me" }, "Done: 1 row"),
+    ...call("hand_over", "c", { args: { url: "https://www.linkedin.com" } }, JSON.stringify({ not_done: "rv7 was never answered (set aside) - nothing of it went", review: 7 })),
+    ...call("hand_over", "d", { args: { url: "https://www.linkedin.com" } }, JSON.stringify({ done: "He did it." }))]);
+  assert.deepEqual(steps.map((s) => s.summary), ["Looked for tools for “LinkedIn connections” - found LinkedIn", "Looked up data in LinkedIn", "Handed you a step on linkedin.com", "Handed you a step on linkedin.com"]);
+  assert.deepEqual(steps.map((s) => s.status), ["done", "done", "notdone", "done"]);
+  assert.equal(describeCall("mcp__taskuary__find_tools", { query: "SEO people" }).summary, "Looked for tools for 'SEO people'");
 });
 
 test("a search by a pattern in its own syntax reads as a search, never the pattern", () => {
@@ -460,7 +474,7 @@ test("...and so it stays when the chat hands its result in after it", async () =
 // WHAT HE SEES (design round 5, 2026-11-19, three walks): after a press "⚠ ``` \`item\` was not given Next: call tick again ... The input schema is:
 // {...} select:mcp__taskuary__tick"; rows "Running function Inspect-VendorForm", "Ran foreach (2 times)", "Using Load skill: dataviz", "Looked for
 // files matching '**/*sync*'"
-test("a tool's refusal reaches the agent only: no note for a call of the turn, a plumbing call's included", () => {
+test("a tool's refusal reaches the agent only: its row says not run, never the refusal's words", () => {
   const schema = `\`\`\`
 \`item\` was not given
 Next: call tick again with it
@@ -472,7 +486,7 @@ The input schema is: {"type":"object"}`;
     { type: "tool_call", name: "Bash", detail: { tool_call_id: "b", args: { command: "git status" } } },
     { type: "error", name: "Bash", detail: { result: "fatal: not a git repository" } },
     { type: "error", name: "Bash", detail: { result: "fatal: not a git repository" } }]);
-  assert.deepEqual(steps.map((s) => [s.summary, s.status]), [["Ran git status", "error"]]);
+  assert.deepEqual(steps.map((s) => [s.summary, s.status]), [["Updating the to-do list", "refused"], ["Ticked a to-do", "running"], ["Ran git status", "error"]]);
   // ...a turn's own failure, named by no call, is still said
   assert.equal(stepsOf([{ type: "error", name: "assistant", detail: { result: "the CLI exited" } }])[0].kind, "error");
 });
@@ -492,7 +506,7 @@ test("a shell's own grammar round a command is no step: its blocks, its function
   assert.equal(describeCall("Bash", { command: "for f in *.py; do { python -m pytest $f; } done" }).summary, "Ran for f in *.py; do { python -m pytest $f; } done");
   assert.equal(describeCall("Bash", { command: 'cat "${d}/notes.md"' }).summary, "Read a file", "a ${var} is no block");
   assert.equal(describeCall("Glob", { pattern: "**/*sync*" }).summary, "Looked for files named like 'sync'");
-  assert.deepEqual(stepsOf([{ type: "tool_call", name: "Skill", detail: { tool_call_id: "s", args: { skill: "dataviz" } } }]), [], "a skill loaded is the CLI's own reading");
+  assert.deepEqual(stepsOf([{ type: "tool_call", name: "Skill", detail: { tool_call_id: "s", args: { skill: "dataviz" } } }]).map((s) => s.summary), ["Read the skill 'dataviz'"]);
 });
 
 // THE API CARD'S OWN HANDS, IN THE WORDS THE CLI'S TAKE (design round 5, 2026-11-19: the API walk's steps read "Used file write", "Used browser open")
@@ -504,7 +518,7 @@ test("an AI card's file, browser and tool-finder calls read as the CLI road's st
   assert.equal(said("browser_open", { url: "https://vendors.example/signup" }), "Opened vendors.example in the browser");
   assert.equal(said("browser_click", { ref: "@e4" }), "Clicked on the page");
   assert.equal(said("browser_signup", {}), "Sent the sign-up form");
-  assert.equal(said("find_tools", { query: "pdf" }), "Looked for the right tool");
+  assert.equal(said("find_tools", { query: "pdf" }), "Looked for tools for 'pdf'");
   for (const n of ["file_write", "file_read", "files_list", "browser_open", "browser_look", "browser_fill", "browser_signup", "find_tools"])
     assert.doesNotMatch(said(n, {}), /^Used /, n);
 });

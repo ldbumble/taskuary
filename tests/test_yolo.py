@@ -713,6 +713,21 @@ class OneYesADeploy(unittest.TestCase):
             rv = self.ask('bash merge_deploy.sh')
         p = json.loads(rv['DraftText']); self.assertEqual(rv['Status'], 'pending'); self.assertIn('ship', p['kinds']); self.assertIn('merge', p['what'].lower())
 
+    def test_a_merge_card_says_what_the_pull_request_does_even_when_its_command_came_alone(self):
+        "The owner, 2026-12-31, over a bare `gh pr merge`: \"why is this not givining me information if i should approve or not? what is this pr doing??\""
+        from taskuary import github
+        pr = {'sha': 'a' * 40, 'title': 'Size the tabs', 'body': '## Summary\n\nEach tab is as wide as its words.\n\n- more'}
+        with mock.patch('taskuary.batch._token', return_value='t'), mock.patch.object(github, 'pr', return_value=pr), \
+                mock.patch.object(github, 'checks', return_value={'state': 'pending', 'pending': 2, 'failed': []}):
+            said = sg.explained(self.s, self.tid, 'gh pr merge 13 --repo northwind/portal --squash', 'northwind/portal', '')
+            self.assertEqual(said, '#13 Size the tabs\nEach tab is as wide as its words.\n\n2 of its checks are still running.')
+            self.s.add_review({'TaskId': self.tid, 'Kind': 'action', 'Status': 'approved', 'Reason': 'r', 'DraftText': json.dumps({'action': 'shell_act', 'command': 'git push',
+                               'about': 'x', 'said_about': 'I recommend merging it.', 'deploy': {'repo': 'northwind/portal'}})})
+            self.assertTrue(sg.explained(self.s, self.tid, 'gh pr merge 13', 'northwind/portal', '').endswith('The agent said earlier: I recommend merging it.'))
+            self.assertNotIn('earlier', sg.explained(self.s, self.tid, 'gh pr merge 13', 'northwind/ledger', ''))
+        with mock.patch('taskuary.batch._token', return_value='t'), mock.patch.object(github, 'pr', side_effect=OSError('offline')):
+            self.assertEqual(sg.explained(self.s, self.tid, 'gh pr merge 13', 'northwind/ledger', 'Ready.'), 'Ready.')
+
     def test_a_merge_asked_for_as_him_says_it_waits_because_it_merges(self):
         "The owner's live app, 2026-12-28: a merge waited, rightly, and its card said only that it needed his sign-in."
         cmd = 'gh pr merge 13 --repo northwind/portal --merge'

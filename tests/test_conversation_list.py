@@ -417,30 +417,6 @@ class TheList(unittest.TestCase):
         self.assertEqual([x['text'] for x in got['items'] if x['kind'] == 'press'], [f"You {general.PRESSES['stopped_turn']({})}."], self.kinds(got))
         self.assertFalse(turnend.stopped_start(self.s, self.tid) and general.working(self.s, self.tid), 'used once, by the turn it was pressed on')
 
-    def test_a_stopped_turn_whose_only_step_is_machinery_is_no_item_on_any_read(self):
-        """The walks, 2026-11-17: he stopped a turn whose only step was Claude loading a tool (ToolSearch). The server kept it for that step, the
-        page drew none - a "1 step" trail for 100 ms, then head and trail gone. One list says what is machinery (stepkinds.json), on every read."""
-        from taskuary import codingchat
-        load = {'type': 'tool_call', 'name': 'ToolSearch', 'detail': {'tool_call_id': 'ts1', 'args': {'query': 'select:WebSearch'}}}
-        self.say('Suggest two.', 'l-one'); self.rest()
-        self.brain.delay = HOLD
-        self.say('Compare both in detail.', 'l-two', wait=False)
-        self.at_work()
-        ses = general.session_for(self.tid); ses.trace = [*ses.trace, load]
-        self.assertTrue(turnend.stop(self.s, self.tid))
-        got = self.list()                                                    # ...the live trace, while its CLI lets go
-        self.brain.delay = 0; self.rest()
-        self.assertFalse([x for x in got['items'] if x.get('state') == 'stopped'], self.kinds(got))
-        # ...and a session's record whose turn did nothing but load a tool
-        at = '2026-11-17 09:12:03.200'
-        ups = [{'sessionUpdate': 'tool_call', 'toolCallId': 'ts1', 'title': 'ToolSearch', 'rawInput': {'query': 'select:WebSearch'},
-                '_meta': {'claudeCode': {'toolName': 'ToolSearch'}}, 'status': 'completed', '_at': at, '_t': conversation.ep(at)}]
-        with mock.patch.object(codingchat, 'owned', return_value=[{'sid': 's1', 'source': 'acp', 'updates': ups, 'at': at}]), \
-             mock.patch.object(codingchat, 'sessions', return_value=[]), mock.patch.object(general, 'handles', return_value=False):
-            got = self.list()
-        self.assertFalse([s for x in got['items'] if x['kind'] == 'turn' for s in x['steps'] if s.get('name') == 'ToolSearch'], self.kinds(got))
-        self.assertFalse([x for x in got['items'] if x.get('sid') == 's1'], self.kinds(got))
-
     def test_a_line_typed_while_the_stopped_turn_lets_go_stands_under_the_stop_from_the_first_read(self):
         """The bug hunt's stop, 2026-11-12: he stopped a turn whose CLI took seconds to let go, then typed his next line. The chat read at
         rest, so the page drew the line under the stop; the server kept it unheard behind the stopped turn, so the next read moved it down by
@@ -650,7 +626,6 @@ class TheList(unittest.TestCase):
         call = lambda i, cmd: {'sessionUpdate': 'tool_call', 'toolCallId': i, 'kind': 'execute', 'title': 'x', 'rawInput': {'command': cmd}}
         steps = conversation.acp_steps([call('a', ['powershell.exe', '-Command', 'git log --oneline -10']), call('b', ['taskuary', '--tick', '2'])])
         self.assertEqual(steps[0]['args']['command'], ['powershell.exe', '-Command', 'git log --oneline -10'])
-        self.assertTrue(conversation.machinery(steps[1]))           # ...and Taskuary's own tick is no step, as its string form is not
 
     def test_a_server_tool_codex_sends_as_execute_is_named_as_that_tool(self):
         # the owner's live app, 2026-11-19: codex-acp sends a call to a server's tool as kind `execute` with {server, tool, arguments} -
@@ -1727,12 +1702,16 @@ def test_an_act_he_dismissed_stays_its_own_card_with_its_words():
     assert card_drawn(s.get_review(step))['was'] == {'text': 'say hi'}
 
 
-def test_a_tick_is_machinery_on_the_server_as_on_the_page():
-    "A to-do ticked is never narrated (the owner, 2026-11-18) - by Taskuary's tool or its shell line, read by the list the page reads (stepkinds.json)."
-    from taskuary.conversation import machinery
-    assert machinery({'k': 'tool', 'name': 'mcp__taskuary__tick', 'args': {'id': 3}})
-    assert machinery({'k': 'tool', 'name': 'Bash', 'args': {'command': 'taskuary --tick 4'}})
-    assert not machinery({'k': 'tool', 'name': 'Bash', 'args': {'command': 'git status'}})
+def test_nothing_an_agent_does_is_left_out_of_its_turn():
+    """The owner, 2026-12-31: "for all ai's tools are hidden? fix that.. we should not hide anything the model is doing" - a look for tools, a
+    to-do ticked, a skill loaded, a wait: every call is a step, and a look for tools says the connections it found."""
+    from taskuary import chatlog
+    from taskuary.conversation import _said
+    calls = [{'k': 'tool', 'name': n, 'args': a} for n, a in (('ToolSearch', {'query': 'x'}), ('Skill', {'skill': 'dataviz'}), ('wait', {}), ('mcp__taskuary__tick', {'item': '3'}),
+             ('mcp__taskuary__find_tools', {'query': 'propose'}), ('Bash', {'command': 'taskuary --tick 4'}))]
+    assert _said(calls) == calls
+    look = {'k': 'tool', 'name': 'mcp__taskuary__find_tools', 'args': {'query': 'LinkedIn connections'}, 'output': 'Done: LinkedIn (connector_id 91, admin)\n\nx: a tool. On LinkedIn (connector_id 91).\n\ny: b On treg (agent tools) (connector_id 92, admin)'}
+    assert chatlog.tool_row(look)['did'] == 'Looked for tools for “LinkedIn connections” - found LinkedIn, treg'
 
 
 def test_a_turns_messages_are_drawn_as_said_a_repeat_kept():
@@ -1745,19 +1724,6 @@ def test_a_turns_messages_are_drawn_as_said_a_repeat_kept():
     st = _said([{'k': 'said', 'text': a}, {'k': 'tool', 'name': 'mcp__taskuary__reply_not_needed'}, {'k': 'said', 'text': b}, {'k': 'said', 'text': a}])
     assert [x.get('text') for x in st] == [a, None, b, a]
     assert unsaid(b, st) == ''
-
-def test_a_refusal_of_a_plumbing_call_reaches_the_agent_only():
-    """The walk, 2026-11-19: after a press, a tick refused for a missing argument stood in the chat as "⚠ ``` `item` was not given Next: call
-    tick again ... The input schema is: {...} select:mcp__taskuary__tick". The call is no step, and neither is what it was told back."""
-    from taskuary import sessionrecord
-    from taskuary.conversation import _said, machinery
-    steps = sessionrecord.trace_steps([
-        {'type': 'tool_call', 'name': 'mcp__taskuary__tick', 'detail': {'tool_call_id': 'c1', 'args': {}}},
-        {'type': 'tool_result', 'name': 'c1', 'detail': {'tool_call_id': 'c1', 'result': '```\n`item` was not given\n```\nThe input schema is: {}', 'is_error': True}},
-        {'type': 'tool_call', 'name': 'mcp__taskuary__tick', 'detail': {'tool_call_id': 'c2', 'args': {'item': '1'}}}])
-    assert all(machinery(s) for s in steps) and _said(steps) == [], steps
-    assert not machinery({'k': 'error', 'text': 'the turn failed'})
-
 
 def test_a_turn_whose_cli_is_up_reads_thinking_never_waiting_for_its_agent_to_start():
     """The owner, 2026-11-22: "Waiting for the agent to start" for 39 s. On Claude the turn was handed over at once and its first step came 22 s

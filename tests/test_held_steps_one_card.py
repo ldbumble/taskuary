@@ -129,6 +129,27 @@ class HeldStepsOneCard(unittest.TestCase):
         self.assertEqual(ran, ['git push origin deploy'])
         r = self.s.get_review(rv['ReviewId']); self.assertEqual(r['Status'], 'approved'); self.assertNotEqual(card.state_of(r), 'pressed')
 
+    def test_a_press_queued_behind_a_turn_runs_when_that_turn_stops_at_its_next_card(self):
+        """The owner's live task, 2026-12-31: his Approve on a merge waited for the agent's turn to end, and the turn stood at its next card, kept
+        behind the merge's - "Running..." for good, nothing running. A turn that stands at a card is waited out: the press runs, once."""
+        import threading
+        from taskuary import presswait
+        rv, ran, let = self.hold('git push origin deploy'), [], threading.Event()
+        def run(argv, **k):
+            if 'push' in ' '.join(map(str, argv)): ran.append(argv[-1])
+            return SimpleNamespace(returncode=0, stdout='pushed' if k.get('text') else b'pushed', stderr='' if k.get('text') else b'')
+        ses = SimpleNamespace(alive=True, busy=True, sid='run1', task_id=self.tid)
+        with mock.patch.dict('taskuary.terminal.SESSIONS', {'run1': ses}), mock.patch.object(sg.subprocess, 'run', run), ran_by(run), \
+             mock.patch.object(sg.os.path, 'isdir', lambda p: p == HELD), mock.patch.object(sg, 'git_bash', return_value='bash'), \
+             mock.patch.object(general, 'to_agent', lambda *a, **k: 'told'):
+            self.assertEqual(verdicts.decide(self.s, rv, 'approve')['queued'], verdicts.QUEUED); self.assertEqual(ran, [])
+            t = threading.Thread(target=lambda: presswait.hold([rv['ReviewId'] + 1], let.is_set, timeout=15, at=(self.s, self.tid)), daemon=True); t.start()
+            for _ in range(150):
+                if self.s.get_review(rv['ReviewId'])['Status'] == 'approved': break
+                threading.Event().wait(.1)
+            let.set(); presswait.moved(self.s, self.tid); t.join(10)
+        self.assertEqual(ran, ['git push origin deploy']); self.assertEqual(self.s.get_review(rv['ReviewId'])['Status'], 'approved')
+
     def test_a_press_queued_behind_a_turn_runs_once_when_its_pane_dies_with_no_turns_end_filed(self):
         # locked rule 4, no dead ends: a pane whose CLI dies mid-turn files no turn's end (turnend.file/cut), so the press queued behind it read
         # working on its card, a second press refused by its claim, until a restart. The session's own exit (Term._pump's end) runs it, once

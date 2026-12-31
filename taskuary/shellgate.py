@@ -1085,6 +1085,32 @@ def trusted(store, cwd: str, todo: list) -> str:
     return repo if all(may(card, a.get('host_act')) for a in todo) else ''
 
 
+_PR = re.compile(r'\bpr\s+merge\s+(?:-\S+\s+)*(?:https://\S+/pull/)?#?(\d+)\b')
+def explained(store, tid: int, cmd: str, repo: str, about: str) -> str:
+    """What the card of a line that works on `repo` says it is about, so he can decide on it (the owner, 2026-12-31: "why is this not givining me
+    information if i should approve or not? what is this pr doing??" - a CLI that sends its command alone, Codex, left the merge card a bare
+    line): what the pull request says it does and how its checks stand, read from GitHub, then the agent's own words for this call - or, where it
+    sent none, the ones it last put on a card of this task for the same repo, said as that."""
+    from . import batch, github
+    out, n = [], (_PR.search(str(cmd or '')) or [None, None])[1]
+    if repo and n and (tok := batch._token(store, repo)):
+        try:
+            p = github.pr(tok, repo, int(n)); c = github.checks(tok, repo, p['sha'])
+            body = next((t for x in re.split(r'\n\s*\n', p.get('body') or '') if (t := ' '.join(x.split())) and not t.startswith(('#', '<!--', '```'))), '')
+            out.append(f"#{n} {p.get('title') or ''}".strip() + (f"\n{body[:500]}{'…' if len(body) > 500 else ''}" if body else ''))
+            if not c.get('unread'):
+                out.append({'success': 'Its checks passed.', 'pending': f"{c['pending']} of its checks {'is' if c['pending'] == 1 else 'are'} still running.", 'none': 'It has no checks.'}.get(c['state'])
+                           or f"Failing checks: {', '.join(str(x['name']) for x in c['failed'])}.")
+        except Exception as e: logger.info(f'pull request {n} was not read for its card: {str(e)[:160]}')
+    if said := ' '.join(str(about or '').split()): return '\n\n'.join([*out, said])
+    for r in reversed(store._rows("SELECT CreatedAt, DraftText FROM review WHERE TaskId=? AND Kind='action' AND DraftText LIKE '%\"about\"%'", (tid,))):
+        try: was = json.loads(r['DraftText'])
+        except ValueError: continue
+        if was.get('said_about') and repo and str((was.get('deploy') or {}).get('repo') or '').lower() == repo:
+            return '\n\n'.join([*out, f"The agent said earlier: {was['said_about']}"])
+    return '\n\n'.join(out)
+
+
 def in_scripts(cmd: str, cwd: str = '') -> list:
     """What the shell scripts a line runs would ship, send, pay or destroy: `bash release.sh` read as a line that does nothing, and its card said only
     "Run this command as you" over a merge and a deploy (the owner's live app, 2026-12-28)."""
@@ -1145,6 +1171,8 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
         ks += (mine := gate.as_him_keys(cmd, cwd))
         if mine[0] in (yes := pp._yes(store, tid)) and mine[1] not in yes: why = 'you approved this command earlier on this task, but a script it runs has changed since'
     origin_call = call_id or systemaccess.CALL.get()
+    d = gate.deploy_step(store, tid, cmd, cwd, shell, steps)
+    told = explained(store, tid, cmd, d.get('repo') or '', about) if d else ' '.join(str(about or '').split())
     with _FILING:
         # ...THE SAME CALL MADE AGAIN WAITS ON ITS STANDING CARD (a retry after a restart found its token dead and was answered at once, and his
         # press then ran Taskuary's replay beside the agent's own call): its token is waited on again, so his press is that call's answer
@@ -1166,10 +1194,12 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
                                          # ...or the checkout a `git -C` runs in (walk 38: a force-push card read "In TQ-0001", its scratch folder)
                                          'where': next((a.get('where') or folder(cwd, a['to']) for a in todo if a.get('where') or str(a.get('to') or '').startswith('@')), ''),
                                          'keys': ks, 'kinds': sorted({str(a.get('kind')) for a in [*todo, *inner]}),
-                                         **({'deploy': d} if (d := gate.deploy_step(store, tid, cmd, cwd, shell, steps)) else {}),
+                                         **({'deploy': d} if d else {}),
                                          **({'argv': [str(x) for x in argv]} if argv else {}),
                                          **({'reads': folders, 'write_folders': writable} if folders else {}),
-                                         **({'about': ' '.join(str(about).split())[:1200]} if str(about or '').strip() else {})}, 'agent', refused=(miss := [])) or {}).get('reviewId')
+                                         **({'about': told[:2400]} if told else {}),
+                                         # ...its own words alone, for a later card of this repo that comes with none (explained)
+                                         **({'said_about': ' '.join(str(about).split())[:1200]} if d and str(about or '').strip() else {})}, 'agent', refused=(miss := [])) or {}).get('reviewId')
             # ...A CARD THAT COULD NOT STAND IS NO WAIT (a hold nobody can see or answer is a dead end): refused at once, and why
             if not rid: return presswait.drop(token) or _deny(gate.wall(f"no card could stand for it ({miss[0] if miss else 'refused'})", 'Nothing ran; try it again.'))
             store.audit('task', tid, 'shell_act_held', 'taskuary', 'system', {'tools': [a['tool'] for a in todo], 'what': what})

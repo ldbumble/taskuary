@@ -46,13 +46,13 @@ test("no word of the task reaches the film: every string in the chat is poison, 
   assert.doesNotMatch(JSON.stringify(film) + said.join("\n"), /ZQX|Erin|example|poison|Harbour|payroll|4111|078-05/);
 });
 
-test("the steps are the agent's own, in order, each by its kind; a retry that failed and the app's own plumbing are none", () => {
+test("the steps are the agent's own, in order, each by its kind; a look for tools is one, a retry that failed is none", () => {
   const f = replayFacts([mail, turn([tool("a", "mcp__taskuary__read_message", { id: "4" }), tool("b", "Read", { file_path: "/w/store.py" }), tool("c", "ToolSearch", { query: "x" }),
     tool("d", "Bash", { command: "pytest -q" }), tool("e", "Edit", { file_path: "/w/store.py" }, { file: "/w/store.py", edit: { parts: [{ old: "a", new: "b\nc" }] } }),
     tool("f", "Edit", { file_path: "/w/store.py" }, { file: "/w/store.py", status: "failed", output: "string not found" })])]);
   assert.equal(f.came, "inmail");
-  assert.deepEqual(f.steps.map((s) => s.k), ["mail", "read", "run", "edit", "answer"]);
-  assert.deepEqual([f.steps[3].add, f.steps[3].del, f.files, f.end], [2, 1, 1, "edit"]);
+  assert.deepEqual(f.steps.map((s) => s.k), ["mail", "read", "data", "run", "edit", "answer"]);
+  assert.deepEqual([f.steps[4].add, f.steps[4].del, f.files, f.end], [2, 1, 1, "edit"]);
   assert.equal(headlineOf(f), "Changed 1 file");
 });
 

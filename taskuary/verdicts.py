@@ -1189,7 +1189,8 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
         if verb in ('approve', 'edit') and proposals._action(rv) == 'shell_act' and (p_ := json.loads(rv.get('DraftText') or '{}') or {}).get('command'):
             from . import shellgate
             from . import presswait          # ...a call that waits for this press is the turn: his press is what it waits on
-            if not presswait.live(p_.get('wait')) and _OVER.get() != rv['TaskId'] and shellgate.mid_turn(store, rv['TaskId'], p_.get('sid')):
+            # ...and a turn that stands at a card works in no folder: nothing to wait out (presswait.hold)
+            if not presswait.live(p_.get('wait')) and _OVER.get() != rv['TaskId'] and shellgate.mid_turn(store, rv['TaskId'], p_.get('sid')) and not presswait.holding(at=(store, rv['TaskId'])):
                 return _queue(store, rv, verb, final_text, actor, fields)
         # ...AN ACT ON A NETWORK NOT CONNECTED runs nothing (the walk, 2026-11-18): Post to LinkedIn on a card never connected went out to LinkedIn
         # and came back in developer words, the card set aside. Refused before it runs, in the card's own Connect words; the card waits with its Connect

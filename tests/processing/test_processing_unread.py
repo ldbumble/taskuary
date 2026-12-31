@@ -49,7 +49,7 @@ def line(s):
 def first_up(s):
     """What Walk would put up: the top row of the line, a handful when it is FYI."""
     ln = line(s)
-    return railwalk.as_item(s, railwalk._batch(s, ln, 0, True)) if ln else None
+    return railwalk.as_item(s, railwalk._batch(s, ln, 0)) if ln else None
 
 
 def test_uncapped_shared_inventory_keeps_categories_pending_and_old_provider_arrivals(store):

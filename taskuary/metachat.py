@@ -136,7 +136,8 @@ def snapshot(store, since: float = 0) -> dict:
         return {'decisions': waits, 'working': sorted((_at_work(store, i, tasks[i]) for i, st in status.items()
                                                        if (st or {}).get('working') and i not in on and tasks[i].get('SourceRef') != general.DOCK_TAG), key=lambda a: (a['since'], a['tid'])),
                 'done': done, 'done_n': n,
-                'inbox': _counts(rail), 'on_you': lanes.census(funnel.one_state(store, pile)['items'])['on_you'], 'talk': said, 'since': start, 'earlier': earlier, 'walk': metawalk.seen(store, waits, rail), 'busy': any(r.get('state') == 'running' for r in said),
+                'inbox': _counts([r for r in rail if r.get('tid') not in {d['tid'] for d in done}]),          # ...what is done is counted as done beside it, once
+                 'on_you': lanes.census(funnel.one_state(store, pile)['items'])['on_you'], 'talk': said, 'since': start, 'earlier': earlier, 'walk': metawalk.seen(store, waits, rail), 'busy': any(r.get('state') == 'running' for r in said),
                 'unread': bool(card.UNREAD.get()), 'old': bool(pile.get('stood'))}
 
 
@@ -254,6 +255,7 @@ def _read(store, op, llm, cancel=None):
         for i, d in enumerate(deeds[1:], 2): _beside(store, op, i, d, said, _beside_his_words(store, deeds, d))
         if deeds: _do(store, op, deeds[0], said, _beside_his_words(store, deeds, deeds[0]))
         else: _move(store, op, 'done', said=[c for c in said if c])
+        if any(c for c in said): metawalk.answered(store)
         if quiet and any(d[0] == 'new' for d in deeds): metawalk.go_on(store, p['at'], llm)          # ...it said nothing of it: the conversation goes on all the same
     except Exception as e:
         logger.warning(f'metachat: a line was not answered - {e}')

@@ -1054,6 +1054,23 @@ def test_a_merge_is_told_as_done_never_as_live(w):
     assert ledger.SAY['act']({'detail': {'what': 'Merge pull request #42'}, 'Value': '', 'At': '05:04'}).startswith('done: ')
 
 
+def test_after_an_answer_the_next_word_is_his_and_nothing_else_comes_up_over_it(w):
+    "'Shall I get the handbook going?' stood over another letter and its Send: his yes sent the letter (the eleventh new user, 2026-12-31)."
+    from taskuary import metawalk
+    s, c = w; a = task(s, 'Floor handbook'); b = task(s, 'Badges'); email(s, c, b, 'gail@northwind.example', '09:00')
+    metawalk._start(s); assert read(c)['walk']['ready'] and 'his' not in read(c)['walk'], 'before he said a thing, the next may come by itself'
+    metachat.turn(s, 'l1', 'what is the handbook thing', llm=lambda *x, **k: 'Erin wants 16 chapters. Shall I get it going?')
+    assert read(c)['walk']['his'] is True and read(c)['walk']['focus'] is None
+    with mock.patch.object(metawalk, '_choose', return_value={}): c.post('/api/metachat/focus', json={'do': 'on', 'said': 'Next', 'line_id': 'n1'})
+    got = read(c)['walk']; assert got['focus'] and 'his' not in got, 'his Next goes on from there'
+
+
+def test_the_side_counts_a_finished_task_once(w):
+    s, c = w; done = {'tid': (t := task(s, 'Card check'))}
+    with mock.patch.object(metachat, '_finished', return_value=([done], 1)), mock.patch.object(funnel, 'pile', return_value={'items': [{'key': f'task:{t}', 'tid': t, 'lane': 'forgotten', 'kind': 'task'}, {'key': 'task:99', 'tid': 99, 'lane': 'forgotten', 'kind': 'task'}]}):
+        assert sum(x['n'] for x in read(c)['inbox'].values()) == 1
+
+
 def test_each_agent_is_told_which_of_two_things_is_its_own(w):
     "'Do the badges and get the handbook going': the handbook's agent wrote the badges letter too."
     from taskuary import events

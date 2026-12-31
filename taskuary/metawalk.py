@@ -162,6 +162,7 @@ def _put(store, st, got, rows, note='', why=''):
         p = {'item': concierge.card_for(x), 'marks': marks, **({'heard': _heard(store, x['tid']), 'turn': _turn(store, x['tid'])} if x.get('tid') else {})}; st['seen'].update(marks)
         walk = railwalk.state(store); railwalk._put(walk, x, rows); railwalk._write(store, walk)
     sort = 'his' if what == 'd' else 'news' if what == 'n' or what == 'i' and _informs(store, railwalk.find(rows, x['key']) or x) else ''
+    st['his'] = False
     st['focus'] = _add(store, {**p, 'sort': sort, **({'note': note} if note else {}), **({'why': why} if why else {})}, None if what == 'n' else x.get('tid'))
 
 
@@ -377,6 +378,7 @@ def _his_week(store, st, told: dict) -> dict:
     from . import aiusage
     st['seen']['week'] = f'{datetime.now():%Y-%m-%d}'; w = aiusage.week(store); return {'week': {**w, **{k: v for k, v in told.items() if k in w}}}
 def _go(store, st, waits, pick, asked=False):
+    st['his'] = False
     rows = railwalk._rows(store)
     # ...`asked`: he asked for it, so nothing he was taken from comes first
     (got, note), b = ((_pick(store, st, waits, rows, pick), ''), None) if asked else (_next(store, st, waits, rows, pick), _back(store, st, waits))
@@ -566,6 +568,11 @@ def go_on(store, fid: str, llm=None):
     if not going(store): return
     if fid: _lay_by(store, fid)
     advance(store, llm)
+@_moving
+def answered(store, st, waits):
+    """It answered a line of his, and brought nothing up with it: the next word is his. The walk went on by itself there - "Shall I get the handbook going?" stood over
+    another letter and its Send, and his yes sent the letter (the eleventh new user, 2026-12-31)."""
+    st['his'] = _free(store, st, waits)
 def handed(store, tid: int):
     "His words went to the agent of the item on his table: it is that agent's now, and the walk may go on."
     f = _row(store, state(store)['focus'])
@@ -852,5 +859,5 @@ def seen(store, waits, rows) -> dict:
     with railwalk.seated(metachat.seat()):
         st = state(store); f = _row(store, st['focus'])
         over = _over(store, f, waits); free = not st['on'] or over; ready = free and _next(store, st, waits, rows)[0] is not None
-        return {'on': st['on'], 'focus': f['id'] if f and not over else None, 'ready': ready,          # ...a card he pressed is history: nothing waits on it, so the next, or the end, is said
+        return {'on': st['on'], 'focus': f['id'] if f and not over else None, 'ready': ready, **({'his': True} if ready and st.get('his') else {}),          # ...a card he pressed is history: nothing waits on it, so the next, or the end, is said
                 'left': free and not ready and any(r['key'] in st['seen'] and not (r.get('tid') and general.working(store, int(r['tid']))) for r in rows)}

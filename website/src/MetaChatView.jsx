@@ -194,7 +194,8 @@ function Item({ r, active: shows, focus, at, move, onDid, onReopen, onOpenTask }
   return <Box ref={box} component="section" data-tq-meta-item={c.key} aria-label={c.title} sx={{ minWidth: 0 }}>
     <Words whose at={head} title={made ? c.who : c.title} why={r.why} />
     {r.note === "new" && <Typography data-tq-meta-note="" sx={{ fontSize: 12.5, color: DIM, mb: 0.75 }}>Something new came since you were shown this. Nothing was closed.</Typography>}
-    {near ? <Whole c={c} turn={r.turn} active={shows} onDone={() => onDid(r)} onOpenTask={onOpenTask} /> : <Box sx={{ minHeight: 60 }} />}
+    {/* ...given to its agent, or gone past: its own buttons are history, as on any card the chat moved past */}
+    {near ? <MovedPast on={["handed", "kept"].includes(r.came?.did)}><Whole c={c} turn={r.turn} active={shows} onDone={() => onDid(r)} onOpenTask={onOpenTask} /></MovedPast> : <Box sx={{ minHeight: 60 }} />}
     <Moves r={r} move={move} done={c.kind === "agent"} />
     <Came r={r} onReopen={onReopen} />
   </Box>;
@@ -243,7 +244,7 @@ const Passed = ({ d, why, onShow }) => <>{why && <div className="tq-mt-words">{l
 
 // WHAT STANDS BEFORE HIM STAYS WHERE IT WAS BROUGHT UP while he asks and is answered under it (rule 10: nothing in a chat moves): under the newest words, one line back to it and its way on
 const Standing = ({ r, move, onGo }) => <div data-tq-meta-standing={r.id}>
-  {(r.d || r.item || r.sweep || r.news?.length > 0) && <p className="tq-mt-words tq-mt-past">{titleOf(r)} {r.d ? "still waits for you" : "is still open here"}. <Box component="button" type="button" data-tq-meta-back="" onClick={onGo} sx={{ ...link, fontSize: "inherit" }}>Go to it</Box></p>}
+  {(r.d || r.sweep) && <p className="tq-mt-words tq-mt-past">{titleOf(r)} still {r.d ? "waits" : "wait"} for you. <Box component="button" type="button" data-tq-meta-back="" onClick={onGo} sx={{ ...link, fontSize: "inherit" }}>Go to it</Box></p>}
   {r.d?.kind !== "question" && <Moves r={{}} move={move} done={r.item?.kind === "agent"} />}</div>;
 
 const HERE = { TaskId: "metachat" };          // the one chat's name for this conversation: what is typed and not sent, and where he scrolled to, are kept by it
@@ -267,7 +268,7 @@ export default function MetaChatView({ onOpenTask, active = true }) {
   const holds = !!typed || pics.imgs.length > 0 || pics.busy;
   // THE NEXT THING COMES BY ITSELF once his press is through with the one before it - never over words he is typing, and once a read, so a rail with nothing to bring is not asked again
   // ONE CHANNEL AT A TIME: while he talks to it on his phone this page only shows what was said here, till he brings it back
-  const rest = active && !away && walk.on && walk.ready && typed !== null && !holds && !going && !step && !data.busy, comes = useAsked(useCallback(() => go1("on"), [go1]), rest);
+  const rest = active && !away && walk.on && walk.ready && !walk.his && typed !== null && !holds && !going && !step && !data.busy, comes = useAsked(useCallback(() => go1("on"), [go1]), rest);
   useEffect(() => { if (rest && tried.current !== data.rev) { tried.current = data.rev; comes(); } }, [rest, data?.rev, comes]);   // eslint-disable-line react-hooks/exhaustive-deps
   const settle = useCallback((id) => setSettled((s) => (s.has(id) ? s : new Set(s).add(id))), []);
   // POSTED UNDER ITS OWN NAME: the server holds one line of that name, so one with no answer is there once its row is read, and sent again is still the one. -> why it is not
@@ -282,8 +283,8 @@ export default function MetaChatView({ onOpenTask, active = true }) {
   const start = useNewest(async ({ text, files: paths, line }) => { if (!about.current.has(line)) about.current.set(line, (stood.current || { at: table?.id }).at);
     const at = about.current.get(line), why = await send({ line_id: line, text, attachments: paths, ...(at ? { at } : {}) }); if (why) throw new Error(why); about.current.delete(line); });
   const press = async (r, body) => { setGoing(r.line); const why = await api.post(`/api/metachat/line/${r.line}`, body, { timeout: 0 }).then(() => "", (e) => e?.response?.data?.detail || "That did not arrive. Try again."); await go(); setGoing(""); return why; };      // ...what came of it is on its row, and why it did not arrive under it
-  const steps = ["begin", "move", "settle"].includes(step?.what) || step?.what === "on" && !table, begins = !!data && !away && !step && !table && (walk.on ? (walk.ready ? holds && !going : waits.length > 0 || !!walk.left) : !!walk.ready);          // ...never beside a thing already in front of him: its own Next goes on
-           // ...held by words he has not sent, the next is his to bring
+  const steps = ["begin", "move", "settle"].includes(step?.what) || step?.what === "on" && !table, begins = !!data && !away && !step && !table && (walk.on ? (walk.ready ? (holds || walk.his) && !going : waits.length > 0 || !!walk.left) : !!walk.ready);          // ...never beside a thing already in front of him: its own Next goes on
+           // ...held by words he has not sent, or by an answer that is his to take up, the next is his to bring
   // ...what he pressed is his line at once, under the name the server keeps it by
   const said = step?.said && !talk.some((r) => r.id === step.line_id) ? [{ kind: "line", id: step.line_id, text: step.said, at: null, files: [] }] : [];
   // ...the one chat's list of it: what is being fetched for him is a turn at work at its foot, as an answer being written is
@@ -302,7 +303,7 @@ export default function MetaChatView({ onOpenTask, active = true }) {
         : isDown(x.shown, table?.id, waits, settled) ? <Passed d={x.shown.d} why={x.shown.why} onShow={(said) => show(x.shown.d, said)} />
         : <Decision d={x.shown.d} why={x.shown.why} does={waits.find((w) => w.id === x.shown.d.id)} open={waits.some((w) => w.id === x.shown.d.id)} active={active} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onSettled={settle} onOpenTask={onOpenTask} onSend={send} />);
   const home = async () => { setGoing("home"); setStuck(await api.post("/api/concierge/handoff/end", {}).then(() => "", (e) => e?.response?.data?.detail || "That did not arrive. Try again.")); await go(); setGoing(""); };
-  const head = headline(data || {}, late), walks = away ? <div data-tq-meta-away=""><p className="tq-mt-words">You are talking on {away.label}.</p><button type="button" className="tq-chip primary" title={hint("walk_here")} disabled={!!going} onClick={home}>{label("walk_here")}</button></div> : begins && !step && <button type="button" className="tq-chip primary" title={hint("walk")} data-tq-meta-begin="" onClick={() => go1(walk.on && walk.ready ? "on" : "begin", null, { said: label("walk") })}>{label("walk")}</button>;
+  const head = headline(data || {}, late), walks = away ? <div data-tq-meta-away=""><p className="tq-mt-words">You are talking on {away.label}.</p><button type="button" className="tq-chip primary" title={hint("walk_here")} disabled={!!going} onClick={home}>{label("walk_here")}</button></div> : begins && !step && <button type="button" className="tq-chip primary" title={hint("walk")} data-tq-meta-begin="" onClick={() => go1(walk.on && walk.ready ? "on" : "begin", null, { said: label(walk.his ? "next" : "walk") })}>{label(walk.his ? "next" : "walk")}</button>;
   return <Box data-tq-metachat="" className="tq-mt" sx={{ mx: { xs: -1.5, md: -1.75 }, my: { xs: -1.5, md: -2.25 } }}>
     <h1 className="tq-mt-sr" aria-live="polite" data-tq-meta-head="">{!data ? (late ? head.rest : "Reading what is waiting…") : [head.needs, head.rest].filter(Boolean).join(" ")}</h1>
     <div className="tq-mt-chat" data-tq-meta-history="" {...(away ? {} : pics.drop)}>
@@ -314,7 +315,7 @@ export default function MetaChatView({ onOpenTask, active = true }) {
       reading={!steps && <Hello head={head} first={firstOf(waits)} more={(data?.on_you || waits.length) - firstOf(waits).length} old={late || missed} works={agents.work.length} begin={walks} />}
       cards={<>
         {under && <MovedPast on={!!away}><Standing r={table} move={{ ...moves(table), below: false }} onGo={back} /></MovedPast>}
-        {walks && talk.length > 0 && <div className="tq-mt-start">{head.needs && !table && !away && <p className="tq-mt-words">{head.needs}</p>}{walks}</div>}
+        {walks && talk.length > 0 && <div className="tq-mt-start">{head.needs && !table && !away && !walk.his && <p className="tq-mt-words">{head.needs}</p>}{walks}</div>}
         {walk.on && !table && !walk.ready && !waits.length && !step && !missed && !late && <Typography data-tq-meta-end="" sx={{ fontSize: 13.5, color: DIM, mb: 3 }}>{walk.left ? "That is everything new. What you left open is still in your inbox." : "That is everything for now."}</Typography>}</>}
       noAi={(missed || late || lag && rest || stuck) && <div className="tq-mt-end">
         {late && <span>{head.rest}</span>}{missed && <NotRead what={lost ? "What is waiting" : "Some of what is waiting"} onRetry={go} />}{lag && rest && <NotRead what="What comes next" onRetry={comes} />}

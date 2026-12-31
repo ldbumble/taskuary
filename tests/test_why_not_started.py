@@ -217,7 +217,7 @@ class FyiBatchSettingTests(unittest.TestCase):
         ready = [{'key': f'msg:{n}', 'lane': 'fyi', 'kind': 'fyi', 'order_band': 4} for n in range(1, 9)]
         for size in (1, 3, 8):
             with mock.patch.object(funnel, 'fyi_batch_size', return_value=size):
-                keys = [r['key'] for r in railwalk._batch(None, ready, 0, True)]      # the walk's batch (railwalk, 2026-10-30)
+                keys = [r['key'] for r in railwalk._batch(None, ready, 0)]      # the walk's batch (railwalk, 2026-10-30)
             self.assertEqual(len(keys), size, size)
             self.assertEqual(keys[0], 'msg:1', 'the one it led with stays first')
 

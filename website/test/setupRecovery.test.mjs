@@ -224,7 +224,7 @@ test("Gmail's App Password is steps with Google's page one press away; a chat na
   await p.press(p.card("Gmail")); assert.equal(p.box.querySelectorAll("[data-tq-gmail-steps] li").length, 3);
   assert.equal([...p.box.querySelectorAll("a.MuiButton-root")].find((a) => a.textContent.includes("Google")).href, "https://myaccount.google.com/apppasswords");
   await p.press(p.button("Show all")); await p.press(p.card("Slack"));
-  assert.equal(p.line(), "Follow the steps on Slack below."); assert.ok(p.box.querySelector("[data-tq-setup-whose]"));
+  assert.equal(p.line(), "Connect Slack below."); assert.ok(p.box.querySelector("[data-tq-setup-whose]"));
 });
 
 const KEYED = { ConnectorId: 3, Type: "anthropic", Name: "Anthropic API", ConfigJson: "{}" };

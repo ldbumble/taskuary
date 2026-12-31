@@ -8,7 +8,15 @@ more.
 Every field on a card saves itself - its name, credentials, roles, what each repository or source does,
 processing, the agent's prompts. A switch or a pick saves at once; typing saves once it pauses or the
 box is left; a password or key saves when its box is left, and is never shown again. A quiet **Saved**
-appears by what was saved, or **Not saved** and why. There is no Save button: the last step is **Test**.
+appears by what was saved, or **Not saved** and why. There is no Save button.
+
+A card opens on a list of rows, each saying what it is set to; press one to open it, and press it again to
+close it. **Connect** under **Sign-in** does the rest in one press: it saves what you typed, asks the service for
+real, and switches the card on when it answers. After that the same button is **Test**, and the switch at the top
+turns the card off and on. An AI or voice card then opens **What it does**, where you give it its jobs.
+
+When something stands in a card's way - it timed out, its sign-in expired, it needs a permission - one note at
+the top says what happened and has the button that fixes it.
 
 **Remove connection** asks once, saying what stays (what it brought in), what goes (its sign-in and
 settings) and what stops working with it; on yes the card is gone and the page is back on the list,
@@ -27,7 +35,7 @@ database connection string may contain `{password}` so the saved password stays 
 readable part of the configuration.
 
 A key or a password goes on its card, never into a chat. **Set up with AI** on the card
-fills the other boxes and presses **Test** for you; a secret box is yours to paste into.
+fills the other boxes and checks it for you; a secret box is yours to paste into.
 
 ## The five roles
 
@@ -141,7 +149,7 @@ Conditional Access policy.
 
 **Teams meeting transcripts**
 
-Open **Teams → Inbound → Finished meetings** and choose **Get the admin approval link**.
+Open **Teams → What becomes work → Finished meetings** and choose **Get the admin approval link**.
 Discard older links that Microsoft rejects with an invalid prompt error. New meetings sync
 automatically from the time you turn this on. For an earlier scheduled meeting, ask the agent
 to list Teams meetings over a date range of up to 31 days and read the matching transcript.
@@ -374,12 +382,12 @@ owe you. It is off on every card until you switch it on, and starts from that mo
 
 | Card | Where the switch is | What it needs |
 |---|---|---|
-| **Microsoft Teams** | Inbound, *Finished meetings* | Your Microsoft 365 admin (below); transcription started in the meeting |
+| **Microsoft Teams** | What becomes work, *Finished meetings* | Your Microsoft 365 admin (below); transcription started in the meeting |
 | **Zoom** | *Finished meetings* on the card | Cloud recording with audio transcripts; the app's cloud recording and meeting summary read scopes. Meetings you host |
 | **Fathom** | *Finished meetings* on the card | An API key |
-| **Granola** | Inbound | An API key (Business or Enterprise plan) |
-| **Fireflies.ai** | Inbound | An API key |
-| **Meetily** | Inbound | Meetily PRO running on this computer, with its Automation API on |
+| **Granola** | Finished meetings | An API key (Business or Enterprise plan) |
+| **Fireflies.ai** | Finished meetings | An API key |
+| **Meetily** | Finished meetings | Meetily PRO running on this computer, with its Automation API on |
 
 A transcript is other people's words. The agent starts by itself only where you know everyone who was invited;
 with an outsider in the meeting, or a card that does not say who was there (Zoom, Meetily), the task waits for
@@ -391,7 +399,7 @@ waiting for and why. Notes with no transcript come in on their own after three h
 
 ### Teams: what your Microsoft 365 admin does
 
-1. **Approve reading transcripts.** On the Teams card, under Inbound, switch on *Finished meetings* and press
+1. **Approve reading transcripts.** On the Teams card, under What becomes work, switch on *Finished meetings* and press
    **Get the admin approval link**. It asks for `OnlineMeetingTranscript.Read.All`
    ([always an admin's to approve](https://learn.microsoft.com/en-us/graph/permissions-reference)),
    `OnlineMeetings.Read` and `Calendars.Read`, delegated: it reads what you may already read. Your mail and chat
@@ -540,7 +548,7 @@ LinkedIn signs in with an app of your own, made at `linkedin.com/developers/apps
 LinkedIn Page you admin. On its **Products** tab request **Share on LinkedIn** and **Sign In with
 LinkedIn using OpenID Connect** (both self-serve; never Community Management). On its **Auth** tab,
 under *Authorized redirect URLs for your app*, add `http://localhost:<port>/api/linkedin/callback`
-(7787 unless changed) - the card's Guide shows this install's own, with a copy button. Paste the
+(7787 unless changed) - **How to set it up** on the card shows this install's own, with a copy button. Paste the
 Client ID and Primary Client Secret into the card and press **Sign in with LinkedIn**; the token
 comes back by itself and lasts 60 days.
 

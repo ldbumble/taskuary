@@ -21,6 +21,18 @@ class PlainFailureTests(unittest.TestCase):
         self.assertIn('did not answer in time', plain_failure(requests.ConnectTimeout('ConnectTimeout: read timed out')))
         self.assertIn('turned the connection away', plain_failure(ConnectionRefusedError(10061, 'No connection could be made because the target machine actively refused it')))
 
+    def test_a_cards_trouble_has_its_kind_and_heading_beside_its_sentence(self):
+        """The note at a card's top (2026-12-31) says what kind of trouble it is and offers the press that fixes it: read here, never from the words."""
+        for e, kind in ((http_error(401), 'key'), (http_error(403), 'access'), (http_error(503), 'service'), (http_error(429), 'slow'),
+                        (TimeoutError('timed out'), 'timeout'), (socket.gaierror(11001, 'getaddrinfo failed'), 'address'), (RuntimeError('no mailbox address set'), 'other')):
+            got = channels.failure(e); self.assertEqual(got[0], kind, e); self.assertEqual(got[1], plain_failure(e)); self.assertIn(kind, channels.TROUBLE)
+        self.assertIsNone(channels.card_trouble({'Type': 'slack', 'LastError': None}))
+        t = channels.card_trouble({'Type': 'slack', 'LastError': 'HTTPSConnectionPool: Read timed out.'}, 'failing')
+        self.assertEqual((t['kind'], t['title']), ('timeout', 'Timed out')); self.assertIn('did not answer in time', t['line'])
+        self.assertEqual(channels.card_trouble({'Type': 'slack', 'LastError': '401 Client Error: Unauthorized'}, 'signed_out')['kind'], 'signin')
+        self.assertEqual(channels.card_trouble({'Type': 'linkedin', 'LastError': None}, 'signed_out')['title'], 'Sign-in expired')
+        self.assertNotIn('Save and Test', plain_failure(http_error(401)))       # the card has no Save
+
     def test_a_raw_web_failure_left_on_a_run_is_said_in_words(self):
         """A run's failure kept as requests words it (2026-11-09) - the host, port and seconds never reach the screen."""
         from taskuary import failures

@@ -3,7 +3,7 @@
   --ct-link: var(--tq-link, #50687f);
   --ct-line: var(--tq-border, #e1dcd5);
   --ct-wash: color-mix(in srgb, var(--ct-link) 9%, var(--tq-panel, #fffdfb));
-  max-width: 980px;
+  max-width: 760px;
   margin: 0 auto 20px;
   color: var(--ct-ink);
   font-size: 13px;
@@ -45,7 +45,7 @@
   .ct-method [role=tab] { flex: 1 1 0; padding: 7px 4px; }
   .ct-accounts [role=tab] { flex-basis: 100%; }
 }
-.ct-cli { max-width: 980px; margin: 0 auto 20px; box-sizing: border-box; padding: 14px 16px; border: 1px solid var(--tq-border, #e1dcd5); border-radius: 10px;
+.ct-cli { max-width: 760px; margin: 0 auto 20px; box-sizing: border-box; padding: 14px 16px; border: 1px solid var(--tq-border, #e1dcd5); border-radius: 10px;
   color: var(--tq-text, #262521); font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
 .ct-cli p { margin: 0 0 8px; }
 .ct-cli p:last-child { margin-bottom: 0; }

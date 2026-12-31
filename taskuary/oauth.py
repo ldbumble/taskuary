@@ -193,7 +193,7 @@ def finish(store, code: str, state: str, error: str = '', said: str = '') -> tup
     _keep(store, c, sp, j)
     store.save_connector({'ConnectorId': c['ConnectorId'], 'Active': True}, 'owner')
     store.audit('connector', c['ConnectorId'], 'oauth_connected', 'owner', detail={'type': c['Type']})
-    return True, sp.get('done') or f"{sp['title']} is signed in. Press Test on the card - it says which account and starts the sync."
+    return True, sp.get('done') or f"{sp['title']} is signed in. Go back to Taskuary - its card checks which account it is and goes on by itself."
 
 
 def access(store, c) -> str:

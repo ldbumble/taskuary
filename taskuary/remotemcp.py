@@ -254,14 +254,14 @@ def test(store, t: str, st: dict | None = None, cid=None) -> str:
     "The card's Test: what is in place, or what is still missing (raised, so the card shows it as a failure)."
     st = st or state(store, t, cid)
     if st.get('terminal_only'):
-        raise RuntimeError(f"{st['title']} supports terminal access only. Check Claude Code or Codex on Setup.")
+        raise RuntimeError(f"{st['title']} supports terminal access only. Check Claude Code or Codex on its card.")
     if st.get('held'):
         if not st['held']['signed_in']:
-            raise RuntimeError(f"{st['title']} is not connected to Taskuary. Choose Connect on Setup.")
+            raise RuntimeError(f"{st['title']} is not connected to Taskuary. Press Connect on its card.")
         return f"{st['title']} has a saved sign-in for Taskuary agents."
     if st['missing']: raise RuntimeError('still needs ' + '; '.join(st['missing']))
     have = [CLIS[c] for c, v in st['clis'].items() if v['added']] + ([st['skill']['name']] if st['skill'] and st['skill']['here'] else [])
-    if not have: raise RuntimeError(f"{st['title']} is not installed yet. Choose Install on Setup.")
+    if not have: raise RuntimeError(f"{st['title']} is not installed yet. Press Install on its card.")
     return f"{st['title']} is ready in {', '.join(have)}" + (f" - to sign in, {' or '.join(st['sign_in'])}" if st['sign_in'] else '')
 
 

@@ -873,7 +873,7 @@ Bring ANYTHING in the app up by words - a setting, a connector card (the catalog
 
 ### `task.read`
 
-Everything on one task - its summary, status, the messages on it, what agents said and did.
+Everything on one task - its status, messages, and its agent's whole chat.
 
 - `ref` - TQ-0401 (or `id`)
 

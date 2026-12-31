@@ -92,6 +92,7 @@ export function useSaveSource(reload) {
 // A CARD'S OWN BOXES SAVE THEMSELVES: its credentials and settings, typed into `cfg`, go once the typing pauses - only the keys typed
 // (ConfigPatch), so nothing the server wrote meanwhile is written back. A SECRET, and a write-only key (an app's client secret), go
 // when the box is left (`flush`, on blur): saved half-typed, a key would be tried and refused on every pause. Each box's tick: `tick(key)`.
+// `flush()` answers whether what was typed is saved now: a card's Connect goes on only when it is.
 // `base` is the config as the boxes last saved it (`rebase` sets it); `extra` rides on every save (a card whose save is its switching on); `onSaved(data,
 // keys)` hears each landed save, and a write-only value saved is taken out of the box - the server holds it now, and never sends it back.
 export function useBoxesSave({ off = false, cid, cfg, setCfg, base, rebase, secret = "", setSecret = () => {}, writeOnly = [], extra = null, onSaved }) {
@@ -102,12 +103,12 @@ export function useBoxesSave({ off = false, cid, cfg, setCfg, base, rebase, secr
   const mark = (keys, st) => setMarks((m) => ({ ...m, ...Object.fromEntries(keys.map((k) => [k, st])) }));
   const post = useCallback(async (all) => {
     clearTimeout(timer.current); timer.current = null;
-    if (live.current.off) return;
+    if (live.current.off) return true;
     const { cfg: c, base: b, secret: s, onSaved: heard, extra: x, writeOnly: wo, setCfg: putCfg, rebase: putBase, setSecret: putSecret } = live.current;
     const patch = cfgPatch(b, c);
     if (!all) wo.forEach((k) => delete patch[k]);
     const keys = Object.keys(patch), withSecret = all && !!s;
-    if (!keys.length && !withSecret) return;
+    if (!keys.length && !withSecret) return true;
     const names = [...keys, ...(withSecret ? ["Secret"] : [])];
     mark(names, { state: "saving" });
     try {
@@ -117,8 +118,8 @@ export function useBoxesSave({ off = false, cid, cfg, setCfg, base, rebase, secr
       if (gone.length) putCfg((v) => Object.fromEntries(Object.entries(v).filter(([k]) => !gone.includes(k))));
       if (withSecret) putSecret("");
       mark(names, { state: "saved", at: Date.now() });
-      heard?.(data, names);
-    } catch (e) { mark(names, { state: "error", why: whyNot(e) }); }
+      heard?.(data, names); return true;
+    } catch (e) { mark(names, { state: "error", why: whyNot(e) }); return false; }
   }, [cid]);
   useEffect(() => {
     const p = cfgPatch(base, cfg);

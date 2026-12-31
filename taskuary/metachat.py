@@ -463,6 +463,23 @@ def gate(store, kind: str, p: dict, said: str = '') -> dict | None:
     return _shown(store, kind, p, on, _params(op)['text'])
 
 
+def carry(store, kind: str, p: dict) -> tuple:
+    """New work he asked for and its answer left unbegun, asked for by the coordinator in a turn of its own: heard at the same door, and his line's to do (done_beside).
+    Only that: a letter he has ready is not written again, nor his words passed to another agent, with no line of his that says so. -> what is told back to it, and what is to be done. Thrown away, "I'll get Paula's email ready" had newsletters come up under it and nobody writing. Called on a context of its own."""
+    from . import concierge
+    op = store._one("SELECT * FROM operation WHERE TargetKind=? AND Kind='agent.line' AND Status='done' AND json_extract(ParamsJson,'$.deed') IS NULL ORDER BY CreatedAt DESC, rowid DESC LIMIT 1", (of_seat(LINE),))
+    if not op or kind not in (*STARTS, 'task.create_from_text'): return f'{kind} is done on a line of theirs, and this turn answers none. Nothing was done', None
+    _OP.set(op); _FOR.set(deeds := [])
+    if _MET.get() == frozenset(): _MET.set(set())
+    try: out = gate(store, kind, p)
+    except (concierge.CallMiss, HisPress) as e: return str(e), None
+    return (str(out), (op, deeds[0], str(p.get('text') or '')[:2000])) if deeds and deeds[0][0] == 'new' else (f'{kind} is done on a line of theirs, and this turn answers none. Nothing was done', None)
+def done_beside(store, op, d: list, brief: str = ''):
+    n = 2
+    while store.get_operation(f"{op['OpId'][:56]}-{n}"): n += 1
+    _beside(store, op, n, d, [], f'The job, as MetaChat put it to them after that line: {brief}' if brief else '')
+
+
 def _handle(p: dict) -> str:
     on = next((str(p[k]) for k in ('on', 'ref', 'target', 'id', 'mid') if p.get(k)), '')
     return task_ref(int(on)) if on.isdigit() else on

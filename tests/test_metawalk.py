@@ -687,6 +687,38 @@ def test_what_moved_while_the_model_thought_is_not_explained_by_what_it_read(w, 
     monkeypatch.setattr(concierge, 'brain', lambda *a, **k: ai); go(c, 'begin'); assert on(c)['d']['rids'] == [r] and 'Tuesday' not in on(c)['why'] and 'dates of the training' in on(c)['why']
 
 
+def test_what_he_asked_for_and_is_not_begun_is_begun_in_its_own_turn_and_no_newsletters_come_instead(w, monkeypatch):
+    """'I'll get Paula's email ready', said in the turn after his line: it was thrown away, nobody wrote, and ten newsletters came up under it - four times that day."""
+    s, c = w; tid = task(s, 'Floor training'); r = email(s, c, tid, 'erin@northwind.example', '09:00'); mail(s, 'The fridge is emptied on Wednesday', 'c-fridge', status='unread')
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda *x, **y: brains.pop(0)); brains = [brings([1], 'Erin asks for a day.')]; go(c, 'begin'); first = on(c)
+    metachat.turn(s, 'l1', 'its paula at harborview', at=first['id'], llm=lambda *a, **k: 'Her letter still needs writing.')
+    s._exec("UPDATE review SET Status='approved' WHERE ReviewId=?", (r,)); heard = []; tid2 = task(s, 'Venue'); r2 = email(s, c, tid2, 'gail@northwind.example', '10:00')
+    said = ["I'll get Paula's email ready.\nCALL: " + json.dumps({'kind': 'task.create_from_text', 'params': {'kind': 'send', 'title': 'Ask Paula about the sales drop', 'channel': 'email', 'to': 'paula@northwind.example', 'text': 'Hi Paula, sales fell. Can you check why?'}}), 'Paula\'s letter is being written. Gail waits on the venue.\nCALL: {"kind": "next", "params": {"rows": [1]}}']
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda system, user, *x, **y: (heard.append(user), said.pop(0))[1]); go(c, 'on')
+    did = metachat._params(s.get_operation('l1-2')); assert did['deed'] == ['new', 'general', 'Ask Paula about the sales drop'] and did['text'] == 'its paula at harborview' and 'a new task is begun' in heard[1]
+    f = on(c); assert f['d']['rids'] == [r2] and f['why'].startswith("Paula's letter is being written.") and not told(c)
+
+
+def test_what_is_done_on_a_line_of_his_is_not_done_where_he_said_none(w, monkeypatch):
+    s, c = w; tid = task(s, 'Floor training'); email(s, c, tid, 'erin@northwind.example', '09:00'); n = len(s._rows('SELECT TaskId FROM task')); heard = []
+    said = ['CALL: ' + json.dumps({'kind': 'task.create_from_text', 'params': {'kind': 'general', 'title': 'Tidy the shed', 'text': 'Tidy the shed.'}}), brings([1], 'Erin asks for a day.')]
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda system, user, *x, **y: (heard.append(user), said.pop(0))[1]); go(c, 'begin')
+    assert 'Nothing was done' in heard[1] and on(c)['why'] == 'Erin asks for a day.' and not s._rows("SELECT TaskId FROM task WHERE Title='Tidy the shed'")
+
+
+def test_a_letter_he_has_ready_is_not_written_again_with_no_word_of_his(w, monkeypatch):
+    s, c = w; tid = task(s, 'Floor training'); r = email(s, c, tid, 'erin@northwind.example', '09:00'); metachat.turn(s, 'l1', 'morning', llm=lambda *a, **k: 'Good morning.'); heard = []
+    said = ['CALL: ' + json.dumps({'kind': 'redraft', 'params': {'ref': metachat.task_ref(tid), 'text': 'Warmer.'}}), brings([1], 'I would make it warmer. Shall I?')]
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda system, user, *x, **y: (heard.append(user), said.pop(0))[1]); go(c, 'begin')
+    assert 'Nothing was done' in heard[1] and s.get_review(r)['Status'] == 'pending' and not s.get_operation('l1-2') and on(c)['why'] == 'I would make it warmer. Shall I?'
+
+
+def test_where_nothing_is_chosen_what_waits_for_him_comes_before_what_only_informs_him(w, monkeypatch):
+    s, c = w; over(monkeypatch); mail(s, 'The fridge is emptied on Wednesday', 'c-fridge', status='unread')
+    for i, t in enumerate(('Floor training', 'Venue')): email(s, c, task(s, t), 'erin@northwind.example', f'0{i + 8}:00')
+    go(c, 'begin'); a = on(c); go(c, 'move', a['id']); assert 'd' in a and 'd' in on(c)
+
+
 def test_what_was_said_over_a_letter_stands_as_he_read_it_once_he_sent_it(w, monkeypatch):
     "His Send changes the card as well: over a letter that had gone, the words turned into whatever its agent said last."
     s, c = w; tid = task(s, 'Floor training', Summary='The dates of the training.'); r = email(s, c, tid, 'erin@northwind.example', '09:00')

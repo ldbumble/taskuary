@@ -81,8 +81,8 @@ def _pick(store, st, waits, rows, pick={}):
     rows = railwalk.full_line(_open_rows(store, st, waits, rows))
     if len(old := [x for x in pick.get('sweep', ()) if (r := railwalk.find(rows, x['key'])) and _stands(store, x['tid']) == x['stands'] and not _busy(store, r)]) > 1: return 's', {'sweep': old}
     if r := next((r for k in keys if (r := railwalk.find(rows, k)) and not _busy(store, r)), None): return 'i', railwalk.as_item(store, [r])
-    # ...nobody chose: what waits for his press and what is new take turns, then his open tasks
-    if ds and not (news and 'd' in (_row(store, st['focus']) or {})): return 'd', ds[0]
+    # ...nobody chose: what waits for his press, what is new, then his open tasks
+    if ds: return 'd', ds[0]
     if news: return 'n', news
     if r := next((r for r in rows if not _busy(store, r)), None): return 'i', railwalk.as_item(store, [r])
     return ('d', d) if (d := next((d for d in waits if st['passed'].get(d['id']) == 1), None)) else None
@@ -595,11 +595,21 @@ def _speaks(store, what: str, llm=None) -> dict:
             raw, call = concierge.parse_call(hear())
             more = lambda call, found, last: concierge.parse_call(hear(f"\n\nYou looked up {call['kind']} and it says:\n{concierge._cut(found, concierge.read_chars(call['kind']))}\n{concierge.LAST_READ if last else ''}"))
             said, call, reads = concierge.look_rounds(store, None, call, more, may=metachat.reads)
-            words, does = concierge.parse_decision(said if reads else raw)
+            words, does = concierge.parse_decision(said if reads else raw); do = []
+            # ...what he asked for and is not done yet is done now, and it is told so before he is
+            for _ in range(concierge.LOOKUP_ROUNDS):
+                act = (call['kind'], call.get('params') or {}) if call else (does['verb'], does) if does and does['verb'] != 'next' else None
+                if not act or stop.is_set(): break
+                out, deed = metachat.carry(store, *act); do += [deed] if deed and deed not in do else []
+                said, call = concierge.parse_call(hear(f"\n\nYou asked for {act[0]}: {out}.\nThey have seen none of your words. It is your turn to speak."))
+                words, does = concierge.parse_decision(said)
             if llm is None: concierge._remember_sid(store, dock, ai)
         words, broken = concierge.gate(concierge.parse_options(words)[0])
-        return {} if call or broken or does and (does['verb'] != 'next' or not does.get('rows')) else {'rows': does['rows'] if does else [], 'why': words}
-    return _in_time(ask)
+        ok = not (call or broken or does and (does['verb'] != 'next' or not does.get('rows')))
+        return {**({'rows': does['rows'] if does else [], 'why': words} if ok else {}), 'do': do}
+    got = _in_time(ask)
+    for deed in got.pop('do', ()): metachat.done_beside(store, *deed)          # ...with none of that turn's locks held
+    return got
 
 
 def question(store, at: str) -> dict | None:

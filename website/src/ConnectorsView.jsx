@@ -2729,14 +2729,13 @@ function CardSkills({ type, books }) {
 // EVERY CONNECTION'S PAGE IS THIS ONE (the owner, 2026-12-31): the way back, its setup or its guide, the head with its state and switch, the note on what stands in its way,
 // its rows, and at the foot what is seldom pressed. A kind of card brings its own rows; it never draws a page of its own.
 // `flip`: {on, set, off, why} - its switch, drawn once there is something to switch. `trouble`/`fix`/`onFix`: the note and its press. `bare`: in the first run, which has its own head
-function CardPage({ conn, reload, onBack, onCreated, desc = "", guide = [], at, rows, flip = null, trouble = null, noteOpen = true, fix = null, onFix, fixing = false,
+export function CardPage({ conn, reload, onBack, onCreated, desc = "", guide = [], at, rows, flip = null, trouble = null, noteOpen = true, fix = null, onFix, fixing = false,
   st = null, bare = false, lead = null, foot = null, below = null, channel = "", skills = true, state = "" }) {
-  const books = useSkills(conn.Type), once = connStateOf(conn) === "connected";
-  // HOW TO SET IT UP is beside the sign-in while there is one to do, and after everything else once it is done
+  const books = useSkills(conn.Type);
+  // HOW TO SET IT UP comes before the sign-in it leads to, on every card, connected or not (the owner, 2026-12-31: "shouldn't this be on top of the signin for every card")
   const how = !!(guide?.length || typeof guide === "function") && { id: "guide", label: "How to set it up", value: guide.length ? plural(guide.length, "step") : "",
     body: <>{typeof guide === "function" ? guide() : <Steps steps={guide} conn={conn} />}</> };
-  const [first, ...others] = rows.filter(Boolean);
-  const all = [first, !once && how, ...others, once && how, ...(bare ? [] : [skills && { id: "skills", label: "Skills", value: books === null ? "" : books.length ? plural(books.length, "skill") : "None yet", body: <CardSkills type={conn.Type} books={books} /> },
+  const all = [how, ...rows, ...(bare ? [] : [skills && { id: "skills", label: "Skills", value: books === null ? "" : books.length ? plural(books.length, "skill") : "None yet", body: <CardSkills type={conn.Type} books={books} /> },
     { id: "name", label: "Name", value: conn.Name, body: <ConnectorIdentity conn={conn} reload={reload} /> }])];
   const note = <CardNote trouble={trouble} open={noteOpen}>
     {trouble && namesRestart(conn.LastError) ? <BridgeRestart cid={conn.ConnectorId} text={conn.LastError} flush />
@@ -3622,7 +3621,7 @@ function AgentToolDetail({ conn, reload, onBack, onCreated }) {
             {(st.missing || []).filter(m => !/Claude Code.*computer|your token on this card/.test(m)).map(m =>
               <Typography key={m} variant="body2" sx={{ mt: 1 }}>Still needs {m}.</Typography>)}
             {st.token && !held && <TextField fullWidth size="small" type="password" label="Personal token" value={tok}
-              onChange={e => setTok(e.target.value)} sx={{ mt: 2 }} helperText="How to set it up, below, says where to get one." />}
+              onChange={e => setTok(e.target.value)} sx={{ mt: 2 }} helperText="How to set it up, above, says where to get one." />}
             {!done && <Button variant="contained" sx={{ mt: 2 }} disabled={busy || signing || (local && !terminals.length) || (st.token && !held && !tok.trim())}
               onClick={connect} startIcon={busy || signing ? <CircularProgress size={14} /> : null}>{press}</Button>}
           </>}

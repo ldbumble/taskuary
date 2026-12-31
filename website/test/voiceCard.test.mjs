@@ -10,8 +10,9 @@ import { pathToFileURL } from "node:url";
 test("a voice card says who hears him, and offers itself where it is another", async () => {
   const { build } = await import("esbuild");
   const out = await build({ stdin: { resolveDir: new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"), loader: "jsx", contents: `
-    import React from "react"; import { renderToStaticMarkup } from "react-dom/server"; import { HearsLine } from "./src/ConnectorsView.jsx"; import { MoreSettings } from "./src/CardJobs.jsx";
+    import React from "react"; import { renderToStaticMarkup } from "react-dom/server"; import { CardPage, HearsLine } from "./src/ConnectorsView.jsx"; import { MoreSettings } from "./src/CardJobs.jsx";
     export const draw = (conn, x = {}) => renderToStaticMarkup(<HearsLine conn={conn} {...x} />); export const pressOf = (conn, onUse) => HearsLine({ conn, onUse }).props.children.find((c) => c?.props?.onClick).props;
+    export const page = (conn) => renderToStaticMarkup(<CardPage conn={conn} guide={["Copy your key"]} at={{ open: new Set(), toggle() {} }} rows={[{ id: "signin", label: "Sign-in" }, null, { id: "reads", label: "What it reads" }]} />);
     export const more = (job) => renderToStaticMarkup(<MoreSettings job={job}>Set under</MoreSettings>);` },
     bundle: true, write: false, format: "esm", jsx: "automatic", platform: "node", logLevel: "silent", define: { "process.env.NODE_ENV": '"production"', "import.meta.env.BASE_URL": '"/"' },
     banner: { js: 'import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' },
@@ -24,5 +25,8 @@ test("a voice card says who hears him, and offers itself where it is another", a
   // ...every AI card links to its own row on the settings page
   for (const job of ["voice_ai", "judge_ai"]) assert.match(m.more(job), new RegExp(`href="[^"]*Which%20AI%20does%20what&amp;key=${job}"`));
   assert.match(m.more(), /href="[^"]*Which%20AI%20does%20what"/);
+  // ...and on every card how to set it up stands over the sign-in it leads to, connected or not ("shouldn't this be on top of the signin for every card", the owner, 2026-12-31)
+  for (const conn of [{ ConnectorId: 1, Type: "ahrefs", Name: "Ahrefs" }, { ConnectorId: 1, Type: "ahrefs", Name: "Ahrefs", Active: 1, HasSecret: true, LastTest: "ok", LastSyncAt: "2026-12-31 09:00:00" }])
+    assert.deepEqual([...m.page(conn).matchAll(/data-tq-row="([^"]+)"/g)].map((x) => x[1]).slice(0, 3), ["guide", "signin", "reads"]);
   m.pressOf(other, () => { pressed += 1; }).onClick(); assert.equal(pressed, 1); assert.match(m.draw(other, { busy: true }), /disabled/);
 });

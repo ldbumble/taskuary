@@ -14,6 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { marked } from "marked";
+import { publicWorkflows, workflowPath } from "./public-demo-workflows.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..", "..");
@@ -229,6 +230,7 @@ for (const p of pages) index.push({ t: "", c: p.title, u: href(p.slug), x: p.tex
 fs.writeFileSync(path.join(OUT, "search.json"), JSON.stringify(index));
 
 const urls = ["", "email/", "demo/", "tour/", "promotion"].map((path) => origin + path)
+  .concat(publicWorkflows.map(({ slug }) => new URL(workflowPath(slug), origin).href))
   .concat(pages.map((p) => canonical(p.slug)));
 fs.writeFileSync(path.join(ROOT, "site", "sitemap.xml"), [
   '<?xml version="1.0" encoding="UTF-8"?>',

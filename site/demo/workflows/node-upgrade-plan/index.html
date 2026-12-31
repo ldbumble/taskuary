@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plan a Node.js 20 to 24 Upgrade | Taskuary demo</title>
+    <link rel="canonical" href="https://taskuary.com/demo/workflows/node-upgrade-plan/">
+    <meta name="description" content="Pick an upgrade target from the release calendar and leave a rollout the team can use.">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Plan a Node.js 20 to 24 Upgrade | Taskuary demo">
+    <meta property="og:description" content="Pick an upgrade target from the release calendar and leave a rollout the team can use.">
+    <meta property="og:url" content="https://taskuary.com/demo/workflows/node-upgrade-plan/">
+    <meta property="og:image" content="https://taskuary.com/og.png">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Plan a Node.js 20 to 24 Upgrade | Taskuary demo">
+    <meta name="twitter:description" content="Pick an upgrade target from the release calendar and leave a rollout the team can use.">
+    <meta name="twitter:image" content="https://taskuary.com/og.png">
+    <link rel="stylesheet" href="/demo/workflows.css">
+</head>
+<body>
+  <div class="demo-reader">
+    <header class="demo-site-header">
+  <nav aria-label="Taskuary site">
+    <a href="/" class="demo-brand"><img src="/icon.png" width="26" height="26" alt="">Taskuary</a>
+    <div class="demo-nav-links"><a href="/email/">Signatures</a><a href="/docs/">Docs</a><a class="demo-download" href="https://github.com/ldbumble/taskuary/releases/latest/download/TaskuarySetup.exe">Download</a></div>
+  </nav>
+</header>
+    <main class="demo-reading">
+      <a class="demo-action" href="/demo/#demo-workflows">All demo workflows</a>
+      <h1>Plan a Node.js 20 to 24 Upgrade</h1>
+      <p class="demo-lead">Pick an upgrade target from the release calendar and leave a rollout the team can use.</p>
+      <h2>Original request</h2>
+  <blockquote><p>Our service is still on Node.js 20. Based on the published support calendar, pick an upgrade target for a team that values a conservative rollout.</p></blockquote>
+  <h2>Agent steps</h2>
+  <ol><li>Compare supported Node release lines and select an upgrade target.</li><li>Identify what to check first if the migration fails.</li><li>Set rollout gates for CI, staging and canary and define when to roll back.</li></ol>
+  <h2>Finished output</h2>
+  <div class="demo-output"><p><strong>Start in CI.</strong> Pin an exact Node 24 release, reinstall dependencies, and run the existing test suite and production build. Then run a staging smoke test for startup, database access, and the critical request path. Keep the previous deployment artifact ready for rollback while validating the canary.</p>
+<p>Expand only once startup, errors, and latency meet the service&#39;s existing thresholds. If any threshold fails, restore the prior build and record the failing check before another attempt. The rollout is a plan for the next engineer.</p>
+</div>
+      <footer><a href="/demo/?view=workspace#task=806">Try it in the workspace</a><a href="https://github.com/ldbumble/taskuary/releases/latest/download/TaskuarySetup.exe">Download Taskuary</a></footer>
+    </main>
+  </div>
+</body>
+</html>

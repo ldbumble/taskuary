@@ -37,7 +37,7 @@ const temperatures = [0.53, 0.63, 0.62, 0.54, 0.68, 0.64, 0.67, 0.54, 0.66, 0.73
   0.75, 0.90, 1.01, 0.91, 0.85, 0.98, 1.00, 0.85, 0.90, 1.17, 1.28, 1.18]
   .map((anomaly, index) => ({ year: 2001 + index, anomaly }));
 
-const cases = [
+export const caseStudies = [
   {
     id: 801,
     title: "Forecast 2026 Agent Trends and Opportunities",
@@ -171,7 +171,7 @@ const cases = [
 ];
 
 export function caseStudyReply(taskId) {
-  return cases.find(study => study.id === Number(taskId))?.followup;
+  return caseStudies.find(study => study.id === Number(taskId))?.followup;
 }
 
 export function installCaseStudies(state, assistant, at, emailFirst = false) {
@@ -181,7 +181,7 @@ export function installCaseStudies(state, assistant, at, emailFirst = false) {
   const items = [];
   const feed = [];
   const reviews = [];
-  for (const study of cases) {
+  for (const study of caseStudies) {
     const { id, title, summary, turns } = study;
     for (const [name, url] of Object.entries(study.outputs || {})) STATIC_OUTPUTS[`${id}/${name}`] = url;
     const ref = `TQ-${String(id).padStart(4, "0")}`;

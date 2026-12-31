@@ -657,6 +657,7 @@ export default function TaskHubPage() {
           {/* no tagline here (the cleanup, 2026-10-06): the top bar is the logo, the views and three icons */}
           {/* no version number here (audit, 2026-11-05): it is Settings → Updates' to say */}
           <DemoBadge demo={demo} />
+          {DEMO && <Box component="a" href="#demo-workflows" sx={{ color: "var(--tq-link)", whiteSpace: "nowrap", fontSize: 13 }}>Workflows</Box>}
 
           {/* ONE SWITCH, EVERY VIEW (the owner, 2026-10-15: "Chat which is the regular workflow, then Board, then Game ... make
               it a little bigger so they are more obvious"). The Board button beside a Chat | Task | Game switch was two controls

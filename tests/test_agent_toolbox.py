@@ -2650,21 +2650,27 @@ def test_an_agent_reads_ahrefs_with_the_key_saved_on_the_connector():
     answer = {'domain_rating': {'domain_rating': 42, 'ahrefs_rank': 81000}}
     unauthorized = mock.Mock(status_code=401, text='Invalid token')
     unauthorized.json.return_value = {'error': 'Invalid token'}
-    projects = resp(DOC['ahrefs'])
+    free_rating = resp(DOC['ahrefs'])
     with mock.patch.object(server, 'store', s), mock.patch.object(
-            apireads.requests, 'get', side_effect=[projects, resp(answer), unauthorized, projects]) as get:
+            apireads.requests, 'get', side_effect=[free_rating, free_rating, resp(answer), unauthorized, free_rating]) as get:
         assert channels.test_connector(s, cid)['ok']
         assert 'ahrefs_read' in docsync.agent_systems(s, tid=tid)
+        free, free_err = tool(tid, 'run_system', type='ahrefs_read', connector_id=cid,
+                              path='/public/domain-rating-free', params={'target': 'taskuary.com'})
         arguments = {'type': 'ahrefs_read', 'connector_id': cid,
                      'path': '/site-explorer/domain-rating', 'params': params}
         said, err = tool(tid, 'run_system', **arguments)
         failed, failed_err = tool(tid, 'run_system', **arguments)
 
+    assert not free_err and '42' in free
     assert not err and '42' in said
     assert failed_err and failed.startswith(agenttools.NOT_DONE)
+    assert 'Ahrefs plan' in failed
     assert 'example-key' not in said + failed
-    assert get.call_args_list[0].args == ('https://api.ahrefs.com/v3/management/projects',)
-    for read in get.call_args_list[1:3]:
+    assert get.call_args_list[0].args == ('https://api.ahrefs.com/v3/public/domain-rating-free?target=taskuary.com',)
+    assert get.call_args_list[1].args == ('https://api.ahrefs.com/v3/public/domain-rating-free',)
+    assert get.call_args_list[1].kwargs['params'] == {'target': 'taskuary.com'}
+    for read in get.call_args_list[2:4]:
         assert read.args == ('https://api.ahrefs.com/v3/site-explorer/domain-rating',)
         assert read.kwargs['params'] == params
         assert read.kwargs['headers']['Authorization'] == 'Bearer example-key'

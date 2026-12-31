@@ -48,7 +48,7 @@ DOC = {'vercel_api': {'projects': [{'id': 'prj_example', 'name': 'northwind'}]},
        'make': {'organizations': [{'id': 3, 'name': 'Northwind', 'zone': 'eu1.make.com', 'teams': [{'id': 7, 'name': 'Finance'}]}]},
        'clockify': {'id': 'u1', 'email': 'alex@northwind.example', 'name': 'Alex Doyle', 'activeWorkspace': 'w1'},
        'google_analytics': {'name': 'properties/1/metadata', 'dimensions': [{'apiName': 'date'}], 'metrics': [{'apiName': 'activeUsers'}]},
-       'ahrefs': {'projects': [{'project_id': 101, 'name': 'Northwind'}]},
+       'ahrefs': {'domain_rating': {'domain_rating': 42, 'license': 'https://ahrefs.com/legal/domain-rating-license'}},
        'search_console': {'siteEntry': [{'siteUrl': 'https://northwind.example/', 'permissionLevel': 'siteOwner'}]},
        'google_ads': {'resourceNames': ['customers/1234567890']},
        'meta_ads': {'data': [{'name': 'Northwind', 'account_status': 1, 'currency': 'USD', 'id': 'act_1'}], 'paging': {}},
@@ -154,7 +154,8 @@ class EveryRowIsAWorkingCard(unittest.TestCase):
             tok = apireads._dig(TOKENS[t], r['token'].get('take') or 'access_token') if r.get('token') else key
             vars_ = {k: apireads._dig(TOKENS[t], v) for k, v in (r.get('token') or {}).get('vars', {}).items()}
             url, kw = g.call_args.args[0], g.call_args.kwargs
-            self.assertEqual(url, apireads.base_of(t, cfg, key) + r['probe'].format(**{**(r.get('defaults') or {}), **cfg, **vars_}), t)
+            probe = r.get('connect_probe') or r['probe']
+            self.assertEqual(url, apireads.base_of(t, cfg, key) + probe.format(**{**(r.get('defaults') or {}), **cfg, **vars_}), t)
             self.assertFalse(kw['allow_redirects'])
             h, q = kw['headers'], kw['params']
             want = {'query': lambda: q[r['param']] == tok, 'basic': lambda: h['Authorization'].startswith('Basic '),

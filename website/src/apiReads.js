@@ -32,8 +32,11 @@ const ownHost = (r) => !r.base && !r.service_host && !(r.fields || []).some((f) 
 const fieldsOf = (r) => [...(ownHost(r) ? [[`address (${r.host_hint})`, "host", r.default_host || ""]] : []),
   ...(r.fields || (r.auth === "basic" && !r.user ? [["user name", "user"]] : []))];
 const verb = (r) => r.probe_body !== undefined || r.post_only ? "POST" : "GET";
-const reads1 = (r) => r.probe ? `Connect makes one cheap read (${verb(r)} ${r.probe.replace(/\{(\w+)\}/g, "<$1>")}).`
-  : `Connect signs in; a read names what it looks up (${r.example}).`;
+const reads1 = (r) => {
+  const probe = r.connect_probe || r.probe;
+  return probe ? `Connect makes one cheap read (${verb(r)} ${probe.replace(/\{(\w+)\}/g, "<$1>")}).`
+    : `Connect signs in; a read names what it looks up (${r.example}).`;
+};
 const bare = (r) => (borrowed[r.auth] && !r.key) || !!r.keyless;
 const keyed = (t, r) => ({
   fields: fieldsOf(r),

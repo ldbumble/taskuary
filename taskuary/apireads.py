@@ -361,6 +361,9 @@ def call(t: str, cfg: dict, key: str, path: str, params: dict | None = None, bod
                         'workflows.readonly scope. This does not establish whether workflow creation is supported.')
     if raw and r.status_code in (301, 302, 303, 307, 308) and str(r.headers.get('Location') or '').startswith('https://'):
         r = sent(s, requests.get, r.headers['Location'], timeout=TIMEOUT * 4, allow_redirects=False)
+    if t == 'ahrefs' and refused(s, r) and not bare.startswith('/public/'):
+        raise no(r, f"Ahrefs answered {r.status_code} for {bare}. Check that your key and Ahrefs plan allow this endpoint. "
+                    "For a free Domain Rating lookup, use /public/domain-rating-free with a target domain.")
     if r.status_code >= 300 or refused(s, r): raise answered(s, a, r)      # ...a vendor that says no with a 200 too
     if raw: return r.content
     try: return r.json()
@@ -451,7 +454,10 @@ def test(store, c) -> str:
     if not s['probe']:
         request_parts(t, cfg, cfg.get('api_key') or '', store)
         return f"{s['title']} signed you in - the key works (a read names its path, e.g. {s['example']})"
+    probe = s.get('connect_probe') or s['probe']
+    if s.get('connect_probe'):
+        cfg['path'] = probe
     head, _ = runner(t)(cfg)
     if t == 'gcp' and cfg.get('path'):
         return f'{head} - the key can read the configured path'
-    return f'{head} - the key works ({table()[t]["probe"]})'
+    return f'{head} - the key works ({probe})'

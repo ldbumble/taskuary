@@ -223,40 +223,53 @@ def turned_away(e) -> bool:
     return 401 in (_status(e), getattr(e, 'status', None)) or bool(re.search(r'\(401\)|\b(?:said|answered) 401\b', str(e)))
 
 
-def plain_failure(e: Exception, signin: bool = False) -> str:
+# WHAT KIND OF TROUBLE A CARD IS IN (2026-12-31): the card's note says it in a few words, with the one thing to press - so the kind is
+# read here, beside its sentence, and never guessed again from the words by the page. kind -> the note's heading
+TROUBLE = {'signin': 'Sign-in expired', 'key': "Key or password wasn't accepted", 'access': 'It needs permission', 'service': 'The service is having trouble',
+           'slow': 'The service asked for a pause', 'address': 'Server not found', 'timeout': 'Timed out', 'refused': 'The server turned the connection away',
+           'dropped': 'The connection dropped', 'offline': "Couldn't reach it", 'other': "The last check didn't work"}
+
+
+def failure(e: Exception, signin: bool = False) -> tuple:
+    "(kind, sentence) of a connection's failure - the kind is one of TROUBLE's."
     raw = str(e)
     from . import googlecal, msauth
-    if msauth.LAPSED in raw or googlecal.lapsed(raw): return raw[:500]      # already says what to do: sign in again
+    if msauth.LAPSED in raw or googlecal.lapsed(raw): return 'signin', raw[:500]      # already says what to do: sign in again
     code = _status(e)
     # ...the service's own trouble (a Microsoft outage, 2026-11-12): the raw line put its URL, the mailbox in it, on the card and the
     # bell - and there is nothing on the card to change
     if isinstance(code, int) and 500 <= code < 600:
-        return (f"The service is having trouble on its side (it answered {code}). Nothing here needs changing - "
-                "it is tried again on every poll, and what came in meanwhile is read once it is back.")
-    if code == 429: return ("The service asked Taskuary to slow down (too many requests at once). Nothing is lost - it is tried again on "
-                            "every poll, and the rest is read then.")
+        return 'service', (f"The service is having trouble on its side (it answered {code}). Nothing here needs changing - "
+                           "it is tried again on every poll, and what came in meanwhile is read once it is back.")
+    if code == 429: return 'slow', ("The service asked Taskuary to slow down (too many requests at once). Nothing is lost - it is tried again on "
+                                    "every poll, and the rest is read then.")
     # ...a sign-in card has no key to paste: its sign-in still renews (a lapsed one says LAPSED above), so the service refused the read
-    if code == 401 and signin: return ("Microsoft refused the read though the sign-in still works - usually trouble on its side, and it "
-                                       "is tried again on every poll. If it lasts, sign in again on the card.")
-    if code == 401: return ("The service turned the key or password down. Check it is the current one - "
-                            "paste it again if it was changed or has expired - then Save and Test again.")
-    if code == 403: return ("The service knows this account but would not let it in. The key may not have permission "
-                            "for this, or an administrator has to allow it.")
-    if _DNS.search(raw): return ("The server's address could not be found. Check the server name for typos, "
-                                 "and that this computer is online.")
+    if code == 401 and signin: return 'service', ("Microsoft refused the read though the sign-in still works - usually trouble on its side, and it "
+                                                  "is tried again on every poll. If it lasts, sign in again on the card.")
+    if code == 401: return 'key', ("The service turned the key or password down. Check it is the current one - "
+                                   "paste it again if it was changed or has expired.")
+    if code == 403: return 'access', ("The service knows this account but would not let it in. The key may not have permission "
+                                      "for this, or an administrator has to allow it.")
+    if _DNS.search(raw): return 'address', ("The server's address could not be found. Check the server name for typos, "
+                                            "and that this computer is online.")
     if isinstance(e, TimeoutError) or _TIMEOUT.search(raw):
-        return ("The server did not answer in time. It may be down, or this network may block it - try again in a minute.")
+        return 'timeout', "The server did not answer in time. It may be down, or this network may block it - try again in a minute."
     # setup has one box for the server and none for a port: the name is what can be checked, and IT knows the rest (2026-10-17)
-    if _REFUSED.search(raw): return ("The server turned the connection away. Check the server name, or ask your IT team "
-                                     "for the right server and port.")
+    if _REFUSED.search(raw): return 'refused', ("The server turned the connection away. Check the server name, or ask your IT team "
+                                                "for the right server and port.")
     # ...a read cut off part-way, or a server never reached (failures._UNREACHED, the road the run cards read): the socket's words
     # and requests' repr - the folder, the host, the mailbox in its URL - reached the card and the bell with no word of what happens next
     from .failures import _UNREACHED
-    if _DROPPED.search(raw): return ("The connection to the server dropped part-way through the read. Nothing already in is lost, "
-                                     "and it is tried again on every poll.")
-    if _UNREACHED.search(raw): return ("The server could not be reached - check this computer is online. It is tried again on every poll.")
+    if _DROPPED.search(raw): return 'dropped', ("The connection to the server dropped part-way through the read. Nothing already in is lost, "
+                                                "and it is tried again on every poll.")
+    if _UNREACHED.search(raw): return 'offline', "The server could not be reached - check this computer is online. It is tried again on every poll."
     # ...and any other answer as requests words it, without the address it was asked at - the mailbox is in that URL
-    return re.sub(r' for url: \S+', '', raw)[:500] or type(e).__name__
+    return 'other', re.sub(r' for url: \S+', '', raw)[:500] or type(e).__name__
+
+
+def plain_failure(e: Exception, signin: bool = False) -> str:
+    "...its sentence alone: a card's Test, the bell, the evening report."
+    return failure(e, signin)[1]
 
 
 # A FAILING AI IN PLAIN WORDS: the raw exception ("'claude' not found on PATH", "not JSON") stood on the Advisor's line, and stayed

@@ -9077,12 +9077,13 @@ def connectors(request: Request):
     # State: is it connected - connected / not_signed_in / signed_out / failing / off, its plain line and its fix (connectorcatalog.state),
     # the one answer every spot on the page reads. SignedOut rides on it: a stored token is not a sign-in - Microsoft can let it lapse
     # LastErrorPlain: the card's red line in words - LastError stays raw for connectorcatalog.lapsed and the Advisor's facts
-    from .channels import card_error
+    # Trouble: the same error for the note at the card's top - its kind, a heading and the line (channels.card_trouble), None for none
+    from .channels import card_error, card_trouble
     # IsAI: an AI card (llm.AI_TYPES) - what agents think with, never a system they act in: Agent permissions leaves it out
     from .llm import AI_TYPES
     srcs = store.list_sources()
     rows = [c | {'ScopeDefault': scopes.default_scope(c['Type']), 'State': (st := connectorcatalog.state(c, srcs)), 'SignedOut': st['state'] == 'signed_out',
-                 'LastErrorPlain': card_error(c), 'IsAI': c['Type'] in AI_TYPES} for c in assistant_bots.cards(store, store.list_connectors())]
+                 'LastErrorPlain': card_error(c), 'Trouble': card_trouble(c, st['state']), 'IsAI': c['Type'] in AI_TYPES} for c in assistant_bots.cards(store, store.list_connectors())]
     # FellBack: the card's calls are answered by another model than the one asked for (brainroute.fell_line) - the bell's own line
     from .brainroute import fell_line
     rows = [c | {'FellBack': fell_line(store, f"connector:{c['ConnectorId']}")} if c['IsAI'] else c for c in rows]
@@ -10749,7 +10750,7 @@ def zoho_callback(code: str = None, state: str = '', error: str = None):
         store.save_connector({'ConnectorId': cid, 'Active': True}, ACTOR)
         store.audit('connector', cid, 'zoho_connected', ACTOR, detail={'organization_id': first.get('organization_id')})
     except Exception as e: return page(str(e)[:300], False)
-    return page(f'Zoho Invoice organization {first.get("name") or first.get("organization_id")} is connected. Press Test on the card to verify it.')
+    return page(f'Zoho Invoice organization {first.get("name") or first.get("organization_id")} is connected. Go back to Taskuary - its card goes on by itself.')
 
 # LinkedIn takes the same local OAuth road as QuickBooks and Zoho. What differs is the end of it:
 # there is no company or organization to choose, and the token that arrives IS the card's secret
@@ -10811,7 +10812,7 @@ def linkedin_callback(code: str = None, state: str = '', error: str = None,
     left = linkedin.days_left(json.loads((store.get_connector(cid) or {}).get('ConfigJson') or '{}'))
     return page(f'{me.get("name") or "Your LinkedIn account"} is connected'
                 + (f' - the token lasts {left} more days' if left else '')
-                + '. Press Test on the card to verify it.')
+                + '. Go back to Taskuary - its card goes on by itself.')
 
 # ── THE ONE OAUTH ROAD (oauth.py): Basecamp, Box, DocuSign, HubSpot, Salesforce, Threads, Webex, Zoom ──
 def _oauth_card(cid: int):

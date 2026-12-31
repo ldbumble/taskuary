@@ -76,7 +76,7 @@ def poll_gitlab(store, c, since, llm=None, file_only=False) -> int:
 # ── Azure DevOps ─────────────────────────────────────────────────────────────────────────
 def _azdo_base(c) -> str:
     org = (_cfg(c).get('org_url') or '').strip().rstrip('/')
-    if not org: raise RuntimeError('no organization URL set - enter https://dev.azure.com/yourorg under Credentials')
+    if not org: raise RuntimeError('no organization URL set - enter https://dev.azure.com/yourorg under Sign-in')
     return org if org.startswith('http') else f'https://dev.azure.com/{org}'
 
 
@@ -179,7 +179,7 @@ def _trello(c, path, **params):
 
 def test_trello(store, c) -> str:
     if not (_cfg(c).get('api_key') and c.get('Secret')):
-        raise RuntimeError('need the API key (under Credentials) AND the token (write-only) - trello.com/power-ups/admin')
+        raise RuntimeError('need the API key (under Sign-in) AND the token (write-only) - trello.com/power-ups/admin')
     me = _trello(c, '/members/me', fields='fullName,username')
     _seed_source(store, c, me.get('fullName') or me.get('username') or 'Trello')
     return f"authenticated as {me.get('fullName') or me.get('username')} - cards assigned to you flow in on the next sync"

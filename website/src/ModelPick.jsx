@@ -55,7 +55,7 @@ export default function ModelPick({ value, models, connector, ready = true, disa
       <Autocomplete freeSolo={!list.length} forcePopupIcon openOnFocus size="small" open={open} onOpen={() => setOpen(true)} onClose={() => setOpen(false)} options={list} value={v || null} disabled={!ready || !!disabled}
         getOptionLabel={name} onInputChange={(_e, next) => !list.length && setV(next)}
         onChange={(_e, next) => { setV(idOf(next)); commit(next); }} onBlur={() => !list.length && commit(v)}
-        sx={{ minWidth: width }} renderInput={(p) => <TextField {...p} label={label} placeholder={placeholder}
+        sx={{ minWidth: `min(100%, ${width}px)` }} renderInput={(p) => <TextField {...p} label={label} placeholder={placeholder}
           sx={{ bgcolor: "var(--tq-panel, #fff)" }} inputProps={{ ...p.inputProps, style: { fontSize: 12.5 } }} />} />
       {off && <Typography variant="caption" data-tq-model-off-list="" sx={{ color: FAINT, display: "block", mt: 0.5, maxWidth: width + 80 }}>
         {`${value} is not a model ${ai || "this AI"} lists - pick one of its own.`}</Typography>}

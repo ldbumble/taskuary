@@ -36,7 +36,7 @@ def can_borrow_gmail(store) -> bool:
 def _token(cfg) -> str:
     cid, sec, rt = cfg.get('google_client_id'), cfg.get('google_client_secret'), cfg.get('google_refresh_token')
     if not (cid and sec): raise RuntimeError('Google Sheets needs an OAuth client id + secret - on the Sheets card, or on the Gmail card to reuse')
-    if not rt: raise RuntimeError('no refresh token saved on the Sheets card - mint one with the spreadsheets.readonly scope (see the Guide)')
+    if not rt: raise RuntimeError('no refresh token saved on the Sheets card - mint one with the spreadsheets.readonly scope (How to set it up, on the card, says how)')
     hit = _TOK.get(rt)
     if hit and hit[1] > time.time() + 60: return hit[0]
     r = requests.post('https://oauth2.googleapis.com/token', timeout=20,

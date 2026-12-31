@@ -7,7 +7,8 @@
 import React, { useEffect, useState } from "react";
 import { Box, Button, CircularProgress, Typography } from "@mui/material";
 import api from "./api";
-import { BORDER, DIM, INK, PANEL2 } from "./theme.jsx";
+import { DIM, INK } from "./theme.jsx";
+import { StepList } from "./CardRows.jsx";
 import { PEOPLE_MISSING } from "./peopleSearch.js";
 
 export const G_SIGNIN = "Sign in with Google";
@@ -17,9 +18,7 @@ const A = ({ to, children }) => <a href={`${CLOUD}${to}`} target="_blank" rel="n
 
 // the five minutes in Google Cloud, in the order its pages ask for them
 const ClientSteps = () => (
-  // ...its links in the app's own link colour, not the browser's default blue (the Gmail card's look, 2026-11-15)
-  <Box component="ol" data-tq-google-steps="" sx={{ m: 0, pl: 2.5, color: DIM, fontSize: 12.5, lineHeight: 1.6, "& li": { mb: 0.25 },
-    "& a": { color: "var(--tq-link, #55697a)", fontWeight: 600, textUnderlineOffset: 2 } }}>
+  <StepList data-tq-google-steps="">
     <li>Open <A to="/projectcreate">Google Cloud → New project</A>, name it Taskuary → Create. It is free.</li>
     <li>Enable three APIs in that project: <A to="/apis/library/gmail.googleapis.com">Gmail API</A>,{" "}
       <A to="/apis/library/calendar-json.googleapis.com">Google Calendar API</A> and <A to="/apis/library/people.googleapis.com">People API</A> → Enable on each.</li>
@@ -29,7 +28,7 @@ const ClientSteps = () => (
       secret into the two boxes below.</li>
     <li>Press {G_SIGNIN}. Google says the app is not verified - it is yours: Advanced → Go to Taskuary, and leave the boxes ticked.
       An External client still in Testing is signed out every 7 days; Audience → <b>Publish app</b> ends that.</li>
-  </Box>
+  </StepList>
 );
 
 export function GoogleCalendar({ conn, cfg, reload, flush, onSignedIn, children }) {
@@ -91,12 +90,12 @@ export function GoogleCalendar({ conn, cfg, reload, flush, onSignedIn, children 
   // the two boxes count once typed: the server's word is from before this press saves them
   const typed = !!String(cfg.google_client_id || "").trim() && (saved(conn, "google_client_secret") || !!cfg.google_client_secret);
   return (
-    <Box data-tq-google-calendar="" sx={{ mb: 2, p: 1.5, border: `1px solid ${BORDER}`, borderRadius: 2, bgcolor: PANEL2, display: "flex", flexDirection: "column", gap: 1 }}>
+    <Box data-tq-google-calendar="" sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
       <Typography sx={{ fontWeight: 600, fontSize: 13, color: INK }}>{G_SIGNIN}</Typography>
       {again ? <Typography variant="body2" role="alert" data-tq-google-again="" sx={{ color: "var(--tq-danger, #6b2733)", fontWeight: 600 }}>{st.said}</Typography> : (
         <Typography variant="caption" sx={{ color: DIM, lineHeight: 1.5 }}>
           One sign-in brings this account's mail, calendar and contacts: invites are answered and meetings set up from here, and no App
-          Password is needed. Prefer the App Password? It still works under Credentials, for mail alone.
+          Password is needed. Prefer the App Password? It still works under Sign-in, for mail alone.
         </Typography>
       )}
       {st && !can && !typed && <>

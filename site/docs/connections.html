@@ -124,7 +124,13 @@ more.</p>
 <p>Every field on a card saves itself - its name, credentials, roles, what each repository or source does,
 processing, the agent&#39;s prompts. A switch or a pick saves at once; typing saves once it pauses or the
 box is left; a password or key saves when its box is left, and is never shown again. A quiet <strong>Saved</strong>
-appears by what was saved, or <strong>Not saved</strong> and why. There is no Save button: the last step is <strong>Test</strong>.</p>
+appears by what was saved, or <strong>Not saved</strong> and why. There is no Save button.</p>
+<p>A card opens on a list of rows, each saying what it is set to; press one to open it, and press it again to
+close it. <strong>Connect</strong> under <strong>Sign-in</strong> does the rest in one press: it saves what you typed, asks the service for
+real, and switches the card on when it answers. After that the same button is <strong>Test</strong>, and the switch at the top
+turns the card off and on. An AI or voice card then opens <strong>What it does</strong>, where you give it its jobs.</p>
+<p>When something stands in a card&#39;s way - it timed out, its sign-in expired, it needs a permission - one note at
+the top says what happened and has the button that fixes it.</p>
 <p><strong>Remove connection</strong> asks once, saying what stays (what it brought in), what goes (its sign-in and
 settings) and what stops working with it; on yes the card is gone and the page is back on the list,
 where <strong>Undo</strong> brings it back for ten minutes.</p>
@@ -138,7 +144,7 @@ in every prompt.</p>
 database connection string may contain <code>{password}</code> so the saved password stays separate from the
 readable part of the configuration.</p>
 <p>A key or a password goes on its card, never into a chat. <strong>Set up with AI</strong> on the card
-fills the other boxes and presses <strong>Test</strong> for you; a secret box is yours to paste into.</p>
+fills the other boxes and checks it for you; a secret box is yours to paste into.</p>
 <h2 id="the-five-roles">The five roles<a class="anchor" href="#the-five-roles" aria-label="Link to this section">#</a></h2>
 <p>A role is a permission, not a ranking.</p>
 <table>
@@ -274,7 +280,7 @@ them if appropriate. Then try signing in again.</li>
 <li><strong>AADSTS50105</strong> or <strong>AADSTS53003</strong>. Ask IT to check app assignment or Conditional Access.</li>
 </ul>
 <p><strong>Teams meeting transcripts</strong></p>
-<p>Open <strong>Teams → Inbound → Finished meetings</strong> and choose <strong>Get the admin approval link</strong>.
+<p>Open <strong>Teams → What becomes work → Finished meetings</strong> and choose <strong>Get the admin approval link</strong>.
 Discard older links that Microsoft rejects with an invalid prompt error. New meetings sync
 automatically from the time you turn this on. For an earlier scheduled meeting, ask the agent
 to list Teams meetings over a date range of up to 31 days and read the matching transcript.
@@ -650,7 +656,7 @@ owe you. It is off on every card until you switch it on, and starts from that mo
 </thead>
 <tbody><tr>
 <td><strong>Microsoft Teams</strong></td>
-<td>Inbound, <em>Finished meetings</em></td>
+<td>What becomes work, <em>Finished meetings</em></td>
 <td>Your Microsoft 365 admin (below); transcription started in the meeting</td>
 </tr>
 <tr>
@@ -665,17 +671,17 @@ owe you. It is off on every card until you switch it on, and starts from that mo
 </tr>
 <tr>
 <td><strong>Granola</strong></td>
-<td>Inbound</td>
+<td>Finished meetings</td>
 <td>An API key (Business or Enterprise plan)</td>
 </tr>
 <tr>
 <td><strong>Fireflies.ai</strong></td>
-<td>Inbound</td>
+<td>Finished meetings</td>
 <td>An API key</td>
 </tr>
 <tr>
 <td><strong>Meetily</strong></td>
-<td>Inbound</td>
+<td>Finished meetings</td>
 <td>Meetily PRO running on this computer, with its Automation API on</td>
 </tr>
 </tbody></table>
@@ -687,7 +693,7 @@ changes anything: that is still a card you press.</p>
 waiting for and why. Notes with no transcript come in on their own after three hours.</p>
 <h3 id="teams-what-your-microsoft-365-admin-does">Teams: what your Microsoft 365 admin does<a class="anchor" href="#teams-what-your-microsoft-365-admin-does" aria-label="Link to this section">#</a></h3>
 <ol>
-<li><strong>Approve reading transcripts.</strong> On the Teams card, under Inbound, switch on <em>Finished meetings</em> and press
+<li><strong>Approve reading transcripts.</strong> On the Teams card, under What becomes work, switch on <em>Finished meetings</em> and press
 <strong>Get the admin approval link</strong>. It asks for <code>OnlineMeetingTranscript.Read.All</code>
 (<a href="https://learn.microsoft.com/en-us/graph/permissions-reference">always an admin&#39;s to approve</a>),
 <code>OnlineMeetings.Read</code> and <code>Calendars.Read</code>, delegated: it reads what you may already read. Your mail and chat
@@ -850,7 +856,7 @@ card&#39;s authority.</p>
 LinkedIn Page you admin. On its <strong>Products</strong> tab request <strong>Share on LinkedIn</strong> and <strong>Sign In with
 LinkedIn using OpenID Connect</strong> (both self-serve; never Community Management). On its <strong>Auth</strong> tab,
 under <em>Authorized redirect URLs for your app</em>, add <code>http://localhost:&lt;port&gt;/api/linkedin/callback</code>
-(7787 unless changed) - the card&#39;s Guide shows this install&#39;s own, with a copy button. Paste the
+(7787 unless changed) - <strong>How to set it up</strong> on the card shows this install&#39;s own, with a copy button. Paste the
 Client ID and Primary Client Secret into the card and press <strong>Sign in with LinkedIn</strong>; the token
 comes back by itself and lasts 60 days.</p>
 <p><strong>Reddit</strong> and <strong>X</strong> post too, from the cards that bring their inboxes in. An agent&#39;s post waits on

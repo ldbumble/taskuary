@@ -412,9 +412,9 @@ class OnboardingTests(Base):
             self.assertEqual(test_connector(self.s, cid)['setup']['code'], 'messages_database_busy')
         self.s.set_connector_config(cid, {'db_path': os.path.join(self.tmp, 'nope.db')})
         self.assertEqual(test_connector(self.s, cid)['setup']['code'], 'messages_database_missing')
-        # the plain contract every other card uses is untouched
+        # the plain contract every other card uses: its line, and its trouble's kind and heading
         out = test_connector(self.s, cid)
-        self.assertEqual(set(out), {'ok', 'ms', 'detail', 'setup'}); self.assertFalse(out['ok'])
+        self.assertEqual(set(out), {'ok', 'ms', 'detail', 'setup', 'kind', 'title'}); self.assertFalse(out['ok'])
         self.s.set_connector_config(cid, {'db_path': self.fx.path})
         self.assertEqual(test_connector(self.s, cid)['setup']['code'], 'ready')     # success: the host, for the send card
 

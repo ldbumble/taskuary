@@ -77,8 +77,15 @@ def front(n=10):
 
 if os.name == 'nt': hold_profile()
 st = on_ai('first opened'); front(); say('his folders:', (st.get('wall') or {}).get('line') or 'nothing said')
+def opened():
+    "Is his profile open to the agents yet? What starts while it is not is what broke."
+    from pathlib import Path
+    from taskuary import sandbox_win as sw
+    s = sw.sid(); return bool(s) and any(k != getattr(sw, 'ROOT_OK', None) for t_, k, _ in sw._own(str(Path.home()), s) if t_ == 0)
+
 for ai in [a for a in st['ais'] if a['runs']]:
     name, t = ai['name'], time.time()
+    if os.name == 'nt': say(name + ': his profile is', 'open to the agents' if opened() else 'not open to the agents yet')
     try:
         if not ai['installed'] and ai['install']:
             post('/api/cli/install', {'name': ai['install']})

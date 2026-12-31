@@ -60,6 +60,18 @@ jobs:
           foreach ($d in @("$env:ProgramFiles\nodejs", "$env:APPDATA\npm", 'C:\npm')) { if (Test-Path $d) { Rename-Item $d "$d.gone" } }
           $kept = ($env:PATH -split ';') | Where-Object { $_ -and -not (Test-Path (Join-Path $_ 'node.exe')) -and $_ -notmatch '\\npm\b|nodejs' }
           "PATH=$($kept -join ';')" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      # ...and one with Node keeps npm's programs in the user's own AppData. GitHub's machines keep them in C:\npm, so nothing an agent ran went
+      # through the profile, and Codex passed here while it died on the owner's new computer (2026-12-30)
+      - name: npm where a normal PC has it
+        if: matrix.node == 'with-node'
+        shell: pwsh
+        run: |
+          $p = "$env:APPDATA\npm"; [void](New-Item -ItemType Directory -Force $p); if (Test-Path C:\npm) { Rename-Item C:\npm C:\npm.gone }
+          "NPM_CONFIG_PREFIX=$p" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV; $p | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+      - name: npm is there
+        if: matrix.node == 'with-node'
+        shell: pwsh
+        run: if ((npm prefix -g) -ne "$env:APPDATA\npm") { throw "npm keeps its programs at $(npm prefix -g)" }
       # ...A COMPUTER IN USE, not a bare one: his folders take minutes to open to the agents, and what starts before that is done is what broke (Codex, 2026-12-30)
       - name: A profile full of files
         shell: pwsh

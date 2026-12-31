@@ -49,24 +49,6 @@ class OpenItemsJoinTests(unittest.TestCase):
         self.assertEqual(r['task_id'], self.tid)
         self.assertEqual(len(self.s.list_tasks()), 1)
 
-    def test_a_task_is_shown_with_who_joined_it_and_what_they_wrote_under(self):
-        "A task opened by 'any update?' had become the backup vendor's ticket: a chat line naming the vendor opened a second task beside it."
-        line = lambda: next(l for l in context.open_items(self.s) if f'(tid {self.tid})' in l)
-        self.assertNotIn('on it since', line(), 'one person under one subject says nothing more')
-        self.s.add_message({'TaskId': self.tid, 'Channel': 'email', 'Direction': 'in', 'FromName': 'Spendly Support', 'FromEmail': 'help@spendly.example', 'Subject': 'RE: Ticket 41 - backup failure',
-                            'BodyText': 'We are looking into it.', 'SentAt': '2026-11-04 11:00:00', 'ExternalId': 'v1', 'ConversationId': 'thread-V'})
-        self.assertIn('Spendly Support', line()); self.assertIn('Ticket 41 - backup failure', line()); self.assertNotIn('RE:', line())
-
-    def test_what_was_written_on_open_tasks_never_grows_the_sort(self):
-        "Forty busy tasks would add ~2,000 tokens to every mail sorted: the whole list's share is capped, and each task's line stays."
-        for n in range(30):
-            t = self.s.create_task({'Title': f'Site {n} opening', 'Status': 'open'}, 'triage')
-            for who in ('Erin Blake', 'Ray Colton'):
-                self.s.add_message({'TaskId': t, 'Channel': 'email', 'Direction': 'in', 'FromName': who, 'Subject': f'{who} on the opening of site {n} and all that it needs before the doors open',
-                                    'BodyText': 'x', 'SentAt': '2026-11-04 11:00:00', 'ExternalId': f'{who}{n}', 'ConversationId': f'c{n}'})
-        got = context.open_items(self.s); said = [l[l.index(' | on it since'):] for l in got if ' | on it since' in l]
-        self.assertGreater(len(got), 30); self.assertTrue(said); self.assertLessEqual(sum(map(len, said)), context.OPEN_SINCE_ALL)
-
     def test_a_different_matter_is_shown_the_list_and_still_not_joined(self):
         seen = []
         r = arrive(self.s, brain(seen, 'lunch'), 'l', 'thread-C', 'ray@northwind.example', 'Ray Colton', [ALEX], 'Friday',

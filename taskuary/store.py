@@ -3845,14 +3845,12 @@ class SQLiteStore:
         """The OPEN tasks and Watching items, newest activity first, each with what triage read it to ask (ThreadJson), the channel and the
         name it first came from - one line each of the list every arrival is shown (context.open_items). Senders is who wrote on it, as
         tasks_open_linked has it, so a task someone sent is never read as the owner's own (context._own); Items are a batch's own titles,
-        best first, since its title and summary are only a count. Subjects and Names: what was written on it last, and by whom (context._since)."""
+        best first, since its title and summary are only a count."""
         first = "(SELECT m.{} FROM message m WHERE m.TaskId=t.TaskId AND IFNULL(m.Direction,'')<>'out' ORDER BY m.MessageId LIMIT 1)"
         return self._rows(
             "SELECT t.TaskId, t.Title, t.Summary, t.ThreadJson, t.WatchedAt, t.Source, t.OriginBase, t.CreatedAt, "
             f"       IFNULL(t.UpdatedAt, t.CreatedAt) Touched, {first.format('Channel')} Channel, {first.format('FromName')} FromName, "
             "       (SELECT GROUP_CONCAT(DISTINCT lower(IFNULL(m.FromEmail, m.FromName))) FROM message m WHERE m.TaskId=t.TaskId) Senders, "
-            "       (SELECT GROUP_CONCAT(s, ' ; ') FROM (SELECT m.Subject s FROM message m WHERE m.TaskId=t.TaskId AND m.Channel='email' AND IFNULL(m.Subject,'')<>'' GROUP BY m.Subject ORDER BY MAX(m.MessageId) DESC LIMIT 3)) Subjects, "
-            "       (SELECT GROUP_CONCAT(n, ', ') FROM (SELECT m.FromName n FROM message m WHERE m.TaskId=t.TaskId AND IFNULL(m.Direction,'')<>'out' AND IFNULL(m.FromName,'')<>'' GROUP BY m.FromName ORDER BY MAX(m.MessageId) DESC LIMIT 5)) Names, "
             "       (SELECT GROUP_CONCAT(Title, ' ; ') FROM (SELECT b.Title FROM batch_item b WHERE b.TaskId=t.TaskId ORDER BY b.Place, b.ItemId)) Items "
             f"  FROM task t WHERE t.Status NOT IN ('done','dropped') AND {WORK} ORDER BY IFNULL(t.UpdatedAt, t.CreatedAt) DESC, t.TaskId DESC LIMIT ?", (limit,))
     def task_people(self, tids) -> dict:

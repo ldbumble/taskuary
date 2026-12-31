@@ -49,6 +49,14 @@ class OpenItemsJoinTests(unittest.TestCase):
         self.assertEqual(r['task_id'], self.tid)
         self.assertEqual(len(self.s.list_tasks()), 1)
 
+    def test_a_task_is_shown_with_who_joined_it_and_what_they_wrote_under(self):
+        "A task opened by 'any update?' had become the backup vendor's ticket: a chat line naming the vendor opened a second task beside it."
+        line = lambda: next(l for l in context.open_items(self.s) if f'(tid {self.tid})' in l)
+        self.assertNotIn('on it since', line(), 'one person under one subject says nothing more')
+        self.s.add_message({'TaskId': self.tid, 'Channel': 'email', 'Direction': 'in', 'FromName': 'Spendly Support', 'FromEmail': 'help@spendly.example', 'Subject': 'RE: Ticket 41 - backup failure',
+                            'BodyText': 'We are looking into it.', 'SentAt': '2026-11-04 11:00:00', 'ExternalId': 'v1', 'ConversationId': 'thread-V'})
+        self.assertIn('Spendly Support', line()); self.assertIn('Ticket 41 - backup failure', line()); self.assertNotIn('RE:', line())
+
     def test_a_different_matter_is_shown_the_list_and_still_not_joined(self):
         seen = []
         r = arrive(self.s, brain(seen, 'lunch'), 'l', 'thread-C', 'ray@northwind.example', 'Ray Colton', [ALEX], 'Friday',

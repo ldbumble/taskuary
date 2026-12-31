@@ -63,6 +63,13 @@ test("a press made while a walk move is out is queued and sent after it, never r
   const view = src("AssistantView.jsx");
   assert.match(view, /const moving = \(busy && !flight\) \|\| deferring;/);
   assert.match(view, /nextOff: \(busy && !flight\) \|\| deferring,/);
+  // ...and EVERY button that moves the walk on is lit by it, a batch's "All read, next" and a chat's Next with it: greyed by `busy`, they waited
+  // for the server's answer, seconds of it on a loaded computer (the owner, 2026-12-31: "never ever let buttons wait")
+  assert.doesNotMatch(src("assistantCards.jsx"), /nav\.busy/); assert.match(src("assistantCards.jsx"), /moves && nav\.off \?/);
+  assert.match(view, /const nav = \{ busy: actions\.busy, off: actions\.nextOff,/); assert.match(view, /disabled: c\.verb === "next" \? off : busy/);
+  assert.equal((view.match(/<BarVerbs /g) || []).length, (view.match(/<BarVerbs [^\n]*off=\{actions\.nextOff\}/g) || []).length);
+  // ...and lit is taken: Next on the row drawn at the last press is a step of its own, on the row it was pressed on again the same one
+  assert.match(view, /again: !key && walkHow\.current === how && walkFrom\.current === \(currentRef\.current\?\.key \|\| null\)/);
   assert.match(src("CanvasItem.jsx"), /useVerbs\("next", \[\{ id: "next", group: "next", label: btnLabel\("next"\), disabled: !!nextOff,/);
 });
 

@@ -21,6 +21,7 @@ import DataUsageRounded from "@mui/icons-material/DataUsageRounded";
 import EditNoteIcon from "@mui/icons-material/EditNote";
 import ViewSidebarIcon from "@mui/icons-material/ViewSidebar";
 import api from "./api.js";
+import { fyiBatch, fyisOf } from "./fyiBatch.js";
 import { DEMO_SAID, demoNo } from "./apiError.js";
 import { runOperation } from "./taskOps.js";
 import { askReply, openOwnReply } from "./replyDraft.js";
@@ -864,11 +865,11 @@ function Pressed({ label, note = "" }) {
 // what nothing laid out carries - an FYI batch's, a message's or a proposal's moves, a receipt's Open and Report this bug - is drawn over the
 // card on the table, or under the line that holds them when nothing is on it (actionRow.splitRow `item`). One line; the rest fold into its ▾
 const ItemMoves = () => <div className="tq-item-moves" data-tq-item-moves=""><PaneMoves sec="item" name="This one" /></div>;
-function BarVerbs({ owner, chips, busy, onChip, quiet = false }) {
+function BarVerbs({ owner, chips, busy, off = busy, onChip, quiet = false }) {
   // the item's key in the id: the end of the walk offers one "open" chip per item, and one id kept only the last - "Open TQ-0001" opened
   // TQ-0010. The verb stays LAST so isDone's /:done$/ still finds a done chip
   useVerbs(owner, chips.map((c, i) => ({ id: `chat:${c.key ? `${c.key}:` : ""}${c.verb || c.label}`, label: c.label, group: c.verb === "next" ? "next" : "decide",
-    tone: i === 0 && c.verb !== "next" && !quiet && !c.bar ? "p" : "s", title: c.hint || "", disabled: busy, ...(c.bar ? { bar: true } : {}),
+    tone: i === 0 && c.verb !== "next" && !quiet && !c.bar ? "p" : "s", title: c.hint || "", disabled: c.verb === "next" ? off : busy, ...(c.bar ? { bar: true } : {}),
     run: (e, a) => onChip(c, undefined, a || e?.currentTarget) })), chips.length > 0);
   return null;
 }
@@ -922,13 +923,13 @@ function Line({ m, lastBrief = false, live, last, moves = false, actions, fresh,
           than jumping to the next thing by itself (the owner, 2026-09-11). Same strip, same buttons.
           ...and its Open and Report this bug go there too: a button in the line is against "no button in line ever" (2026-10-06),
           and an Open TQ-x and a Report this bug link stood in the chat under a failure (the walk click-through, 2026-10-17) */}
-      {last && <BarVerbs owner={`line:${m.id}`} chips={receiptChips(m)} busy={actions.busy} onChip={actions.chip} />}
+      {last && <BarVerbs owner={`line:${m.id}`} chips={receiptChips(m)} busy={actions.busy} off={actions.nextOff} onChip={actions.chip} />}
       {moves && <ItemMoves />}
     </div></div>);
   // THE END OF THE WALK SAYS NOTHING (the owner, 2026-10-23: "yes remove the sentence, just the button"): a line with no words and no item
   // is only its buttons - Walk me through my tasks and its Opens - on the row by the prompt, never an empty bubble wearing the mark
   if (m.role === "assistant" && (!m.card || m.card.kind === "words") && !m.proposal && !String(m.text || "").trim() && !pressedOf(m))
-    return last ? <><BarVerbs owner={`line:${m.id}`} chips={barHolds ? [] : chipsOf(m)} busy={actions.busy} onChip={actions.chip} />{moves && <ItemMoves />}</> : null;
+    return last ? <><BarVerbs owner={`line:${m.id}`} chips={barHolds ? [] : chipsOf(m)} busy={actions.busy} off={actions.nextOff} onChip={actions.chip} />{moves && <ItemMoves />}</> : null;
   // The funnel deliberately renames msg:<mid> to agent:<tid> when somebody takes the task. Follow
   // the task identity across that rename; matching only the old key left a live agent displayed as
   // "nobody on it" until a new chat line happened to replace the card.
@@ -1017,7 +1018,7 @@ function Line({ m, lastBrief = false, live, last, moves = false, actions, fresh,
   const moved = !!m.card && (!live || foldedNow) && !m.sent;
   const strip = moved ? chips.filter((c) => c.verb === "next") : inCard ? chips.filter((c) => !c.verb) : chips;
   const nextChip = verbs.find((c) => c.verb === "next");
-  const nav = { busy: actions.busy, items: actions.items, surface: actions.surface, row: live && last && !!canvas, ref: c?.ref || "",   // Next and the words ride in the row above the chat line
+  const nav = { busy: actions.busy, off: actions.nextOff, items: actions.items, surface: actions.surface, row: live && last && !!canvas, ref: c?.ref || "",   // Next and the words ride in the row above the chat line
     // ...and whether this card is still the item on the table, a line said under it or not: a report's Share went from the row the moment
     // the demo's "switched off" line landed under it, while its Pause and Put it on my list stayed (the 2026-10-28 flow walk)
     table: live && !!canvas,
@@ -1076,7 +1077,7 @@ function Line({ m, lastBrief = false, live, last, moves = false, actions, fresh,
               the item's kind and already filtered to what this one can carry (concierge.chips_for). A
               strip over the composer and a second row under the bubble said the same things twice and
               neither was where the sentence was (the owner, 2026-09-07). */}
-          {last && <BarVerbs owner={`line:${m.id}`} chips={strip} busy={actions.busy} onChip={actions.chip} />}
+          {last && <BarVerbs owner={`line:${m.id}`} chips={strip} busy={actions.busy} off={actions.nextOff} onChip={actions.chip} />}
           {moves && !(card && !foldedNow) && <ItemMoves />}
         </div>
       </div>
@@ -1917,7 +1918,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   const walkOut = useRef(false), walkTurn = useRef(false);     // a walk move is out; the queued press whose turn has come
   // ...a holding move is over: the press that waited behind it goes now, in the order pressed - the flight its own from here - else the walk rests
   const walkEnd = () => { turnFlight.current = walkOut.current = false; if (!walkQ.current.next()) { setBusy(false); setFlight(null); setNextComing(false); walkHow.current = null; } };
-  const walkHow = useRef(null);
+  const walkFrom = useRef(null), walkHow = useRef(null);
   const drawnAhead = useRef(null);      // ...the line pull drew this beat, before the messages hold it (surface's `pre`)
   // `off`: the owner has drawn another row since this move went out (pull) - its answer fills the line it drew where it stands, the rail with it,
   // and never takes the table back from the row the owner is on now
@@ -1989,12 +1990,15 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     // waits its turn (walkQ) and runs as the move before it ends - `mine`: that turn come, the move it waited on over whatever this render's
     // `busy` still says
     const mine = walkTurn.current; walkTurn.current = false;
-    const goes = moveGoes({ key, out: !mine && (busy || turnFlight.current), walk: walkOut.current, again: !key && walkHow.current === how }),
+    const goes = moveGoes({ key, out: !mine && (busy || turnFlight.current), walk: walkOut.current, again: !key && walkHow.current === how && walkFrom.current === (currentRef.current?.key || null) }),
       beside = goes === "beside";
     if (!goes || goes === "same") return BUSY;
-    if (!key) walkHow.current = how;                 // ...the step out, or the last one queued behind it: the same one pressed again is it
+    // ...the step out, or the last one queued behind it, and the row it was pressed on: pressed again THERE it is that step. The next row drawn at
+    // the press is another row, and Next on it another step - lit and taking nothing, it waited on a slow answer all the same (the owner, 2026-12-31)
+    if (!key) { walkHow.current = how; walkFrom.current = currentRef.current?.key || null; }
     const pressed = mine ? queuedAt.current : performance.now();
     if (goes === "queued") {
+      setNextComing(true);                         // ...said at the press: the dots stand until its turn has come
       return walkQ.current.wait(() => {
         walkTurn.current = true; queuedAt.current = pressed;
         // ...one turned away at its turn ends the flight it was handed, so nothing stays greyed behind it
@@ -2043,9 +2047,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     // ...AN FYI BATCH TOO, from its rows (railwalk.as_item's shape): it stood as dots for the whole round trip, Next from the last task into
     // FYI slow where task to task was not (the owner, 2026-11-03: "next between task going into fyi still takes a while")
     const fyis = below?.startsWith("fyis:") ? below.slice(5).split(",").map((k) => railNow.find((r) => answersTo(r, k) && !r.settling)) : null;
-    const belowItem = !below ? null : !fyis ? railNow.find((i) => i.key === below && !i.settling && !putDownRef.current.some((x) => x.tid && x.tid === i.tid)) || null : fyis.every(Boolean) ? { key: below, kind: "fyis",
-      lane: "fyi", title: `${fyis.length} fyi`, who: "", when: fyis[0].when, since: fyis[0].since, channel: fyis[0].channel, why: "people told you things; nothing to do",
-      items: fyis, members: fyis.map((r) => r.key) } : null;
+    const belowItem = !below ? null : !fyis ? railNow.find((i) => i.key === below && !i.settling && !putDownRef.current.some((x) => x.tid && x.tid === i.tid)) || null : fyis.every(Boolean) ? { ...fyisOf(fyis), key: below } : null;
     // ...`off`: the table is no longer this press's to draw on - a row the owner drew over it since, or (away) before it came in
     const was = currentRef.current, off = () => away || rowsDrawn.current !== drawn0;
     // ...a row a rail click drew over the move before this one (pull) is this press's own line: filled in place, never drawn twice
@@ -2508,10 +2510,11 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // "we don't need that text ever"). Given, the act landed already; null, only the settle below does it
   // ...ONCE per item while its settle is out: a double-click on an FYI batch's "All read, next" posted two settles of the same batch
   // (the overnight walk, 2026-10-26) - the second click lands before the batch has folded
-  const doneFor = useRef(null);
+  // ...and a double-click's second is not the next batch's own press: that batch is drawn under the pointer at the first
+  const doneFor = useRef(null), doneAt = useRef(-1e9);
   const done = async (pressed) => {
-    if (current && doneFor.current === current) return;
-    doneFor.current = current;
+    if (current && (doneFor.current === current || (currentItem?.kind === "fyis" && performance.now() - doneAt.current < 400))) return;
+    doneFor.current = current; doneAt.current = performance.now();
     try { await settleDone(pressed); } finally { doneFor.current = null; }
   };
   const settleDone = async (pressed) => {
@@ -2667,8 +2670,10 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     // ...AND IT IS THAT ROW'S PRESS (the owner, 2026-12-14: "all buttons instant"): a heading drew only "…" until the server named the row, where
     // the rail the page holds names it - the first row drawn under it - and a row pressed is drawn at once. Only a rail not read yet asks
     setRailOpen(false); browseDown();
-    const first = (pileRef.current?.items || []).find((i) => levelOf(i) === level && !i.settling);
-    if (first) railPress(first.key);
+    // ...and FYI's is the handful Next reads together: its first row alone opened under a heading that said 6 (the owner, 2026-12-31)
+    const under = (pileRef.current?.items || []).filter((i) => levelOf(i) === level && !i.settling), first = under[0], batch = level === "fyi" ? fyisOf(under.slice(0, fyiBatch())) : null;
+    if (batch) pull(batch.key, batch);
+    else if (first) railPress(first.key);
     else surface(null, null, "section", { level });
   };
   // The five pages share a single canvas entry. Keep its identity across tab changes.

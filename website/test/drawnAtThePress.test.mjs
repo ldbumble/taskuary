@@ -35,6 +35,6 @@ test("the run clock's x reads Stopping… at its press", () => {
 
 test("a section heading is its first row's press, drawn at once, when the rail the page holds has one", () => {
   const s = src("AssistantView.jsx"), i = s.indexOf("const walkSection = (level) => {"), body = s.slice(i, s.indexOf("};", i));
-  assert.match(body, /\.find\(\(i\) => levelOf\(i\) === level && !i\.settling\)/);
-  assert.match(body, /if \(first\) railPress\(first\.key\);\s*else surface\(/);
+  assert.match(body, /\.filter\(\(i\) => levelOf\(i\) === level && !i\.settling\), first = under\[0\]/);
+  assert.match(body, /else if \(first\) railPress\(first\.key\);\s*else surface\(/);
 });

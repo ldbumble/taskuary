@@ -392,12 +392,12 @@ export function Foot({ verb, then, where, covers = [], close, onDone, more, prom
   useVerbs("foot", rowed ? [
     // a move that IS the way on - a batch's "All read, next" (`moves`) - is the row's Next itself (the design, phase A: the batch verb in
     // the Next group), so the batch shows one way on, and the Advisor's lit Next is it
-    ...(nav.onNext && !moves ? [{ id: "next", group: "next", label: nextWord(nav).label, disabled: nav.busy, run: () => nav.onNext(), title: nextWord(nav).title, ...(laid ? { laid } : {}) }] : []),
+    ...(nav.onNext && !moves ? [{ id: "next", group: "next", label: nextWord(nav).label, disabled: nav.off, run: () => nav.onNext(), title: nextWord(nav).title, ...(laid ? { laid } : {}) }] : []),
     // a Foot's move acts on the WHOLE item on the table - a batch's "All read, next", a report's, a message's - so it rides the row with
     // the task's verbs (the owner, 2026-10-06: "all read next should be on bottom no as it relates to the whole lot?"); what acts on a
     // PIECE of it (a draft under a task, YourMove's send) stays on the piece. Mark done is never behind More.
-    // ...greyed, as the walk's Next is, while a move is out (one move at a time, 2026-11-03)
-    ...movesOf(verb, moves ? "next" : "decide", "v").map((v) => (moves && nav.busy ? { ...v, disabled: true } : v)),
+    // ...lit through a move that is out, as the walk's Next is: a press then is queued behind it (the owner, 2026-12-31: "never ever let buttons wait")
+    ...movesOf(verb, moves ? "next" : "decide", "v").map((v) => (moves && nav.off ? { ...v, disabled: true } : v)),
     ...(lifted ? [{ ...asVerb(lifted, "decide"), tone: "p" }] : []),
     // ...save Pause this report, which waits behind More for the Advisor to light it - a lit button is always in view (rowOf)
     ...words.map((a, i) => asVerb(a, (i < 3 && !QUIET.has(a.verb)) || a.verb === "close" ? "decide" : "more")),
@@ -407,7 +407,7 @@ export function Foot({ verb, then, where, covers = [], close, onDone, more, prom
       {then && <div className="tq-card-then">{then}</div>}
       <div className="tq-card-actions">
         {!rowed && (verb || (lifted && <Button size="small" variant="contained" disableElevation disabled={lifted.disabled} onClick={lifted.onClick} title={lifted.title} sx={primary}>{lifted.label}</Button>))}
-        {nav.onNext && !rowed && <Button size="small" variant="outlined" disabled={nav.busy} onClick={nav.onNext} sx={quiet}>{nextWord(nav).label}</Button>}
+        {nav.onNext && !rowed && <Button size="small" variant="outlined" disabled={nav.off} onClick={nav.onNext} sx={quiet}>{nextWord(nav).label}</Button>}
         {more}
         {!inline && !rowed && !!words.length && (
           <Button size="small" onClick={() => setOpen((o) => !o)} sx={faint} aria-expanded={open}>
@@ -711,7 +711,7 @@ function useMade(on, card, { kind, label, title, input, source, turn, aside, sha
   const base = useMemo(() => madeTask({ key: card.key, kind, label, title, when: card.when, channel: card.channel || "", input, source: JSON.parse(src), wide }),
     [card.key, kind, label, title, card.when, card.channel, input.head, input.text, src, wide]);   // eslint-disable-line react-hooks/exhaustive-deps
   const start = useCallback((o) => startItem({ key: card.key, title: card.title }, { verb: "regular_agent", text: o.text, files: o.files, line: o.line }), [card.key, card.title]);
-  useVerbs("next", on && nav.onNext ? [{ id: "next", group: "next", label: nextWord(nav).label, disabled: nav.busy, run: () => nav.onNext(), title: nextWord(nav).title }] : null,
+  useVerbs("next", on && nav.onNext ? [{ id: "next", group: "next", label: nextWord(nav).label, disabled: nav.off, run: () => nav.onNext(), title: nextWord(nav).title }] : null,
     on && !!nav.row, nav.ref);
   return { ...base, turn, aside, share, start, said, came: label, navRef: nav.ref || "", moves: [...own.map((v) => ({ ...v, own: true })), ...(nav.also || [])] };
 }

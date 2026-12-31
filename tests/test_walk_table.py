@@ -373,3 +373,28 @@ def test_moving_on_from_a_finished_task_that_is_his_move_again_reads_nothing(wor
     out = railwalk.next(s, key, rows=railwalk._known(s))
     assert key not in out['read'] and not s._one("SELECT 1 x FROM funnel_state WHERE Key=? AND Status='surfaced'", (key,))
     walkworld.reconcile(s); assert any(r.get('tid') == tid for r in walkworld.rows(s))
+
+
+def test_the_fyi_heading_opens_the_handful_next_reads(world):
+    "The heading rang six FYIs on the rail and opened the first alone (2026-12-31)."
+    from taskuary import railwalk
+    s, src = world; w = Walk(s, src); four = [w.key(f'F{n}') for n in range(1, 5)]; out = railwalk.section(s, 'fyi')
+    assert railwalk.members_of(out['item']['key']) == four and set(railwalk.next(s, out['item']['key'])['read']) == set(four)
+
+
+@pytest.mark.parametrize('by', ['name', 'row', 'back'])
+def test_next_off_a_closed_task_reads_the_mail_that_came_on_it(world, by):
+    """A mail came on a task he had closed: its news is a row of its own, and Next off the task read nothing - the row stood there after every
+    press, under a button saying Reopen task (2026-12-31). The mail was in the chat he had just read."""
+    from taskuary import railwalk
+    from taskuary.testing import Factory
+    s, src = world; s.set_setting('fyi_filed_since', '2026-01-01 00:00:00', 'test'); tid = src['C1']['tid']; f = Factory(s); f.actor = 'triage'; at = walkworld._stamp(datetime.now() + timedelta(seconds=2))
+    mid = f.message(task_id=tid, status='filed', subject='Trainly seats: one more', from_name='Erin Blake', from_email='erin@northwind.example', sent_at=at, body='The seats are on.', conversation_id='walkworld:C1')
+    f.route(mid, tid, 'file', 'nothing new to do'); s._exec('UPDATE route SET VerdictJson=? WHERE MessageId=?', ('{"verdict": "fyi"}', mid)); s._exec('UPDATE message SET CreatedAt=? WHERE MessageId=?', (at, mid)); walkworld.reconcile(s)
+    news = f'filed:{mid}'; on = lambda: {r['key'] for r in walkworld.rows(s)}
+    assert news in on()
+    key = railwalk.open(s, news if by == 'row' else f'task:{tid}')['item']['key']
+    if by == 'back': railwalk.open(s, Walk(s, src).key('T1')); key = railwalk.open(s, f'task:{tid}')['item']['key']
+    others = on() - {news}
+    assert railwalk.next(s, key, rows=railwalk._known(s))['read'] == [news]
+    walkworld.reconcile(s); assert on() == others

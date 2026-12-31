@@ -490,6 +490,11 @@ def _effect(store, st, rows, frm, actor, dock):
     # it, it read as `none` - the desk's Next left it unread and the page gave it back
     kind = st.get('kind') if held else kind_of({'kind': 'fyis'} if batch else find(rows, frm))
     read = read_rows(store, rows, keys, batch, actor) if kind == 'reads' else []
+    # ...A CLOSED TASK'S NEW MAIL IS ANOTHER ROW (processing_unread.filed_news), and it was in the chat he just read: leaving the task by Next
+    # reads it too. Next read nothing there, so the task he had walked past stood on the rail again, press after press (the owner, 2026-12-31)
+    if kind == 'none' and (news := [r for r in rows if r.get('filed') and r.get('kept_on')]):
+        tid = (_lookup(store, frm) or {}).get('tid')
+        if mine := [r['key'] for r in news if tid and int(r['kept_on']) == int(tid)]: read = read_rows(store, rows, mine, False, actor)
     try: concierge._stamp_next(store, dock, st.get('on') if held else frm)
     except Exception as e: logger.debug(f'railwalk: no badge for {frm} - {e}')
     return read
@@ -634,12 +639,13 @@ def top(store) -> dict | None:
 
 
 def section(store, level: str, actor: str = 'owner', press: str = None) -> dict:
-    """A section heading clicked: its first row, and Next walks on down the rail past the section's end (Q6: no "Reports done." stop)."""
+    """A section heading clicked: its first row - FYI's handful, as Next reads them - and Next walks on down the rail past the section's end (Q6: no "Reports done." stop)."""
     if view(store) != 'all': reset(store)
     rows = _rows(store)
     first = _first((r for r in (line(rows) if level not in AWAY else rows) if lanes.level_of(r) == level and not r.get('settling')), None)
     if not first: return {'item': None, 'say': '', 'options': [], 'chips': [], 'walk': _walk(store, state(store), rows)}
-    return open(store, first['key'], actor, press)
+    under = [r for r in rows if lanes.level_of(r) == level and not r.get('settling')]
+    return open(store, as_item(store, _batch(store, under, 0, True))['key'], actor, press)
 
 
 HOW = {'done': 'task.complete', 'note': 'task.complete', 'remind': 'task.defer', 'not_task': 'task.not_a_task', 'not_ours': 'message.file',

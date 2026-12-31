@@ -1,6 +1,6 @@
 The Assistant walks you through what is waiting: one item at a time, with a few buttons under it.
 There are fourteen buttons in all. In the app you press them; on your phone you ask in your own words
-([Your phone](phone.md)). To have something done from the app, press **New** and write it, or type in the task's own chat.
+([Your phone](phone)). To have something done from the app, press **New** and write it, or type in the task's own chat.
 
 ## One screen: the sidebar and the canvas
 

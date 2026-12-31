@@ -2637,6 +2637,40 @@ def test_every_connected_card_reaches_the_agent_its_reads_run_and_its_writes_wai
     assert not missing, '\n'.join(f'{k}: {v}' for k, v in sorted(missing.items()))
 
 
+def test_an_agent_reads_ahrefs_with_the_key_saved_on_the_connector():
+    from taskuary import apireads, channels, docsync
+    from tests.test_apireads import DOC, resp
+
+    s = MemoryStore()
+    tid = s.create_task({'Title': 'Check domain rating in Ahrefs', 'Kind': 'general',
+                         'Status': 'open', 'OriginBase': 'owner'}, 'owner')
+    cid = s.connectors_by_type('ahrefs')[0]['ConnectorId']
+    s.save_connector({'ConnectorId': cid, 'Active': 1, 'Secret': 'example-key'}, 'test')
+    params = {'target': 'taskuary.com', 'date': '2026-12-30'}
+    answer = {'domain_rating': {'domain_rating': 42, 'ahrefs_rank': 81000}}
+    unauthorized = mock.Mock(status_code=401, text='Invalid token')
+    unauthorized.json.return_value = {'error': 'Invalid token'}
+    projects = resp(DOC['ahrefs'])
+    with mock.patch.object(server, 'store', s), mock.patch.object(
+            apireads.requests, 'get', side_effect=[projects, resp(answer), unauthorized, projects]) as get:
+        assert channels.test_connector(s, cid)['ok']
+        assert 'ahrefs_read' in docsync.agent_systems(s, tid=tid)
+        arguments = {'type': 'ahrefs_read', 'connector_id': cid,
+                     'path': '/site-explorer/domain-rating', 'params': params}
+        said, err = tool(tid, 'run_system', **arguments)
+        failed, failed_err = tool(tid, 'run_system', **arguments)
+
+    assert not err and '42' in said
+    assert failed_err and failed.startswith(agenttools.NOT_DONE)
+    assert 'example-key' not in said + failed
+    assert get.call_args_list[0].args == ('https://api.ahrefs.com/v3/management/projects',)
+    for read in get.call_args_list[1:3]:
+        assert read.args == ('https://api.ahrefs.com/v3/site-explorer/domain-rating',)
+        assert read.kwargs['params'] == params
+        assert read.kwargs['headers']['Authorization'] == 'Bearer example-key'
+        assert read.kwargs['allow_redirects'] is False
+
+
 def test_a_card_switched_off_for_agents_stays_off_and_every_other_becomes_a_tool(tmp_path):
     """His off is a save that took `tool` away from a card that had it (the audit's create/edit rows, or the type's default before): that card
     stays off; one never saved, or saved for another switch while agent access was off by default, gains it - once."""

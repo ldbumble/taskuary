@@ -2222,7 +2222,7 @@ export const CardGrid = ({ children }) => (
 // The catalog's sections, named once: the rail reads them before `groups` is built (groups
 // needs the loaded connectors), and they must stay in step.
 const GROUP_TITLES = ["AI — agents & models", "AI — voice", "Email", "Messaging", "Social", "Agent tools", "Sign-ins", "Developer", "Project management",
-  "Databases", "Cloud & infrastructure", "Corporate systems", "Markets & finance", "Wallets & onchain", "Observability", "Agentic web", "Files & sheets", "Everything else"];
+  "Databases", "Cloud & infrastructure", "Corporate systems", "Markets & finance", "Wallets & onchain", "Observability", "Agentic web", "SEO", "Files & sheets", "Everything else"];
 // planned types read as raw identifiers on a card ("sharepoint_list"), which looks unfinished
 // in a way the feature is not. Named here; anything unnamed falls back to a de-underscored key.
 const PLANNED_TITLES = { google_sheets: "Google Sheets", sharepoint_list: "SharePoint list",
@@ -2695,6 +2695,7 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
     // the web as a source: one REST call and a key each. What is deliberately NOT here is
     // anything that drives a browser - logging in, clicking - which needs CDP, not an API.
     { title: "Agentic web", cards: [...dataCards(["exa", "tavily", "brave_search", "serpapi", "serper", "reader", "firecrawl", "scrapingbee", "apify"]), ...catalogCards("Agentic web")] },
+    { title: "SEO", cards: catalogCards("SEO") },
     { title: "Files & sheets", cards: [...dataCards(["knowledge", "handbook", "sharepoint", "google_sheets", "smb_file", "sftp", "obsidian"]),
       ...catalogCards("Files & sheets")] },
     { title: "Everything else", cards: [...channelCards(["calendly", "shopify", "woocommerce", "bigcommerce", "shipstation", "square", "paypal", "twilio"]), ...catalogCards("Everything else"), ...plannedCards(KNOWN_PLANNED, true)] },

@@ -5,6 +5,18 @@ import worker, { StatsStore } from "../../worker.mjs";
 // The stats are public to read, like they are to write (2026-10-13): no login, no cookie, no secret.
 const assets = { fetch: async (request) => new Response(`asset:${new URL(request.url).pathname}`) };
 
+test("the public site's HTTP pages redirect to the same HTTPS URL", async () => {
+  const env = { ASSETS: assets };
+  for (const path of ["/", "/docs/faq?source=search", "/sitemap.xml", "/demo/", "/tour/", "/promotion"]) {
+    const redirect = await worker.fetch(new Request("http://taskuary.com" + path), env);
+    assert.equal(redirect.status, 308);
+    assert.equal(redirect.headers.get("location"), "https://taskuary.com" + path);
+  }
+  for (const url of ["https://taskuary.com/docs/faq", "http://localhost:8787/docs/faq"]) {
+    assert.equal(await (await worker.fetch(new Request(url), env)).text(), "asset:/docs/faq");
+  }
+});
+
 test("email image paths generate a GIF or PNG and share a cache entry across recipients", async (t) => {
   const previous = globalThis.caches;
   t.after(() => { if (previous) globalThis.caches = previous; else delete globalThis.caches; });

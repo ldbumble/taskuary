@@ -5,7 +5,7 @@
   "assets": {
     "directory": "./site",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*", "/email/*"],
+    "run_worker_first": ["/", "/api/*", "/email", "/email/*", "/docs", "/docs/*", "/demo", "/demo/", "/demo/index.html", "/tour", "/tour/", "/tour/index.html", "/promotion*", "/sitemap.xml"],
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page"
   },

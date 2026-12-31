@@ -304,6 +304,8 @@ tally_mcp: Lets agents build forms and read their answers
 ups: Shows where a UPS package is
 fedex: Shows where a FedEx package is
 usps: Shows where a USPS package is
+ahrefs: Shows how your site ranks and who links to it
+ahrefs_mcp: Lets agents look up your site's ranking and links
 google_analytics: Shows who visits your site and what they read
 openseo: Finds search words and checks where your site ranks
 search_console: Shows how people find your site on Google

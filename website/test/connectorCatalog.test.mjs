@@ -9,7 +9,7 @@ import { AI_SHELF } from "../src/aiShelf.js";
 const CATEGORIES = [
   "AI — agents & models", "AI — voice", "Email", "Messaging", "Developer",
   "Project management", "Databases", "Cloud & infrastructure", "Corporate systems",
-  "Markets & finance", "Observability", "Agentic web", "Files & sheets", "Everything else",
+  "Markets & finance", "Observability", "Agentic web", "SEO", "Files & sheets", "Everything else",
   // Social arrived last because it had NO roadmap at all until Bluesky and Mastodon were built
   // (2026-09-22) - a category holding two working cards and nothing else reads as a finished
   // subject. The order is the catalogue's own, by where each group's first planned card sits.
@@ -31,6 +31,18 @@ test("Everything else is a useful catalog rather than an empty bucket", () => {
   assert.ok(all.some((c) => c.type === "shopify" && !c.planned));
   // ...and docusign until it was (2026-11-08): it signs in by OAuth now (oauth.py)
   assert.ok(all.some((c) => c.type === "docusign" && !c.planned));
+});
+
+test("Ahrefs is one SEO card with API and MCP setup", async () => {
+  const { waysOf, oneCardPerSystem } = await import("../src/connectorCatalog.js");
+  const { READ_META } = await import("../src/apiReads.js");
+  const api = { ConnectorId: 901, Type: "ahrefs" };
+  const mcp = { ConnectorId: 902, Type: "ahrefs_mcp" };
+  assert.equal(CATALOGUE.find(row => row.type === api.Type).group, "SEO");
+  assert.equal(READ_META.ahrefs.secretLabel, "Ahrefs API v3 key (write-only)");
+  assert.deepEqual(waysOf(api, { ahrefs: api, ahrefs_mcp: mcp }), { API: api, MCP: mcp });
+  const [group] = oneCardPerSystem([{ cards: [{ channel: api.Type }, { channel: mcp.Type }] }]);
+  assert.equal(group.cards.length, 1);
 });
 
 test("catalog identifiers are unique and every card has searchable copy", () => {

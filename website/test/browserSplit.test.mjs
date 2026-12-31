@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  DEFAULT_RATIO, linkOpener,
+  DEFAULT_RATIO, linkOpener, openingLeft,
   clampRatio,
   fitFrame,
   keyMessage, isPaste, pasteMessages,
@@ -250,6 +250,15 @@ test("a link pressed again while it is opening joins that opening; pressed after
   open(7, "https://vendor.example/a"); await Promise.resolve(); await Promise.resolve();
   assert.equal(asked.length, 3);
   ends[2]({ data: {} });
+});
+
+test("a pressed link's pane stands from the press until its page is there, and goes when no page came", () => {
+  const o = { url: "https://vendor.example/a" }, done = { ...o, done: true };
+  assert.equal(openingLeft(o, { open: false }, true), o, "still opening");
+  assert.equal(openingLeft(done, { open: false }, false), done, "a read asked before the press ended says nothing");
+  assert.equal(openingLeft(done, { open: true, url: o.url }, true), null, "the page took its place");
+  assert.equal(openingLeft(done, { open: false }, true), null, "no page came: no empty pane is left");
+  assert.equal(openingLeft(null, { open: false }, true), null);
 });
 
 test("the tab shown follows its page: a move on it renames it, never the tabs behind", () => {

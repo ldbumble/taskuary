@@ -7,7 +7,7 @@
       "slug": "index",
       "file": "start-here.md",
       "title": "Start here",
-      "desc": "What Taskuary is, how to install it, and what the first hour looks like."
+      "desc": "Install Taskuary on Windows, macOS or Linux, choose an AI provider and connect the accounts you want it to read. Start with a walkthrough of your first hour."
     },
     {
       "slug": "tour",
@@ -25,13 +25,13 @@
       "slug": "connections",
       "file": "connections.md",
       "title": "Connections",
-      "desc": "The accounts Taskuary may read, and the role that says what it may do with each."
+      "desc": "Connect Taskuary to email, chat, calendars and other tools. Choose the accounts it can read and set permissions for triage, reports and agent tools."
     },
     {
       "slug": "tasks-and-agents",
       "file": "tasks-and-agents.md",
       "title": "Tasks and agents",
-      "desc": "A task, the agent work on it and the reply to the sender are three separate lives."
+      "desc": "See how Taskuary keeps each task, the agent's work and the reply to the sender in one place. Learn when agents start and what waits for your review."
     },
     {
       "slug": "security",
@@ -55,7 +55,7 @@
       "slug": "reports",
       "file": "reports.md",
       "title": "Reports and the Advisor",
-      "desc": "Reading the systems you work in on a schedule, and the report whose job is to judge."
+      "desc": "Build reports and scheduled routines from the systems you already use. See how the Advisor combines evidence and flags what may need your attention."
     },
     {
       "slug": "advisor",
@@ -67,32 +67,32 @@
       "slug": "phone",
       "file": "phone.md",
       "title": "On your phone",
-      "desc": "The same assistant over WhatsApp or Telegram, and what it may do there."
+      "desc": "Talk to your Taskuary Assistant through WhatsApp or Telegram while the desktop app is running. See what you can ask and which actions need approval."
     },
     {
       "slug": "settings",
       "file": "settings.md",
       "title": "Settings reference",
-      "desc": "Every setting, generated from the same file the app and the assistant read.",
+      "desc": "Find Taskuary's settings for AI providers, permissions, notifications, triage and agent behavior. The reference is generated from the app's settings.",
       "generated": "settings"
     },
     {
       "slug": "faq",
       "file": "faq.md",
       "title": "FAQ",
-      "desc": "Does it run locally, what can it reach, what does the AI cost, BAAs, and teaching it your software."
+      "desc": "Find answers about running Taskuary locally, agent approvals, AI costs, phone access, sensitive data and which tools the Assistant can reach."
     },
     {
       "slug": "troubleshooting",
       "file": "troubleshooting.md",
       "title": "When something is wrong",
-      "desc": "What to check, in the order worth checking it."
+      "desc": "Troubleshoot Taskuary when messages stop arriving, an agent fails to start or a connection needs attention. Find out where to check and what to try next."
     },
     {
       "slug": "whats-new",
       "file": "whats-new.md",
       "title": "What's new",
-      "desc": "What each release changed, newest first."
+      "desc": "Read the Taskuary changelog for new features, fixes and improvements to the Assistant, agent tools, settings and connected services."
     }
   ]
 }

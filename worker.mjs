@@ -66,6 +66,10 @@ async function mascot(request, url, path, ctx) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (url.protocol === "http:" && url.hostname === "taskuary.com") {
+      url.protocol = "https:";
+      return Response.redirect(url, 308);
+    }
     if (url.pathname.startsWith("/email/")) {
       const asset = url.pathname.slice("/email/".length);
       if (parseMascot(asset)) return mascot(request, url, asset, ctx);

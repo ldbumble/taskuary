@@ -23,7 +23,7 @@ import { createPool, paneCap } from "./terminalPool.js";
 import api from "./api.js";
 import BrowserPane, { LastView } from "./BrowserPane.jsx";
 import { paneLayout, paneShare, ratioFromPointer, rememberRatio, savedRatio, shortUrl, showsBrowser, isBlankPage,
-  viewOnScreen, CHIP_BELOW, PAGE_SHOW, paneRead, chatShare, paneFolds } from "./browserSplit.js";
+  viewOnScreen, CHIP_BELOW, PAGE_SHOW, LINK_OPENING, openingLeft, paneRead, chatShare, paneFolds } from "./browserSplit.js";
 
 // Programming fonts first: agent TUIs draw boxes and progress bars out of block glyphs,
 // which only line up in a font with real box-drawing coverage.
@@ -741,6 +741,7 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
   const [seen, setSeen] = useState(false);
   const [ratio, setRatio] = useState(savedRatio);
   const [peek, setPeek] = useState(false);
+  const [opening, setOpening] = useState(null);           // his chat link on its way: {url, done}, its pane drawn at the press (linkOpening)
   const lastPage = useRef("");                            // where the browser last was, for the line that says it closed
   const slow = useRef(false), kick = useRef(null);
   // ...each step handed to him counts (`handed`), and the read that answered which one (`readFor`): the page is his once a read made after the
@@ -765,7 +766,7 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
       try {
         const r = await api.get(`/api/terminals/${sid}/browser`);
         if (stop) return;
-        setBrowser({ ...(r.data || { open: false }), sid }); setReadFor(ep);
+        setBrowser({ ...(r.data || { open: false }), sid }); setReadFor(ep); setOpening((o) => openingLeft(o, r.data, ep === handed.current));
         if (r.data?.open && !isBlankPage(r.data.url)) setSeen(true);      // a page it opened - an empty tab was never one (isBlankPage)
         if (r.data?.open && r.data?.url && !/^about:/.test(r.data.url)) lastPage.current = r.data.url;
       } catch { /* server away for a moment: keep showing what we had */ }
@@ -812,12 +813,12 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
   const currentTurn = runs?.at(-1)?.turn ?? runs?.at(-1)?.line;
   const [shownAt, setShownAt] = useState(null);
   const turnFold = !!runs && paneFolds({ runs, shownAt, kept: browser.kept || "", hidAt, waits: (need || yourTurn || held.length > 0) && browser.shown !== false });
-  const hidden = hide ?? (!!browser.open && ((browser.shown === false && !(runs && browser.kept === "hidden")) || turnFold));
+  const hidden = opening ? false : hide ?? (!!browser.open && ((browser.shown === false && !(runs && browser.kept === "hidden")) || turnFold));
   // ...his Hide over (a later turn browsed): the server's fact said so too, once - what the agent is told of his screen is what it shows
   const over = !!runs && !!browser.open && browser.kept === "hidden" && !paneFolds({ runs, kept: "hidden", hidAt });
   useEffect(() => { if (over && sid) api.post(`/api/terminals/${sid}/browser/hide`, { hidden: null }).catch(() => {}).finally(() => kick.current?.()); }, [over, sid]);
   useEffect(() => { if (hide != null && browser.open && (browser.shown === false) === hide) setHide(null); }, [hide, browser.open, browser.shown]);
-  const layout = paneLayout(width, showingBrowser, hidden);
+  const layout = paneLayout(width, showingBrowser || !!opening, hidden);
   const share = paneShare(ratio), edge = quiet && layout === "folded", chatPart = chatShare(layout, share);
   const onScreen = showingBrowser && viewOnScreen(layout);
   // ...AND WHETHER HIS STEP'S PAGE IS ON HIS SCREEN, once read for that step (null until then): its card says so, never "open beside this card"
@@ -826,9 +827,13 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
   React.useLayoutEffect(() => { onPage?.(pageAt); }, [pageAt]);  // eslint-disable-line react-hooks/exhaustive-deps
   // ...and the card's Open the page (PAGE_SHOW): the view unfolded - a phone's chip opened - and read afresh, the page it brought back drawn at once
   useEffect(() => {
-    const show = () => { setShownAt(currentTurn); setHide(null); if ((slot.current?.clientWidth || 0) < CHIP_BELOW) setPeek(true); handed.current += 1; kick.current?.(); };
+    const show = () => { setOpening((o) => o && { ...o, done: true }); setShownAt(currentTurn); setHide(null); if ((slot.current?.clientWidth || 0) < CHIP_BELOW) setPeek(true); handed.current += 1; kick.current?.(); };
     window.addEventListener(PAGE_SHOW, show); return () => window.removeEventListener(PAGE_SHOW, show);
   }, [sid, currentTurn]);
+  useEffect(() => {
+    const on = ({ detail: d }) => { if (Number(taskId) === d.tid) setOpening(d.url ? { url: d.url } : null); };
+    window.addEventListener(LINK_OPENING, on); return () => window.removeEventListener(LINK_OPENING, on);
+  }, [taskId]);
   const fold = (f) => { setHide(f); if (!f) setShownAt(currentTurn); if (f) keepHid(taskId || sid, runs?.at(-1)?.line ?? null); api.post(`/api/terminals/${sid}/browser/hide`, { hidden: f }).catch(() => setHide(null)).finally(() => kick.current?.()); };
   // the handle: the pointer's place across the slot IS the split, remembered on release
   const startDrag = (e) => {
@@ -867,7 +872,7 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
      looked the same (2026-10-25). Words only - it comes back by itself when the agent opens a page again. */
   // ...but A CHAT'S PAGE THAT GOES SAYS NOTHING (the owner, 2026-12-01): a line saying nothing waited on him in the browser was a banner over the chat,
   // on a card - when nothing waits, nothing is drawn; when the browser needs him, that is a card in the chat
-  const closedLine = !!sid && !quiet && seen && !browser.open && (
+  const closedLine = !!sid && !quiet && seen && !browser.open && !opening && (
     <Typography data-tq-browser-closed="" sx={{ flex: "0 0 auto", fontSize: 12, color: "#a8a196", m: "5px 0 0 10px" }}>
       {/* ...in his words, never a terminal's (the roads audit, 2026-11-19: a mono "put away" banner read as a log line) */}
       {`The browser closed${lastPage.current ? ` (last on ${shortUrl(lastPage.current, 36)})` : ""}. It reopens when the agent next needs it.`}
@@ -892,7 +897,7 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
         "& > .tq-term-slot": { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" },
         "& > .tq-term-slot > *": { flex: 1, minHeight: 0 } }}>
         {chip}{closedLine}
-        {!showingBrowser && stack && !quiet && taskId && sid && <LastView taskId={taskId} sid={sid} narrow={width > 0 && width < CHIP_BELOW} />}
+        {!showingBrowser && !opening && stack && !quiet && taskId && sid && <LastView taskId={taskId} sid={sid} narrow={width > 0 && width < CHIP_BELOW} />}
         <Box className="tq-term-slot">{children || <TermOnly sid={sid} height="100%" onExit={onExit} autoFocus={autoFocus} />}</Box>
       </Box>
       {layout === "split" && (
@@ -902,9 +907,12 @@ export const SessionPane = ({ sid, height = "70vh", onExit, children, autoFocus 
             <Box sx={{ width: 2, height: 36, borderRadius: 99, bgcolor: BORDER, transition: "background .15s" }} />
           </Box>
           <Box sx={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column", "& > *": { flex: 1, minHeight: 0 } }}>
-            <BrowserPane sid={sid} taskId={taskId} url={browser.url} open={browser.open} filling={!!browser.filling}
+            {!showingBrowser ? <Box data-tq-browser-opening="" role="status" sx={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "center", px: 3, bgcolor: "var(--tq-panel, #fbfaf7)", border: `1px solid ${BORDER}`, borderRadius: 1 }}>
+              <Typography sx={{ fontSize: 13, color: "#8a8378" }}>{`Opening ${shortUrl(opening?.url, 48)}…`}</Typography>
+              <Box component="button" type="button" aria-label="Close" onClick={() => setOpening(null)} sx={{ position: "absolute", top: 6, right: 10, p: 0.5, border: 0, bgcolor: "transparent", color: "#8a8378", cursor: "pointer", fontSize: 16 }}>×</Box>
+            </Box> : <BrowserPane sid={sid} taskId={taskId} url={browser.url} open={browser.open} filling={!!browser.filling}
               yourTurn={yourTurn} onFold={() => fold(true)} clearRight={canFull} waiting={held} turn={turn} onDecided={onDecided}
-              />
+              />}
           </Box>
         </Box>
       )}

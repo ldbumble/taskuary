@@ -2,6 +2,9 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://taskuary.com/</loc></url>
   <url><loc>https://taskuary.com/email/</loc></url>
+  <url><loc>https://taskuary.com/demo/</loc></url>
+  <url><loc>https://taskuary.com/tour/</loc></url>
+  <url><loc>https://taskuary.com/promotion</loc></url>
   <url><loc>https://taskuary.com/docs/</loc></url>
   <url><loc>https://taskuary.com/docs/tour</loc></url>
   <url><loc>https://taskuary.com/docs/how-it-works</loc></url>

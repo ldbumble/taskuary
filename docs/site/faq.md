@@ -45,7 +45,7 @@ services and hosted models can also process data.
 <details>
 <summary>Sources and product documentation · Checked December 15, 2026</summary>
 
-- **Taskuary** [Setup](index#choosing-the-ai-setup) · [Triage](how-it-works#what-triage-actually-decides) · [Agent starts](tasks-and-agents) · [Connections](connections) · [Routines](reports) · [Phone](phone)
+- **Taskuary** [Setup](./#choosing-the-ai-setup) · [Triage](how-it-works#what-triage-actually-decides) · [Agent starts](tasks-and-agents) · [Connections](connections) · [Routines](reports) · [Phone](phone)
 - **Hermes Agent** [Inbox triage](https://hermesagent.com/docs/user-guide/skills/bundled/email/email-email-inbox-triage) · [Project](https://github.com/NousResearch/hermes-agent) · [Messaging](https://hermesagent.com/docs/user-guide/messaging) · [Models](https://hermesagent.com/docs/integrations/providers) · [Approvals](https://hermesagent.com/docs/user-guide/security) · [Browser](https://hermesagent.com/docs/user-guide/features/browser) · [Schedules](https://hermesagent.com/docs/user-guide/features/cron) · [Memory](https://hermesagent.com/docs/user-guide/features/memory) · [Cloud](https://hermesagent.com/cloud) · [Local models](https://hermesagent.com/docs/user-guide/local-models)
 - **OpenClaw** [Inbox workflow](https://docs.openclaw.ai/tools/lobster) · [Project](https://github.com/openclaw/openclaw) · [Channels](https://docs.openclaw.ai/channels) · [Models](https://docs.openclaw.ai/concepts/model-providers) · [Approvals](https://docs.openclaw.ai/tools/exec-approvals) · [Browser](https://docs.openclaw.ai/tools/browser) · [Schedules](https://docs.openclaw.ai/automation/cron-jobs) · [Gmail](https://docs.openclaw.ai/cli/webhooks) · [iOS](https://docs.openclaw.ai/platforms/ios) · [Android](https://docs.openclaw.ai/platforms/android) · [Storage](https://docs.openclaw.ai/help/faq/where-things-live-on-disk)
 - **Grok Bot** [Triggers](https://docs.grok.com/grok-bot/routine-triggers) · [Overview](https://docs.grok.com/grok-bot/overview) · [Plans](https://docs.grok.com/grok-bot/get-started) · [Approvals](https://docs.grok.com/grok-bot/approvals-security-and-privacy) · [Connectors](https://docs.grok.com/grok-bot/apps) · [Mobile](https://docs.grok.com/grok-bot/mobile)
@@ -80,7 +80,7 @@ only. There is no Taskuary account and no Taskuary server: nothing you connect p
 On Windows, [download Taskuary for Windows](https://github.com/ldbumble/taskuary/releases/latest/download/TaskuarySetup.exe) - the installer - and run it.
 Anywhere with Python 3.10+, it is `pip install taskuary`. Docker works too. From there, **Set up
 Taskuary** walks four steps: who you are, one AI, one work source, and a first read. See
-[Start here](index#install-on-windows).
+[Start here](./#install-on-windows).
 
 To look before connecting anything, `taskuary --demo` runs the real interface over invented work
 and cannot reach a real system.
@@ -132,7 +132,7 @@ that costs, and you bring your own, in whichever of these you already pay for:
 | None of these | Ollama or another local model server, at no cost per message |
 
 Triage reads many messages and wants a small cheap model; coding wants a strong one. They can be
-different. See [Choosing the AI setup](index#choosing-the-ai-setup).
+different. See [Choosing the AI setup](./#choosing-the-ai-setup).
 
 ## How can I tell whether I hit an AI usage limit?
 
@@ -140,7 +140,7 @@ If Taskuary opens, go to **Connections**, open the AI connection you use, and pr
 If the result points to a limit, check usage or billing with that provider. For **Sign in with
 ChatGPT**, check the weekly allowance for Taskuary in ChatGPT settings. If Taskuary itself
 won't open, collect `taskuary.log` from the `~/.taskuary/` folder after a launch attempt.
-See [Choosing the AI setup](index#choosing-the-ai-setup).
+See [Choosing the AI setup](./#choosing-the-ai-setup).
 
 ## Will you sign a BAA? Can it handle patient data?
 
@@ -158,7 +158,7 @@ Before a prompt reaches a hosted model, Taskuary replaces recognisable credentia
 placeholders. PHI may still be present. Ask your compliance team to review the full workflow
 before connecting patient data, including the device, model, connected services, access controls,
 and any required BAAs. Choosing a local model or signing a BAA with a model provider addresses
-only part of that review. See [What leaves your machine](index#what-leaves-your-machine) and
+only part of that review. See [What leaves your machine](./#what-leaves-your-machine) and
 [HHS guidance on HIPAA and cloud computing](https://www.hhs.gov/hipaa/for-professionals/special-topics/health-information-technology/cloud-computing/index.html).
 
 ## Can it be trained on our software?

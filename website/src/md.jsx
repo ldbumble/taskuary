@@ -7,7 +7,7 @@ import remarkGfm from "remark-gfm";
 import { findAndReplace } from "mdast-util-find-and-replace";
 import { Box } from "@mui/material";
 import api from "./api.js";
-import { linkOpened, linkOpener } from "./browserSplit.js";
+import { linkOpened, linkOpener, linkOpening } from "./browserSplit.js";
 import { BORDER, DIM, INK, PANEL, mono } from "./theme.jsx";
 
 import { BARE_REF, cellLines, looksMd, refParts } from "./mdText.js";
@@ -37,8 +37,8 @@ const Outside = React.createContext(false);
 const TaskBrowser = React.createContext(null);
 export const isWebLink = (h) => /^https?:\/\//i.test(String(h || "").trim());
 const openLink = linkOpener((tid, url) => api.post(`/api/tasks/${tid}/browser/open`, { url }, { timeout: 0 }));
-const opener = (tid) => (url) => openLink(tid, url)
-  .then(() => linkOpened(), (e) => { throw new Error(e?.response?.data?.detail || "the page did not open in the task's browser"); });
+const opener = (tid) => (url) => (linkOpening(tid, url), openLink(tid, url))
+  .then(() => linkOpened(), (e) => { linkOpening(tid, null); throw new Error(e?.response?.data?.detail || "the page did not open in the task's browser"); });
 export function TaskLinks({ tid, children }) {
   const open = React.useMemo(() => (taskNum(tid) ? opener(taskNum(tid)) : null), [tid]);   // no task, no task browser: the link opens as the web does
   return <TaskBrowser.Provider value={open}>{children}</TaskBrowser.Provider>;

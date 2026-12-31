@@ -4415,6 +4415,35 @@
       ]
     },
     {
+      "type": "ahrefs",
+      "title": "Ahrefs",
+      "group": "SEO",
+      "planned": false,
+      "desc": "Projects, domain ratings, organic keywords, backlinks and site-audit data through your Ahrefs API key.",
+      "match": [
+        "ahrefs",
+        "ahref",
+        "ahrefs seo",
+        "ahrefs.com"
+      ]
+    },
+    {
+      "type": "ahrefs_mcp",
+      "system": "ahrefs",
+      "title": "Ahrefs",
+      "group": "SEO",
+      "planned": false,
+      "desc": "The official Ahrefs MCP server for direct connections from a supported terminal.",
+      "match": [
+        "ahrefs mcp"
+      ],
+      "mcp": {
+        "terminal_only": true,
+        "url": "https://api.ahrefs.com/mcp/mcp",
+        "docs": "https://docs.ahrefs.com/en/mcp/docs/introduction"
+      }
+    },
+    {
       "type": "openseo",
       "title": "OpenSEO",
       "group": "Everything else",

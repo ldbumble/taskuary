@@ -440,11 +440,24 @@ def heard_back(store) -> str:
         mine = [(tid, op) for tid, op in found if not metachat._params(store.get_operation(op['OpId'])).get('back')]
         for _, op in mine: store.update_operation(op['OpId'], {'ParamsJson': json.dumps({**metachat._params(store.get_operation(op['OpId'])), 'back': True})})
     said = lambda tid: f' Its last words: "{_short(s, 600)}"' if (s := ' '.join(str(_agent_said(store, tid) or '').split())) else ''
-    return ''.join(f'BACK JUST NOW: the agent of {task_ref(tid)} "{(store.get_task(tid) or {}).get("Title") or ""}", which they set going here, has stopped.{said(tid)}\n' for tid in dict.fromkeys(t for t, _ in mine))
+    named = lambda tid: f'the agent of {task_ref(tid)} "{(store.get_task(tid) or {}).get("Title") or ""}", which they set going here,'
+    return ''.join([f'BACK JUST NOW: {named(tid)} has stopped.{said(tid)}\n' for tid in dict.fromkeys(t for t, _ in mine)]
+                   + [f'READY JUST NOW: {named(tid)} has put up what now waits for their press.\n' for tid in dict.fromkeys(t for t, *_ in _ready(store, take=True)) if tid not in {t for t, _ in mine}])
+def _ready(store, tid: int = None, take: bool = False) -> list:
+    """The cards that wait on tasks whose agent he set going here and has not been told of: [(task, line, cards)]. An agent HOLDS at its card and never stops there, so what only
+    listened for a stop said "I'll bring it up when it's ready" and was silent: a handbook, an apology and its correction all stood ready (the eleventh new user, 2026-12-31).
+    `take`: told now, once."""
+    from . import card
+    with store.lock:
+        ops = store._rows("SELECT * FROM operation WHERE TargetKind=? AND Status='done' AND json_extract(ParamsJson,'$.back') IS NULL", (metachat.of_seat(metachat.LINE),))
+        out = [(t, op, new) for op in ops if (t := int(metachat._params(op).get('made') or op['TargetId'] or 0)) and (tid is None or t == int(tid))
+               and (new := [c['id'] for c in card.waiting(store, t) if c['state'] == 'pending' and c['id'] not in (metachat._params(op).get('cards') or [])])]
+        for _, op, new in out if take else (): store.update_operation(op['OpId'], {'ParamsJson': json.dumps({**(p := metachat._params(store.get_operation(op['OpId']))), 'cards': [*(p.get('cards') or []), *new]})})
+    return out
 def returned(store, tid: int, llm=None) -> bool:
-    """An agent he set going from this conversation has stopped: the coordinator has a turn and says what it makes of it. Never over a card or a list that waits on him - its next
+    """An agent he set going from this conversation has stopped, or holds at a card of its own: the coordinator has a turn and says what it makes of it. Never over a card or a list that waits on him - its next
     turn, whichever comes, has it then (heard_back)."""
-    if not _untold(store, tid): return False
+    if not (_untold(store, tid) or _ready(store, tid)): return False
     f = _row(store, on) if (on := standing(store)) else {}
     if 'd' in f or 'sweep' in f: return False
     if not (back := heard_back(store)): return False

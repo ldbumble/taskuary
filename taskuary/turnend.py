@@ -49,13 +49,23 @@ def _checked(store, tid: int, said: str, failed: bool = False) -> None:
 
 def _tells(store, tid: int) -> None:
     "The conversation his words to this agent came from hears that it stopped (metawalk.returned) - off this thread, once its turn is off the books."
-    if not store._one("SELECT 1 x FROM operation WHERE TargetKind='metachat.line' AND (TargetId=? OR json_extract(ParamsJson,'$.made')=?) LIMIT 1", (int(tid), int(tid))): return
+    if not _from_him(store, tid): return
     from . import general, metawalk, workflows
     def go():
         for _ in range(40):
             if not general.working(store, tid): return metawalk.returned(store, tid)
             time.sleep(.25)
     workflows._spawn(go)
+def holds(store, tid: int) -> None:
+    "...and that it holds at a card of its own: one pressed for him in the next moment (Runs without asking) was never his to hear of."
+    if not _from_him(store, tid): return
+    from . import metawalk, workflows
+    def go():
+        time.sleep(HOLDS); metawalk._ready(store, tid) and metawalk.returned(store, tid)
+    workflows._spawn(go)
+HOLDS = 2
+def _from_him(store, tid: int) -> bool:
+    return bool(store._one("SELECT 1 x FROM operation WHERE TargetKind='metachat.line' AND (TargetId=? OR json_extract(ParamsJson,'$.made')=?) LIMIT 1", (int(tid), int(tid))))
 
 
 def _routine(store, tid: int, said: str, failed: bool = None) -> None:

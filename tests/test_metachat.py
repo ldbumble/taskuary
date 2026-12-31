@@ -807,6 +807,22 @@ def test_an_agent_he_set_going_here_is_spoken_of_when_it_is_back_and_once(w, mon
     other = task(s, 'Nothing of his here'); assert not metawalk.returned(s, other, ai)
 
 
+def test_a_card_an_agent_he_set_going_here_holds_at_is_brought_to_him_once(w, monkeypatch):
+    "'I'll bring the apology back for approval shortly', and it stood ready and unsaid: an agent holds at its card and has not stopped (the eleventh new user, 2026-12-31)."
+    from taskuary import metawalk, turnend, workflows
+    s, c = w; tid = task(s, 'Apology to Helen'); heard = []; monkeypatch.setattr('taskuary.general.GeneralSession._send_prompt', lambda *a, **k: None)
+    metachat.turn(s, 'l1', 'say sorry to her', llm=brain(call(tid, 'x'))); monkeypatch.setattr('taskuary.general.working', lambda *a, **k: True)          # ...at its card, its turn still open
+    def ai(system, user, **kw): heard.append(user); return 'The apology is ready.'
+    assert not metawalk.returned(s, tid, ai), 'nothing of it waits yet'
+    rid = email(s, c, tid, 'helen@vendor.example', '09:00'); assert metawalk.returned(s, tid, ai) and 'READY JUST NOW' in heard[0] and 'Apology to Helen' in heard[0]
+    assert not metawalk.returned(s, tid, ai) and len(heard) == 1, 'once'
+    # ...and the corrected one, over the first that his line set aside where it stood
+    metawalk.bring_up(s, tid=tid, why='The apology is ready.'); s.decide_review(rid, 'superseded', None, 'agent'); email(s, c, tid, 'helen@vendor.example', '10:00')
+    assert metawalk.returned(s, tid, ai) and 'READY JUST NOW' in heard[1]
+    # ...and it is the raise that says so, on a task he set going here and on no other
+    ran = []; monkeypatch.setattr(workflows, '_spawn', lambda f: ran.append(f)); turnend.holds(s, tid); turnend.holds(s, task(s, 'Nothing of his here')); assert len(ran) == 1
+
+
 def test_an_agent_that_is_back_never_speaks_over_what_waits_before_him(w, monkeypatch):
     from taskuary import metawalk
     s, c = w; tid, on = task(s, 'Badges'), task(s, 'Offsite'); monkeypatch.setattr('taskuary.general.GeneralSession._send_prompt', lambda *a, **k: None); at_it = [True]; monkeypatch.setattr('taskuary.general.working', lambda st, t, *a, **k: at_it[0] and int(t) == tid)

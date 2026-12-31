@@ -473,7 +473,14 @@ def gate(store, kind: str, p: dict, said: str = '') -> dict | None:
     if MAY.get(kind) == SHOW: return None
     if kind == 'next' and p.get('rows') and metawalk.named(p['rows'], said): return {'say': said, 'options': [], 'chips': [], 'decision': None}
     # ...several he wants gone are the list he goes through together, each his to press: what clears a set puts nothing down here by itself
-    if kind in ('pipe.remove', 'pipe.clear') and (rows := metawalk.rows_of((p.get('select') or {}).get('keys') if isinstance(p.get('select'), dict) else None) or not (p.get('select') or {}).get('older_than_hours') and metawalk.rows_in(store, p.get('select'))) and metawalk.named(rows, said): return {'say': said, 'options': [], 'chips': [], 'decision': None}
+    if kind in ('pipe.remove', 'pipe.clear') and (rows := metawalk.rows_of((p.get('select') or {}).get('keys') if isinstance(p.get('select'), dict) else None) or not (p.get('select') or {}).get('older_than_hours') and metawalk.rows_in(store, p.get('select'))):
+        # ...and it hears that nothing went yet, once a line: told nothing, it said "Clearing all nine FYIs now" over a list that waited for a press, three times,
+        # and what else he had asked for in that line was never begun (the eleventh new user, 2026-12-31)
+        if not (kind, 'told') in _MET.get():
+            _MET.get().add((kind, 'told'))
+            raise concierge.CallMiss(f'nothing is cleared yet: {"it goes" if len(rows) == 1 else f"these {len(rows)} go"} at the owner\'s own press, on the button drawn under your words where you bring them up - '
+                                     f'{json.dumps({"kind": "next", "params": {"rows": rows}})}')
+        if metawalk.named(rows, said): return {'say': said, 'options': [], 'chips': [], 'decision': None}
     # ...what is old goes together, counted first: the count comes up with its one press
     if kind in ('pipe.close', 'pipe.clear') and isinstance(sel := p.get('select'), dict) and sel.get('older_than_hours') and not sel.get('keys'):
         return {'say': '', 'options': [], 'chips': [], 'decision': None} if metawalk.offer_old(store, kind.split('.')[1], sel) else _says(store, 'Nothing that old can go.')

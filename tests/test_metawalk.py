@@ -1136,5 +1136,8 @@ def test_the_fyis_he_wants_read_by_what_they_are_come_up_with_their_one_press(w,
     "'I'd mark all eight as read' - 'ok' - 'I couldn't mark the eight FYIs as read': asked for by what they are and not by their rows, they were nowhere (the tenth new user, 2026-12-31)."
     s, c = w; over(monkeypatch)
     for i in range(3): mail(s, f'Notice {i}', f'c-notice{i}', status='unread')
-    metachat.turn(s, 'l1', 'ok', llm=lambda system, user, **k: 'These three can go.\nCALL: ' + json.dumps({'kind': 'pipe.clear', 'params': {'select': {'kind': 'fyi'}, 'scope': 'all'}}))
-    assert len(on(c)['news']) == 3 and on(c)['why'] == 'These three can go.'
+    heard, say = [], iter(['Clearing all three now.\nCALL: ' + json.dumps({'kind': 'pipe.clear', 'params': {'select': {'kind': 'fyi'}, 'scope': 'all'}}),
+                           lambda user: brings(json.loads(user[user.rindex('{"kind": "next"'):].split('\n')[0].rstrip(' .)'))['params']['rows'], 'These three can go: one press clears them.')])
+    metachat.turn(s, 'l1', 'ok', llm=lambda system, user, **k: heard.append(user) or (x if isinstance(x := next(say), str) else x(user)))
+    assert 'nothing is cleared yet' in heard[1] and len(on(c)['news']) == 3 and on(c)['why'] == 'These three can go: one press clears them.'
+    assert 'Clearing all three now' not in json.dumps(read(c)['talk'])

@@ -1873,6 +1873,7 @@ def raise_card(store, tid: int, rid, rids=None, held: bool = False, filed: bool 
         put(store, tid, 'card', f'r:{rid}', {**body, 'call': call, 'after': call or (t and _last_step(store, t['Id'])), **({'token': True} if token else {})},
             parent=t and t['Id'], state='pending', src=f'review:{rid}')
         cardrow.raised(store, tid, rid, call)
+    turnend.holds(store, tid)
     return True
 
 

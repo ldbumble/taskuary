@@ -2,6 +2,21 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.54 - 2026-12-31
+
+- A push to a pull request's own branch is a branch, by URL from a local clone too
+- Setup holds on a mailbox it cannot read, Codex signs in on a full profile, and uninstall removes everything
+- Install asks nothing it need not, and uninstall is one window
+- Codex installs its own program on a computer without Node
+- MetaChat with no agent sandbox says the one press that gets past it
+- The installer is three screens: Install, the bar, Open Taskuary
+- Setup reads as one page: every step one width, a picked card one box, one clear button
+- The installer says in plain words why Windows asks
+- The uninstaller waits for its own first window to let go, and an AI that cannot install offers another
+- The installer and uninstaller keep their bar moving and say what is happening in plain words
+- An AI that Windows stopped as it started is said to have been stopped, never to need a sign-in
+- Another AI is not offered while the sandbox is being set up, on the new button either
+
 ## 0.5.1.53 - 2026-12-30
 
 - Setup names the mailbox it read when no sent mail came back

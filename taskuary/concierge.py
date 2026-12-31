@@ -951,6 +951,13 @@ def brain_trouble(error) -> str:
     import re as _re
     text = ' '.join(str(error or '').split())
     if isinstance(error, TurnOut): return f"I got {text}, so I stopped waiting. Nothing is lost - ask again in a moment."
+    # ...no sandbox, no agent: asking again or a new chat changes nothing, and Setup's one press does (a new person's first line, 2026-12-30)
+    from . import sandbox, sandboxsetup
+    if sandboxsetup.held(error) or sandbox.NOT_YET in text:
+        if (going := sandbox.building()): return f"I can answer in a minute: {going}. Ask me again then."
+        if not sandbox.platform(): return f"I can't answer here: {sandbox.NO_WALL}."
+        return (f"I can't answer yet: Taskuary runs its agents in a sandbox, away from your passwords, and it isn't set up on this computer. "
+                f"Open Setup, go to {sandboxsetup.STEP} and press Set up the agent sandbox. Then ask me again.")
     low = text.lower()
     detail = _re.sub(r'\s*\{.*$', '', text)[:160].rstrip(' :.')
     if _re.search(r'context (length|window)|maximum context|too many tokens|token limit|prompt is too long|max_tokens|too long', low):

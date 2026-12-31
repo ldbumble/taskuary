@@ -221,6 +221,10 @@ class TheAiFailedTests(unittest.TestCase):
         self.assertIn('Connections', concierge.brain_trouble(Exception('401 Unauthorized: invalid api key')))
 
     def test_anything_else_still_says_what_to_do(self):
+        from taskuary import sandbox
+        with unittest.mock.patch.object(sandbox, 'platform', return_value='win'):
+            said = concierge.brain_trouble(Exception(sandbox.NOT_YET))
+        self.assertIn('press Set up the agent sandbox', said); self.assertNotIn('new chat', said)          # ...what gets past it, nothing that cannot
         said = concierge.brain_trouble(Exception('something odd'))
         self.assertIn('something odd', said); self.assertIn('new chat', said)
 

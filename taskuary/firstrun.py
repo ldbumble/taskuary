@@ -579,7 +579,7 @@ def _walled_off(label: str, e) -> dict:
     ask = " - Windows asks once for an administrator's yes" if sandbox.platform() == 'win' else ''
     return {'ok': False, 'fix': 'wall', 'detail': '' if str(e) == sandbox.NOT_YET else str(e),
             'why': f"{label} is on this computer. Taskuary runs it in a sandbox, away from your passwords, and that sandbox isn't ready. "
-                   f"Press {WALL_PRESS}{ask}. If you can't, pick ChatGPT or an API key."}
+                   f"Press {WALL_PRESS}{ask}."}          # ...never "or pick an API key": every AI's agents run in it
 
 
 _checking = weakref.WeakSet()
@@ -756,7 +756,9 @@ def _choose_key(store, c, typ: str, secret: str, config: dict = None) -> dict:
         return {'ok': False, 'why': f"The key works, but {why.split(' - ')[0]}. Pick another AI, or another model for it under Settings.", 'detail': why,
                 **({'proof_pending': True} if why.startswith('it took too long -') else {})}
     # the jobs said, not the model names behind them - Settings has those for whoever wants them
-    if typ == 'hipaa_ai': return {'ok': True, 'why': "Your access code works - it sorts what comes in, answers you in the chat and works your tasks."}
+    if typ == 'hipaa_ai':
+        then = f' It answers you and works your tasks once the {sandboxsetup.STEP} step is done.' if sandboxsetup.waits() else ''
+        return {'ok': True, 'why': 'Your access code works - it sorts what comes in' + (f'.{then}' if then else ', answers you in the chat and works your tasks.')}
     name = c.get('Name') or typ.capitalize()
     return {'ok': True, 'why': f"Your {name} key works - it will sort what comes in." if secret else f"{name} works - it will sort what comes in."}
 

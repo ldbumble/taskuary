@@ -2,6 +2,14 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.57 - 2026-12-31
+
+- MetaChat hears that a task waits on him before it says his words went there
+- What MetaChat said over a letter stands as he read it once he sent it
+- A finished setup is closed, not left, and an uncertain send is said plainly
+- MetaChat begins what he asked for in its own turn, and never puts a list up instead
+- What MetaChat understood reaches the agent beside his own words
+
 ## 0.5.1.56 - 2026-12-31
 
 - The clean-machine run can test the installer people download

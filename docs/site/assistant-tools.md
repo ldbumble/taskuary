@@ -407,7 +407,7 @@ Answer the agent that is waiting. With no agent on the task (TASK NOW says so) n
 
 ### `agent.tell`
 
-Tell the agent WORKING on a task something new, as the owner's next prompt ("tell the agent to use the main branch", "also check the March file"). It goes in when the agent stops at its prompt - never mid-step. With no agent at work nobody hears it. A letter of that task waiting for their Send is set aside until the agent writes it again.
+Tell the agent WORKING on a task something new, as the owner's next prompt ("tell the agent to use the main branch", "also check the March file"). It goes in when the agent stops at its prompt - never mid-step. With no agent at work nobody hears it. A letter of that task waiting for their Send is set aside - so words that drop that letter go here too - until the agent writes it again.
 
 - `text` - the words, as the owner would type them
 - `ref` (optional) - the task (TQ-0123), when it is not the one on the table

@@ -687,6 +687,13 @@ def test_what_moved_while_the_model_thought_is_not_explained_by_what_it_read(w, 
     monkeypatch.setattr(concierge, 'brain', lambda *a, **k: ai); go(c, 'begin'); assert on(c)['d']['rids'] == [r] and 'Tuesday' not in on(c)['why'] and 'dates of the training' in on(c)['why']
 
 
+def test_what_was_said_over_a_letter_stands_as_he_read_it_once_he_sent_it(w, monkeypatch):
+    "His Send changes the card as well: over a letter that had gone, the words turned into whatever its agent said last."
+    s, c = w; tid = task(s, 'Floor training', Summary='The dates of the training.'); r = email(s, c, tid, 'erin@northwind.example', '09:00')
+    monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda *x, **y: brings([1], 'It offers Tuesday.')); go(c, 'begin'); f = on(c); assert f['why'] == 'It offers Tuesday.'
+    s._exec("UPDATE review SET Status='approved', Reason='sent' WHERE ReviewId=?", (r,)); assert next(x for x in read(c)['talk'] if x['id'] == f['id'])['why'] == 'It offers Tuesday.'
+
+
 def test_a_draft_written_anew_under_what_was_said_of_it_takes_that_away_and_his_own_edit_does_not(w, monkeypatch):
     s, c = w; tid = task(s, 'Training dates', Summary='The dates of the training.'); r = email(s, c, tid, 'erin@northwind.example', '09:00')
     monkeypatch.setattr(concierge, 'brain', lambda *a, **k: lambda *x, **y: brings([1], 'It offers Tuesday.')); go(c, 'begin'); assert on(c)['why'] == 'It offers Tuesday.'

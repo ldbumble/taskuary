@@ -207,7 +207,9 @@ def _drawn(store, d) -> str:
     return hashlib.sha1(json.dumps([grants, *([verdicts.draft_revision(store, r), _goes(store, r), r.get('Reason')] for r in rs)], default=str).encode()).hexdigest()[:12]
 def _why(store, p) -> str:
     "What he was told of it, while it is of what stands there: another draft or another way for it to go since, and its card says the rest itself."
-    if p.get('drawn') and p.get('why') and not p.get('came') and _drawn(store, p['d']) != p['drawn']: return _background(store, p['d'])
+    # ...a press changes the card too, and what he was told of it as he pressed is not said again in other words
+    waits = lambda: p['d']['sort'] == 'trust' or any((store.get_review(i) or {}).get('Status') == 'pending' for i in p['d']['rids'])
+    if p.get('drawn') and p.get('why') and not p.get('came') and waits() and _drawn(store, p['d']) != p['drawn']: return _background(store, p['d'])
     return p.get('why') or ''
 def _goes(store, r) -> str:
     "Where a letter on a card goes and what rides with it, as its send works it out, with whom he put on it himself (verdicts.decide) - '' for a card that is no letter."

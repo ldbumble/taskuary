@@ -95,6 +95,7 @@ test("a picked card and its setup are one box, and its two app choices one size"
   assert.equal(getComputedStyle(a).minHeight, getComputedStyle(b).minHeight);
   const [mine, own] = ["Taskuary’s app", "your own app"].map((w) => [a, b].find((x) => x.textContent.includes(w)));
   await p.press(own); assert.ok(p.box.querySelector("[data-tq-ms-steps]")); assert.ok(p.button("Sign in with Microsoft").disabled && !p.button("Sign in with Microsoft").hasAttribute("data-tq-setup-lit"), "greyed, it is not the move");
+  const it = p.box.querySelector("[data-tq-ms-it]"); assert.match(it.textContent, /At work\? Send these steps to your IT person/); assert.ok(it.querySelector("[data-tq-copy]"), "one press to have them to send");
   await p.press(mine); assert.equal(p.box.querySelector("[data-tq-ms-steps]"), null); assert.equal(mine.getAttribute("aria-pressed"), "true");
   assert.deepEqual([...one[0].querySelectorAll(".MuiButton-contained")].map((x) => x.textContent), ["Sign in with Microsoft"], "one filled button, the step's move");
 });

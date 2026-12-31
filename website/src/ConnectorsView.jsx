@@ -5101,13 +5101,26 @@ export const msNeedsApp = (conn, cfg) => !["install", "outlook"].includes(conn.M
 export const MS_REGISTER = "https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade";
 export const MS_AZURE_FREE = "https://azure.microsoft.com/free";
 export const MS_AUDIENCE = "Any Entra ID Tenant + Personal Microsoft accounts";
+// ...the steps as one message to forward: they are an IT person's, and the one setting up had nothing to send but a picture of them
+export const msItSteps = (conn) => `Hi, could you register an app for me in Microsoft Entra, so that Taskuary on my computer can read and send my email? It takes about ten minutes.
+
+1. Open ${MS_REGISTER} and choose New registration. Name it Taskuary, supported account types: this organization only (single tenant). Register.
+2. Authentication > Add a platform > Mobile and desktop applications. Redirect URI: ${MS_REDIRECT}${conn.MsRedirect && conn.MsRedirect !== MS_REDIRECT ? `\n   If Microsoft asks for the port, add ${conn.MsRedirect} too.` : ""}
+3. Authentication > Allow public client flows: Yes. Save.
+4. API permissions > Add a permission > Microsoft Graph > Delegated permissions${conn.MsScopes ? `: ${conn.MsScopes}` : ""}. Add, then Grant admin consent.
+5. Send me the Application (client) ID and the Directory (tenant) ID from the app's Overview page.
+
+No secret or password is needed. Thank you!`;
 const MsOwnApp = ({ conn, cfg, setCfg }) => {
   const install = conn.MsApp === "install" || conn.MsApp === "outlook", steps = !["card", "install", "outlook"].includes(conn.MsApp);
   const box = { "& .MuiInputBase-root": { bgcolor: "var(--tq-panel, #fff)" }, "& .MuiFormHelperText-root": { mx: 0 } };   // white is the box's, not its hint's
   return (
     <Box data-tq-ms-own-app="" sx={{ display: "flex", flexDirection: "column", gap: 1.25 }}>
+      {steps && <Box data-tq-ms-it="" sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1.5, flexWrap: "wrap" }}>
+        <Typography sx={{ fontSize: 13, color: INK }}><b>At work?</b> Send these steps to your IT person. They send you back two IDs to put below.</Typography>
+        <CopyButton value={msItSteps(conn)} /></Box>}
       {steps && (
-        <Box component="ol" data-tq-ms-steps="" sx={{ m: 0, pl: 2.5, color: DIM, fontSize: 12.5, lineHeight: 1.6, "& li": { mb: 0.25 } }}>
+        <Box component="ol" data-tq-ms-steps="" sx={{ m: 0, pl: 2.5, color: DIM, fontSize: 12.5, lineHeight: 1.6, "& a": { color: INK, fontWeight: 600 }, "& li": { mb: 0.25 } }}>
           <li><b>Outlook.com or Hotmail account?</b> Microsoft only lets you register an app inside a directory, so first sign up
             for a <a href={MS_AZURE_FREE} target="_blank" rel="noreferrer">free Azure account</a> with that same account. Microsoft asks
             for a phone number and a credit or debit card to check you are a person - it charges nothing (a temporary $1 hold may show),

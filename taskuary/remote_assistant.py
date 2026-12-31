@@ -16,7 +16,7 @@ Only messages the owner themself sent in that named, private chat are accepted. 
 chats and groups continue through the normal funnel. And the chat is SPOKEN TO only while the owner is talking
 in it (in_session): nothing reaches the owner's phone that the owner did not start there.
 """
-import collections, hashlib, json, re, threading, time, uuid
+import collections, json, re, threading, time, uuid
 
 from loguru import logger
 from . import kinds as task_kinds
@@ -856,7 +856,7 @@ def closed_note(older: list) -> str:
 
 def _line_of(owed) -> str:
     "His message as a line of the coordinator's, by the message's own name: it is answered once (metachat.heard)."
-    return 'ph-' + hashlib.sha1(str(owed).encode()).hexdigest()[:24]
+    return f'ph-{uuid.uuid5(uuid.NAMESPACE_URL, str(owed)).hex}'
 
 
 def intercept(store, channel: str, chat: str, text: str, *, from_me=False, taskuary=False, connector=None,

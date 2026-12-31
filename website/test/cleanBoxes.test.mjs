@@ -20,22 +20,22 @@ test("only the theme draws a text box's edge, and no arrow in the game's visitor
 
 test("a box keeps one line at every state, and a tick and a choice keep their press and are told apart by shape", async () => {
   const { build } = await import("esbuild"), out = join(mkdtempSync(join(tmpdir(), "tq-boxes-")), "b.mjs");
-  await build({ stdin: { contents: `import React from "react"; import { renderToStaticMarkup as html } from "react-dom/server"; import { Checkbox, Radio, TextField, ThemeProvider } from "@mui/material";
-      import { createAppTheme } from "./src/theme.jsx";
+  await build({ stdin: { contents: `import React from "react"; import { renderToStaticMarkup as html } from "react-dom/server"; import { Button, Checkbox, Radio, TextField, ThemeProvider } from "@mui/material";
+      import { createAppTheme, RED } from "./src/theme.jsx";
       const at = (mode, x) => html(<ThemeProvider theme={createAppTheme(mode)}>{x}</ThemeProvider>), no = () => {};
       export const field = (mode, p) => at(mode, <TextField label="Name" {...p} />), tick = (mode, p) => at(mode, <Checkbox size="small" onChange={no} {...p} />), choice = (mode, p) => at(mode, <Radio size="small" onChange={no} {...p} />);
-      export const wrong = (mode) => createAppTheme(mode).palette.error;`,
+      export const wrong = (mode) => createAppTheme(mode).palette.error; export { RED }; export const press = (mode) => at(mode, <Button color="error" variant="contained">Delete</Button>);`,
     resolveDir: new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"), loader: "jsx" }, bundle: true, format: "esm", platform: "node", outfile: out, logLevel: "silent",
     banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" }, define: { "process.env.NODE_ENV": '"production"' } });
-  const { field, tick, choice, wrong } = await import(pathToFileURL(out));
+  const { field, tick, choice, wrong, press, RED } = await import(pathToFileURL(out));
   const drawn = (h) => h.match(/<svg[^>]*>.*?<\/svg>/s)[0].replace(/class="[^"]*"/g, "");
   for (const mode of ["light", "dark"]) {
     const css = field(mode), last = (re) => [...css.matchAll(re)].at(-1)?.[1];
     assert.equal(last(/\.Mui-focused \.MuiOutlinedInput-notchedOutline\{[^}]*border-width:(\w+)/g), "1px", "nothing thickens once it is typed in");
-    assert.match(css, /--tq-border/); assert.match(field(mode, { error: true }), new RegExp(wrong(mode).main));
+    assert.ok(contrast(RED.fill, RED.words) >= 4.5 && contrast(RED.deep, RED.words) >= 4.5, "a red press reads"); assert.match(css, /--tq-border/); assert.match(field(mode, { error: true }), new RegExp(wrong(mode).main));
     const looks = [tick(mode, { checked: false }), tick(mode, { checked: true }), tick(mode, { indeterminate: true, checked: false }), choice(mode, { checked: false }), choice(mode, { checked: true })];
     assert.equal(new Set(looks.map(drawn)).size, 5, "off, on, partly, unpicked and picked are five drawings");
     for (const h of looks) { assert.match(h, /padding:9px/, "the room of a press is Material's own"); assert.match(h, /Mui-focusVisible/); assert.match(h, /MuiSvgIcon-fontSizeSmall/); }
-    assert.ok(contrast(wrong(mode).main, wrong(mode).contrastText) >= 4.5 && contrast(wrong(mode).main, mode === "dark" ? "#33312d" : "#fffdfb") >= 4.5, "red words and a red press both read");
+    assert.ok(contrast(wrong(mode).main, mode === "dark" ? "#33312d" : "#fffdfb") >= 4.5, "red words read"); assert.ok([...press(mode).matchAll(/background-color:(#\w+)/g)].some((m) => m[1] === RED.fill));
   }
 });

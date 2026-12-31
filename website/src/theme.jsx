@@ -80,6 +80,8 @@ export const ROLES = {
   bad:     { solid: "#7e2d2d", ink: "var(--tq-danger, #7e2d2d)", mark: "var(--tq-danger, #b54a4a)", tint: "var(--tq-tint-red, #f4e7e5)",  bd: "var(--tq-edge-red, #e2c6c2)" },  // failed, rejected
 };
 
+// ...and the red of a filled press, under white words: the shade of bad's own sign, a step deeper under the pointer
+export const RED = { fill: "#b54a4a", deep: "#9c3d3d", words: "#fff" };
 const role = (r, label) => ({ bg: ROLES[r].tint, fg: ROLES[r].ink, label });
 export const ACTION_COLORS = {
   auto: role("handled", "auto-answered"),
@@ -182,8 +184,8 @@ export const createAppTheme = (mode = "light") => createTheme({
     background: { default: mode === "dark" ? DARK.canvas : "#f6f4f1", paper: mode === "dark" ? DARK.panel : "#fffdfb" },
     primary: { main: mode === "dark" ? DARK.link : ACCENT, contrastText: mode === "dark" ? DARK.canvas : "#fff" },
     secondary: { main: mode === "dark" ? DARK.success : ACCENT2 },
-    // ...what is wrong or takes something away: the app's red, never Material's stock one. Its press in the dark is a light fill under dark words
-    error: mode === "dark" ? { main: DARK.danger, dark: DARK.danger, contrastText: DARK.canvas } : { main: ROLES.bad.solid, contrastText: "#fff" },
+    // ...what is wrong or takes something away: the app's red, never Material's stock one - its words lighter in the dark, its filled press the same in both
+    error: { main: mode === "dark" ? DARK.danger : RED.fill, dark: RED.deep, contrastText: RED.words },
     text: { primary: mode === "dark" ? DARK.text : "#262521", secondary: mode === "dark" ? DARK.secondary : "#4d4a43" },
     divider: mode === "dark" ? DARK.border : "#e1dcd5",
   },
@@ -235,6 +237,7 @@ export const createAppTheme = (mode = "light") => createTheme({
           whiteSpace: "nowrap", flexShrink: 0 },
         contained: ({ theme, ownerState }) => ({
           boxShadow: "none", "&:hover": { boxShadow: RISE },
+          ...(ownerState.color === "error" ? { backgroundColor: RED.fill } : {}),
           "&.Mui-disabled:is([aria-busy=true], :has(.MuiCircularProgress-root))": {
             backgroundColor: theme.palette[ownerState.color]?.main, color: theme.palette[ownerState.color]?.contrastText,
           },

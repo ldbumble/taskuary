@@ -629,8 +629,12 @@ def card_for(store, item, compact, live_state, now, states=None, noise=None, lea
             card['summary'] = next((r for r in summaries if r['Key'] == card['key']), summaries[-1])['Summary']
     card['actionable'] = bool(unread and not card['deferred'] and not card['watching'] and not card.get('settling') and not funnel._not_yet(card))
     card['arrived_at'] = arrived_at(store, card, task, view, allowed)
-    if tid and card.get('tid') == tid and task.get('Goal') and card.get('lane') != 'fyi':
-        card['task_goal'] = ' '.join(task['Goal'].split())[:240]
+    # THE ROW WEARS THE TASK'S OWN NAME, as its page does; its goal stands in only for a name that is still a mail's subject. A reply had renamed the
+    # task to what it asks now and the row went on reading by the first goal: he looked for the reply and it had "disappeared" (the owner, 2026-12-31)
+    if tid and card.get('tid') == tid and card.get('lane') != 'fyi':
+        name, goal = (' '.join(str(task.get(k) or '').split())[:240] for k in ('Title', 'Goal'))
+        subject = any(name == ' '.join(str(m.get('Subject') or '').split())[:240] for m in view.get('messages') or [])
+        if said := (goal if subject else '') or name: card['task_name'] = said
     card.update(news_since_seen(view, read, allowed))
     return card
 

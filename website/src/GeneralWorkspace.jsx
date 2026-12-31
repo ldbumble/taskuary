@@ -792,9 +792,9 @@ export function AssistantThread({ task, onAsked, onStop, selectionRef, attachmen
         node.animate?.([{ backgroundColor: "var(--tk-ok-bg)" }, { backgroundColor: "transparent" }], 1600);
       });
     } : null;
-    showActivity(task.TaskId, { goal: task.Goal, text: previewLine, jump });
+    showActivity(task.TaskId, { text: previewLine, jump });
     return () => showActivity(task.TaskId, null);
-  }, [!!list, task.TaskId, task.Goal, previewLine, target, review]);
+  }, [!!list, task.TaskId, previewLine, target, review]);
   if (!!list && !late) setLate(lateRows(merged.items, runFold(merged.items)?.at || 0));
   // ...`now`: at his scroll or a change of size the draw is done before this frame is painted, never a frame after it
   // ...`fresh`: rows were drawn and the chat has not been placed round them yet (until the next frame's own work): his scroll in that beat

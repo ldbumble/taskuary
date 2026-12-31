@@ -727,7 +727,7 @@ function Pile({ pile, current, onPull, error, onRetry, onSection, onCurrent, onM
                 const goal = String(i.kind || "").startsWith("goal");
                 const taskRow = i.tid && !goal && i.lane !== "fyi" && !["meeting", "idea", "report"].includes(i.kind);
                 const activity = isCur && taskRow && !inBatch ? currentActivity(i.tid) : null;
-                const title = (taskRow && (activity?.goal?.trim() || i.task_goal)) || i.title;
+                const title = (taskRow && i.task_name) || i.title;
                 const why = rowWhy(i);
                 const st = i.settling || goal || i.kind === "meeting" ? null : railStatus(i, !canSend(sendCaps, i.channel));
                 const hot = !i.settling && isUrgent(i);

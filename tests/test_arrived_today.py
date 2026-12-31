@@ -51,5 +51,9 @@ def test_a_tasks_row_carries_its_goal_as_the_title_to_draw():
     with_goal = opened('RE: Badge access', Goal='Get Erin a  badge\nby Friday')
     s.reconcile_processing_membership(fixed_now=now.strftime('%Y-%m-%d %H:%M:%S')); funnel.invalidate()
     cards = {c['tid']: c for c in processing_unread.build(s, live_state=[], include_read=True)['items'] if c.get('tid')}
-    assert cards[with_goal]['task_goal'] == 'Get Erin a badge by Friday', cards[with_goal]
-    assert cards[with_goal]['title'] != cards[with_goal]['task_goal'], 'the mail\'s own subject is still the row\'s title for every other reader'
+    assert cards[with_goal]['task_name'] == 'Get Erin a badge by Friday', cards[with_goal]
+    assert cards[with_goal]['title'] != cards[with_goal]['task_name'], 'the mail\'s own subject is still the row\'s title for every other reader'
+    # ...and renamed by a reply that asks for something else, it wears that name, as its page does - never the goal it was opened with
+    s.update_task(with_goal, {'Title': 'Try the sign-in after the password reset'}, 'router'); funnel.invalidate()
+    cards = {c['tid']: c for c in processing_unread.build(s, live_state=[], include_read=True)['items'] if c.get('tid')}
+    assert cards[with_goal]['task_name'] == 'Try the sign-in after the password reset', cards[with_goal]

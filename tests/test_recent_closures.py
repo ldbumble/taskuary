@@ -44,6 +44,13 @@ class RecentClosureTests(unittest.TestCase):
         self.assertIn('divested', hit['ended'])
         self.assertNotIn('AGENT REPORT', hit['ended'], 'the label is not the finding')
 
+    def test_a_closed_task_is_shown_by_what_it_was_about_last_not_by_its_first_message(self):
+        "Opened by 'any update?', a day's thread had become the vendor's outage ticket: a chat line naming the vendor was not tied to it."
+        s = MemoryStore(); tid = _closed_task(s, 'Erin follows up on the outage', ago(1), sender='erin@northwind.example', report='')
+        s._exec('UPDATE task SET ThreadJson=? WHERE TaskId=?', (json.dumps({'asking': 'Payworth is working on the outage Erin reported.'}), tid))
+        [hit] = context.recent_closures(s, {'from_email': 'erin@northwind.example', 'subject': 'x', 'body': 'Is Payworth taking care of this?'})
+        self.assertEqual(hit['ended'], 'Payworth is working on the outage Erin reported.')
+
     def test_the_same_failure_again_is_weighed_against_who_closed_it_what_was_found_and_the_look_still_set(self):
         "The owner, 2026-12-30: ten tasks of one job failing every run - each he closed, the next run opened another."
         from taskuary import chatlog, checkback, concierge

@@ -3959,7 +3959,7 @@ def _task_writes(store, tid: int, kind: str, target: int, params: dict, named: s
         from . import remind
         c = task_contract(store, kind, target, params)
         title, did = str(params.get('title') or '').strip()[:200], []
-        if title: store.update_task(target, {'Title': title}, actor); did.append(f'renamed {named} \u201c{title}\u201d')
+        if title: store.update_task(target, {'Title': title}, actor); store.audit('task', int(target), 'titled', actor); did.append(f'renamed {named} \u201c{title}\u201d')
         if c.get('due') is not None:
             remind.set_due(store, target, c['due'], actor)
             did.append(f"set {named}'s due day to {datetime.strptime(c['due'], '%Y-%m-%d'):%a %d %b}" if c['due'] else f"cleared {named}'s due day")

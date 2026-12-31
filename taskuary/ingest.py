@@ -1617,6 +1617,7 @@ def _priority_why(verdict: dict) -> str:
     return re.sub(r'^(important|urgent)\s*[:-]\s*', '', w, flags=re.I) if w else (verdict or {}).get('why') or 'it matters to you'
 
 
+PEOPLE_WRITE = CHAT_CHANNELS | {'email'}
 def _retitle(store, t: dict, msg: dict, intent: dict, actor: str, reopened: bool = False) -> bool:
     """THE TASK SAYS WHAT IS ASKED NOW (the owner, 2026-10-15: "it's still task about come over but now it's about something
     else"). A chat keeps joining one task as the conversation moves on, and its title and summary stayed the FIRST message's
@@ -1633,13 +1634,17 @@ def _retitle(store, t: dict, msg: dict, intent: dict, actor: str, reopened: bool
     ...AND `task_title` IS THE TASK'S TITLE EVEN WHERE THE ASK MOVED (walk 28 J1: one thread renamed three times, each small change taking the
     line's own title and dropping the task's subject): triage is shown the title the task has and answers it back while it still says the
     work, so a join that changes nothing renames nothing. A closed task brought back is about the line that brought it; elsewhere the
-    line's own `title` is the fallback only where no `task_title` came."""
+    line's own `title` is the fallback only where no `task_title` came.
+
+    ...FROM WHICHEVER CHANNEL the line came (the owner, 2026-12-31: "it should update the title if the goal has changd no?"): a chat line that
+    reopened a mail's task left it under the old goal's name. A name he gave it himself is his."""
     narrows = reopened or (intent or {}).get('refines') is True
     wide = ' '.join(str((intent or {}).get('task_title') or '').split())[:120]
     if not (narrows or wide): return False
     own = ' '.join(str(intent.get('title') or '').split())[:120]
     title = own if reopened else wide or own
-    if not title or str(t.get('Source') or '') != str(msg.get('channel') or ''): return False
+    src, ch = str(t.get('Source') or ''), str(msg.get('channel') or '')
+    if not title or not (src == ch or narrows and {src, ch} <= PEOPLE_WRITE) or store.titled_by_owner(t['TaskId']): return False
     if 'goal' in str(t.get('Tags') or '').split(): return False
     if not narrows:
         if title == t.get('Title'): return False

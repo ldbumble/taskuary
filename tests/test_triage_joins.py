@@ -393,6 +393,16 @@ class RetitleTests(unittest.TestCase):
         self.assertTrue(any('Now about: Erin asks to come over tomorrow instead (was: Erin asks to come over today)' in (c.get('Body') or '')
                             for c in s.list_comments(tid)))
 
+    def test_a_chat_line_that_brings_a_mails_task_back_renames_it_and_never_one_he_named(self):
+        """The owner, 2026-12-31: "it should update the title if the goal has changd no?" - a Teams line reopened a mail's task and it kept the old goal's name."""
+        for his in (False, True):
+            s = MemoryStore(); tid = mail(s, 'a', brain('task', title='Erin follows up on the outage'), conv='c1')['task_id']
+            if his: s.update_task(tid, {'Title': 'The outage'}, 'owner'); s.audit('task', tid, 'titled', 'owner')
+            s.update_task(tid, {'Status': 'done'}, 'owner')
+            mail(s, 'b', asked('task', True, 'Erin asks who sets up the backups', same_as=tid), conv='t9', channel='teams', body='Is the vendor setting up the backups?')
+            t = s.get_task(tid); self.assertEqual((t['Status'], t['Title']), ('open', 'The outage' if his else 'Erin asks who sets up the backups'))
+            self.assertEqual(any('(was: Erin follows up on the outage)' in (c.get('Body') or '') for c in s.list_comments(tid)), not his)
+
     def test_a_line_that_only_joins_keeps_the_title(self):
         s = MemoryStore()
         tid = mail(s, 'a', brain('task', title='Erin asks to come over today'), conv='c1', channel='whatsapp')['task_id']

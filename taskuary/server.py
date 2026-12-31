@@ -3671,6 +3671,7 @@ def update_task(task_id: int, body: TaskBody, background: BackgroundTasks = None
     closing = fields.get('Status') in ('done', 'dropped') and t.get('Status') not in ('done', 'dropped')
     if closing: closing = fields.pop('Status')
     store.update_task(task_id, fields, ACTOR)
+    if fields.get('Title') and fields['Title'] != t.get('Title'): store.audit('task', task_id, 'titled', ACTOR)      # ...his name for it: no mail that joins takes it away
     # the owner's own priority call is evidence: every task from one sender marked urgent by hand is a rule worth asking about (promote.py)
     if fields.get('Priority'):
         from .processing_order import level
@@ -5812,7 +5813,7 @@ def mine_message(mid: int, body: MineBody = None, background: BackgroundTasks = 
     _who = str((store.get_task(tid) or {}).get('Assignee') or '')
     if not _who or _who.startswith('agent:'): store.update_task(tid, {'Assignee': ACTOR}, ACTOR)
     operations.record_direct(store, 'task.create_from_message', mid, {'kind': (body.kind if body else None) or 'task'}, ACTOR, {'taskId': tid}, verdict=verdict, route_id=route_id)
-    if body and (body.title or '').strip(): store.update_task(tid, {'Title': body.title.strip()[:200]}, ACTOR)
+    if body and (body.title or '').strip(): store.update_task(tid, {'Title': body.title.strip()[:200]}, ACTOR); store.audit('task', tid, 'titled', ACTOR)
     store.audit('task', tid, 'mine', ACTOR, detail={'message_id': mid, 'subject': m.get('Subject')})
     return {'taskId': tid, 'ref': task_ref(tid)}
 

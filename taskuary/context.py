@@ -665,7 +665,11 @@ def recent_closures(store, msg: dict, days: int = RECENT_DAYS, limit: int = RECE
 
     A SHORT window, because a closure speaks to what arrives next and then stops speaking: a check
     that repeats does it in hours, and last month's closure is history - which belongs in the agent's
-    file, where the whole of past_work already is, not in every triage prompt."""
+    file, where the whole of past_work already is, not in every triage prompt.
+
+    Where no report says how it ended, it is what the task was about when it CLOSED (asked: triage's reading, rewritten by each mail that
+    joined), never its first message: a day's thread about an outage was shown as "any update on this?", and the vendor working on it was
+    asked after in a chat that opened a second task (2026-12-31)."""
     since = (datetime.now() - timedelta(days=days)).strftime('%Y-%m-%d %H:%M:%S')
     conv, sender, text, own = _arrival_keys(msg)
     ids = ids_of(f"{msg.get('subject') or ''} {msg.get('body') or ''}")
@@ -686,7 +690,7 @@ def recent_closures(store, msg: dict, days: int = RECENT_DAYS, limit: int = RECE
         if not hit: continue
         why, rank = hit
         out.append({'tid': t['TaskId'], 'ref': task_ref(t['TaskId']), 'title': t.get('Title') or '', 'from': _who(sender, senders),
-                    'closed': str(t.get('Closed') or '')[:16], 'summary': t.get('Summary') or '',
+                    'closed': str(t.get('Closed') or '')[:16], 'summary': asked(t),
                     'how': 'done' if t.get('Status') == 'done' else 'dropped', 'why': why, **_threads(convs), '_rank': rank})
     out.sort(key=lambda r: -r['_rank'])          # the query is newest-first and sort is stable: recency breaks ties
     # ...and only NOW read the reports: _report is a comment scan per task, and a chatty sender can

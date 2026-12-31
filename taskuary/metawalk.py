@@ -612,6 +612,10 @@ def _speaks(store, what: str, llm=None) -> dict:
     return got
 
 
+def asks(store, tid: int) -> dict | None:
+    "The question task `tid`'s agent waits on, wherever he is: his words can be its answer."
+    from . import workerstate as ws
+    return next((d for d in _waits(store) if d['tid'] == int(tid) and d.get('target') and ws.stands(store, d['tid'], d['target']) and ws.asks_words(store, d['tid'], d['target'])), None)
 def question(store, at: str) -> dict | None:
     "The question on the card `at`, while it waits for his words."
     from . import workerstate as ws

@@ -829,13 +829,20 @@ def test_a_reminder_of_something_that_is_no_task_leaves_what_stands_before_him(w
     t = s._one("SELECT * FROM task WHERE Title='Ring Helen'"); assert '13:45' in t['RemindAt'] and not s.get_task(tid)['RemindAt'] and said(c)[-1][1] == 'I will bring it up at 1:45.'
 
 
+def test_an_agent_is_told_the_reminder_in_his_line_is_set(w):
+    "Each agent hears his whole line: one of them set 'remind me at 3' a second time."
+    s, c = w; tid = task(s, 'Office closed'); ai = brain(does('task.create_from_text', kind='todo', title='Ring the bank', text='Ring the bank', until='tomorrow 3pm'), call(tid, 'We are shut.'), 'Both done.')
+    metachat.turn(s, 'l1', 'yep were shut. remind me at 3 tmrw to ring the bank', llm=ai)
+    assert any('Done already' in (b := json.loads(r['Body'])['text']) and 'Ring the bank' in b for r in s._rows("SELECT Body FROM event WHERE TaskId=? AND Kind='note'", (tid,)))
+
+
 def test_the_agent_hears_what_he_was_looking_at_with_his_words(w):
     "'Well change it then' reached an agent that had never heard what was wrong with its letter."
     from taskuary import events
     s, c = w; tid = task(s, 'Invoice export'); rid = email(s, c, tid, 'gail@northwind.example', '09:00'); from taskuary import metawalk
     metawalk.bring_up(s, tid=tid, why='The letter says the fix is live, which nobody confirmed.'); at_ = metawalk.state(s)['focus']; notes = []; real = events.note
     with mock.patch.object(events, 'note', lambda st, t, text: (notes.append((t, text)), real(st, t, text))[1]): metachat.turn(s, 'l1', 'well change it then', at=at_, llm=brain(call(tid, 'x'), 'It is being changed.'))
-    assert lines(s, tid) == ['well change it then'], 'his words stay his'; assert len(notes) == 1 and notes[0][0] == tid and 'which nobody confirmed' in notes[0][1]
+    assert lines(s, tid) == ['well change it then'], 'his words stay his'; assert {t for t, _ in notes} == {tid} and 'which nobody confirmed' in notes[0][1]
 
 
 def test_a_job_is_named_by_a_few_words_never_by_its_letter(w):
@@ -892,6 +899,22 @@ def test_what_an_agent_answered_him_in_its_own_chat_is_known_here(w):
     from taskuary import metawalk
     s, c = w; tid = task(s, 'Invoice export')
     with mock.patch.object(metawalk, '_agent_said', lambda st, t: 'The letter overstated it. Nothing was sent.' if t == tid else ''): assert 'The letter overstated it. Nothing was sent.' in metawalk.hand(s)
+
+
+def test_what_his_words_stand_for_reaches_the_agent_beside_them_said_to_be_metachats(w):
+    "'Do that then' reached the supplier's agent alone, three times: the price he had turned down came back each time."
+    s, c = w; tid = task(s, 'Renewal terms'); metachat.turn(s, 'l1', 'do that then', llm=brain(call(tid, 'Ask for one year. No counteroffer, no promise to sign.'), 'It is being rewritten.'))
+    notes = [json.loads(r['Body'])['text'] for r in s._rows("SELECT Body FROM event WHERE TaskId=? AND Kind='note'", (tid,))]
+    assert lines(s, tid) == ['do that then'] and any('its words, not theirs' in n and 'No counteroffer, no promise to sign.' in n for n in notes)
+    other = task(s, 'Tyres'); metachat.turn(s, 'l2', 'add the date', llm=brain(call(other, 'add the date'), 'Done.'))
+    assert not s._rows("SELECT Body FROM event WHERE TaskId=? AND Kind='note'", (other,)), 'his own words again say nothing more'
+
+
+def test_his_answer_reaches_the_question_of_the_task_it_names_wherever_he_wrote_it(w):
+    "Sam's address was given, and asked for again: the question was not what stood before him, and the way to answer it said to use the way to answer it."
+    s, c = w; tid = task(s, 'The van'); question(s, c, tid, '09:00'); ai = brain(call(tid, 'the yearly one', tool='agent.answer'), 'Passed on.')
+    with mock.patch.object(general, 'to_agent', return_value={'accepted': True, 'status': 'done'}) as to: metachat.turn(s, 'l1', 'the yearly one', llm=ai)
+    assert to.call_args.kwargs.get('target') and said(c)[-1][1] == 'Passed on.'
 
 
 def test_words_for_an_agent_that_asks_him_something_are_told_so_before_he_is_told_they_went(w):

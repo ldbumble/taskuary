@@ -164,6 +164,22 @@ def test_a_shell_step_waits_only_as_the_owner_said(cmd, want, tmp_path):
     assert got == want or (want == pp.PRESS and got == pp.NEVER), (cmd, got)
 
 
+def test_a_pull_requests_branch_pushed_by_url_from_a_local_clone_is_a_branch(tmp_path, monkeypatch):
+    """The owner's live review, 2026-12-30: the agent worked in a clone of his folder, so it named the repo by URL, and each fix it pushed to the
+    pull request's own branch was held as if it shipped - three presses before the merge he was asked for."""
+    from taskuary import shellgate
+    work, his = str(tmp_path / 'work'), str(tmp_path / 'his'); (tmp_path / 'work').mkdir(); (tmp_path / 'his').mkdir()
+    monkeypatch.setattr(shellgate, '_remote', lambda cwd, *a, **k: [('github.com', 'northwind/ledger')] if cwd == his else [])
+    monkeypatch.setattr(shellgate, '_origin_folder', lambda cwd: his if cwd == work else '')
+    monkeypatch.setattr(shellgate, 'default_branch', lambda cwd: 'trunk' if cwd == his else 'fix')     # ...the clone's own HEAD says nothing of the repo's
+    url = 'https://github.com/northwind/ledger.git'
+    for cwd in (work, his):
+        for line in (f'git push {url} HEAD:refs/heads/fix/boxes', f'git push {url} e092841:refs/heads/fix/boxes'): assert _shell(line, cwd) == pp.RUN, (line, cwd)
+        for line in (f'git push {url} HEAD:refs/heads/trunk', f'git push {url} HEAD:refs/heads/main', f'git push {url} HEAD:refs/tags/v1', f'git push --force {url} HEAD:refs/heads/fix/boxes',
+                     f'git push {url} :refs/heads/fix/boxes', 'git push https://github.com/someone-else/ledger.git HEAD:refs/heads/fix/boxes',
+                     'git push https://gitlab.com/northwind/ledger.git HEAD:refs/heads/fix/boxes'): assert _shell(line, cwd) == pp.PRESS, (line, cwd)
+
+
 def test_a_file_written_outside_runs_and_one_of_his_written_over_waits(tmp_path, monkeypatch):
     import tempfile
     from taskuary import readgate

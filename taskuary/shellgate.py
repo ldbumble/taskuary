@@ -426,6 +426,28 @@ def _is_branch(name: str, a: dict, at: str) -> bool:
     except Exception: return False           # ...git could not say: read as what ships
 
 
+def _origins(a: dict, cwd: str) -> str:
+    """The folder whose own origin a push goes to: its checkout, also where the line names that same repo by URL - and where the checkout is a clone
+    of a folder on this computer, that folder (the owner's live review, 2026-12-30: a pull request's branch pushed by URL from such a clone was
+    held as a release each time). '' for any other place."""
+    at, to = folder(cwd, a.get('to') or ''), str(a.get('to') or '')
+    if to == '' or to.startswith('@'): return at
+    said = str(a.get('command') or '').lower()
+    for _ in range(2):
+        if any(h in said and r.lower() == to.lower() for h, r in _remote(at)): return at
+        at = _origin_folder(at)
+        if not at: return ''
+    return ''
+
+
+def _origin_folder(cwd: str) -> str:
+    "The folder on this computer `cwd` was cloned from - '' where its origin is a URL."
+    from .agents import _git
+    try: o = (_git(cwd, 'remote', 'get-url', 'origin') or '').strip() if cwd else ''
+    except Exception: return ''
+    return o if o and os.path.isabs(o) and os.path.isdir(o) else ''
+
+
 def _push(a: dict, cwd: str) -> dict:
     if a.get('refs') is None: return a
     from . import gate
@@ -435,7 +457,7 @@ def _push(a: dict, cwd: str) -> dict:
     if any(_EVERY.match(f) for f in fl): return a
     # ...A BRANCH RUNS FREE ONLY TO ITS OWN ORIGIN (the owner's live coding task, 2026-12-06: a branch pushed by URL to another person's fork ran
     # with no press once a wrongly held setting stopped hiding it): any other remote, URL or folder carries his code off to someone else
-    if a.get('to') != '' and not str(a.get('to') or '').startswith('@'): return a
+    if not (home := _origins(a, cwd)) and a.get('to') != '': return a
     # ...EVERY BRANCH A PUSH NAMES IS READ (TQ-1676): a pattern takes main with it, a tag ships, and of several each must be the agent's own
     if any('*' in r or '?' in r or r == 'tag' or re.search(r'(^|:)refs/(?!heads/)', r) for r in refs): return a
     if re.search(_ELSEWHERE, str(a.get('command') or ''), re.I): return a          # ...git told, on the line, to push elsewhere
@@ -446,7 +468,7 @@ def _push(a: dict, cwd: str) -> dict:
     if src not in ('', 'HEAD', '@') and not dst.startswith('refs/heads/') and not _is_branch(src, a, folder(cwd, a.get('to') or '')): return a
     br = gate.target(a, cwd)[1]
     # ...and where git could not say which branch is the default, any push ships: a branch unread is never "his to not care about"
-    if not br or br in _SHIPS or br in {'main', 'master'} or (d := default_branch(folder(cwd, a.get('to') or ''))) is None or br == d: return a
+    if not br or br in _SHIPS or br in {'main', 'master'} or (d := default_branch(home)) is None or br == d: return a
     return {**a, 'kind': 'branch', 'why': ''}
 
 

@@ -178,8 +178,9 @@ def state(store) -> dict:
     # NOBODY GETS PAST THE FIRST STEP ON AN AI THIS SETUP HAS NOT TESTED (the owner, 2026-12-30: "never skip the first step of ai choice regardless" -
     # "You can't get past ai screen if ai is not tested"): a set-up left half way weeks before still had its pick, and the next install opened past it
     unproven = _first_time(store) and not _saved(store).get('done') and not _confirmed(store, brain)
-    step = ('ai' if unproven else 'done' if brain['ready'] and inbound and items else 'ai' if not (brain['ready'] and chosen)
-            else 'email' if not inbound else 'reading')
+    held = _mail_why(store) if inbound and _first_time(store) and not _saved(store).get('done') else ''
+    step = ('ai' if unproven else 'done' if brain['ready'] and inbound and items and not held else 'ai' if not (brain['ready'] and chosen)
+            else 'email' if not inbound or held else 'reading')
     sorting = _sorting(store)
     # the AI by its own name - a CLI pick names the tool (agents.brain_key reads an old profile pick as the tool it ran)
     from . import agents
@@ -198,10 +199,10 @@ def state(store) -> dict:
     ask = "What AI do you have? Pick it - Taskuary checks it works and uses it to sort what comes in."
     # a brain that fails on the mail itself: said, with the way out, instead of "Sorting 18 emails" for good (2026-10-15)
     ai_error = _ai_error(store) if step in ('reading', 'done') else ''
-    mail_err = str(store.get_setting(MAIL_ERR) or '').strip()
+    mail_err = held or str(store.get_setting(MAIL_ERR) or '').strip()
     empty = step == 'reading' and not sorting and _read_once(store)
     nxt = {'ai': fix['why'] if fix else ask,
-           'email': f"{mail_err} Fix it in the card and press Connect again - or pick a different source." if mail_err
+           'email': held or f"{mail_err} Fix it in the card and press Connect again - or pick a different source." if mail_err
                     # the card by the title it wears on the shelf: "Microsoft 365" named a card that read "Outlook mail" (2026-10-19)
                     # ...and any source of incoming work, email the usual one (the owner, 2026-10-21)
                     else f"{name or 'Your AI'} is ready. Where does your work come in? Connect your email, chat or task system - "
@@ -812,6 +813,41 @@ def choose_connector(store, cid: int) -> dict:
 MAIL_ERR = 'first_run_mail_error'
 
 
+# A MAILBOX THAT CANNOT BE READ IS NOT CONNECTED (the owner, 2026-12-30, on a new machine: "if it can not login into email then why did it get past the 2nd
+# stage?"): a Microsoft sign-in that went through ticked the step, whatever the account behind it held - and "Is this you?" then had nothing to read
+MAILBOX = 'first_run_mailbox'
+
+
+def mailbox_seen(store, cid: int, account: str, counts: dict):
+    "What the mailbox just signed in holds (msauth.mail_counts), kept for the mail step. The same empty one signed in again is his answer: it is the right one."
+    was = _mailbox(store)
+    empty = not counts.get('error') and not counts.get('inbox') and not counts.get('sent')
+    again = empty and was.get('empty') and (was.get('account') or '').lower() == (account or '').lower()
+    logger.info(f"mailbox {account[:1]}***@{account.rpartition('@')[2]}: " + (f"not read - {counts['error']}" if counts.get('error') else f"{counts['inbox']} in its inbox, {counts['sent']} sent"))
+    store.set_setting(MAILBOX, json.dumps({'cid': cid, 'account': account, 'empty': empty, 'kept': again, 'error': counts.get('error') or ''}), 'system')
+
+
+def _mailbox(store) -> dict:
+    try: return json.loads(store.get_setting(MAILBOX) or '{}') or {}
+    except ValueError: return {}
+
+
+def _mail_why(store) -> str:
+    "Why nothing comes in from the main source he connected - '' where one of them reads."
+    from .channels import CH2SRC
+    on, m = {s.get('ConnectorId') for s in store.list_sources()}, _mailbox(store)
+    whys = []
+    for c in (c for c in store.list_connectors() if c.get('Active') and c['Type'] in CH2SRC and c['ConnectorId'] in on and c['Type'] in source_types()):
+        mine = m if m.get('cid') == c['ConnectorId'] else {}
+        why = str(mine.get('error') or c.get('LastError') or '').strip().rstrip('.')
+        if why: whys.append(f"Signed in{' as ' + mine['account'] if mine.get('account') else ''}, but {c.get('Name') or c['Type']} could not be read: {why[:220]}.")
+        elif mine.get('empty') and not mine.get('kept'):
+            whys.append(f"Signed in as {mine['account']}, but Microsoft shows no email in it. Sign in with the account you send from - "
+                        'or sign in with this one again if it is the right one.')
+        else: return ''
+    return whys[0] if whys else ''
+
+
 def connect_mail(store, typ: str, address: str, secret: str, host: str = '', cid: int = None) -> dict:
     """Gmail or any IMAP mailbox: address + password, switched on, tested, read. Microsoft 365 signs in instead (ms/signin).
     `cid` is the card that was pressed: a second Gmail card's Connect wrote its password over the first card's."""
@@ -1176,7 +1212,10 @@ FIRST_READ = "Your mail has not been read yet - its card on Connections says why
 def _unread(store, e) -> str:
     why = str(e)[:240]
     if 'connect a mailbox' not in why: return why
-    try: return FIRST_READ if sources(store) else why
+    try:
+        if not (boxes := sources(store)): return why
+        if not first_read_done(store) or _mail_why(store): return FIRST_READ
+        return f"no mail to learn it from came back from {' and '.join(b['address'] for b in boxes[:3])}"
     except Exception: return why
 
 

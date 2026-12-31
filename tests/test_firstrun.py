@@ -56,6 +56,25 @@ class ChooseAiTests(unittest.TestCase):
             self.s.set_setting('first_run_verified_ai', '', 'owner'); self.s.set_setting(firstrun.DISMISSED, '1', 'owner')
             self.assertNotEqual(firstrun.state(self.s)['step'], 'ai', 'somebody already set up is never sent back')
 
+    def test_a_mailbox_that_cannot_be_read_or_holds_nothing_does_not_pass_the_mail_step(self):
+        '''The owner, 2026-12-30, on a new machine: "if it can not login into email then why did it get past the 2nd stage?"'''
+        s, me = self.s, 'alex@northwind.example'
+        s.set_setting(firstrun.DISMISSED, '0', 'system'); s.set_setting('triage_ai', 'cli:codex', 'owner'); s.set_setting('first_run_verified_ai', 'cli:codex', 'owner')
+        cid = s.save_connector({'Type': 'outlook', 'Name': 'Outlook mail', 'Active': 1}, 't'); s.save_source({'Channel': 'email', 'Address': me, 'ConnectorId': cid, 'Active': 1}, 't')
+        def at():
+            with detect(), mock.patch('taskuary.capabilities.ai_brain', return_value={'ready': True, 'pick': 'cli:codex', 'Name': 'Codex'}), \
+                    mock.patch('taskuary.capabilities.mail_cards', return_value=['Outlook mail']): return firstrun.state(s)
+        firstrun.mailbox_seen(s, cid, me, {'error': 'Access is denied.'}); st = at()
+        self.assertEqual((st['step'], st['frontier'], next(r['done'] for r in st['rail'] if r['key'] == 'mail')), ('email', 'mail', False)); self.assertIn('Access is denied', st['mail_error'])
+        firstrun.mailbox_seen(s, cid, me, {'inbox': 0, 'sent': 0}); st = at()
+        self.assertEqual(st['step'], 'email'); self.assertIn(me, st['mail_error']); self.assertIn('no email in it', st['mail_error'])
+        firstrun.mailbox_seen(s, cid, me, {'inbox': 0, 'sent': 0}); self.assertEqual(at()['step'], 'reading', 'the same one signed in again is his answer')
+        firstrun.mailbox_seen(s, cid, 'erin@northwind.example', {'inbox': 0, 'sent': 0}); self.assertEqual(at()['step'], 'email', 'another empty one is asked again')
+        firstrun.mailbox_seen(s, cid, me, {'inbox': 812, 'sent': 96}); st = at(); self.assertEqual((st['step'], st['mail_error']), ('reading', ''))
+        s.save_connector({'ConnectorId': cid, 'LastError': 'the sign-in expired'}, 't')
+        if (s.get_connector(cid) or {}).get('LastError'): self.assertEqual(at()['step'], 'email')
+        s.set_setting(firstrun.DISMISSED, '1', 'owner'); self.assertNotEqual(at()['step'], 'email', 'somebody already set up is never sent back')
+
     def test_a_failed_test_leaves_its_reason_in_the_log(self):
         from loguru import logger
         seen = []; h = logger.add(lambda m: seen.append(str(m)), level='INFO')

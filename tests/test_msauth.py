@@ -590,3 +590,12 @@ class ImapMessagesTests(unittest.TestCase):
 
 
 if __name__ == '__main__': unittest.main()
+
+
+from taskuary.msauth import mail_counts as real_counts          # ...the suite answers for Microsoft everywhere else (conftest)
+def test_a_mailbox_microsoft_refuses_or_leaves_empty_says_so():
+    from types import SimpleNamespace as R
+    full = lambda url, **k: R(ok=True, status_code=200, json=lambda: {'totalItemCount': 5 if 'inbox' in url else 0})
+    no = R(ok=False, status_code=403, json=lambda: {'error': {'code': 'ErrorAccessDenied', 'message': 'Access is denied. Check credentials and try again.'}})
+    with mock.patch('taskuary.msauth.requests.get', side_effect=full): assert real_counts('t') == {'inbox': 5, 'sent': 0}
+    with mock.patch('taskuary.msauth.requests.get', return_value=no): assert real_counts('t') == {'error': 'Access is denied. Check credentials and try again.'}

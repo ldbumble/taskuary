@@ -40,7 +40,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, windows-2025]
+        os: [windows-2022, windows-2025, windows-11-arm]
         node: [with-node, no-node]
         data: [new, old]
     runs-on: ${{ matrix.os }}
@@ -60,16 +60,20 @@ jobs:
           foreach ($d in @("$env:ProgramFiles\nodejs", "$env:APPDATA\npm", 'C:\npm')) { if (Test-Path $d) { Rename-Item $d "$d.gone" } }
           $kept = ($env:PATH -split ';') | Where-Object { $_ -and -not (Test-Path (Join-Path $_ 'node.exe')) -and $_ -notmatch '\\npm\b|nodejs' }
           "PATH=$($kept -join ';')" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-      - name: Install it
+      # ...A COMPUTER IN USE, not a bare one: his folders take minutes to open to the agents, and what starts before that is done is what broke (Codex, 2026-12-30)
+      - name: A profile full of files
         shell: pwsh
         run: |
-          $p = Start-Process dist\TaskuarySetup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/CURRENTUSER',"/DIR=`"$env:RUNNER_TEMP\app`"","/LOG=$PWD\install.log" -Wait -PassThru
-          Get-Content install.log | Select-String 'Taskuary:'
-          if ($p.ExitCode) { throw "the installer stopped with $($p.ExitCode)" }
-          Get-Process Taskuary -ErrorAction SilentlyContinue | Stop-Process -Force
+          foreach ($d in 0..299) { $p = "$env:USERPROFILE\.a-full\$d"; [void][IO.Directory]::CreateDirectory($p); foreach ($f in 0..999) { [IO.File]::WriteAllText("$p\$f.txt", 'x') } }
+      - name: Install it, pressed through as a person does
+        shell: pwsh
+        run: |
+          ./tools/drive_setup.ps1 dist\TaskuarySetup.exe install '*Setup*Taskuary*'
+          if (-not (Test-Path "$env:LOCALAPPDATA\Programs\Taskuary\Taskuary.exe")) { throw 'Taskuary is not installed' }
+          Start-Sleep 5; Get-Process Taskuary -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 3
       - name: Set it up with every AI
         shell: pwsh
-        run: python tools/setup_proof.py "$env:RUNNER_TEMP\app\Taskuary.exe"
+        run: python tools/setup_proof.py "$env:LOCALAPPDATA\Programs\Taskuary\Taskuary.exe"
       - name: What the screen shows
         if: always()
         shell: pwsh
@@ -79,34 +83,50 @@ jobs:
           [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$PWD\screen.png")
           Copy-Item "$env:USERPROFILE\.taskuary\taskuary*.log" . -ErrorAction SilentlyContinue
           Get-Process Taskuary -ErrorAction SilentlyContinue | Stop-Process -Force
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: always()
-        with: { name: "seen-${{ matrix.os }}-${{ matrix.node }}-${{ matrix.data }}", path: "screen.png\ntaskuary*.log", retention-days: 5 }
       - name: The window never freezes, and comes back when its page dies
         run: python tools/window_proof.py 60
-      - name: Uninstall takes the agents' Windows user and its folder
+      - name: Uninstall removes everything, with an agent still running
+        if: always()
         shell: pwsh
         run: |
           $agent = (Get-LocalUser | Where-Object Name -like 'tq-agent-*').Name; "the agents' user: $agent"
           if (-not $agent) { throw 'no agents user was made' }
-          $p = Start-Process "$env:RUNNER_TEMP\app\unins000.exe" -PassThru -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/LOG=`"$PWD\uninstall.log`""
-          $until = (Get-Date).AddMinutes(10)
-          while (((Test-Path "$env:RUNNER_TEMP\app\Taskuary.exe") -or -not $p.HasExited) -and (Get-Date) -lt $until) { Start-Sleep 3 }
-          Get-Content uninstall.log | Select-String 'Taskuary:'
-          if (Get-LocalUser | Where-Object Name -eq $agent) { throw "Windows still has the user $agent" }
-          if (Test-Path "C:\Users\$agent") { throw "C:\Users\$agent is still there" }
+          Start-Process python -ArgumentList '-c','"import time; from taskuary import sandbox; p = sandbox.popen([''ping'', ''-n'', ''9999'', ''127.0.0.1'']); time.sleep(9999)"' -WindowStyle Hidden
+          Start-Process "$env:LOCALAPPDATA\Programs\Taskuary\Taskuary.exe"; Start-Sleep 25
+          "its programs: $(@(Get-Process -IncludeUserName | Where-Object UserName -like "*$agent").Name -join ', ')"
+          ./tools/drive_setup.ps1 "$env:LOCALAPPDATA\Programs\Taskuary\unins000.exe" uninstall '*Uninstall*'
+          Start-Sleep 5; $left = @()
+          if (Get-LocalUser | Where-Object Name -eq $agent) { $left += "the Windows user $agent" }
+          foreach ($d in @("C:\Users\$agent", "$env:LOCALAPPDATA\Programs\Taskuary", "$env:USERPROFILE\.taskuary", "$env:USERPROFILE\.taskuary-agent")) { if (Test-Path $d) { $left += $d; Get-ChildItem $d -Recurse -Force -ErrorAction SilentlyContinue | Select-Object -First 8 FullName } }
+          if (Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall -ErrorAction SilentlyContinue | Where-Object { $_.GetValue('DisplayName') -eq 'Taskuary' }) { $left += 'its line in Installed apps' }
+          if ($left) { throw "still there: $($left -join '; ')" }
           'users left: ' + ((Get-LocalUser).Name -join ', ')
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with: { name: "seen-${{ matrix.os }}-${{ matrix.node }}-${{ matrix.data }}", path: "screen.png\ntaskuary*.log\nshots", retention-days: 5 }
 
-  mac:
+  # the script the website gives a Mac or Linux person, with this commit's package in it
+  unix:
     strategy:
       fail-fast: false
-      matrix: { data: [new, old] }
-    runs-on: macos-latest
+      matrix: { os: [macos-14, macos-15, macos-latest, ubuntu-22.04, ubuntu-24.04], data: [new, old] }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
-    env: { PYTHONUTF8: '1', AI_INSTALL_PROOF: '1', OLD_SETUP: "${{ matrix.data == 'old' && '1' || '0' }}" }
+    env: { PYTHONUTF8: '1', AI_INSTALL_PROOF: '1', NO_WINDOW: '1', OLD_SETUP: "${{ matrix.data == 'old' && '1' || '0' }}" }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with: { python-version: '3.12' }
-      - run: pip install -e .[desktop]
-      - run: python tools/setup_proof.py python -m taskuary.desktop
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with: { node-version: 22 }
+      - run: cd website && npm ci && npx vite build && cd .. && pip install build && python -m build --wheel
+      - name: Install it with the website's script
+        run: TASKUARY_NO_START=1 TASKUARY_PACKAGE="$(ls dist/*.whl)" bash site/install-taskuary.sh
+      - name: Set it up with every AI
+        run: cd /tmp && ~/.local/share/taskuary-venv/bin/python "$GITHUB_WORKSPACE/tools/setup_proof.py" ~/.local/share/taskuary-venv/bin/taskuary
+      - name: Remove it
+        if: always()
+        run: |
+          bash site/install-taskuary.sh uninstall --yes
+          for d in ~/.local/share/taskuary-venv ~/.taskuary ~/.taskuary-agent; do if [ -e "$d" ]; then echo "still there: $d"; exit 1; fi; done
+          if pgrep -fl taskuary-venv; then echo 'still running'; exit 1; fi

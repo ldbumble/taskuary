@@ -221,13 +221,15 @@ class TheInstallerScript(unittest.TestCase):
     def test_it_installs_for_this_user_unless_asked_and_never_touches_the_data(self):
         self.assertIn('PrivilegesRequired=lowest', self.s)
         self.assertIn('PrivilegesRequiredOverridesAllowed=dialog commandline', self.s)   # the update passes /CURRENTUSER or /ALLUSERS
-        # ...his data only ever by the uninstaller, after his own yes (2026-12-21: an uninstall that left ~\.taskuary said it removed everything)
+        # ...his data only ever by the uninstaller, as its window says before anything is touched (2026-12-21: an uninstall that left ~\.taskuary said
+        # it removed everything; the owner, 2026-12-30: "just make unisntall remove everything like a normal company"), never by a silent one unasked
         before, un = self.s.split('procedure CurUninstallStepChanged', 1)
         self.assertNotIn('.taskuary', before.split('[Setup]', 1)[1])
-        self.assertIn('MB_DEFBUTTON2) = IDYES', un)
-        self.assertTrue(all(l.strip().startswith(('DelTree', 'if DataGone', 'MsgBox', '(MsgBox', 'DataGone :=', "'Choose")) or '.taskuary' not in l
-                            for l in un.splitlines()), 'nothing but his yes and its DelTree names his data')
-        self.assertIn('if DataGone then begin', un)
+        self.assertIn('Data.Checked := True', before); self.assertIn('if ShowModal = mrCancel then Abort', before)
+        self.assertIn("{param:DELETEDATA|0}", before)
+        self.assertIn("and DataGone then begin\n    Gone(Home + '\\.taskuary');", un.replace('\r\n', '\n'))
+        self.assertLess(un.index('CloseTaskuary()'), un.index('taskuary.uninstall'), 'Taskuary is closed first')
+        self.assertNotIn('yourself', un, 'nothing is left for him to do by hand')
 
     def test_its_app_id_is_the_one_the_update_finds_the_install_by(self):
         """A reinstall over the install, and a one-file exe moving into it (update.install_dir), both hang on this one id."""

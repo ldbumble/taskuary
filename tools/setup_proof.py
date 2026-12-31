@@ -48,12 +48,13 @@ def on_ai(when):
     if st['step'] != 'ai' or st.get('ai_confirmed'): fail(f"{when}: setup stands on {st['step']}, not on the AI step")
     return st
 def front(n=10):
+    if os.environ.get('NO_WINDOW') == '1': return              # ...opened in his browser: no window of its own
     for _ in range(n):
         try: http(url + '/api/window', {})
         except urllib.error.HTTPError as e: return fail(f'no window to show ({e.code})')
         time.sleep(.2)
 
-st = on_ai('first opened'); front()
+st = on_ai('first opened'); front(); say('his folders:', (st.get('wall') or {}).get('line') or 'nothing said')
 for ai in [a for a in st['ais'] if a['runs']]:
     name, t = ai['name'], time.time()
     try:
@@ -71,8 +72,15 @@ for ai in [a for a in st['ais'] if a['runs']]:
         here = next((a for a in on_ai(f'after {name}')['ais'] if a['name'] == name), {})
         if not here.get('installed'): say(f'{name}: no way to install it on this Windows, and setup says so')
         elif ai.get('setup'):
-            pane = post('/api/cli/setup', {'name': ai['setup'], 'login': True}); time.sleep(8)
-            if pane.get('error'): fail(f"{name}: its sign-in did not open - {pane['error']}")
+            # ...WHAT THE SIGN-IN SAYS IS READ (the owner, 2026-12-30: "how can you say it passed"): this looked only at whether a window opened, and passed over a crash in it
+            pane, end, s = post('/api/cli/setup', {'name': ai['setup'], 'login': True}), time.time() + 75, {}
+            if pane.get('error'): fail(f"{name}: its sign-in did not open - {pane['error']}"); continue
+            while time.time() < end:
+                s = get(f"/api/cli/setup/{pane['sid']}/signin")
+                if s['url'] or not s['alive']: break
+                time.sleep(1)
+            say(f"{name}: its sign-in {'gave a link' if s.get('url') else 'gave no link'}, {'waiting' if s.get('alive') else 'ENDED'}; last line: {re.sub(r'https?://[^ ]+', '<link>', s.get('last') or '')[:160]}")
+            if not s.get('url') and (not s.get('alive') or name in ('claude', 'codex')): fail(f"{name}: its sign-in never got to a link - {(s.get('last') or 'nothing said')[:200]}")
         front()
     except (OSError, ValueError, KeyError) as e: fail(f'{name}: {type(e).__name__} {e}')
 about = get('/api/setup/first-run/about')

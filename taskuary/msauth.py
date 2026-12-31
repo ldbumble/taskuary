@@ -292,6 +292,20 @@ def me(token: str) -> dict:
     return {'account': (j.get('mail') or j.get('userPrincipalName') or '').strip(), 'name': j.get('displayName') or ''}
 
 
+def mail_counts(token: str) -> dict:
+    """How much mail the account that signed in has, asked of Microsoft: {inbox, sent} - or {error}, why it would not say."""
+    out = {}
+    for k, f in (('inbox', 'inbox'), ('sent', 'sentitems')):
+        try: r = requests.get(f'{GRAPH}/me/mailFolders/{f}', params={'$select': 'totalItemCount'}, headers={'Authorization': f'Bearer {token}'}, timeout=20)
+        except requests.RequestException as e: return {'error': f'Microsoft could not be reached ({type(e).__name__})'}
+        if not r.ok:
+            try: e = r.json().get('error') or {}
+            except ValueError: e = {}
+            return {'error': str(e.get('message') or e.get('code') or f'Microsoft answered {r.status_code}')[:200]}
+        out[k] = int(r.json().get('totalItemCount') or 0)
+    return out
+
+
 def _tokens(j: dict) -> dict:
     # the scopes Microsoft actually granted ride along: a sign-in without Mail.Send is knowable before a send (PW-143)
     return {'access_token': j['access_token'], 'refresh_token': j.get('refresh_token'),

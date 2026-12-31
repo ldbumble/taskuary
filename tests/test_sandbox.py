@@ -195,6 +195,21 @@ class AWindowsPane(unittest.TestCase):
         self.assertEqual(ptyrelay.line('r', 30, 100), b'["r", 30, 100]\n')
 
 
+def test_a_key_pressed_after_the_cli_ended_is_no_traceback(monkeypatch):
+    "A new machine, 2026-12-30: Codex's sign-in had crashed, and his next key drew Python's own EOFError under it."
+    import io, types
+    from taskuary import ptyrelay
+    class Ended:
+        exitstatus = 3
+        def isalive(self): return True
+        def read(self, n): import threading; threading.Event().wait(30)
+        def write(self, s): raise EOFError('Pty is closed')
+        def terminate(self, force=False): pass
+    monkeypatch.setitem(sys.modules, 'winpty', types.SimpleNamespace(PtyProcess=types.SimpleNamespace(spawn=lambda *a, **k: Ended())))
+    monkeypatch.setattr(sys, 'stdin', types.SimpleNamespace(buffer=io.BytesIO(ptyrelay.line('w', 'x')))); monkeypatch.setattr(sys, 'stdout', types.SimpleNamespace(buffer=io.BytesIO()))
+    assert ptyrelay.main(['24', '80', 'codex']) == 3
+
+
 @unittest.skipUnless(os.name == 'nt', 'the Windows wall')
 def test_a_command_line_past_what_a_logon_start_takes_is_carried_and_run_whole(monkeypatch):
     """CreateProcessWithLogonW refuses a command line of 1024 characters or more (error 87): a Codex pane opened with its task as its prompt

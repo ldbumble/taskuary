@@ -1195,3 +1195,9 @@ def no_spare_left_running():
     yield
     from taskuary import clipool
     clipool.drop_spares()
+
+
+@pytest.fixture(autouse=True)
+def _a_mailbox_with_mail(monkeypatch):
+    "A Microsoft sign-in asks how much mail its account holds: a full one here, never Microsoft's own answer."
+    monkeypatch.setattr('taskuary.msauth.mail_counts', lambda token: {'inbox': 812, 'sent': 96})

@@ -381,8 +381,12 @@ class AboutTests(unittest.TestCase):
                 firstrun.learn(s, {'name': 'Alex Doyle'}, wait=True, docs=('job',))
             self.assertIn('connect a mailbox', firstrun.drafts(s)['job']['why'])
             with mock.patch.object(firstrun, 'sources', return_value=[{'address': 'alex@northwind.example', 'type': 'outlook', 'title': 'Email'}]):
+                with mock.patch.object(firstrun, 'first_read_done', return_value=False), mock.patch.object(firstrun, '_await_first_read'):
+                    firstrun.learn(s, {'name': 'Alex Doyle'}, wait=True, docs=('job',))
+                self.assertEqual(firstrun.drafts(s)['job']['why'], firstrun.FIRST_READ)
+                # ...read, and nothing in it: never "has not been read yet - its card says why" over a card that says nothing (a new machine, 2026-12-30)
                 firstrun.learn(s, {'name': 'Alex Doyle'}, wait=True, docs=('job',))
-            self.assertEqual(firstrun.drafts(s)['job']['why'], firstrun.FIRST_READ)
+                self.assertEqual(firstrun.drafts(s)['job']['why'], 'no mail to learn it from came back from alex@northwind.example')
 
     def test_inbox_without_sent_examples_is_optional_and_can_be_retried(self):
         from taskuary import histgen

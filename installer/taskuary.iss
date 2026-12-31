@@ -41,8 +41,7 @@ CloseApplications=yes
 RestartApplications=no
 
 [Messages]
-; Inno's own words said "completely remove Taskuary and all of its components" - the data question that follows is the truth of it
-ConfirmUninstall=Remove %1 from this computer?%n%nNext you choose whether your data - tasks, connections, sign-ins and settings - is deleted too.
+ConfirmUninstall=Remove %1 from this computer?
 UninstalledAll=%1 is removed from this computer.
 
 [Tasks]
@@ -221,44 +220,97 @@ end;
 var
   DataGone: Boolean;
 
+{ EVERYTHING ON ONE WINDOW, AND EVERYTHING GOES (the owner, 2026-12-30: "why is this popup not on the unisntaller??" - "just make unisntall remove
+  everything like a normal company"): the data choice was a box over a frozen bar, half way through. It is asked on the uninstaller's own first
+  page, ticked, before anything is touched. A silent uninstall asks nothing and keeps the data, unless told /DELETEDATA=1. }
+procedure InitializeUninstallProgressForm();
+var
+  Page: TNewNotebookPage;
+  Words: TNewStaticText;
+  Data: TNewCheckBox;
+  Go: TNewButton;
+  Was, Title, Under: String;
+  WasOn: Boolean;
+  WasResult: Integer;
+begin
+  DataGone := ExpandConstant('{param:DELETEDATA|0}') = '1';
+  if UninstallSilent then exit;
+  with UninstallProgressForm do begin
+    Page := TNewNotebookPage.Create(UninstallProgressForm);
+    Page.Notebook := InnerNotebook; Page.Parent := InnerNotebook; Page.Align := alClient;
+    Words := TNewStaticText.Create(UninstallProgressForm);
+    Words.Parent := Page; Words.AutoSize := False; Words.WordWrap := True;
+    Words.Left := StatusLabel.Left; Words.Top := StatusLabel.Top; Words.Width := StatusLabel.Width; Words.Height := ScaleY(64);
+    Words.Caption := 'Taskuary and its agents will be closed and removed, with the Windows user the agents run as. Windows will ask for your permission once.';
+    Data := TNewCheckBox.Create(UninstallProgressForm);
+    Data.Parent := Page; Data.Left := Words.Left; Data.Top := Words.Top + Words.Height + ScaleY(8); Data.Width := Words.Width; Data.Height := ScaleY(20);
+    Data.Caption := 'Delete my Taskuary data too: tasks, connections, sign-ins and settings'; Data.Checked := True;
+    Go := TNewButton.Create(UninstallProgressForm);
+    Go.Parent := CancelButton.Parent; Go.Width := CancelButton.Width; Go.Height := CancelButton.Height; Go.Top := CancelButton.Top;
+    Go.Left := CancelButton.Left - Go.Width - ScaleX(10); Go.Caption := 'Uninstall'; Go.ModalResult := mrOk; Go.Default := True;
+    Title := PageNameLabel.Caption; Under := PageDescriptionLabel.Caption; Was := CancelButton.Caption; WasOn := CancelButton.Enabled; WasResult := CancelButton.ModalResult;
+    PageNameLabel.Caption := 'Uninstall Taskuary'; PageDescriptionLabel.Caption := 'Choose what goes, then press Uninstall.';
+    CancelButton.Enabled := True; CancelButton.ModalResult := mrCancel; InnerNotebook.ActivePage := Page; ActiveControl := Go;
+    if ShowModal = mrCancel then Abort;
+    DataGone := Data.Checked;
+    Go.Visible := False; CancelButton.Caption := Was; CancelButton.Enabled := WasOn; CancelButton.ModalResult := WasResult;
+    PageNameLabel.Caption := Title; PageDescriptionLabel.Caption := Under; InnerNotebook.ActivePage := InstallingPage;
+  end;
+end;
+
+procedure CloseTaskuary();
+var
+  Code: Integer;
+begin
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM Taskuary.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
+{ a folder a closing program still holds for a moment is asked for again, never left behind at the first refusal }
+procedure Gone(Dir: String);
+var
+  I: Integer;
+begin
+  for I := 1 to 20 do begin
+    if not DirExists(Dir) then exit;
+    DelTree(Dir, True, True, True);
+    if DirExists(Dir) then Sleep(500);
+  end;
+  Log('Taskuary: could not delete all of ' + Dir);
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Code: Integer;
   Home, ArgsFile: String;
   WallArgs: AnsiString;
+  Again: Boolean;
 begin
   Home := ExpandConstant('{%USERPROFILE}');
   if CurUninstallStep = usUninstall then begin
     ArgsFile := ExpandConstant('{tmp}\wall-args.txt');
-    UninstallProgressForm.StatusLabel.Caption := 'Taking Taskuary''s hooks out of your AI tools...';
+    UninstallProgressForm.StatusLabel.Caption := 'Closing Taskuary...';
+    CloseTaskuary();
     if Exec(ExpandConstant('{app}\Taskuary.exe'), '-m taskuary.uninstall --wall-args "' + ArgsFile + '"', ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) then
       Log('Taskuary: hooks and PATH taken back (' + IntToStr(Code) + ')')
     else Log('Taskuary: the clean-up did not start - ' + SysErrorMessage(Code));
     { the agents' Windows user goes through ONE admin yes, asked from this window so Windows shows it in front (never from a hidden process,
       whose prompt only blinked in the taskbar while this waited for good - 2026-12-21) }
-    if LoadStringFromFile(ArgsFile, WallArgs) and (Trim(String(WallArgs)) <> '') then begin
-      UninstallProgressForm.StatusLabel.Caption := 'Removing the agents'' Windows user and its wall on your folders (one admin prompt, a few minutes on a full disk)...';
+    if LoadStringFromFile(ArgsFile, WallArgs) and (Trim(String(WallArgs)) <> '') then repeat
+      Again := False;
+      UninstallProgressForm.StatusLabel.Caption := 'Removing the agents'' Windows user...';
       if ShellExec('runas', ExpandConstant('{app}\Taskuary.exe'), Trim(String(WallArgs)), ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code) then
         Log('Taskuary: the agents'' wall taken back (' + IntToStr(Code) + ')')
       else begin
         Log('Taskuary: the agents'' wall stays - ' + SysErrorMessage(Code));
         Code := -1;
       end;
-      { what stayed is said, never only logged }
+      { only a No to Windows' own question leaves it, and that is asked again here - never a chore handed to him }
       if (Code <> 0) and not UninstallSilent then
-        MsgBox('The agents'' Windows user (tq-agent-...) could not be fully removed. It needs an administrator''s yes, and no agent of yours still running.' + #13#10#13#10 +
-               'You can remove it yourself in Windows: Settings, Accounts, Other users.', mbInformation, MB_OK);
-    end;
-    DataGone := (not UninstallSilent) and DirExists(Home + '\.taskuary') and
-      (MsgBox('Also delete your Taskuary data - tasks, connections, sign-ins and settings - in ' + Home + '\.taskuary?' + #13#10#13#10 +
-              'Choose No to keep it for a later install.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES);
+        Again := MsgBox('The Windows user the agents run as is still on this computer. Windows needs your permission to remove it.', mbConfirmation, MB_RETRYCANCEL) = IDRETRY;
+    until not Again;
   end;
-  if CurUninstallStep = usPostUninstall then begin
-    if DataGone then begin
-      DelTree(Home + '\.taskuary', True, True, True);
-      DelTree(Home + '\.taskuary-agent', True, True, True);
-    end;
-    if DataGone and DirExists(Home + '\.taskuary') and not UninstallSilent then
-      MsgBox('Some of your data could not be deleted - a program still holds it: ' + Home + '\.taskuary', mbInformation, MB_OK);
+  if (CurUninstallStep = usPostUninstall) and DataGone then begin
+    Gone(Home + '\.taskuary');
+    Gone(Home + '\.taskuary-agent');
   end;
 end;

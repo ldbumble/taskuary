@@ -425,6 +425,28 @@ def test_a_start_never_walks_his_profile_it_sets_the_grant_going_behind(tmp_path
     assert went == [pol] and str(tmp_path) not in walked, (went, walked)
 
 
+def test_every_folder_on_the_way_to_a_cli_can_be_looked_at_before_his_profile_is_opened(tmp_path, monkeypatch):
+    """A new machine, 2026-12-30: Sign in to Codex died "EPERM: operation not permitted, lstat ...AppData" - Node looks at every folder on its way, and
+    his profile's grant, minutes behind, had not reached AppData. A start opens those folders themselves, at once, and nothing in them. Real ACLs, for Guests."""
+    s = ctypes.c_void_p(); assert ctypes.windll.advapi32.ConvertStringSidToSidW('S-1-5-32-546', ctypes.byref(s))
+    home, npm = tmp_path / 'alex', tmp_path / 'alex' / 'AppData' / 'Roaming' / 'npm'
+    tq, work = home / '.taskuary', home / '.taskuary' / 'scratch' / 'work'
+    for d in (npm, work, home / '.taskuary-agent', home / 'AppData' / 'Local'): d.mkdir(parents=True)
+    pol = {'deny': [str(tq)], 'back': [(str(npm), False), (str(work), True)], 'home': str(home / '.taskuary-agent')}
+    monkeypatch.setattr(sw.Path, 'home', lambda: home); monkeypatch.setattr(sw, 'build', lambda *a, **k: True)          # ...his profile's grant, still to come
+    assert set(sw.ways(pol)) == {str(home / 'AppData'), str(home / 'AppData' / 'Roaming'), str(tq / 'scratch')}
+    try:
+        sw.mend(pol, s)
+        for d in (home / 'AppData', home / 'AppData' / 'Roaming', tq / 'scratch', tq):
+            assert (0, sw.ROOT_OK, 0) in sw._own(d, s), f'{d} can be looked at'
+            assert not any(t == 0 and k & sw.LIST & ~0x20000 for t, k, _ in sw._own(d, s)), f'{d} is not opened'
+        assert not sw._own(home / 'AppData' / 'Local', s) and not sw.inherits(home / 'AppData' / 'Local', s), 'nothing beside the way is opened'
+        assert sw.has(npm, s, sw.aces(npm, sw.GRANT, sw.READ)) and sw.mend(pol, s) == [], 'a second start writes nothing'
+        assert not sw.has(home / 'AppData', s, sw.aces(home / 'AppData', sw.GRANT, sw.READ)), 'a folder on the way never passes for one opened'
+    finally:
+        for p, *_ in sw.places(pol): sw.set_ace(p, s, sw.REVOKE)
+
+
 def test_a_cli_folder_that_cannot_be_opened_stops_no_other_start_and_a_deny_that_cannot_go_on_stops_every_one(tmp_path, monkeypatch):
     """A review of 2026-12-21: one AI CLI's folder whose ACL Windows refused us raised out of mend(), and every start - of every AI - was
     refused for it. A grant that cannot go on is logged and stops only what runs from that folder; a deny that cannot go on is the wall

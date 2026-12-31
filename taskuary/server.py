@@ -10057,6 +10057,9 @@ def _ms_finish(cid, f, t) -> dict:
             try: put_owner(OwnerBody(name=who.get('name') or who['account'].split('@')[0], email=who.get('account') or None))
             except Exception as e: logger.debug(f'ms signin: the owner was not named from the account - {e}')
     store.audit('connector', cid, 'ms_signin', ACTOR, detail={'account': who['account']})
+    if kind != 'teams':
+        from . import firstrun
+        firstrun.mailbox_seen(store, cid, who['account'], msauth.mail_counts(t['access_token']))
     from . import peoplesearch
     peoplesearch.forget()                     # a sign-in that now reads contacts is asked by the next search, not in ten minutes
     from .docsync import sync_connections

@@ -1546,10 +1546,13 @@ def coordinated(store, act, lead: str = '', line: str = None) -> str:
     finally: concierge.KEPT.reset(at)
     if line: kept = metachat._params(store.get_operation(line)).get('said') or []
     rows = [r for r in metachat.talk(store)[0] if r['id'] in {k if isinstance(k, str) else f'c{k}' for k in kept}]; card = next((r for r in reversed(rows) if r['role'] == 'shown'), None)
-    said = '\n\n'.join(unlinked(x) for x in (lead, *(str(r.get('text') or '') for r in rows if r['role'] != 'shown'), _line_went(store, came) if line else '') if x)
+    said = '\n\n'.join(unlinked(x) for x in (lead, *((_week_said(r) if r['role'] == 'shown' else str(r.get('text') or '')) for r in rows if r is not card), _line_went(store, came) if line else '') if x)
     if card: return chatformat.BREAK.join(x for x in (said, _brought(store, card)) if x)
     if not said and not line: return _nothing_new(store)
     return turn_text({'say': said or EMPTY_ANSWER, 'item': None}, store=store, extra=_on_from_here(store))
+def _week_said(r: dict) -> str:
+    "Its words, and his week's numbers where it speaks of that."
+    w = r.get('week'); return '\n'.join(x for x in (unlinked(r.get('why') or ''), w and f"{w.get('messages_in', 0)} messages in, {w.get('tasks_closed', 0)} tasks closed, {w.get('reports_run', 0)} reports run, {w.get('ai_tokens', 0):,} AI tokens in the last 7 days.") if x)
 def _nothing_new(store) -> str:
     "His press brought up nothing: what stands before him still, or - ALL CLEAR ONLY WHERE IT IS - what is left, as his records have it."
     from . import card, metachat, metawalk, railwalk
@@ -1567,7 +1570,7 @@ def _here(store) -> str:
 def _onto(store, item: dict | None) -> str:
     "What he opened from a menu here, on the coordinator's own table: his Next is off what he is looking at. '' where no coordinator speaks."
     from . import metawalk
-    if not item or not coordinating(store) or not metawalk.bring_up(store, tid=item.get('tid'), mid=item.get('mid'), key=item.get('key')): return ''
+    if not item or not coordinating(store) or not metawalk.bring_up(store, tid=item.get('tid'), mid=item.get('mid'), key=item.get('key'), rid=item.get('rid')): return ''
     return _here(store)
 def _opens(store, again: bool) -> str:
     "Walk me through it, sent here from the desk: this chat's conversation goes on where it stood (`again`), or begins anew."
@@ -1613,8 +1616,7 @@ def _brought(store, r: dict) -> str:
         return turn_text({'say': '\n'.join(x for x in (why, '', *lines) if x is not None).strip(), 'item': None}, store=store, extra=do + _on_from_here(store))
     if (o := r.get('old')) and not r.get('came'):
         return turn_text({'say': why, 'item': None}, store=store, extra=[(f"Clear {o['n']}", {'t': 'meta_clear', 'id': r['id']})] + _on_from_here(store))
-    if w := r.get('week'):
-        why = '\n'.join(x for x in (why, f"{w.get('messages_in', 0)} messages in, {w.get('tasks_closed', 0)} tasks closed, {w.get('reports_run', 0)} reports run, {w.get('ai_tokens', 0):,} AI tokens in the last 7 days.") if x)
+    if r.get('week'): why = _week_said(r)
     # ...the decision it spoke of, never another that waits on the same task
     key = (f"review:{r['d']['rids'][0]}" if r['d'].get('rids') else f"task:{r['d']['tid']}") if r.get('d') else (r.get('item') or (many[0] if many else {})).get('key')
     item = (funnel.next_item(store, key) or funnel.item_for_key(store, key)) if key else None

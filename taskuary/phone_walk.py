@@ -82,6 +82,9 @@ def navigate(store, nav, item):
     if nav == 'resume' and ra.coordinating(store): return ra._opens(store, True)          # ...where this chat stood
     if nav == 'next':
         return ra.run_act(store, {'t': 'next'}, item) if key or ra.coordinating(store) else dashboard(store)
+    if nav == 'back' and ra.coordinating(store):
+        from . import metawalk
+        metawalk.back(store); return ra._here(store) or dashboard(store)
     if nav == 'back':
         out = railwalk.back(store, from_key=key)
         if not out.get('item'): return dashboard(store)

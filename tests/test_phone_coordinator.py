@@ -250,3 +250,11 @@ def test_what_he_opens_from_a_menu_is_what_his_next_is_off(phone):
 @pytest.mark.parametrize('state,said', [('unsure', 'It is not known whether'), ('stopped', 'stopped before it finished'), ('has', 'Passed on to')])
 def test_words_nobody_is_known_to_have_are_never_said_as_passed_on(phone, state, said):
     s, *_ = phone; assert ra._line_went(s, {'state': state, 'tid': task(s, 'Badges'), 'title': 'Badges'}).startswith(('It', 'The', 'Passed')) and said in ra._line_went(s, {'state': state, 'tid': 1, 'title': 'Badges'})
+def test_back_on_the_phone_is_what_he_was_shown_before_and_a_group_of_news_is_one_thing(phone):
+    from taskuary import phone_walk
+    s, c, sent, says = phone; a, b = task(s, 'Offsite agenda'), task(s, 'Venue'); email(s, c, a, 'gail@northwind.example', '09:00'); email(s, c, b, 'erin@northwind.example', '10:00'); notice(s, 'The lift is fixed', 'n1'); notice(s, 'Badges are in', 'n2'); walkworld.reconcile(s)
+    says('hi', lambda system, user, *x, **k: brings(of(user, 'Offsite agenda'), 'Gail waits.')); says('/next', lambda system, user, *x, **k: brings(of(user, 'Venue'), 'Erin waits.'))
+    at = lambda: metawalk._row(s, metawalk.state(s)['focus'])
+    with seated(), concierge.delivering(concierge.PHONE):
+        assert at()['d']['tid'] == b; phone_walk.navigate(s, 'back', None); assert at()['d']['tid'] == a
+        news = [r for r in railwalk._rows(s) if metawalk._informs(s, r)]; assert ra._onto(s, railwalk.as_item(s, news)) and len(at()['news']) == 2

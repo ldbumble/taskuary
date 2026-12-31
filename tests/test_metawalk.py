@@ -1023,7 +1023,7 @@ def test_what_changed_since_the_count_stays_and_the_receipt_says_so(w):
     f0 = Factory(s); f0.actor = 'triage'          # ...a second mail on it, itself old: its age says nothing of the change
     f0.route(f0.message(task_id=None, status='filed', subject='Lift note', from_name='Paula Vance', from_email='paula@northwind.example', sent_at='2026-12-27 10:00:00', body='The lift is out again.', conversation_id='old1'), None, 'file', 'information'); walkworld.reconcile(s)
     go(c, 'clear_old', f['id']); r = next(r for r in read(c)['talk'] if r['id'] == f['id'])
-    assert 'Lift note' in str(funnel.pile(s)) and 'Badge note' not in str(funnel.pile(s)) and r['came']['words'].startswith('Cleared 1 item.') and '1 item left alone' in r['came']['words'], r['came']
+    assert 'Lift note' in str(funnel.pile(s)) and 'Badge note' not in str(funnel.pile(s)) and r['came']['words'].startswith('Cleared 1 item.') and '1 item changed since the count' in r['came']['words'], r['came']
 def test_next_on_the_count_clears_nothing_and_nothing_that_old_is_said(w):
     s, c = w; notice(s, 'Lift note', 'old1'); walkworld.reconcile(s); old_asked(s, c); f = on(c); go(c, 'move', f['id'])
     assert 'Lift note' in str(funnel.pile(s)) and next(r for r in read(c)['talk'] if r['id'] == f['id'])['came']['did'] != 'cleared'
@@ -1042,3 +1042,18 @@ def test_what_it_said_of_two_things_stands_over_the_first_of_them(w, monkeypatch
     def ai(system, user, *x, **k): rows = shown(user); return brings([next(y['row'] for y in rows if 'waits_for_their_press' in y), next(y['row'] for y in rows if y['title'] == 'The lift is fixed')], 'Erin waits on the offsite, and the lift works again.')
     monkeypatch.setattr(concierge, 'brain', lambda *a, **k: ai); go(c, 'begin'); talk = read(c)['talk']
     assert on(c)['d']['rids'] == [r] and [x.get('text') for x in talk if x['role'] == 'assistant'][-1:] == ['Erin waits on the offsite, and the lift works again.'] and talk[-1]['id'] == on(c)['id'], talk
+def test_what_it_said_of_two_things_is_not_said_once_one_of_them_is_settled(w):
+    s, c = w; a, b = task(s, 'Offsite'), task(s, 'Venue'); r1 = email(s, c, a, 'erin@northwind.example', '09:00'); r2 = email(s, c, b, 'gail@northwind.example', '10:00')
+    def ai(system, user, *x, **k): s.decide_review(r2, 'rejected', None, 'owner'); return brings([y['row'] for y in sorted(shown(user), key=lambda y: 'Offsite' not in y['title']) if 'waits_for_their_press' in y], 'Erin and Gail both wait.')
+    metawalk.begin(s, ai); assert on(c)['d']['rids'] == [r1] and 'both wait' not in str(read(c)['talk'])
+def test_his_week_said_with_something_else_is_there_with_it(w):
+    s, c = w; a = task(s, 'Offsite'); r = email(s, c, a, 'erin@northwind.example', '09:00'); walkworld.reconcile(s)
+    def ai(system, user, *x, **k): rows = shown(user); return brings([next(y['row'] for y in rows if y.get('section') == 'Their own week'), next(y['row'] for y in rows if 'waits_for_their_press' in y)], 'A quiet week. Erin waits on one letter.')
+    metawalk.begin(s, ai); f = on(c); week = next(x for x in read(c)['talk'] if x.get('week')); assert f['d']['rids'] == [r] and week['why'] == 'A quiet week. Erin waits on one letter.' and week['id'] != f['id']
+def test_news_that_became_his_to_act_on_is_no_news_when_he_comes_back(w, monkeypatch):
+    s, c = w; over(monkeypatch); notice(s, 'The lift is fixed', 'n1'); notice(s, 'New badges', 'n2'); notice(s, 'New parking plan', 'n3'); go(c, 'begin'); f = on(c); key = f['news'][0]['key']; real = metawalk._informs
+    monkeypatch.setattr(metawalk, '_informs', lambda st, r: r['key'] != key and real(st, r)); metawalk.again(s); g = on(c); assert g['id'] != f['id'] and key not in [x['key'] for x in g['news']] and len(g['news']) == 2
+def test_the_very_card_he_asked_for_comes_up_where_its_task_has_two(w, monkeypatch):
+    s, c = w; d = lambda n, r: {'id': f'd{n}', 'tid': 7, 'rids': [r]}; put = []
+    monkeypatch.setattr(metawalk, '_waits', lambda st: [d(1, 41), d(2, 42)]); monkeypatch.setattr(metawalk, '_put', lambda st, stt, got, *a, **k: put.append(got[1]['id']))
+    assert metawalk.bring_up(s, tid=7, rid=42) and put == ['d2']

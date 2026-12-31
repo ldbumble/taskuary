@@ -5,6 +5,9 @@ import { label as btn } from "./buttons.js";
 export const WAIT_KINDS = ["timeout", "slow", "service", "dropped", "offline"];      // nothing to change: it is tried again by itself
 export const SIGN_KINDS = ["signin", "key", "access"];                                // his to fix, in the sign-in row
 
+// A failed check leaves LastSyncAt intact. Retrying it should preserve the switch on a previously checked card.
+export const turnsOnAfterCheck = (conn, authorized = false) => !conn.Active && !conn.LastSyncAt && !authorized;
+
 // the card's trouble, from its row: a missing Microsoft permission (`needs`: names) and a model not picked are said the same way
 export function troubleOf(conn, { needs = [], noModel = false } = {}) {
   if (noModel && conn?.HasSecret && !["signin", "key", "access"].includes(conn?.Trouble?.kind)) return { kind: "model", title: "Pick its model", line: conn.Active
@@ -27,11 +30,11 @@ export function fixOf(trouble, signs = false) {
 
 // the head's line: "Connected · checked 4m ago", "Off", "Not connected yet"
 export function headState(conn, checked = "") {
-  const st = conn?.State?.state || "off", ever = !!(conn?.LastSyncAt || conn?.HasSecret);
+  const st = conn?.State?.state || "off";
   if (st === "connected") return `Connected${checked ? ` · checked ${checked}` : ""}`;
   if (st === "signed_out") return "Needs you to sign in";
   if (st === "needs_model") return "Needs its model";
   if (st === "failing") return "On, but not answering";
   if (st === "not_signed_in") return "Not signed in yet";
-  return ever && conn?.LastSyncAt && !conn?.LastError ? "Off" : "Not connected yet";
+  return conn?.LastSyncAt ? "Off" : "Not connected yet";
 }

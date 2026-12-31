@@ -57,7 +57,7 @@ import { AccountProfile } from "./Workstream.jsx";
 import { CardHead, CardNote, CardRows, ConnectPress, DoneMark, Fold, LAND, StepList, useRows } from "./CardRows.jsx";
 import { CardJobs, MoreSettings } from "./CardJobs.jsx";
 import { jobsValue } from "./cardJobs.js";
-import { fixOf, headState, troubleOf } from "./cardTrouble.js";
+import { fixOf, headState, troubleOf, turnsOnAfterCheck } from "./cardTrouble.js";
 import { SAVED_BOX, fieldWords } from "./fieldWords.js";
 import { plainError } from "./apiError.js";
 import { namesRestart, pairAgain, restartBridge, startBridge } from "./waBridge.js";
@@ -3218,7 +3218,7 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
   // always did. A card already connected is only checked: one he switched off stays off
   const owed = useRef(false);       // pressed with no model picked yet: picking it goes on by itself
   const connect = async () => {
-    const first = !creds && !savedConn.Active;
+    const first = turnsOnAfterCheck(savedConn, creds);
     setBusy("test"); setTest(null); owed.current = false;
     try {
       if (!(await boxes.flush())) { setBusy(""); setTest({ ok: false, detail: "That didn't save. The box above says why." }); return; }
@@ -4108,7 +4108,7 @@ function DataDetail({ conn: savedConn, meta, sources: savedSources = [], reload,
       setMsg(`saved — using the ${meta.reuse.from} card's app ✓`);
       setBusy("test");
       const { data: t } = await api.post(`/api/connectors/${conn.ConnectorId}/test`);
-      if (t?.ok && !savedConn.Active) await api.post("/api/connectors", { ConnectorId: conn.ConnectorId, Active: true });
+      if (t?.ok && turnsOnAfterCheck(savedConn)) await api.post("/api/connectors", { ConnectorId: conn.ConnectorId, Active: true });
       setTest(t);
     } catch (e) { setTest({ ok: false, detail: e?.response?.data?.detail || "Couldn't switch to the shared app. Try again." }); }
     setBusy(""); reload();
@@ -4117,7 +4117,7 @@ function DataDetail({ conn: savedConn, meta, sources: savedSources = [], reload,
   const done = !!conn.LastSyncAt && !conn.LastError, here = at.open.has("signin");
   // saved, asked for real, and switched on the first time it answers - as on a channel card
   const connect = async () => {
-    const first = !done && !savedConn.Active;
+    const first = turnsOnAfterCheck(savedConn);
     setBusy("test"); setTest(null); setMsg("");
     try {
       if (!(await boxes.flush())) { setBusy(""); setTest({ ok: false, detail: "That didn't save. The box above says why." }); return; }

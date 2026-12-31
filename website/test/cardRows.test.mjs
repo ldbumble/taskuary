@@ -2,7 +2,7 @@
 // it's a voice card, you have to be able to choose"): what is said comes from the server's kind, and each kind has the one press that fixes it.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fixOf, headState, troubleOf } from "../src/cardTrouble.js";
+import { fixOf, headState, troubleOf, turnsOnAfterCheck } from "../src/cardTrouble.js";
 import { jobsFor, jobsValue } from "../src/cardJobs.js";
 import { fieldWords } from "../src/fieldWords.js";
 
@@ -31,6 +31,15 @@ test("the head says the state in words", () => {
   assert.equal(headState({ ...on, State: { state: "failing" } }), "On, but not answering");
   assert.equal(headState({ State: { state: "off" } }), "Not connected yet");
   assert.equal(headState({ ...on, Active: 0, State: { state: "off" } }), "Off");
+});
+
+test("retrying a failed check on an off card preserves its switch", () => {
+  const off = { ...on, Active: false, LastError: "timed out", State: { state: "off" } };
+  assert.equal(headState(off), "Off");
+  assert.equal(turnsOnAfterCheck(off), false);
+  assert.equal(turnsOnAfterCheck({ Active: false, LastError: "timed out" }), true);
+  assert.equal(turnsOnAfterCheck({ Active: false }, true), false);
+  assert.equal(turnsOnAfterCheck(on), false);
 });
 
 test("an AI card is offered each job Settings hands out, and says who does it now", () => {

@@ -8,6 +8,11 @@ import { browserRecogniser } from "./dictation.js";
 import { chooseVoice, voiceChoice } from "./voiceChoice.js";
 import api from "./api";
 
+function TestMic({ onActive, onInterim, ...props }) {
+  useEffect(() => () => { onActive(false); onInterim(""); }, [onActive, onInterim]);
+  return <MicButton {...props} onActive={onActive} onInterim={onInterim} />;
+}
+
 export default function BuiltinVoice({ onBack }) {
   const voice = useVoiceReady();
   const [choice, setChoice] = useState(voiceChoice);
@@ -54,7 +59,7 @@ export default function BuiltinVoice({ onBack }) {
           ? <Typography sx={{ color: DIM, fontSize: 13, lineHeight: 1.5 }}>Pick Windows or Browser above to try it here.</Typography>
           : <>
             <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1.25 }}>
-              <MicButton key={choice} onText={(line) => setText((old) => old ? `${old} ${line}` : line)} onInterim={setInterim} onActive={setActive} />
+              <TestMic key={choice} onText={(line) => setText((old) => old ? `${old} ${line}` : line)} onInterim={setInterim} onActive={setActive} />
               <Typography sx={{ color: DIM, fontSize: 13 }}>Press the mic, say a sentence, then press stop. The words stay here.</Typography>
             </Box>
             <TextField fullWidth multiline minRows={3} label="Microphone test" value={text} onChange={(e) => setText(e.target.value)} />

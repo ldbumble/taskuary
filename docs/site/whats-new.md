@@ -2,6 +2,20 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.62 - 2026-12-31
+
+- A chat he left long ago no longer shuts MetaChat
+- An agent that is back never swaps what he is reading in MetaChat
+- Make the public demo readable on mobile and crawlable (#360)
+- A task's row wears the name its page has, so a reply that renames it is found
+- A held form's card shows a menu by its words, and none the form does not send
+- Ahrefs connects with a free key: its test is the free Domain Rating lookup
+- The agents' browser is 0.45.1, over an older install too, and every release asks for a newer
+- The rail waits for what was written before it was asked for, and is built once
+- How to set a connection up stands over its sign-in on every card, connected or not
+- A window his tab opens is shown to him, and a sign-in is handed over on its own page
+- A sign-in he types is kept with its account, and heard from the browser's first page
+
 ## 0.5.1.61 - 2026-12-31
 
 - "Is this you?" fills in how he signs first, and counts what it reads in one line

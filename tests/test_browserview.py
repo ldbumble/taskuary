@@ -297,6 +297,7 @@ class RelayTests(unittest.TestCase):
             until(lambda: len(cast) >= 2, 5)
         self.assertEqual(frames, [mine], "the agent's own tab was drawn over his step")
         self.assertEqual(cast[:2], ['H1', {'type': 'input_keyboard', 'eventType': 'keyDown', 'key': 'a', 'text': 'a'}])
+        until(lambda: self.fake.got, 5)
         self.assertEqual(self.fake.got, [{'type': 'ack', 'seq': 7}], "the agent's frame is acked and dropped; his keys never reach its tab")
 
     def test_the_tab_cast_to_him_says_where_its_page_went_on_every_navigation(self):

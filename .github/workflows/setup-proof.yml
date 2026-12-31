@@ -3,6 +3,7 @@ name: setup-proof
 # installer, the real app in its own window, every AI's real CLI (tools/setup_proof.py), the window itself (tools/window_proof.py), then the uninstall. By hand, or a push to setup-proof/**.
 on:
   workflow_dispatch:
+    inputs: { published: { description: 'a released version (0.5.1.55): its own TaskuarySetup.exe, the file people download', required: false, default: '' } }
   push: { branches: ['setup-proof/**'] }
 permissions: { contents: read }
 concurrency: { group: 'setup-proof-${{ github.ref }}', cancel-in-progress: true }
@@ -14,13 +15,17 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        if: ${{ !inputs.published }}
         with: { python-version: "3.12" }
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        if: ${{ !inputs.published }}
         with: { node-version: 22 }
       - name: The page of this commit
+        if: ${{ !inputs.published }}
         shell: bash
         run: cd website && npm ci && npx vite build
       - name: TaskuarySetup.exe
+        if: ${{ !inputs.published }}
         shell: pwsh
         run: |
           pip install -e .[mssql,desktop,build,bundle]
@@ -32,6 +37,11 @@ jobs:
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
           & $iscc "/DAppVersion=0.0.0.1" installer/taskuary.iss
           if ($LASTEXITCODE) { throw "the installer did not build" }
+      - name: The file people download
+        if: ${{ inputs.published }}
+        shell: bash
+        env: { GH_TOKEN: '${{ github.token }}', V: '${{ inputs.published }}' }
+        run: mkdir -p dist && gh release download "v$V" -p TaskuarySetup.exe -D dist && sha256sum dist/TaskuarySetup.exe
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: setup, path: dist/TaskuarySetup.exe, retention-days: 2 }
 

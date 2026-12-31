@@ -5348,7 +5348,7 @@ export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false, 
           )}
           {setCfg && (needsApp || legacy || !(signedOut || held)) && <Box sx={{ flexBasis: "100%" }}>
             {conn.MsAcropora && <Box sx={{ mb: undecided ? 0 : 1.5 }}><Choices label="Microsoft app" mark disabled={busy} value={undecided ? null : shared}
-              options={(plain ? [true, false] : [false, true]).map(useShared => [useShared, useShared ? "Use Taskuary’s app" : "Use your own app",
+              options={[true, false].map(useShared => [useShared, useShared ? "Use Taskuary’s app" : "Use your own app",
                 plain && (useShared ? "Just sign in. Some companies’ IT has to allow it first." : "Your IT team registers one with Microsoft. It takes about 10 minutes.")])}
               onChange={(v) => { setChoice(v); setAdminUrl(""); setDetail(""); setState(""); }} /></Box>}
             {undecided ? null : shared ? <Typography variant="body2" sx={{ color: DIM }}>

@@ -8064,8 +8064,8 @@ def _pile_along(only: str = None, include_surfaced: bool = False, exclude: str =
 @app.get('/api/funnel/old')
 def funnel_old(days: int = 14):
     "What clearing everything older than `days` would close, mark read and leave - and the very rows, which the press names (concierge.old_items)."
-    from . import concierge
-    return concierge.old_items(store, max(1, days) * 24)
+    from . import concierge, funnel
+    return concierge.old_items(store, max(1, days) * 24, pipe=funnel.pile(store, quiet=True).get('items') or [])          # ...the rail as kept: a count builds nothing
 
 
 @app.get('/api/funnel/pile')

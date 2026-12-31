@@ -2773,7 +2773,7 @@ def pipe_holds(store) -> str:
     return waiting_line(items) + (f' From {top}, among others.' if len(who) > 3 else f' From {top}.' if top else '')
 
 
-def select_items(store, sel: dict) -> list:
+def select_items(store, sel: dict, pipe: list = None) -> list:
     """The items a SELECTOR describes. Every field is optional and they AND together; an empty selector
     matches nothing, deliberately - "clear everything" is asked for by name (`everything: true`), never by
     leaving them all blank. `contains` keeps the items whose title MEANS it (embeddings, textsim) - or, with no embedder, carries it
@@ -2793,7 +2793,7 @@ def select_items(store, sel: dict) -> list:
     older = sel.get('older_than_hours')
     # ...or the ROWS THEMSELVES, the handles pipe.read printed (bulk.py): "the spam" is a judgement no field can say (2026-10-28)
     keys = bulk_mod.handles(sel['keys']) if sel.get('keys') else None
-    out, pipe = [], _pipe(store)
+    out, pipe = [], _pipe(store) if pipe is None else pipe
     if about:
         near = textsim.rank(store, about, [(i['key'], i.get('title')) for i in pipe if i.get('key')])
         near = {k for k, _ in near} if near is not None else {i.get('key') for i in pipe if about.lower() in str(i.get('title') or '').lower()}
@@ -2845,9 +2845,9 @@ def age_words(hours) -> str:
 
 # OLD THINGS GO TOGETHER, COUNTED FIRST (the owner, 2026-12-30: "remove anything older than x amoutn of days"; "maybe on filter button"): the filter's line
 # and his words read this one count, and the press closes exactly the rows counted - one that moved since is old no more, and stays
-def old_items(store, hours, verb: str = 'close', sel: dict | None = None) -> dict:
+def old_items(store, hours, verb: str = 'close', sel: dict | None = None, pipe: list = None) -> dict:
     """What a clear of everything older than `hours` would do -> {tasks: closed, notices: marked read, stay: left alone, select: the very rows counted}."""
-    hits = select_items(store, {**(sel or {'everything': True}), 'older_than_hours': float(hours)})
+    hits = select_items(store, {**(sel or {'everything': True}), 'older_than_hours': float(hours)}, pipe)
     go = [i for i in hits if not bulk_mod.refusal(i, verb) and not (verb == 'clear' and lanes.on_you(i))]
     opened = {i['tid'] for i in go if i.get('tid') and (store.get_task(i['tid']) or {}).get('Status') not in ('done', 'dropped', None)} if verb == 'close' else set()
     tasks = sum(i.get('tid') in opened for i in go)

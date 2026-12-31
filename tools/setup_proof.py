@@ -68,8 +68,9 @@ for ai in [a for a in st['ais'] if a['runs']]:
         if re.search(r'EPERM|EACCES|not permitted|[Aa]ccess is denied|WinError', said): fail(f'{name}: the sandbox is in its way - {said[:300]}')
         if not out.get('why'): fail(f'{name}: no words for what happened')
         if re.search(r"doesn't start|sandbox isn't ready", out.get('why') or ''): fail(f"{name}: {out['why']}")
-        on_ai(f'after {name}')
-        if ai.get('setup'):
+        here = next((a for a in on_ai(f'after {name}')['ais'] if a['name'] == name), {})
+        if not here.get('installed'): say(f'{name}: no way to install it on this Windows, and setup says so')
+        elif ai.get('setup'):
             pane = post('/api/cli/setup', {'name': ai['setup'], 'login': True}); time.sleep(8)
             if pane.get('error'): fail(f"{name}: its sign-in did not open - {pane['error']}")
         front()

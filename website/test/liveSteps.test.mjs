@@ -88,6 +88,9 @@ test("a turn has one head over every shape it is drawn in", async () => {
   // ...at work below: its head above says working
   const going = [line, t("a", { text: "Looking." }), note, t("a+3", { cont: "a", state: "working" })];
   assert.equal(turnHeads(going)[1].live?.id, "a+3", "its clock the row at work's");
+  // ...held at a card below, it is on all the same: its head keeps the way to stop it (the owner's live task, 2026-12-31: the x went with the
+  // clock, and a press that got stuck left no way out); over, it has none
+  assert.deepEqual([{ ...going[3], state: "waiting" }, { ...going[3], state: "done" }].map((x) => !!turnHeads([...going.slice(0, 3), x])[1].held), [true, false]);
   // ...a turn his line was taken into (a held call's answer, a steer) goes on under his line: still one head
   assert.deepEqual(heads([line, t("a", { text: "Looking." }), { kind: "line", id: "l2" }, t("a+3", { cont: "a", text: "Here they are." })]), ["a"]);
   // ...whose first row had nothing yet: the row with something is the head (a head over nothing is never drawn)

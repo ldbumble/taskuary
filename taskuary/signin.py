@@ -366,6 +366,9 @@ def save(store, site, user, pw, by='owner', key=None, extra=None, keep_old=False
     # ...`keep_old`: a row that may yet be put back (a sign-up the site has not answered) keeps the secrets it replaced until it is - on macOS
     # a sealed secret is a keychain entry, and forgetting it here left the put-back row pointing at nothing (CI, 2026-11-19)
     if not keep_old: forget_row({a: b for a, b in old.items() if a != 'User' or b != u}, k, ex)
+    # ...the same password kept before its account was known is this account's: two rows would ask him which one
+    if user and (bare := next((r for r in accounts(store, site) if not r['User'] and r['Acct'] != acct(user) and vault.unseal(r['Secret']) == pw), None)):
+        store._exec('DELETE FROM signin_vault WHERE Site=? AND Acct=?', (site, bare['Acct'])); forget_row(bare)
     store.audit('signin', 0, 'signin_saved', by, detail={'site': site, **({'code': True} if k else {})})
     if by not in MADE_BY:                    # ...his own sign-in is an account he has: on the record (an agent's waits for a site to take it)
         from . import ledger
@@ -1074,7 +1077,15 @@ CAPTURE = r'''(() => {
     const o = {}; for (const e of before) if (texty(e) && e !== user && e.value && labelOf(e)) o[labelOf(e)] = e.value;
     // ...as long as its box keeps it: a value set past the box's own limit is not what the site is sent
     const u = user ? (user.maxLength > 0 ? user.value.slice(0, user.maxLength) : user.value) : '';
-    try { __tqSignin(JSON.stringify({ u, n: named, p: pw ? pw.value : '', o, href: location.href })); } catch (_) {}
+    // ...AND THE ACCOUNT A PASSWORD PAGE IS FOR, where he typed none (the owner, 2026-12-31: "did not save my login to google why???"): picked off the
+    // site's list of accounts, its address is only shown - in a box kept for password managers, or as the page's one address that is no mail link
+    let who = '';
+    if (pw && !user) {
+      const kept = deepAll('input').find((e) => !vis(e) && e.value && (e.type === 'email' || /username|email/.test(e.autocomplete)));
+      const shown = new Set((document.body.innerText.match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g) || []).filter((a) => !document.querySelector(`a[href^="mailto:${a}" i]`)));
+      who = kept ? kept.value : shown.size === 1 ? [...shown][0] : '';
+    }
+    try { __tqSignin(JSON.stringify({ u, n: named, p: pw ? pw.value : '', o, who, href: location.href })); } catch (_) {}
   };
   document.addEventListener('submit', grab, true);
   // ...AND AS IT IS TYPED, not only as the form is sent (the owner's own sign-ins, 2026-11: seen through, and nothing kept). A page sends
@@ -1129,6 +1140,7 @@ def heard(tid, site: str, raw) -> bool:
     if d.get('p'): cur['origin'] = origin_of(d.get('href'))         # ...the origin he typed the password on is the one it is kept for
     # ...and once the password is held, a box typed into WITHOUT one is no user name: the page after the password asks a code, a search
     if d.get('u') and (d.get('p') or not cur.get('pw')): cur['user'], cur['named'] = str(d['u'])[:256], bool(d.get('n'))
+    if d.get('who') and not cur.get('user'): cur['user'], cur['named'] = str(d['who'])[:256], True      # ...typed is his word; shown is the page's
     if d.get('p'): cur['pw'] = str(d['p'])[:512]
     if isinstance(d.get('o'), dict) and d['o']:
         cur['extra'] = {str(k)[:60]: str(v)[:256] for k, v in list(d['o'].items())[:5] if str(k).strip() and str(v)}
@@ -1182,8 +1194,13 @@ def _asked(store, tid, rid) -> bool: return (pending(store, tid) or {}).get('req
 def keep_any(store, tid: int, sid: str, conn=None, every: float = WATCH_EVERY, open_=None) -> None:
     from . import browserview
     open_ = open_ or (lambda: browserview.state(sid, fresh=True).get('open'))
-    try: c = conn or connect(sid)
-    except Exception as e: logger.debug(f'signin: the browser of task {tid} is not listened to for sign-ins - {e}'); return
+    # ...a browser just started has no page to listen to yet: asked again until it has (2026-12-31: asked once, no sign-in he typed was heard)
+    c = conn
+    while c is None:
+        try: c = connect(sid)
+        except Exception as e:
+            if not open_(): logger.debug(f'signin: the browser of task {tid} is not listened to for sign-ins - {e}'); return
+            time.sleep(every)
     key, site, start, steady = f'page:{sid}', '', '', 0
     try:
         try:

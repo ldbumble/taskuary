@@ -667,6 +667,25 @@ class TheOwnerSignsInOnThePage(Asking):
         self.assertEqual(sum('to the vault' in c['Body'] for c in self.s.list_comments(self.tid)), 1)
         self.assertNotIn(PW, self.everything_written())
 
+    def test_an_account_picked_off_a_list_is_kept_with_its_name_by_a_browser_that_had_no_page_yet(self):
+        """The owner, 2026-12-31: "did not save my login to google why???" - he picked his account off the site's list and typed only the password,
+        kept with no name on it; and the browser, asked once as it started, had no page to listen to, so his next sign-in was not heard at all."""
+        signin.save(self.s, 'bank.example', '', PW, origin='https://login.bank.example')
+        page = WatchPage([form('https://login.bank.example/pwd', user=False)] + [form('https://app.bank.example/home', False, False)] * signin.PAST_STEADY,
+                         sent=[{'u': '', 'who': USER, 'p': PW, 'href': 'https://login.bank.example/pwd'}])
+        looks, tries = iter([True] * (signin.PAST_STEADY + 5)), iter([signin.SignInError("the task's browser has no page open")] * 2 + [page])
+        def connect(_):
+            if isinstance(got := next(tries), Exception): raise got
+            return got
+        with mock.patch.object(signin, 'connect', connect), mock.patch.object(page, 'close', create=True): signin.keep_any(self.s, self.tid, 'sess1', every=0, open_=lambda: next(looks, False))
+        rows = signin.accounts(self.s, 'bank.example')
+        self.assertEqual([(vault.unseal(r['User']), vault.unseal(r['Secret'])) for r in rows], [(USER, PW)], 'one account, the nameless one now named')
+        # ...what he typed is his word over what the page shows; another password with no name on it is left as it is
+        signin._TYPED.pop('t', None); at = 'https://login.bank.example/x'; self.addCleanup(signin._TYPED.pop, 't', None)
+        signin.heard('t', 'bank.example', {'u': 'typed', 'href': at}); signin.heard('t', 'bank.example', {'who': 'help@bank.example', 'p': PW, 'href': at})
+        self.assertEqual(signin._TYPED['t']['user'], 'typed')
+        signin.save(self.s, 'other.example', '', 'one'); signin.save(self.s, 'other.example', USER, 'two'); self.assertEqual(len(signin.accounts(self.s, 'other.example')), 2)
+
     def test_a_sign_in_done_on_the_page_keeps_it_and_leaves_his_step_until_his_im_done(self):
         """The walk, 2026-12-02: the page moving past the sign-in closed his step and told the agent "the owner signed in on the page themselves"
         - over a code page nobody had typed. What he typed is kept; his step, and what the agent is told, wait for his I'm done (locked rule 5)."""

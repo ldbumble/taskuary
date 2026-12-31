@@ -150,7 +150,7 @@ def test_his_words_answer_the_question_before_him_only_where_they_are_its_answer
     def ai(is_): return lambda system, user, *a, **k: heard.append(system) or ('CALL: {"kind": "agent.answer", "params": {"text": "x"}}' if is_ else 'It is $200 a month.')
     metachat.turn(s, 'l1', 'what does Basic cost?', at=f['id'], llm=ai(False)); assert s.get_review(q)['Status'] == 'pending' and on(c)['id'] == f['id'] and read(c)['talk'][-1]['text'] == 'It is $200 a month.', 'answered under it, the question stays where it was asked'
     metachat.turn(s, 'l2', 'the cheaper one', at=on(c)['id'], llm=ai(True)); r = next(x for x in read(c)['talk'] if x.get('line') == 'l2')
-    assert s.get_review(q)['Status'] != 'pending' and (r['tid'], r['text']) == (a, 'the cheaper one') and len(heard) == 2
+    assert s.get_review(q)['Status'] != 'pending' and (r['tid'], r['text']) == (a, 'the cheaper one') and len(heard) == 3, 'and it hears that it went, once'
     assert read(c)['walk']['focus'] is None, 'answered, it is history: nothing on the page waits on it'
 
 

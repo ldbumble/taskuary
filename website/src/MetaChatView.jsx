@@ -243,7 +243,7 @@ const Passed = ({ d, why, onShow }) => <>{why && <p className="tq-mt-words">{why
 
 // WHAT STANDS BEFORE HIM STAYS WHERE IT WAS BROUGHT UP while he asks and is answered under it (rule 10: nothing in a chat moves): under the newest words, one line back to it and its way on
 const Standing = ({ r, move, onGo }) => <div data-tq-meta-standing={r.id}>
-  <p className="tq-mt-words tq-mt-past">{titleOf(r)} {r.d ? "still waits for you" : "is still open here"}. <Box component="button" type="button" data-tq-meta-back="" onClick={onGo} sx={{ ...link, fontSize: "inherit" }}>Go to it</Box></p>
+  {(r.d || r.item || r.sweep || r.news?.length > 0) && <p className="tq-mt-words tq-mt-past">{titleOf(r)} {r.d ? "still waits for you" : "is still open here"}. <Box component="button" type="button" data-tq-meta-back="" onClick={onGo} sx={{ ...link, fontSize: "inherit" }}>Go to it</Box></p>}
   {r.d?.kind !== "question" && <Moves r={{}} move={move} done={r.item?.kind === "agent"} />}</div>;
 
 const HERE = { TaskId: "metachat" };          // the one chat's name for this conversation: what is typed and not sent, and where he scrolled to, are kept by it

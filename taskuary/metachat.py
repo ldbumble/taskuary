@@ -186,7 +186,7 @@ def one_at_a_time(what: str = 'turn'):
 _SPEAKS = contextvars.ContextVar('metachat_speaks', default=False)       # ...or its own turn at a press of his (metawalk._speaks), on a phone as on the tab
 _OP = contextvars.ContextVar('metachat_line', default=None)       # the row being read
 PRESS = contextvars.ContextVar('metachat_press', default=None)       # ...or the name his page gave the press this turn is at
-_FOR = contextvars.ContextVar('metachat_for', default=None)       # ...and whom its model says his words are for: [a task's id] or ['new', kind]
+_FOR = contextvars.ContextVar('metachat_for', default=None)       # ...and what its model has his words do, in order: [a task's id], [it, its question] or ['new', kind, title] each
 
 
 def _dock(store) -> int:
@@ -225,7 +225,7 @@ def heard(store, lid: str, text: str, files=(), at: str = None, cancel=None) -> 
 def _go(store, op, llm=None, cancel=None) -> dict:
     from . import metawalk
     p = _params(op); to = p['to'] or addressed(p['text'])
-    if to and not p.get('made'): _send(store, op, int(to))          # ...whom it is for is said: that is never a move on
+    if to and not p.get('made') and not p.get('deed'): _send(store, op, int(to))          # ...whom it is for is said: that is never a move on
     else:
         # ...one limit for all his line asks of models; a file is the Assistant's to look at, whose words are read without it here
         with metawalk.one_step(): _read(store, op, llm, cancel)
@@ -236,24 +236,42 @@ def _read(store, op, llm, cancel=None):
     """The coordinator's turn on it - the one reader of his line (the owner, 2026-12-30: "one coordinator"): it answers, passes his words on, starts work, or names what comes up next (metawalk.named).
     An offer it made (offer) moved the row on already, and stands."""
     from . import concierge, metawalk, railwalk, say
-    p, at, whom, kept, has = _params(op), _OP.set(op), _FOR.set(to := []), concierge.KEPT.set(said := []), metawalk.HAND.set(hand := [])
+    p, at, whom, kept, has = _params(op), _OP.set(op), _FOR.set(deeds := []), concierge.KEPT.set(said := []), metawalk.HAND.set(hand := [])
     try:
+        if p.get('deed') and not p.get('made'): _do(store, op, p['deed'], said); return
         if p.get('made'): _start(store, op, ''); _move(store, op, 'done', said=[c for c in said if c]); return          # ...it is that task already, whatever a model would read in it now
         _whole(p)
         with one_at_a_time(), railwalk.seated(seat()): concierge.say(store, p['text'] or 'What is this?', key=metawalk.table(store, p['at']), llm=llm, images=p['files'] or None, line=op['OpId'], trace=saying(), cancel=cancel)
         if cancel is not None and cancel.is_set(): _move(store, op, 'cancelled'); return          # ...he tapped a choice meanwhile: that is his answer, and nothing comes up over it
         # ...once its turn is over, with none of that turn's locks held
         if len(hand) > 2 and not metawalk.bring(store, hand, llm) and hand[3]: concierge.record(store, _dock(store), 'assistant', hand[3])
-        if to and to[0] == 'new': _start(store, op, *to[1:]); metawalk.go_on(store, p['at'], llm)
-        elif to:
-            if len(to) > 1: op = _move(store, op, 'running', answers=to)
-            if op: _send(store, op, to[0])
-            return
-        _move(store, op, 'done', said=[c for c in said if c])
+        quiet = not [c for c in said if c] and len(hand) < 3
+        # ...each on a row of its own beside his line's: one that fails is his to send again by itself, and none is done twice
+        for i, d in enumerate(deeds[1:], 2): _beside(store, op, i, d, said)
+        if deeds: _do(store, op, deeds[0], said)
+        else: _move(store, op, 'done', said=[c for c in said if c])
+        if quiet and any(d[0] == 'new' for d in deeds): metawalk.go_on(store, p['at'], llm)          # ...it said nothing of it: the conversation goes on all the same
     except Exception as e:
         logger.warning(f'metachat: a line was not answered - {e}')
         _move(store, op, 'error', why=say.plain(e) or 'It was not answered.', said=[c for c in said if c])
     finally: _OP.reset(at); _FOR.reset(whom); metawalk.HAND.reset(has); concierge.KEPT.reset(kept)
+
+
+def _do(store, op, d: list, said: list):
+    "One thing his line does, on the row `op`: work begun, or his words to a task's agent - or to the question it asked."
+    if d[0] == 'new': _start(store, op, *d[1:]); _move(store, store.get_operation(op['OpId']), 'done', said=[c for c in said if c]); return
+    op = _move(store, op, 'running', said=[c for c in said if c], **({'answers': d} if len(d) > 1 else {}))
+    if op: _send(store, op, d[0])
+def _beside(store, op, n: int, d: list, said: list):
+    "What his line does besides: a row of its own by the line's name, shown only where it did not go."
+    from . import say
+    name = f"{op['OpId'][:56]}-{n}"
+    if store.get_operation(name): return
+    store.add_operation({'OpId': name, 'Kind': 'agent.line', 'TargetKind': of_seat(LINE), 'ParamsJson': json.dumps({**_params(op), 'said': [], 'boot': _BOOT, 'deed': d}), 'Actor': 'owner', 'Version': 1, 'Status': 'running'})
+    try: _do(store, store.get_operation(name), d, said)
+    except Exception as e:
+        logger.warning(f'metachat: one of the things a line asked for was not done - {e}')
+        _move(store, store.get_operation(name), 'error', why=say.plain(e) or 'It was not done.')
 
 
 def _start(store, op, kind: str, title: str = ''):
@@ -345,15 +363,29 @@ WRITES = ('reply', 'redraft', 'task.clarify', 'task.handoff')
 NEW = {'task.create_from_text': '', 'mine': 'task'}
 
 
-def _is_for(*whom) -> dict:
-    _FOR.get()[:] = whom
-    return {'say': '', 'options': [], 'chips': [], 'decision': None}
+class Done(str): "What its model's ask came to, told back to it: it goes on from there, to the next thing he asked for or to its words to him."
+def _is_for(store, *whom) -> Done:
+    "His words do this once its turn is over (_do). Asked for twice, it is one."
+    on = _FOR.get(); again = next((d for d in on if d[:1] == list(whom[:1]) and (whom[0] != 'new' or d[2:] == list(whom[2:]))), None)
+    if again: return Done('')
+    on.append(list(whom))
+    if whom[0] == 'new': return Done(f'a new task is begun with their words, an agent of its own on it' + (f': "{whom[2][:120]}"' if whom[2] else ''))
+    return Done(f"""their words, as they typed them, go to {'the question asked by ' if len(whom) > 1 else ''}the agent of {task_ref(whom[0])} "{(store.get_task(whom[0]) or {}).get('Title') or ''}"; what waits there for their press is set aside for what it writes next""")
+def _put_off(store, tid, until) -> Done:
+    "Put away until the time they said: Taskuary's own record, nothing sent, and back with the same words."
+    from . import concierge, operations, remind
+    if not tid: raise concierge.CallMiss('it names no task: a task is what comes back at a time. Nothing was done')
+    if not str(until or '').strip(): raise concierge.CallMiss('`until` is missing: the day, with the time they said. Nothing was done')
+    try: out = remind.set_reminder(store, int(tid), until, 'owner')
+    except ValueError as e: raise concierge.CallMiss(f'{e}. Nothing was done')
+    operations.record_direct(store, 'task.defer', int(tid), {'until': until}, 'owner', out)
+    return Done(f"{task_ref(tid)} is put away and comes back {out.get('remindAt') or 'now'}")
 
 
 def gate(store, kind: str, p: dict, said: str = '') -> dict | None:
     """The one door of what its model asks for, a tool or a decision: None where the desk's own road shows it, else what he is answered with. What is his press, or names
     nothing, goes back to the model as a miss (concierge.CallMiss): it is the one who talks with him, and says what is so or asks for the right thing."""
-    from . import metawalk
+    from . import concierge, metawalk
     if MAY.get(kind) == SHOW: return None
     if kind == 'next' and p.get('rows') and metawalk.named(p['rows'], said): return {'say': said, 'options': [], 'chips': [], 'decision': None}
     # ...several he wants gone are the list he goes through together, each his to press: what clears a set puts nothing down here by itself
@@ -363,20 +395,23 @@ def gate(store, kind: str, p: dict, said: str = '') -> dict | None:
         return {'say': '', 'options': [], 'chips': [], 'decision': None} if metawalk.offer_old(store, kind.split('.')[1], sel) else _says(store, 'Nothing that old can go.')
     on, op = _named(store, kind, p), _OP.get()
     # ...an answer that names no task is to the question he wrote under: its tool says so
-    if kind in ('agent.answer', 'answer_agent') and not on and not _handle(p) and (q := metawalk.question(store, _params(op)['at'])): return _is_for(q['tid'], q['target'])
-    if kind in ('agent.tell', *WRITES) and not on and not _handle(p) and (before := metawalk.before(store, _params(op)['at'])): on = {'tid': before}
+    if kind in ('agent.answer', 'answer_agent') and not on and not _handle(p) and (q := metawalk.question(store, _params(op)['at'])): return _is_for(store, q['tid'], q['target'])
+    before = metawalk.before(store, _params(op)['at'])
+    if kind == 'task.defer': return _put_off(store, (on or {}).get('tid') or not _handle(p) and before, p.get('until'))
+    # ...a line that names no task is not taken for one about whatever stood there: "whatever, just what matters" went to a supplier's letter as a change to it
+    if kind in ('agent.tell', *WRITES) and not on and not _handle(p) and before and not p.get('new'):
+        raise concierge.CallMiss(f'which task is not said. What stood before them is {task_ref(before)} "{(store.get_task(before) or {}).get("Title") or ""}": `on` names it where their words are for its agent. Nothing was done')
     # ...a job on a task he has is that task's agent's: his words go there, as they do when it is told
     if (MAY.get(kind) == OFFER or kind in STARTS and not p.get('new')) and on and on.get('tid') and (store.get_task(on['tid']) or {}).get('Status') not in ('done', 'dropped'):
         # ...the answer to the question he wrote under is that question's, a file with it too: given to the task as words beside it, it was refused for the very question it answers
         q = kind in ('agent.answer', 'answer_agent') and metawalk.question(store, _params(op)['at'])
-        return _is_for(int(on['tid']), *([q['target']] if q and q['tid'] == int(on['tid']) else []))
-    if kind in STARTS and p.get('verb') and not p.get('new') and not on and not _handle(p):          # ...a decision that says no new job is the hand-off of what stands before him, as at his desk
-        before = metawalk.before(store, _params(op)['at'])
-        if before and (store.get_task(before) or {}).get('Status') not in ('done', 'dropped', None): return _is_for(before)
+        return _is_for(store, int(on['tid']), *([q['target']] if q and q['tid'] == int(on['tid']) else []))
+    if kind in ('regular_agent', 'coding_agent') and p.get('verb') and not p.get('new') and not on and not _handle(p):          # ...a decision that says no new job is the hand-off of what stands before him, as at his desk
+        if before and (store.get_task(before) or {}).get('Status') not in ('done', 'dropped', None): return _is_for(store, before)
         if p.get('new') is False: return _shown(store, kind, p, on, _params(op)['text'])          # ...it said this is no new job and nothing stands before him: none is made of his question
     # ...a task it named and that is not there is no new work; a letter to somebody no task is about is
     if (kind in STARTS or kind in WRITES and not (on or {}).get('tid') or kind == 'task.create_from_text' and str(p.get('kind') or 'general') not in ('task', 'todo')) and (not on or kind in WRITES) and (on or not _handle(p)) and _params(op)['text']:
-        return _is_for('new', 'coding' if kind == 'coding_agent' or p.get('kind') == 'coding' else 'general', str(p.get('title') or p.get('text') or ''))
+        return _is_for(store, 'new', 'coding' if kind == 'coding_agent' or p.get('kind') == 'coding' else 'general', str(p.get('title') or p.get('text') or ''))
     return _shown(store, kind, p, on, _params(op)['text'])
 
 
@@ -490,7 +525,7 @@ def talk(store, since: float = 0) -> tuple:
     ats = sorted([_epoch(c['at']) for c in said] + [_epoch(op['CreatedAt']) for op in brought]); start = since or (ats[-SHOWN] if len(ats) > SHOWN else ats[0] if ats else 0); before = [a for a in ats if a < start]
     said, shown = [c for c in said if _epoch(c['at']) >= start], [(metawalk.shown(store, op), _params(op).get('after') or 0) for op in brought if _epoch(op['CreatedAt']) >= start or op['OpId'] == on]
     names = [c['line'] for c in said if c.get('line')]
-    ops = {op['OpId']: op for op in store._rows(f"""SELECT * FROM operation WHERE TargetKind=? AND (Status IN ('running','proposed','error') OR OpId IN ({','.join('?' * len(names))})
+    ops = {op['OpId']: op for op in store._rows(f"""SELECT * FROM operation WHERE TargetKind=? AND (Status IN ('proposed','error') OR Status='running' AND (json_extract(ParamsJson,'$.deed') IS NULL OR json_extract(ParamsJson,'$.boot')<>'{_BOOT}') OR OpId IN ({','.join('?' * len(names))})
         OR {NOT_IN})""", (of_seat(LINE), *names))}
     # ...whose answer each is: kept with the line it was said for as that line is over, and until then the one being read
     whose, read = {cid: op['OpId'] for op in ops.values() for cid in _params(op).get('said') or []}, next((n for n in names if n in ops and ops[n]['Status'] == 'running'), None)

@@ -6112,7 +6112,7 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
     if coded and not meta and not (failed or call or decision or options): decision, reply = {'verb': 'coding_agent', 'text': text, **({} if item else {'new': True})}, ''
     # ...the coordinator's decision and its tool are one ask, heard at one door: what comes back of either is its to answer
     as_call = lambda call, decision: (call, decision) if not (meta and decision) or call else (None, None) if decision.get('verb') in (None, 'none') else ({'kind': decision['verb'], 'params': decision}, None)
-    (call, decision), his = as_call(call, decision), None
+    (call, decision), his, did = as_call(call, decision), None, []
     if call:
         # A MISS IS THE MODEL'S TO FIX, not the owner's to read. "No setting by that name - settings.list <group> names
         # them" is written for the model, and it reached the owner word for word (the 2026-09-24 audit). The model gets
@@ -6126,8 +6126,16 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
                 trace and trace('tool', call['kind'], {'params': call['params']})
                 ask = (f"{table}\n\nYou looked up {call['kind']} and it says:\n{_cut(found, read_chars(call['kind']))}\n\nThe owner asked: {text}\n"
                        'The action CALLed again with the exact name you read runs.')
-            elif meta and (out := _asked(metachat, store, call, reply)):
+            elif meta and (out := _asked(metachat, store, call, reply)) is not None:
                 if isinstance(out, dict): return out
+                if isinstance(out, metachat.Done):
+                    if not out: call = None; break          # ...asked for a second time: it is done, and those are its words
+                    did.append(f"{call['kind']}: {out}"); miss = None
+                    ask = f"{table if own_cli else asked}\n\nDONE BY YOUR CALLS THIS TURN:\n" + '\n'.join(f'- {d}' for d in did) + f'\n\nThe owner said: {text}\nThey have seen none of it. Another CALL does what else they asked for; words alone are your answer to them.'
+                    raw = str(llm(system, ask, max_tokens=MAX_TOKENS) or '').strip()
+                    raw, call = parse_call(raw); raw, decision = parse_decision(raw); reply, options = parse_options(raw); call, decision = as_call(call, decision)
+                    if not call: break
+                    continue
                 if isinstance(out, metachat.HisPress): his = out.to
                 if miss: miss = str(out); break
                 miss = str(out)
@@ -6164,6 +6172,7 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
             # keys"), which is the model's to read and reached Gabi word for word (TQ-1251). One more pass, no CALL, its counsel in hand:
             # what happened, in their words. The filler around a dropped call is never kept - it promises a card that is not there.
             why = miss or 'the look-ups ran out before it was found'
+            if did: why += '. Done all the same: ' + '; '.join(did)
             ask = (f"{table}\n\nThe owner asked: {text}\nIt was not done - Taskuary answered you: {why}\nNo CALL runs now.")
             try: raw = str(llm(system, ask, max_tokens=MAX_TOKENS) or '').strip()
             except Exception as e: logger.warning(f'concierge: the last pass failed - {e}'); raw = ''
@@ -6177,6 +6186,7 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
     # model pulls an item in itself when the owner names one: task.read, timeline.search, or DECIDE ... ON:.
     verb = (decision or {}).get('verb')
     if his: return metachat.pressed_by_him(store, his, '' if gate(reply)[1] else reply)          # ...his press, under what the coordinator says of it
+    if did and not reply: return {'say': '', 'options': [], 'chips': [], 'decision': None}          # ...it did it and said nothing: what it did says so itself
     if meta: decision = verb = None          # ...one still asked for after it was told no is said, and not done
     if decision and handoff_verb(store, verb) != verb:
         decision, verb = {**decision, 'verb': 'regular_agent'}, 'regular_agent'

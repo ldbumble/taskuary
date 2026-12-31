@@ -462,7 +462,7 @@ def test_words_for_the_agent_that_name_no_task_go_to_the_one_before_him(w):
     s, c = w; tid = task(s, 'Offsite'); email(s, c, tid, 'erin@northwind.example', '09:00'); c.post('/api/metachat/focus', json={'do': 'begin'}); from taskuary import metawalk
     with mock.patch.object(concierge, 'brain', lambda *a, **k: None): f = metawalk.state(s)['focus'] or metawalk.advance(s) or metawalk.state(s)['focus']
     s.decide_review(newest(s, tid), 'rejected', None, 'owner')
-    got = metachat.turn(s, 'l1', 'Also check the March file', at=f, llm=brain('CALL: {"kind": "agent.tell", "params": {"text": "Check March"}}'))
+    got = metachat.turn(s, 'l1', 'Also check the March file', at=f, llm=brain('CALL: {"kind": "agent.tell", "params": {"text": "Check March"}}', call(tid, 'Check March')))          # ...asked which, it names the one before him
     assert got['tid'] == tid and got['state'] in SENT and 'Also check the March file' in lines(s, tid)
 
 
@@ -619,7 +619,7 @@ def test_a_line_the_app_closed_on_reads_did_not_finish_and_asking_again_by_its_n
 def test_each_line_is_one_row_with_what_came_of_it_and_stays_while_it_is_his_to_move(w):
     s, c = w; a, b = task(s, 'Venue'), task(s, 'Invoices')
     metachat.turn(s, 'l1', 'book the hall', llm=brain(call(a))); pdf = paper(); fails(s, 'l2', 'add the totals', b, [pdf])
-    first, second = read(c)['talk']; assert (first['line'], first['text'], first['files']) == ('l1', 'book the hall', []) and first['state'] in SENT
+    first, second = his(c); assert (first['line'], first['text'], first['files']) == ('l1', 'book the hall', []) and first['state'] in SENT
     assert (second['line'], second['text'], second['files'], second['state']) == ('l2', 'add the totals', [pdf], 'failed'); much_later(s)
     assert [(r['line'], r['state'], r['files']) for r in his(c)] == [('l2', 'failed', [pdf])]
 
@@ -703,9 +703,10 @@ def world(s):
     mid = mid[0] if isinstance(mid, tuple) else mid
     src = s.save_source({'Channel': 'report', 'Address': 'Ledger watch', 'Active': 1, 'ConfigJson': json.dumps({'type': 'rss', 'url': 'https://feed.example/x', 'title': 'Ledger watch'})}, 'owner')
     return tid, other, mid, src
+DOES = ('task.defer',)          # ...Taskuary's own record, at his words
 def every_kind():
     from taskuary import devphone, toolcatalog
-    return sorted({*toolcatalog.READS, *toolcatalog.NOW, *toolcatalog.PURPOSE, *toolcatalog.DECISIONS, *operations.KINDS, *devphone.KINDS, 'a.kind.added.tomorrow'})
+    return sorted(k for k in {*toolcatalog.READS, *toolcatalog.NOW, *toolcatalog.PURPOSE, *toolcatalog.DECISIONS, *operations.KINDS, *devphone.KINDS, 'a.kind.added.tomorrow'} if k not in DOES)
 
 
 @pytest.mark.parametrize('kind', every_kind())
@@ -774,6 +775,51 @@ def test_a_letter_to_somebody_new_is_work_begun_and_no_blank_form(w, kind, p):
     def handoff(store, text, k, *a, said=None, title=None, **kw): made.append((said, k, title)); return {'taskId': task(store, title)}
     with mock.patch.object(concierge, 'handoff_task', handoff): metachat.turn(s, 'l1', 'oh, and get Omar to call Lakeview', llm=brain('CALL: ' + json.dumps({'kind': kind, 'params': {**p, 'text': 'Ask Omar to call Lakeview'}})))
     assert made == [('oh, and get Omar to call Lakeview', 'general', 'Ask Omar to call Lakeview')], 'his words go; the job is called what it is'
+
+
+def does(kind, **p): return 'CALL: ' + json.dumps({'kind': kind, 'params': p})
+def test_two_things_asked_in_one_line_are_both_done_and_he_is_answered(w):
+    "'Get Omar to call Helen today, and sort the insurance' started the one, said nothing of the other, and showed him a third."
+    s, c = w; heard, made = [], []; line = 'get omar to call helen, and sort the insurance'
+    ai = brain(does('regular_agent', text='Ask Omar to call Helen', new=True), does('regular_agent', text='Renew the insurance', new=True), 'Both are under way. The insurance runs out tonight.')
+    def handoff(store, text, k, *a, said=None, title=None, made_=None, **kw): made.append(title); return {'taskId': task(store, title)}
+    with mock.patch.object(concierge, 'handoff_task', handoff): got = metachat.turn(s, 'l1', line, llm=lambda system, user, **kw: heard.append(user) or ai(system, user, **kw))
+    assert sorted(made) == ['Ask Omar to call Helen', 'Renew the insurance'] and got == {'state': 'done'} and len(his(c)) == 1, 'one line of his, two jobs'
+    assert 'Both are under way. The insurance runs out tonight.' in [t for _, t in said(c)] and 'Ask Omar to call Helen' in heard[1] and heard[2].count('a new task is begun') == 2
+    with mock.patch.object(concierge, 'handoff_task', side_effect=AssertionError('twice')): assert metachat.turn(s, 'l1', line)['state'] == 'done'
+
+
+def test_a_question_beside_words_for_an_agent_is_answered(w):
+    "'One email to Gail with both. Is the handbook finished?' went to an agent, and he read only that it was sent."
+    s, c = w; tid = task(s, 'Note to Gail'); line = 'one email to gail with both. is the handbook finished?'
+    got = metachat.turn(s, 'l1', line, llm=brain(call(tid), 'The handbook is finished; Gail gets one email with both.'))
+    assert got['tid'] == tid and lines(s, tid) == [line] and said(c)[-1] == ('assistant', 'The handbook is finished; Gail gets one email with both.')
+
+
+def test_the_thing_that_did_not_go_is_his_to_send_again_and_the_other_went(w):
+    s, c = w; a, b = task(s, 'Venue'), task(s, 'Invoices'); real, line = general.to_agent, 'book the hall and add the totals'
+    def one_fails(store, tid, *x, **k):
+        if tid == b: raise RuntimeError('no road')
+        return real(store, tid, *x, **k)
+    with mock.patch.object(general, 'to_agent', one_fails): metachat.turn(s, 'l1', line, llm=brain(call(a), call(b), 'Both told.'))
+    one, two = sorted(his(c), key=lambda r: r['line']); assert (one['tid'], one['state'] in SENT, two['tid'], two['state']) == (a, True, b, 'failed')
+    assert press(c, two['line'], b) == 200 and lines(s, a) == [line] == lines(s, b), 'and the first is not told again'
+
+
+def test_a_grumble_that_names_no_task_changes_no_letter(w):
+    "'whatever. just what matters' was handed to a supplier's letter as a change to it, and the letter came back saying the opposite."
+    s, c = w; tid = task(s, 'Renewal terms'); rid = email(s, c, tid, 'gail@northwind.example', '09:00'); c.post('/api/metachat/focus', json={'do': 'show', 'key': f'{tid}:rv{rid}'})
+    metachat.turn(s, 'l1', 'whatever. just what matters', llm=brain(does('agent.tell', text='x'), 'Only one thing matters today: the insurance.'))
+    assert not lines(s, tid) and s.get_review(rid)['Status'] == 'pending' and said(c)[-1][1] == 'Only one thing matters today: the insurance.'
+
+
+def test_remind_me_at_nine_does(w):
+    "He was told to press a button that was nowhere on his screen, for the most urgent thing of his day."
+    s, c = w; tid = task(s, 'Insurance runs out'); ref, heard = metachat.task_ref(tid), []
+    ai = brain(does('task.defer', on=ref, until='tomorrow 9am'), 'It is back at nine.')
+    metachat.turn(s, 'l1', 'remind me at 9', llm=lambda system, user, **kw: heard.append(user) or ai(system, user, **kw))
+    assert '09:00' in str(s.get_task(tid)['RemindAt']) and 'comes back' in heard[1] and said(c)[-1] == ('assistant', 'It is back at nine.')
+    metachat.turn(s, 'l2', 'remind me some time', llm=brain(does('task.defer', on=ref), 'When?')); assert said(c)[-1] == ('assistant', 'When?')
 
 
 def test_next_shows_the_row_under_his_place_and_reads_nothing(w):

@@ -519,7 +519,7 @@ Put a SET away until a day. Runs at once and the count is said.
 
 ### `pipe.close`
 
-Close a SET at once. "Close all the tasks from Priya" is select sender: Priya. Runs at once and the count is said.
+Close a SET at once. "Close all the tasks from Priya" is select sender: Priya. Runs at once and the count is said; with older_than_hours the count is shown and waits for their yes.
 
 - `select` - (below): each task in it is marked done, each notice read
 

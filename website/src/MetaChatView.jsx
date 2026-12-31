@@ -114,9 +114,9 @@ function Whole({ c, turn, active, onDone, onOpenTask }) {
     : <MessageCard {...props} />;
 }
 // ...and what became of it, with the way back
-function Came({ r, onReopen }) {
+function Came({ r, onReopen, beside }) {
   const came = cameOf(r);
-  return came && <Typography role="status" data-tq-meta-came={r.came.did} sx={{ fontSize: 12.5, color: DIM, mt: 0.75 }}>{came}{" "}
+  return came && <Typography role="status" data-tq-meta-came={r.came.did} sx={{ fontSize: 12.5, color: DIM, mt: beside ? 0 : 0.75 }}>{came}{" "}
     {["closed", "read"].includes(r.came.did) && !r.came.undone && <Box component="button" type="button" data-tq-meta-reopen="" onClick={() => onReopen(r)} sx={{ ...link, fontSize: 12.5 }}>Reopen</Box>}</Typography>;
 }
 // WHAT ONLY INFORMS HIM, brought up as one card (metawalk._put): the short account of it, and under that a line each by what it is, each opening where it stands. It is
@@ -182,7 +182,7 @@ function Sweep({ r, focus, at, move, onWord, onSettle, onReopen, onOpenTask }) {
         <PickList native name={`What to do with ${x.title}`} value={w.is} disabled={off} onPick={(is) => set(x.tid, { is })}
           options={[{ value: "wanted", label: "Keep it open" }, { value: "over", label: label("close") }, { value: "later", label: label("defer") }]} />
           {w.is === "later" && <input type="date" aria-label={`The day ${x.title} comes back`} value={w.until} disabled={off} onChange={(e) => set(x.tid, { until: e.target.value })} style={field} />}
-        {r.came && <Came r={{ id: r.id, came }} onReopen={() => onReopen(r, x.tid)} />}</Box>; })}
+        {r.came && <Came beside r={{ id: r.id, came }} onReopen={() => onReopen(r, x.tid)} />}</Box>; })}
     <Press tone="p" word="approve" state="action" disabled={off || !wordStands(word)} data-tq-meta-settle="" onClick={settle} style={{ marginTop: 8 }} />
     <Moves r={r} move={move} />
   </Box>;

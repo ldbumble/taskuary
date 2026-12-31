@@ -1057,3 +1057,24 @@ def test_the_very_card_he_asked_for_comes_up_where_its_task_has_two(w, monkeypat
     s, c = w; d = lambda n, r: {'id': f'd{n}', 'tid': 7, 'rids': [r]}; put = []
     monkeypatch.setattr(metawalk, '_waits', lambda st: [d(1, 41), d(2, 42)]); monkeypatch.setattr(metawalk, '_put', lambda st, stt, got, *a, **k: put.append(got[1]['id']))
     assert metawalk.bring_up(s, tid=7, rid=42) and put == ['d2']
+def test_with_no_model_what_was_written_is_said_without_the_records_own_stamp(w, monkeypatch):
+    s, c = w; over(monkeypatch); monkeypatch.setattr(metawalk, '_agent_said', lambda *a: ''); a = task(s, 'Offsite'); email(s, c, a, 'erin@northwind.example', '09:00'); s.update_task(a, {'Summary': ''}, 'owner')
+    monkeypatch.setattr(metawalk, '_asks_him', lambda *x: {'what_was_written_to_them': 'Erin Blake, 2026-12-30 09:45:06: Which room?'})
+    d = metawalk._waits(s)[0]; assert metawalk._background(s, d) == 'Erin Blake wrote: Which room?'
+def test_back_again_is_one_further_back_and_never_another_question_of_that_task(w, monkeypatch):
+    s, c = w; ts = [task(s, n) for n in ('Offsite', 'Venue', 'Badges')]; rs = [email(s, c, t, 'erin@northwind.example', f'0{n}:00') for n, t in enumerate(ts, 7)]; over(monkeypatch); seen = []
+    go(c, 'begin')
+    for n in range(3):
+        if n: go(c, 'move', on(c)['id'])
+        seen.append(on(c)['d']['id'])
+    assert metawalk.back(s) and on(c)['d']['id'] == seen[1] and metawalk.back(s) and on(c)['d']['id'] == seen[0]
+    metawalk.bring_up(s, tid=ts[2]); s.decide_review(rs[1], 'rejected', None, 'owner'); email(s, c, ts[1], 'gail@northwind.example', '11:00')
+    assert metawalk.back(s) and on(c)['d']['id'] == seen[0], 'the one he left is settled: another on its task is not it'
+def test_words_on_two_things_he_asked_for_are_said_once_and_not_after_one_is_settled(w):
+    s, c = w; a, b = task(s, 'Offsite'), task(s, 'Venue'); email(s, c, a, 'erin@northwind.example', '09:00'); r2 = email(s, c, b, 'gail@northwind.example', '10:00'); settle = []
+    def ai(system, user, *x, **k):
+        got = brings([y['row'] for y in sorted(shown(user), key=lambda y: 'Offsite' not in y['title']) if 'waits_for_their_press' in y], 'Erin and Gail both wait.')
+        for r in settle: s.decide_review(r, 'rejected', None, 'owner')
+        return got
+    metachat.turn(s, 'l1', 'what waits?', llm=ai); assert str(read(c)['talk']).count('both wait') == 1 and on(c)['d']['tid'] == a
+    settle.append(r2); metachat.turn(s, 'l2', 'and now?', at=on(c)['id'], llm=ai); assert str(read(c)['talk']).count('both wait') == 1 and on(c)['d']['tid'] == a

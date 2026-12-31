@@ -57,17 +57,20 @@ def navigate(s, tid, pos=1, rc=0, route='/reports', label=None, opened=True, sho
 def finish(s, tid, judge, actor='owner'):
     workers = []
     start = threading.Thread.start
+    # ...judged only once the second Done below is written: one that reopens the task meanwhile was closed again by this helper, not by the app
+    closed = threading.Event(); held = lambda *a, **kw: (closed.wait(10), judge(*a, **kw))[1]
 
     def capture(thread):
         if thread.name == 'skill-learning': workers.append(thread)
         return start(thread)
 
-    with patch.object(threading.Thread, 'start', capture), patch('taskuary.llm.build_llm', return_value=judge):
+    with patch.object(threading.Thread, 'start', capture), patch('taskuary.llm.build_llm', return_value=held):
         with s.one_write():
             s.update_task(tid, {'Status': 'done'}, actor)
             assert not judge.called
         if s.get_task(tid)['Status'] == 'done':
             s.update_task(tid, {'Status': 'done'}, 'owner')
+        closed.set()
         for worker in workers:
             worker.join(8)
             assert not worker.is_alive()

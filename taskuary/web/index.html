@@ -8,8 +8,7 @@
       (() => {
         let choice;
         try { choice = localStorage.getItem("taskuary.theme"); } catch { /* storage disabled */ }
-        const mode = choice === "light" || choice === "dark" ? choice
-          : window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        const mode = choice === "dark" ? "dark" : "light";
         document.documentElement.dataset.theme = mode;
         document.documentElement.style.colorScheme = mode;
       })();
@@ -26,8 +25,8 @@
       @keyframes tq-up { from { opacity: 0 } }
       #root { animation: tq-up 1ms 1.5s backwards; }
     </style>
-    <script type="module" crossorigin src="/assets/index-SA-j78Xh.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-5fUAK5Wn.css">
+    <script type="module" crossorigin src="/assets/index-CvlxciPc.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-BhbqtPYf.css">
   </head>
   <body>
     <div id="root"></div>

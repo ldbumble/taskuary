@@ -2,6 +2,30 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.59 - 2026-12-31
+
+- The packaged app answers Python's own helper processes instead of opening itself again
+- A closed task is shown to triage by what it was about last, and a changed goal renames a task from any channel
+- MetaChat's words send or put down the email it showed, it reads its agents' whole chats, and it speaks when one is back
+- Setup walks an AI's steps in one list, and a mailbox takes both of its servers and their ports
+- Setup reads as one list of steps, starts from what arrives next, and the Advisor speaks only of real things
+- A coding tool's card on Connections walks the same numbered steps, each failure on its own
+- MetaChat says when work it started is finished, and has a road for what it was asked
+- A file the agent links opens, and an email goes by 465 where 587 shows another host's certificate
+- Every link an agent writes to a file is a link, however its address is written
+- The first list of a run is built once for everyone waiting, and an email is listed once
+- MetaChat brings what an agent has ready for him, and is told when nothing was cleared
+- What he put off does not wait for him in MetaChat until its time
+- Back is what was on the screen just before this, drawn at the press
+- Connection cards are a head and rows, each opening and closing by its own press
+- Keep off connections off during retries and reset the folded microphone test
+- A signature typed a stop or a blank line off keeps its mascot, and an undated promise is looked at in a week
+- In setup, Connect turns an off card back on
+- Show six sourced case studies in the web demo
+- Every step an agent takes is shown, a merge card says what it merges, and a press never waits for a turn that waits for it
+- Show the email-to-answer workflow in the web demo
+- A mailbox card shows both its mail servers and ports, by plain names; the picture-only mail test reads a mailbox connected before it
+
 ## 0.5.1.58 - 2026-12-31
 
 - An open task is shown to triage with who joined it and what they wrote under

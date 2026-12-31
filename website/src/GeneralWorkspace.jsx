@@ -1085,7 +1085,8 @@ export function AssistantThread({ task, onAsked, onStop, selectionRef, attachmen
               space"): its host stands at the transcript's end, in the scroller - never over the box, a band of room under the steps */}
           {dotsHost}</div>
         </div>
-          <div className="tq-aui-footer">
+          {/* ...`off`: greyed and taking nothing, where he speaks to this conversation from another place */}
+          <div className="tq-aui-footer" {...(off ? { inert: "", "data-tq-box-off": "" } : {})}>
             {/* HIS LINE THAT WAITS IS PINNED JUST OVER THE BOX until the agent takes it, then it lands in the chat where it was heard (the owner,
                 2026-11-15: under the turn at work it went down the screen for as long as that turn wrote - a minute, on a terminal). It keeps its
                 place whatever the turn does: a little room between it and the box, each line in its own border. Every kind of agent, one strip */}
@@ -1107,8 +1108,7 @@ export function AssistantThread({ task, onAsked, onStop, selectionRef, attachmen
             {/* THE ONE BOX (AgentSummary.OneBox): paperclip, chips, words, mic, Send - the same component as every other box, assistant-ui's
                 composer its root and input. Its files inside it, the one attachment look in one line (the owner, 2026-11-05), and WHERE IT CAME
                 FROM a chip at its left (2026-11-06) - a press opens it. A turn at work stops on the x of its own head, never in the box */}
-            {/* ...`off`: greyed and taking nothing, where he speaks to this conversation from another place */}
-            <div className="tq-box-seat" {...(off ? { inert: "", "data-tq-box-off": "" } : {})}><OneBox root={ComposerPrimitive.Root} rootProps={{ onSubmit: (e) => { e.preventDefault(); sendBox(); } }} onFiles={onAttach} door
+            <div className="tq-box-seat"><OneBox root={ComposerPrimitive.Root} rootProps={{ onSubmit: (e) => { e.preventDefault(); sendBox(); } }} onFiles={onAttach} door
               chips={attachmentsRef.current.length || pics?.busy || pics?.err || came || chipsWaiting.length ? <>
                 {came && ((w) => <AttachChip data-tq-came-chip="" {...(w ? { "data-tq-pending-ids": w.ids.join(" ") } : {})} name={w ? w.label : came.label}
                   title={came.title || came.label} icon={came.icon || false} onClick={came.onOpen} {...(w ? previewProps(w) : {})} />)(chipsWaiting.find((c) => c.came))}

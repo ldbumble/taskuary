@@ -223,16 +223,17 @@ def _pressed(store, said):
     "What he pressed, as his own line in the conversation: a press lands there as words he typed do (the owner, 2026-12-30: 'input prompts should land the same as all other chats. anything you press as well')."
     from . import concierge
     if said: concierge.record(store, metachat._dock(store), 'user', said[0], line=said[1]); store._poke('task-changed', task_id=metachat._dock(store))
+def _short(s: str, n: int) -> str: return s if len(s) <= n else s[:n].rsplit(None, 1)[0] + "…"          # ...at a word: "confirm the sa" stood over a letter
 def _background(store, d) -> str:
     "...and what he is told of it where no model did: what its task is about, and its agent's own last words."
     tells = lambda *xs: '\n\n'.join(x for x in xs if x and x.rstrip('.') != d['title'].rstrip('.'))
     # ...and where neither says more than its title, what was written to him and why the card is there
     # ...what a task began with is not what its agent asks now: over a question it read as one thing with it (the owner, 2026-12-30: "these are different things")
-    if d['kind'] == 'question': return tells(_agent_said(store, d['tid'])[:600]) or 'Its agent needs this from you to go on.'
+    if d['kind'] == 'question': return tells(_short(_agent_said(store, d['tid']), 600)) or 'Its agent needs this from you to go on.'
     # ...said to him, not listed for a model: who wrote, without the minute the record has it
     # ...and the card's own prompt is on the card, never words to him
     said = lambda s: re.sub(r'(?m)^[^\n·]{1,60}\bapprove to send\b(?: · )?', '', s) if re.search(r'(?m)^[^\n·]{1,60}\bapprove to send\b', s) else re.sub(r'(?m)^(.{1,80}), \d{4}-\d\d-\d\d[ T][\d:.]+: ', r'\1 wrote: ', s)
-    return tells(str((store.get_task(d['tid']) or {}).get('Summary') or '').split(RAW_MARK.strip())[0].strip()[:400], _agent_said(store, d['tid'])[:600]) or tells(*(said(str((_asks_him(store, d)).get(k) or '')[:600]) for k in ('what_was_written_to_them', 'its_reason')))
+    return tells(str((store.get_task(d['tid']) or {}).get('Summary') or '').split(RAW_MARK.strip())[0].strip()[:400], _short(_agent_said(store, d['tid']), 600)) or tells(*(said(_short(str((_asks_him(store, d)).get(k) or ''), 600)) for k in ('what_was_written_to_them', 'its_reason')))
 def _became(store, r) -> str:
     "What he did with a thing he was brought, as it is on record."
     came = r.get('came') or {}

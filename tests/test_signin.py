@@ -1508,7 +1508,7 @@ def test_a_held_sign_up_is_sent_on_its_own_tab_only_never_the_tab_shown():
     with mock.patch.object(browserview, 'pages', return_value=[{'id': 'T1', 'url': p['url']}, shown]), mock.patch.object(signin, 'Cdp', exact),          mock.patch.object(signin, '_cdp_url', return_value='ws://x'), mock.patch.object(signin, 'type_new', lambda *a: 1),          mock.patch.object(signin, 'send_new', lambda sid, site, c: c.go('data', 'https://www.rentscope.example/data') or {'ok': True}),          mock.patch.object(signin, 'SETTLE', 0), mock.patch.object(browsergate, '_tell', lambda s_, t, text, **k: told.append(text)),          mock.patch.object(browserview, 'state', return_value={'open': True, 'url': shown['url']}):
         browsergate.perform(s, tid, p)
     assert attached == [('T1', True)], 'on the tab it was held on, never the one shown'
-    assert told and told[0].startswith('The owner approved the sign-up on rentscope.example. rentscope.example took the sign-up as'), told
+    assert told and told[0].startswith('The owner approved the sign-up on rentscope.example. rentscope.example took the sign-up'), told          # ...its form names nobody here
     # WALK 8 (2026-11-20): the agent took that tab on to the next vendor - as it was told it could - and the held card went off the chat. A held
     # sign-up stays lit wherever its tab goes; his press opens its form again in a tab of Taskuary's own, fills back the boxes kept with it, sends
     left = [{'id': 'T1', 'url': shown['url']}]

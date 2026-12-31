@@ -56,7 +56,7 @@ PURPOSE = {
     'agent.tell':               ('tell the agent WORKING on a task something new, as the owner\'s next prompt ("tell the agent to use the '
                                  'main branch", "also check the March file") - `text`: the words, as the owner would type them; `ref` when '
                                  'it is not the one on the table. It goes in when the agent stops at its prompt - never mid-step. With no '
-                                 'agent at work nobody hears it. A letter of that task waiting for their Send is set aside until the agent writes it again'),
+                                 'agent at work nobody hears it. A letter of that task waiting for their Send is set aside - so words that drop that letter go here too - until the agent writes it again'),
     'agent.stop':               "stop the agent working on a task now - the x on its running turn: the one on the table, or the task `ref` names. On the desk it stops at once and typing to it carries it on; on a phone it is the yes-or-no that ends its session. Several at once is agents.stop",
     'report.rerun':             'run that report again',
     # THE JOB-IDEAS PASS, NOW (the owner, 2026-11-03: "how do I trigger it now"): the daily pass, started at once off the chat's thread

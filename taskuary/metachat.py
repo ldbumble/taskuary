@@ -236,7 +236,7 @@ def _read(store, op, llm, cancel=None):
     """The coordinator's turn on it - the one reader of his line (the owner, 2026-12-30: "one coordinator"): it answers, passes his words on, starts work, or names what comes up next (metawalk.named).
     An offer it made (offer) moved the row on already, and stands."""
     from . import concierge, metawalk, railwalk, say
-    p, at, whom, kept, has = _params(op), _OP.set(op), _FOR.set(deeds := []), concierge.KEPT.set(said := []), metawalk.HAND.set(hand := [])
+    p, at, whom, met, kept, has = _params(op), _OP.set(op), _FOR.set(deeds := []), _MET.set(set()), concierge.KEPT.set(said := []), metawalk.HAND.set(hand := [])
     try:
         if p.get('deed') and not p.get('made'): _do(store, op, p['deed'], said); return
         if p.get('made'): _start(store, op, ''); _move(store, op, 'done', said=[c for c in said if c]); return          # ...it is that task already, whatever a model would read in it now
@@ -254,7 +254,7 @@ def _read(store, op, llm, cancel=None):
     except Exception as e:
         logger.warning(f'metachat: a line was not answered - {e}')
         _move(store, op, 'error', why=say.plain(e) or 'It was not answered.', said=[c for c in said if c])
-    finally: _OP.reset(at); _FOR.reset(whom); metawalk.HAND.reset(has); concierge.KEPT.reset(kept)
+    finally: _OP.reset(at); _FOR.reset(whom); _MET.reset(met); metawalk.HAND.reset(has); concierge.KEPT.reset(kept)
 
 
 def _others(store, deeds: list, d: list) -> str:
@@ -380,10 +380,24 @@ def _is_for(store, *whom) -> Done:
     "His words do this once its turn is over (_do). Asked for twice, it is one."
     on = _FOR.get(); again = next((d for d in on if d[:1] == list(whom[:1]) and (whom[0] != 'new' or d[2:] == list(whom[2:]))), None)
     if again: return Done('')
+    if whom[0] != 'new' and len(whom) == 1: _goes_through(store, int(whom[0]))
     on.append(list(whom))
     if whom[0] == 'new' and len(whom[2]) > 90: on.pop(); from .concierge import CallMiss; raise CallMiss('`title` is missing: a few words naming the job. Nothing was done')
     if whom[0] == 'new': return Done(f'a new task is begun with their words, an agent of its own on it' + (f': "{whom[2][:120]}"' if whom[2] else ''))
     return Done(f"""their words, as they typed them, go to {'the question asked by ' if len(whom) > 1 else ''}the agent of {task_ref(whom[0])} "{(store.get_task(whom[0]) or {}).get('Title') or ''}"; what waits there for their press is set aside for what it writes next""")
+def _goes_through(store, tid: int):
+    """What his words to that agent would meet there, said before he is told they went: a question refuses them - "both are being drafted", and one never left - and a letter
+    ready to send is set aside, by a line that only asked where it was. Said once a line: asked for again, they go."""
+    from . import metawalk
+    from .concierge import CallMiss
+    op, ref, met = _OP.get(), task_ref(tid), _MET.get()
+    if not _on_card(store, tid) and (w := general.on_him(store, tid)):
+        q = next((str(r.get('Reason') or '') for c in w if card.asked(r := c.get('row') or {})), '')
+        raise CallMiss(f'{ref} waits on them first' + (f', its agent asking: "{q[:500]}"' if q else '') + '. Words for its agent do not go past that: agent.answer gives it their answer, "forget it" too, and `next` with its row brings it up. Nothing was done')
+    if op and _on_card(store, tid) and metawalk.before(store, _params(op)['at']) != tid and tid not in met:
+        met.add(tid)
+        raise CallMiss(f'{ref} has a card ready for their press, which is not what stood before them. Passed to its agent, their words set it aside and it is written again. `next` with its row shows it; the same CALL again passes the words on. Nothing was done')
+_MET = contextvars.ContextVar('metachat_met', default=frozenset())       # the tasks whose ready card this turn's model was told of
 def _put_off(store, tid, until) -> Done:
     "Put away until the time they said: Taskuary's own record, nothing sent, and back with the same words."
     from . import concierge, operations, remind

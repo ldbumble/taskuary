@@ -513,7 +513,7 @@ def test_putting_a_line_that_did_not_go_down_sends_nothing(w):
 
 def test_a_pick_that_is_refused_keeps_his_words_with_why_and_can_be_pressed_again(w):
     s, c = w; tid = task(s, 'Offsite agenda'); rid = question(s, c, tid, '09:00'); was = read(c)['decisions']
-    metachat.turn(s, 'l1', 'have the offsite agent add lunch', llm=brain(call(tid)))
+    with mock.patch.object(metachat, '_goes_through'): metachat.turn(s, 'l1', 'have the offsite agent add lunch', llm=brain(call(tid)))          # ...it asked as his words were on their way
     press(c, 'l1', tid); r, = receipts(c)
     assert r['state'] == 'failed' and 'waits for you' in r['why'] and r['text'] == 'have the offsite agent add lunch' and read(c)['decisions'] == was and not rows(s, tid)
     c.post(f'/api/reviews/{rid}/decide', json={'verb': 'reject'}); assert press(c, 'l1', tid) == 200
@@ -892,6 +892,22 @@ def test_what_an_agent_answered_him_in_its_own_chat_is_known_here(w):
     from taskuary import metawalk
     s, c = w; tid = task(s, 'Invoice export')
     with mock.patch.object(metawalk, '_agent_said', lambda st, t: 'The letter overstated it. Nothing was sent.' if t == tid else ''): assert 'The letter overstated it. Nothing was sent.' in metawalk.hand(s)
+
+
+def test_words_for_an_agent_that_asks_him_something_are_told_so_before_he_is_told_they_went(w):
+    "'Both replies are being drafted', and one never left: its agent was asking which day he meant."
+    s, c = w; tid = task(s, 'Office closed'); question(s, c, tid, '09:00'); heard = []; ai = brain(call(tid, 'x'), 'Its agent asks which plan you want.')
+    metachat.turn(s, 'l1', 'yes. hurry up', llm=lambda system, user, **kw: heard.append(user) or ai(system, user, **kw))
+    assert 'Which plan should I renew?' in heard[1] and 'agent.answer' in heard[1] and lines(s, tid) == [] and said(c)[-1][1] == 'Its agent asks which plan you want.'
+    assert not [r for r in read(c)['talk'] if r.get('state') == 'error']
+
+
+def test_asking_where_a_ready_letter_is_does_not_throw_it_away(w):
+    "'Where are those two letters?' went to the agent of one, and set the letter aside."
+    s, c = w; tid = task(s, 'Safety training'); rid = s.add_review({'TaskId': tid, 'Kind': 'draft_reply', 'Status': 'pending', 'DraftText': 'Tuesday or Wednesday?'}); heard = []; ai = brain(call(tid, 'x'), 'It is ready for you.')
+    metachat.turn(s, 'l1', 'wheres that letter', llm=lambda system, user, **kw: heard.append(user) or ai(system, user, **kw))
+    assert 'ready for their press' in heard[1] and s.get_review(rid)['Status'] == 'pending' and lines(s, tid) == []
+    metachat.turn(s, 'l2', 'bin it', llm=brain(call(tid, 'x'), call(tid, 'x'), 'It is gone.')); assert s.get_review(rid)['Status'] == 'superseded' and lines(s, tid) == ['bin it']
 
 
 def test_a_merge_is_told_as_done_never_as_live(w):

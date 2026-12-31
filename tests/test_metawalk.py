@@ -390,7 +390,7 @@ def test_his_next_reads_what_he_was_shown_and_only_as_he_was_shown_it(busy, monk
 def test_nothing_he_was_shown_leaves_his_conversation_and_what_is_older_can_be_asked_for(busy, monkeypatch):
     s, c, _ = busy; monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None); go(c, 'begin'); go(c, 'move', on(c)['id']); first = read(c); [n] = told(c)
     for i in range(metachat.SHOWN + 20): metawalk._add(s, {'news': [], 'marks': {}, 'after': 0, 'came': {'did': 'read', 'keys': []}})
-    s._exec("UPDATE operation SET CreatedAt='2027-01-02 08:00:00' WHERE rowid > (SELECT rowid FROM operation WHERE OpId=?) AND OpId<>?", (n['id'], first['walk']['focus']))
+    s._exec("UPDATE operation SET CreatedAt='2099-01-02 08:00:00' WHERE rowid > (SELECT rowid FROM operation WHERE OpId=?) AND OpId<>?", (n['id'], first['walk']['focus']))
     page = lambda since: c.get('/api/metachat', params={'since': since}).json(); ids = lambda p: [r['id'] for r in p['talk']]
     assert n['id'] in ids(page(first['since'])), 'a page that drew it keeps it'
     late = page(0); assert n['id'] not in ids(late) and first['walk']['focus'] in ids(late) and late['earlier'] and n['id'] in ids(page(late['earlier'])) and not page(late['earlier'])['earlier']

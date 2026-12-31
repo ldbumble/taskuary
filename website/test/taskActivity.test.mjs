@@ -6,8 +6,8 @@ const message = { kind: "arrival", id: "m:1", at: "2026-12-12 09:00:00", who: "E
 const reply = { kind: "turn", id: "t:2", cards: [{ what: "draft_reply", review: 7,
   row: { DeliveryState: "sent", DecidedAt: "2026-12-12 10:00:00" } }] };
 const check = { kind: "turn", id: "t:3", at: "2026-12-12 11:00:00",
-  steps: [{ name: "mcp__taskuary__check_back", text: "2026-12-31", status: "completed" }] };
-const task = { CheckBackAt: "2026-12-31 07:00:00", Status: "open" };
+  steps: [{ name: "mcp__taskuary__check_back", text: "2099-12-31", status: "completed" }] };
+const task = { CheckBackAt: "2099-12-31 07:00:00", Status: "open" };
 
 test("the preview and jump follow the last actual activity, including a newer incoming message", () => {
   const items = [message, reply];

@@ -713,7 +713,7 @@ def every_kind():
 def test_its_model_looks_up_shows_and_passes_his_words_on_and_does_nothing_else(w, kind):
     s, c = w; tid, other, mid, src = world(s); ref = metachat.task_ref(tid); metachat._dock(s); dock = metachat._dock(s)
     p = {'ref': ref, 'on': ref, 'title': 'Ledger watch', 'name': 'Company Hub', 'text': 'x', 'query': 'x', 'who': 'gail@northwind.example', 'kind': 'general', 'select': {'keys': [f'msg:{mid}', f'task:{tid}']},
-         'type': 'github', 'page': 'board', 'about': 'x', 'what': 'x', 'post': 1, 'body': 'x', 'note': 'x', 'key': 'x', 'setting': 'sign_replies', 'value': '1', 'until': '2027-01-04', 'verb': 'done', 'button': 'done', 'how': 'sync',
+         'type': 'github', 'page': 'board', 'about': 'x', 'what': 'x', 'post': 1, 'body': 'x', 'note': 'x', 'key': 'x', 'setting': 'sign_replies', 'value': '1', 'until': '2099-01-04', 'verb': 'done', 'button': 'done', 'how': 'sync',
          'field': 'repo', 'repo': 'org/app', 'into': metachat.task_ref(other), 'item': '1', 'config': {'type': 'rss', 'title': 'Y'}, 'scope': 'sender', 'act': 'accept', 'mid': mid, 'section': 'task', 'id': tid, 'all': True}
     tables = [r['name'] for r in s._rows("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'chatlog%' AND name NOT LIKE 'sqlite%' AND name NOT IN ('audit','app_setting','processing_reconcile_state','processing_dirty_row')")]
     look = lambda: {n: s._rows(f'SELECT * FROM {n}' + (f' WHERE TaskId<>{dock}' if n in ('comment', 'task') else ' WHERE TargetKind NOT LIKE \'metachat.%\'' if n == 'operation' else ' WHERE Name NOT LIKE \'%metachat%\'' if n == 'setting' else '')) for n in tables if n != 'change_gen'}

@@ -72,7 +72,7 @@ def test_a_press_that_looks_its_row_up_never_waits_on_another_writers_census(res
     else:
         monkeypatch.setattr(__import__('taskuary.concierge', fromlist=['on_table']), 'on_table',
                             lambda st, op: funnel.next_item(st, row['key'], include_surfaced=True) is not None)
-        r = c.post(f"/api/tasks/{row['tid']}/remind", headers=OWNER, json={'until': '2027-01-04'})
+        r = c.post(f"/api/tasks/{row['tid']}/remind", headers=OWNER, json={'until': '2099-01-05'})
     assert r.status_code == 200, r.text
     assert not waited, f'the press waited on the membership worker {len(waited)} times for a row it could read'
 
@@ -104,7 +104,7 @@ def _desk(s, tids):
         'send': decide('send', 'approve'), 'approve': decide('approve', 'approve'), 'dismiss': decide('dismiss', 'reject'),
         'line': lambda: c.post(f'/api/tasks/{own}/assistant/messages', headers=OWNER, json={'text': 'And the sheet, please'}),
         'reply': lambda: c.post(f'/api/messages/{fyi[1]}/reply', headers=OWNER, json={}),
-        'remind': lambda: c.post(f'/api/tasks/{opened[-2]}/remind', headers=OWNER, json={'until': '2027-01-04'}),
+        'remind': lambda: c.post(f'/api/tasks/{opened[-2]}/remind', headers=OWNER, json={'until': '2099-01-05'}),
         'stop': lambda: c.post(f'/api/tasks/{own}/agent/stop', headers=OWNER),
         'new': lambda: c.post('/api/tasks', headers=OWNER, json={'Title': 'Call Gail about Trainly seats'}),
         'setting': lambda: c.patch('/api/settings', headers=OWNER, json={'name': 'calendar_enabled', 'value': '0'}),

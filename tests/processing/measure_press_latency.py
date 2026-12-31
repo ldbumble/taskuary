@@ -181,7 +181,7 @@ def _presses(s, tids):
         # ...on a task of his own: a stranger's is refused before anything starts, which is no measure of the press
         'Send to agent (dispatch)': lambda: c.post(f'/api/tasks/{mine.pop()}/dispatch', headers=OWNER, json={}),
         'Stop agent': lambda: c.post(f'/api/tasks/{own}/agent/stop', headers=OWNER),
-        'Remind me': lambda: c.post(f'/api/tasks/{opened.pop()}/remind', headers=OWNER, json={'until': '2027-01-04'}),
+        'Remind me': lambda: c.post(f'/api/tasks/{opened.pop()}/remind', headers=OWNER, json={'until': '2099-01-05'}),
         'New task': lambda: c.post('/api/tasks', headers=OWNER, json={'Title': 'Call Gail about Trainly seats'}),
         'Settings toggle': lambda: c.patch('/api/settings', headers=OWNER, json={'name': 'calendar_enabled', 'value': '0'}),
         # ...and the rest of what he presses on a task and around it (docs/plans/button-latency.md's inventory)

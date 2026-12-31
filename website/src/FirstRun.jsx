@@ -24,6 +24,8 @@ import { focusOf } from "./firstRunFocus.js";
 import FirstRunAbout from "./FirstRunAbout.jsx";
 import SetupDone from "./SetupDone.jsx";
 import StepHead from "./StepHead.jsx";
+import AiSteps from "./AiSteps.jsx";
+import { aiSteps, isNext } from "./aiSteps.js";
 import { openAppLink } from "./appLinks.js";
 import { moving, stillShown, worked } from "./firstTask.js";
 import CanvasBrowse from "./CanvasBrowse.jsx";
@@ -190,6 +192,7 @@ function SetupFlow({ onFinish, onChanged, revisit = false, hidden = false }) {
   const [browse, setBrowse] = useState(false);                              // "Pick a different AI": every card again
   const [signing, setSigning] = useState(null);                             // {cid, flow, url}: ChatGPT's browser sign-in under way
   const [signFail, setSignFail] = useState(null);                           // {cid}: the last ChatGPT sign-in ENDED without signing in
+  const [walk, setWalk] = useState({ name: "", at: "", link: "" });         // which step of its set-up a coding tool is on while it works (aiSteps)
   const [instFail, setInstFail] = useState(null);                           // {name, focus}: the last install of a coding tool failed
   // THE ONE LIT MOVE (Light, below): the row verb it is, as state so the row has it in the pass the shelf is drawn; and the words of
   // the canvas button it lit, read off that button so the line can only name what the screen shows
@@ -390,7 +393,7 @@ function SetupFlow({ onFinish, onChanged, revisit = false, hidden = false }) {
       if (data.ok && data.step !== "ai") go("mail");
       else {
         prevSt.current = data;
-        setErr(stop(data.why || data.fix?.why || "The AI check failed. Try again."));
+        setErr(isNext(data.fix) ? "" : stop(data.why || data.fix?.why || "The AI check failed. Try again."));
       }
       publishFirstRun(data);
     } catch (e) {
@@ -400,12 +403,13 @@ function SetupFlow({ onFinish, onChanged, revisit = false, hidden = false }) {
       setBusy(""); setSaid("");
     }
   };
-  const pick = async (ai) => {
+  const pick = async (ai, at = "signin") => {
     setErr("");
     endSignin(); moveOn();                           // another AI picked: the ChatGPT sign-in waiting in a tab is not the move any more
     if (!ai.installed && ai.install && !ai.done) { install(ai); return; }
     setBusy(ai.name); setOpen(null); setBrowse(false);
-    setSaid(`Checking that ${ai.title} works - it sorts one made-up email, up to two minutes. It is all right to wait; there is nothing to press.`);
+    setWalk((w) => ({ link: "", ...(w.name === ai.name ? w : {}), name: ai.name, at }));
+    setSaid(`${at === "signin" ? "Seeing whether you are signed in already. If you are, it" : "It"} sorts one made-up email, up to two minutes. There is nothing to press.`);
     return verify("/api/setup/first-run/ai", { name: ai.name });
   };
   // CHATGPT IS A BROWSER SIGN-IN, not a CLI in a terminal (the owner, 2026-10-15: "for chatgpt regular why are you opening a
@@ -470,17 +474,19 @@ function SetupFlow({ onFinish, onChanged, revisit = false, hidden = false }) {
     return verify("/api/setup/first-run/connector", { cid });
   };
   const cancelSignin = () => { endSignin(); setErr(""); };
-  const install = async (ai, verb = "Installing") => {
+  const install = async (ai) => {
     // ...picked from every card (Pick a different AI): it stands alone while it installs, and with its failure after
-    setErr(""); setBusy(ai.name); setOpen(null); setBrowse(false); setSaid(`${verb} ${ai.title}… this takes about a minute.`);
+    setErr(""); setBusy(ai.name); setOpen(null); setBrowse(false); setSaid("This takes about a minute. There is nothing to press.");
+    setWalk({ name: ai.name, at: "install", link: ai.connects ? "todo" : "" });
     try {
       await api.post("/api/cli/install", { name: ai.install }, { timeout: 30000 });
       const until = Date.now() + INSTALL_MS;
       for (;;) {
         await new Promise((r) => setTimeout(r, 2500));
         const { data } = await api.get("/api/cli/install/state", { timeout: 15000 });
-        if (data.phase === "installing" && data.detail) setSaid(`${data.detail} (this can take a few minutes)`);
-        if (data.phase === "done") break;
+        if (data.phase === "installing" && data.detail) setSaid("This can take a few minutes. There is nothing to press.");
+        if (data.step === "link") setWalk((w) => (w.at === "link" ? w : { ...w, at: "link", link: "todo" }));
+        if (data.phase === "done") { setWalk((w) => ({ ...w, link: w.link && (data.linked ? "done" : "later") })); break; }
         if (data.phase === "failed") throw new Error(data.detail || "the installer stopped");
         if (Date.now() > until) throw new Error("the install is taking too long");
       }
@@ -507,7 +513,7 @@ function SetupFlow({ onFinish, onChanged, revisit = false, hidden = false }) {
   const noRun = "Doesn't run on Linux yet - pick ChatGPT or a key instead";
   const stateOf = (ai) => (busy === ai.name ? ["on", "Checking it works…"]
     : ai.runs === false ? ["off", noRun]
-    : fix?.name === ai.name ? ["failing", fix.fix === "signin" ? "Needs sign-in" : fix.fix === "install" ? "Not installed - press Install"
+    : fix?.name === ai.name ? [isNext(fix) ? "off" : "failing", fix.fix === "signin" ? "Needs sign-in" : fix.fix === "install" ? "Not installed - press Install"
       : fix.fix === "wall" ? "One more step - press Set up" : fix.fix === "check" ? "On this computer - not checked yet"
       : fix.fix === "limit" ? "Used up for now" : ["update", "retry"].includes(fix.fix) ? "Signed in · not answering" : !ai.installed ? noInstall : "Not answering"]
     : instFail?.name === ai.name && !ai.installed ? ["failing", `Didn't install${PICK_AGAIN}`]
@@ -589,7 +595,7 @@ function SetupFlow({ onFinish, onChanged, revisit = false, hidden = false }) {
   const justFailed = signFail?.focus && plan && signFail.cid === plan.ConnectorId ? planKey : instFail?.focus ? `cli-${instFail.name}` : null;
   const focus = !open && focusOf({ ...st, step: q === "ai" ? "ai" : st.step }, planBusy ? "" : busy, browse,
     signing ? `c${signing.cid}` : planBusy ? busy : justFailed);
-  const check = () => (fix?.key ? planCheck(Number(fix.key.slice(1))) : fixed && pick(fixed));
+  const check = (at = "check") => (fix?.key ? planCheck(Number(fix.key.slice(1))) : fixed && pick(fixed, at));
   // the login ended: check it, and if it still fails the Sign in button is back rather than a pane that has exited
   // ...a CLI that ENDED keeps its pane: signed in, it ends too, so the check says which - and failed, its card says the sign-in stopped (CliLogin, pane.over)
   const ended = async (dead) => { setPane((p) => (dead && p ? { ...p, over: true } : null)); await check(); if (stRef.current?.step !== "ai") setPane(null); };
@@ -610,11 +616,20 @@ function SetupFlow({ onFinish, onChanged, revisit = false, hidden = false }) {
   // ...and one this computer cannot have at all is never tried again: its line said to pick another over a button that failed the same way (2026-12-30)
   const noWay = q === "ai" && !!fixed && focus === `cli-${fixed.name}` && (fixed.runs === false || (!fixed.installed && !fixed.install));
   const pickOther = () => { setOpen(null); setErr(""); if (signing) cancelSignin(); setBrowse(true); };
+  // WHERE THE PICKED AI IS IN ITS SET-UP (aiSteps): what is at work, else the step the server named. Nothing to do about it here (Linux, no installer) has no steps
+  const onCli = q === "ai" && !open && focus?.startsWith("cli-") ? st.ais.find((a) => `cli-${a.name}` === focus) : null, onPlan = q === "ai" && !open && !!plan && focus === planKey;
+  const failedIn = instFail?.focus && onCli?.name === instFail.name;
+  const stepAt = onCli ? (busy ? walk.at : walling ? "wall" : failedIn ? walk.at : ["install", "wall", "signin"].includes(its) ? its : its && "check")
+    : onPlan ? (signing ? "signin" : planBusy ? "check" : signFail?.focus || planFailed ? "signin" : "check") : "";
+  const working = !!busy || walling || !!signing || (cliPane && !stopped);
+  const steps = aiSteps({ title: onCli?.title || "ChatGPT", at: stepAt, cli: !!onCli, bad: !working && (stopped || !!failedIn || (onPlan ? true : !isNext(fix) && its !== "limit")),
+    link: walk.name === onCli?.name ? walk.link : "", walled: st.wall && "walled" in st.wall ? !!st.wall.walled : undefined });
+  const words = (x) => (steps.length ? <Typography role="status" sx={{ color: DIM, fontSize: 14 }}>{x}</Typography> : <Working>{x}</Working>);
   const cliDetail = busy ? (
-    <Working>{said || "Checking it works by sorting one made-up email - up to two minutes."}</Working>
+    words(said || "It sorts one made-up email, up to two minutes. There is nothing to press.")
   ) : signing ? (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5, alignItems: "flex-start" }}>
-      <Working>Finish signing in to ChatGPT in your browser - Taskuary carries on by itself when you're done.</Working>
+      {words("Finish signing in to ChatGPT in your browser. Taskuary carries on by itself when you're done.")}
       {/* a work ChatGPT can refuse other apps - OpenAI's own page says so in a code (3p_delegated_access_policy_denied, 2026-10-16) */}
       <Typography sx={{ fontSize: 13, color: DIM }}>Did ChatGPT say your company blocks this? Press Cancel and pick Codex.</Typography>
       <Box sx={{ display: "flex", gap: 1 }}>
@@ -636,8 +651,8 @@ function SetupFlow({ onFinish, onChanged, revisit = false, hidden = false }) {
     </Box>
   ) : wallFix ? (
     <Box data-tq-setup-ai-wall="" sx={{ display: "flex", flexDirection: "column", gap: 1.5, alignItems: "flex-start" }}>
-      {walling ? <Working>Setting it up - if Windows asks for permission, choose Yes. {fix.title} is checked right after.</Working>
-        : <>{said_}<Button variant="contained" disableElevation onClick={async () => { if (await setUpWall()) check(); }}>Set up</Button></>}
+      {walling ? words(`If Windows asks for permission, choose Yes. ${fix.title} is checked right after.`)
+        : <>{said_}<Button variant="contained" disableElevation onClick={async () => { if (await setUpWall()) check("signin"); }}>Set up</Button></>}
     </Box>
   ) : stuck ? (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5, alignItems: "flex-start" }}>
@@ -645,8 +660,8 @@ function SetupFlow({ onFinish, onChanged, revisit = false, hidden = false }) {
       <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
         {fix.key && plan && fix.key === planKey && <Button variant="contained" disableElevation onClick={() => planSignin(plan)}>Sign in again</Button>}
         {fix.fix === "update" && fix.install && <Button variant="contained" disableElevation
-          onClick={() => install({ ...fixed, install: fix.install }, "Updating")}>Update {fix.title}</Button>}
-        <Button variant={fix.fix === "update" || fix.key ? "outlined" : "contained"} disableElevation onClick={check}>{btnLabel("try_again")}</Button>
+          onClick={() => install({ ...fixed, install: fix.install })}>Update {fix.title}</Button>}
+        <Button variant={fix.fix === "update" || fix.key ? "outlined" : "contained"} disableElevation onClick={() => check()}>{btnLabel("try_again")}</Button>
         {!["check", "limit"].includes(fix.fix) && <Button onClick={() => openBugReport({ message: `${fix.title} didn't answer the setup test
 ${fix.detail || ""}`, screen: "Setup",
           route: `first-run ${fix.name}` })}>{btnLabel("report_bug")}</Button>}
@@ -713,7 +728,7 @@ ${fix.detail || ""}`, screen: "Setup",
   const canLater = onFinish && !["done", "about"].includes(q) && !st.ready && !doneOf(st, q) && !held && !signing;
   const shelf = (k, cards, more, group = null) => q === k && (
     <Shelf cards={cards} more={more} opened={(open && `c${open.id}`) || (k === "ai" && focus) || null} group={group} none={k === "ai" && st.step === "ai" ? <NoAi /> : null}
-      detail={<Box data-tq-setup-scope="" sx={open ? undefined : PRESSES}>{open ? detail : cliDetail}</Box>} allLabel={k === "ai" ? "Pick a different AI" : "Show all"}
+      detail={<Box data-tq-setup-scope="" sx={open ? undefined : PRESSES}>{open ? detail : steps.length && k === "ai" ? <AiSteps rows={steps} running={working}>{cliDetail}</AiSteps> : cliDetail}</Box>} allLabel={k === "ai" ? "Pick a different AI" : "Show all"}
       onAll={k !== "ai" ? (open ? shutCard : null) : held || noWay ? null : pickOther} />
   );
   const afterAbout = async () => onward(await reload());

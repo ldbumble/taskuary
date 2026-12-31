@@ -3061,8 +3061,8 @@ function MacPermissions({ conn, test, busy, runTest }) {
 
 /* ── channel / AI connector detail: setup wizard + sources ─────────────── */
 // what the SIMPLE card asks for (the first run): the address and the server, never the optional calendar or TLS fields
-// ...`last`, the boxes that stand after the password: an address and a password are his to know, the mail server is somebody else's (2026-12-31)
-const SIMPLE_FIELDS = { gmail: ["address"], imap: ["address", "imap_host"] }, SIMPLE_LAST = ["imap_host"];
+// ...a mailbox's servers stand after the password: an address and a password are his to know, a server is somebody else's (2026-12-31)
+const SIMPLE_FIELDS = { gmail: ["address"], imap: ["address", "imap_host", "imap_port", "smtp_host", "smtp_port"] };
 const KEYLESS_AI = ["ollama"];
 export const MAIL_READS = "Reads your inbox and sent mail. Never sends without you.";
 // a box the card runs without: it says optional, or what blank means, or its default - and never "required"
@@ -3438,7 +3438,8 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
         const { data } = isAI
           ? await api.post("/api/setup/first-run/key", { type: conn.Type, key: secret, cid: conn.ConnectorId, config: cfg }, { timeout: 200000 })
           : await api.post("/api/setup/first-run/mail",
-            { type: conn.Type, cid: conn.ConnectorId, address: cfg.address || "", password: secret, host: cfg.imap_host || "" }, { timeout: 90000 });
+            { type: conn.Type, cid: conn.ConnectorId, address: cfg.address || "", password: secret, host: cfg.imap_host || "",
+              port: String(cfg.imap_port || ""), out_host: cfg.smtp_host || "", out_port: String(cfg.smtp_port || "") }, { timeout: 150000 });
         // a key that works but waits on its model is not a failure: the list and its heading say what is next
         onProblem?.("");
         if (data.ok) setTest({ ok: true, detail: data.why }); else if (!data.models) failed(data.why);
@@ -3451,8 +3452,11 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
     // white is the box's, not its hint's: on the root it drew a white band under every field; the hint's link in the app's ink
     const boxSx = { "& .MuiInputBase-root": { bgcolor: "var(--tq-panel, #fff)" }, "& .MuiFormHelperText-root": { mx: 0 }, "& .MuiFormHelperText-root a": { color: "var(--tq-link, #41525f)" } };
     const at_ = /@([^@\s]+\.[^@\s]+)$/.exec((cfg.address || "").trim())?.[1];       // ...left empty, firstrun.connect_mail tries the usual name for that address
-    const boxes_ = m.fields.filter(([, key]) => keep.includes(key)).map((f) => (f[1] !== "imap_host" ? f
-      : ["Mail server - your provider or IT person has this", "imap_host", "", `Leave it empty and Taskuary tries ${at_ ? `imap.${at_}` : "the usual one for your address"} first.`]));
+    // ...both servers and their ports, named as other mail apps name them (the owner, 2026-12-31: one "Mail server" box, and nowhere for the outgoing one or a port)
+    const usual = (h) => (at_ ? `Leave empty for ${h}.${at_}` : "Leave empty for the usual one");
+    const servers = { imap_host: ["Incoming mail server", usual("imap")], imap_port: ["Incoming port", "Leave empty for 993"], smtp_host: ["Outgoing mail server", usual("smtp")], smtp_port: ["Outgoing port", "Leave empty for 587"] };
+    const boxes_ = SIMPLE_FIELDS.imap.flatMap((k) => (conn.Type === "imap" && servers[k] ? [[servers[k][0], k, "", servers[k][1]]] : [])),
+      plain_ = m.fields.filter(([, key]) => keep.includes(key) && !boxes_.some((b) => b[1] === key));
     const box = ([label, key, ph, helper]) => <TextField key={key} size="small" label={label} placeholder={ph || ""} value={cfg[key] || ""} sx={boxSx}
       helperText={helper} onChange={(e) => setCfg({ ...cfg, [key]: e.target.value })} />;
     return (
@@ -3465,10 +3469,10 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
         {conn.Type === "gmail" && <GmailSteps />}
         {isAI && m.secretLabel === "API key" && !keyless && <KeyLine type={conn.Type} />}
         <Box sx={PAIRS}>
-        {boxes_.filter(([, key]) => !SIMPLE_LAST.includes(key)).map(box)}
+        {plain_.map(box)}
         {m.secretLabel && <TextField size="small" type="password" label={conn.Type === "gmail" ? "App Password" : m.secretLabel} value={secret} sx={boxSx}
           onChange={(e) => setSecret(e.target.value)} helperText={SIMPLE_HINT[conn.Type] || (KEY_AT[conn.Type] ? "" : isAI ? (m.howto || [])[0] : (m.howto || [])[1]) || ""} />}
-        {boxes_.filter(([, key]) => SIMPLE_LAST.includes(key)).map(box)}
+        {boxes_.map(box)}
         {listed && <TextField select required size="small" label="Model" value={cfg.model || ""} sx={boxSx} data-tq-pick-model=""
           onChange={(e) => setCfg({ ...cfg, model: e.target.value })} helperText="The models your key lists - pick the one it should run.">
           {listed.map((x) => <MenuItem key={x} value={x} sx={{ fontSize: 13 }}>{x}</MenuItem>)}</TextField>}

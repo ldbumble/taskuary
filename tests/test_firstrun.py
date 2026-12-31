@@ -40,7 +40,7 @@ class ChooseAiTests(unittest.TestCase):
         with detect(), mock.patch.object(agents, 'run_cli', side_effect=RuntimeError('not logged in')):
             out = firstrun.choose_cli(self.s, self.cfg, 'codex')
         self.assertEqual((out['ok'], out['fix']), (False, 'signin'))
-        self.assertIn('needs you to sign in once', out['why']); self.assertIn('Press Sign in to Codex', out['why'], 'the button by the label the setup screen draws')
+        self.assertIn('Codex is installed. Next, sign in to it once.', out['why']); self.assertFalse(firstrun._fix(self.s)['wrong'], 'a first sign-in is the next step, never a fault'); self.assertIn('Press Sign in to Codex', out['why'], 'the button by the label the setup screen draws')
         self.assertNotIn('below', out['why'], 'the cards are above the line that names them')
         self.assertEqual(self.s.get_setting('triage_ai') or '', '', 'a brain that does not answer is never made the brain')
 
@@ -367,6 +367,21 @@ class KeyAndMailTests(unittest.TestCase):
         tried.assert_not_called(); self.assertFalse(out['ok']); self.assertNotIn('password', out['why']); self.assertIn('imap.northwind.example', out['why'])
         with mock.patch('taskuary.channels.test_connector', return_value={'ok': False, 'detail': 'no such server'}): out = firstrun.connect_mail(s, 'imap', 'alex@northwind.example', 'pw')
         self.assertIn('tried imap.northwind.example', out['why'])
+
+    def test_a_mailbox_takes_both_servers_and_their_ports_and_the_outgoing_one_is_tried(self):
+        """One "Mail server" box, nowhere for the outgoing server or a port, and a wrong one first heard of when a reply did not go (2026-12-31)."""
+        s, conf = MemoryStore(), lambda: json.loads(s.get_connector_by_type('imap')['ConfigJson'])
+        from taskuary import imapmail
+        go = lambda *a, **k: firstrun.connect_mail(s, 'imap', 'alex@northwind.example', 'pw', *a, **k)
+        with mock.patch('taskuary.channels.test_connector', return_value={'ok': True}), mock.patch.object(imapmail, 'sends', return_value='') as tried:
+            self.assertTrue(go('mail.host.example', port='1993', out_host='out.host.example', out_port='465')['ok'])
+            self.assertEqual([conf().get(k) for k in ('imap_host', 'imap_port', 'smtp_host', 'smtp_port')], ['mail.host.example', 1993, 'out.host.example', 465]); tried.assert_called_once()
+            self.assertTrue(go('mail.host.example:993', out_host='out.host.example:587')['ok']); self.assertEqual((conf()['imap_port'], conf()['smtp_port']), (993, 587), 'as IT writes it')
+            tried.reset_mock(); self.assertTrue(go()['ok']); tried.assert_not_called()
+            self.assertEqual((conf()['imap_host'], [k for k in ('imap_port', 'smtp_host', 'smtp_port') if k in conf()]), ('imap.northwind.example', []), 'an emptied box is the usual one again')
+            self.assertIn('"abc" is not a port', go('mail.host.example', port='abc')['why'])
+            tried.return_value = 'out.host.example did not accept the address and password'; no = go('mail.host.example', out_host='out.host.example')
+        self.assertFalse(no['ok']); self.assertIn('incoming mail works, but sending does not: out.host.example', no['why']); self.assertFalse(s.get_connector_by_type('imap')['Active'])
 
     def test_any_ai_card_with_its_own_fields_can_be_the_brain(self):
         """More AI shows every Connections AI card; one with an endpoint (Azure) saves its fields with the key."""

@@ -83,7 +83,7 @@ const signedIn = (c) => (c.Type === "outlook" ? { ...outlook(c), HasSecret: true
   State: { state: "connected", line: "Connected" } } : c);
 // a mailbox signed in and nothing in it: the server keeps the step on the mail. A CLI that ended without signing in: its pane says so, and the check after it fails
 const HELD = "Signed in as alex@northwind.example, but Microsoft shows no email in it. Sign in with the account you send from - or sign in with this one again if it is the right one.";
-const SIGN_IN = { ...FIX.claude, fix: "signin", why: "Claude is installed but needs you to sign in once. Press Sign in to Claude - Taskuary checks it by itself when you're done." }, STOPPED = { "/api/cli/setup/s1/progress": { alive: false, ready: false, link: false, failed: false } };
+const SIGN_IN = { ...FIX.claude, fix: "signin", why: "Claude is installed. Next, sign in to it once. Press Sign in to Claude - Taskuary checks it by itself when you're done." }, STOPPED = { "/api/cli/setup/s1/progress": { alive: false, ready: false, link: false, failed: false } };
 const STOP = { "/api/cli/setup": { body: { sid: "s1", taskId: null } }, "/first-run/ai": { after: 600, body: () => ({ ...state, ok: false, why: "Claude is not signed in. Press Sign in, finish in your browser, then come back and check it." }) } };
 const WALL_LEFT = { about_done: true, frontier: "wall", rail: RAIL.map(([key, label], j) => ({ key, label, done: j < 3, open: true, need: "", sub: j < 3 ? "saved" : "not set up yet" })) };
 const SHOTS = {

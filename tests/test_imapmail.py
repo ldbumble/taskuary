@@ -178,6 +178,15 @@ class ImapTests(unittest.TestCase):
         self.assertIn('\nDate: ', sent['data'])
         self.assertRegex(sent['data'], r'\nMessage-ID: <[^>]+@myco\.example>')
 
+    def test_an_outgoing_server_on_465_is_encrypted_from_the_start_and_587_is_upgraded(self):
+        "465 was opened in the clear and asked to upgrade: the server never answered, and no mail left (2026-12-31)."
+        c = lambda port: {'Type': 'imap', 'Secret': 'pw', 'ConfigJson': json.dumps({'address': 'alex@northwind.example', 'imap_host': 'imap.host.example', 'smtp_port': port})}
+        with mock.patch.object(imapmail.smtplib, 'SMTP') as plain, mock.patch.object(imapmail.smtplib, 'SMTP_SSL') as whole, mock.patch.object(imapmail, 'verify_pin'):
+            self.assertEqual(imapmail.sends(c(465)), ''); plain.assert_not_called(); whole.return_value.starttls.assert_not_called()
+            self.assertEqual(whole.call_args[0], ('smtp.host.example', 465))
+            self.assertEqual(imapmail.sends(c('')), ''); plain.return_value.starttls.assert_called_once(); self.assertEqual(plain.call_args[0], ('smtp.host.example', 587))
+            plain.side_effect = OSError('timed out'); self.assertIn('smtp.host.example, port 587, did not answer', imapmail.sends(c('')))
+
     def test_a_file_name_with_accents_or_quotes_goes_as_a_proper_header(self):
         """'Résumé.pdf' was written into a hand-made Content-Disposition, which Python then wrapped WHOLE in an encoded word - a header
         a mail client cannot read as an attachment at all, so it arrived as a nameless blob - and a name with a quote in it cut the

@@ -164,6 +164,31 @@ def _once(auth, empty):
     return lambda *_: left.pop() if left else empty
 
 
+def _smtp(host: str, cfg: dict, timeout: int = 30):
+    "The outgoing server, connected and encrypted. PORT 465 IS ENCRYPTED FROM ITS FIRST BYTE: asked to upgrade as 587 is, it never answered and no mail left."
+    port = int(cfg.get('smtp_port') or 587); whole = port == 465
+    S = None
+    try:
+        S = smtplib.SMTP_SSL(host, port, timeout=timeout, context=ssl_ctx(cfg)) if whole else smtplib.SMTP(host, port, timeout=timeout)
+        if not whole: S.starttls(context=ssl_ctx(cfg))
+        verify_pin(S.sock, cfg, host)
+        return S
+    except Exception as e:
+        if S: S.close()
+        if isinstance(e, ssl.SSLCertVerificationError): raise tls_error(e, host, port, not whole) from e
+        raise
+
+
+def sends(c) -> str:
+    "Why this mailbox's outgoing server does not take its sign-in, '' where it does. Nothing is sent."
+    _in, host, cfg = _hosts(c)
+    try:
+        with _smtp(host, cfg, 15) as S: S.login((cfg.get('address') or '').strip(), c.get('Secret') or '')
+        return ''
+    except smtplib.SMTPAuthenticationError: return f'{host} did not accept the address and password'
+    except (OSError, smtplib.SMTPException, RuntimeError) as e: return f"{host}, port {cfg.get('smtp_port') or 587}, did not answer as an outgoing mail server ({str(e)[:120].rstrip('.')})"
+
+
 def _login(c):
     imap_h, _smtp, cfg = _hosts(c)
     if not imap_h: raise RuntimeError('no IMAP host set - e.g. imap.yourdomain.com')
@@ -972,11 +997,7 @@ def send_smtp(store, c, to: list, subject: str, body: str, in_reply_to: str = No
     if in_reply_to:
         m['In-Reply-To'] = in_reply_to
         m['References'] = ' '.join(references or [in_reply_to])   # the answered mail's chain plus it (reply_headers)
-    port = int(cfg.get('smtp_port') or 587)
-    with smtplib.SMTP(smtp_h, port, timeout=30) as S:
-        try: S.starttls(context=ssl_ctx(cfg))
-        except ssl.SSLCertVerificationError as e: raise tls_error(e, smtp_h, port, True) from e
-        verify_pin(S.sock, cfg, smtp_h)
+    with _smtp(smtp_h, cfg) as S:
         if google_mail(c, cfg):
             S.ehlo()
             try: S.auth('XOAUTH2', _once(xoauth2(user, _google_token(cfg)), ''), initial_response_ok=True)

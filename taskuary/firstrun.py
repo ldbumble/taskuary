@@ -142,7 +142,7 @@ def _confirmed(store, brain) -> bool:
 
 def state(store) -> dict:
     """{step, brain, ais, keys, mail, connected, sorting, sorted, next}. `step` is ai -> email (the main source: any email, chat or task system) -> reading -> done."""
-    from . import clis, setup as setup_mod, capabilities
+    from . import acpadapter, clis, setup as setup_mod, capabilities
     # an AI and a mailbox are asked the way every offer asks them (capabilities.py), so setup and the chips never disagree
     brain, inbound, items = capabilities.ai_brain(store), capabilities.mail_cards(store), setup_mod._first_items(store)
     # the CLIs, not the profiles that run them: detect also lists every worker on claude, and the first run showed eight
@@ -160,7 +160,7 @@ def state(store) -> dict:
     # AI" and was lit, on a fresh install with no Claude Code (the owner, 2026-10-20: "stop assuming that")
     none = no_cli_here()                      # ...where no CLI can run, none is offered to install
     ais = [{'name': k['name'], 'title': PLAIN.get(k['name'], (k['label'], ''))[0], 'sub': PLAIN.get(k['name'], ('', 'Already on this computer'))[1],
-            'runs': not none, 'installed': k['installed'], 'install': k['install'] if k.get('installable') and not none else '', 'setup': k.get('setup') or '',
+            'runs': not none, 'installed': k['installed'], 'install': k['install'] if k.get('installable') and not none else '', 'setup': k.get('setup') or '', 'connects': bool(acpadapter.row(k['name'])),
             'why_not': k.get('why_not') or '', 'more': k['name'] not in OFFERED,
             'connected': k['name'] in linked and bool(k['installed']) and k['name'] not in failed,
             'failed': k['name'] in failed} for k in ais]
@@ -629,7 +629,7 @@ def choose_cli(store, cfg: dict, name: str) -> dict:
     def failed(out):
         _mark_failed(store, name, True)
         store.set_setting(FIX, json.dumps({'name': name, 'title': label, 'fix': out['fix'], 'setup': k.get('setup') or '', 'why': out['why'],
-                                           'detail': out.get('detail') or '', 'install': k['install'] if k.get('installable') else ''}), 'owner')
+                                           'detail': out.get('detail') or '', 'install': k['install'] if k.get('installable') else '', 'wrong': bool(out.get('wrong'))}), 'owner')
         return out
     if (none := no_cli_here()):
         return failed({'ok': False, 'fix': '', 'detail': none, 'why': f"{label} can't run on Linux yet - pick ChatGPT or an API key instead."})
@@ -672,7 +672,7 @@ def choose_cli(store, cfg: dict, name: str) -> dict:
         # ...ONE THAT DOES NOT EVEN START IS NOT ONE THAT NEEDS A SIGN-IN (a fresh install, 2026-12-21: Windows refused to start Claude, and the
         # card said "installed but needs you to sign in once" - its Sign in then failed the same way): asked to start, it says why not
         if (why := cliinstall.broken(name, cliinstall.find(name) or name)):
-            return failed({'ok': False, 'fix': 'install' if k.get('installable') else 'retry', 'detail': why[:400],
+            return failed({'ok': False, 'fix': 'install' if k.get('installable') else 'retry', 'detail': why[:400], 'wrong': True,
                 'why': f"{label} is on this computer but doesn't start - {say.plain(why, 'any').rstrip('.')}."
                        + (f' Press Install {label} to put it in again, or pick another AI.' if k.get('installable') else ' Pick another AI.')})
         # ...and one that starts for him and is refused in the agents' own account said the same untrue thing (a new machine, 2026-12-30)
@@ -686,8 +686,10 @@ def choose_cli(store, cfg: dict, name: str) -> dict:
                        + (f' What it said is below - press Update {label}, or {buttons.label("try_again")}.' if k.get('installable')
                           else f' Press {buttons.label("try_again")}, or pick another AI.'),
                 'detail': str(e)[:400]})
-        return failed({'ok': False, 'fix': 'signin' if k.get('setup') else '',
-                'why': (f"{label}'s sign-in didn't finish." if clisetup.refused(name) else f"{label} is installed but needs you to sign in once."
+        # ...a first sign-in is the next step, never a fault; one he began that did not finish is (`wrong`)
+        stopped = clisetup.refused(name)
+        return failed({'ok': False, 'fix': 'signin' if k.get('setup') else '', 'wrong': bool(stopped),
+                'why': (f"{label}'s sign-in didn't finish." if stopped else f"{label} is installed. Next, sign in to it once."
                         # ...his terminal's own sign-in is not the agents' (clisetup.agent_env): one signed in there read this as wrong
                         + (f" Taskuary's {label} keeps its own sign-in, even if you use {label} elsewhere." if clisetup.own_sign_in(name) else ''))
                        + (f" Press Sign in to {label} - Taskuary checks it by itself when you're done." if k.get('setup') else
@@ -870,34 +872,40 @@ def _mail_why(store) -> str:
     return whys[0] if whys else ''
 
 
-def connect_mail(store, typ: str, address: str, secret: str, host: str = '', cid: int = None) -> dict:
+def connect_mail(store, typ: str, address: str, secret: str, host: str = '', cid: int = None, **servers) -> dict:
     """Gmail or any IMAP mailbox: address + password, switched on, tested, read. Microsoft 365 signs in instead (ms/signin).
     `cid` is the card that was pressed: a second Gmail card's Connect wrote its password over the first card's."""
-    out = _connect_mail(store, typ, address, secret, host, cid)
+    out = _connect_mail(store, typ, address, secret, host, cid, **servers)
     # EVERY ANSWER IS THE LINE'S: a missing "@" returned early, and the line kept the last address's "turned the connection away"
     # under the card's "Type your full email address" (a live walk, 2026-10-17)
     store.set_setting(MAIL_ERR, '' if out['ok'] else out['why'], 'owner')
     return out
 
 
-def _connect_mail(store, typ: str, address: str, secret: str, host: str = '', cid: int = None) -> dict:
+def _connect_mail(store, typ: str, address: str, secret: str, host: str = '', cid: int = None, port: str = '', out_host: str = '', out_port: str = '') -> dict:
     from .channels import test_connector
     if typ not in ('gmail', 'imap'): return {'ok': False, 'why': 'Microsoft 365 signs in with its own button.'}
     c = store.get_connector(int(cid)) if cid else store.get_connector_by_type(typ)
     if c and c['Type'] != typ: c = None
-    address, secret, host = str(address or '').strip(), str(secret or '').strip(), str(host or '').strip()
+    address, secret, host, port, out_host, out_port = (str(x or '').strip() for x in (address, secret, host, port, out_host, out_port))
     if not c: return {'ok': False, 'why': f'There is no {typ} card here.'}
     if '@' not in address: return {'ok': False, 'why': 'Type your full email address, like you@example.com.'}
-    if typ == 'imap' and '@' in host:             # ...his address in the server's box was tried as a server, and came back as a wrong password
+    if typ == 'imap' and '@' in host + out_host:             # ...his address in the server's box was tried as a server, and came back as a wrong password
         return {'ok': False, 'why': f"The mail server box has an email address in it. A mail server looks like imap.{address.split('@', 1)[1]} - leave the box empty and Taskuary tries that one, "
                                     'or ask your provider or IT person for its name.'}
     if not secret: return {'ok': False, 'why': 'Paste the password' + (' - for Gmail, the 16-letter App Password.' if typ == 'gmail' else '.')}
     try: conf = json.loads(store.get_connector(c['ConnectorId']).get('ConfigJson') or '{}')
     except ValueError: conf = {}
     conf['address'] = address
-    # the server as IT gives it, "mail.northwind.example:993" - first run has one box for it, no port field
-    if typ == 'imap' and (m := re.fullmatch(r'(.+?):(\d{2,5})', host)): host, conf['imap_port'] = m.group(1), int(m.group(2))
-    if typ == 'imap': conf['imap_host'] = host or f"imap.{address.split('@', 1)[1]}"
+    if typ == 'imap':
+        # ...a server as IT gives it, "mail.northwind.example:993", is its name and its port
+        (host, port), (out_host, out_port) = [(m[1], m[2]) if (m := re.fullmatch(r'(.+?):(\d{2,5})', h)) else (h, p) for h, p in ((host, port), (out_host, out_port))]
+        if bad := next((p for p in (port, out_port) if p and not (p.isdigit() and 0 < int(p) < 65536)), ''):
+            return {'ok': False, 'why': f'"{bad}" is not a port. A port is a number: usually 993 for incoming mail, and 587 or 465 for outgoing.'}
+        conf['imap_host'] = host or f"imap.{address.split('@', 1)[1]}"
+        for k, v in (('imap_port', port), ('smtp_host', out_host), ('smtp_port', out_port)):
+            if v: conf[k] = int(v) if k.endswith('port') else v
+            else: conf.pop(k, None)
     store.save_connector({'ConnectorId': c['ConnectorId'], 'ConfigJson': json.dumps(conf), 'Secret': secret.replace(' ', '') if typ == 'gmail' else secret,
                           'Active': 1}, 'owner')
     out = test_connector(store, c['ConnectorId'])
@@ -910,6 +918,12 @@ def _connect_mail(store, typ: str, address: str, secret: str, host: str = '', ci
                 else ' Type the password again. If it is right, ask your IT person for the name of the mail server.')
         if typ == 'imap' and not host: hint += f" Taskuary tried {conf['imap_host']} as the mail server; if yours has another name, type it in the mail server box."
         return {'ok': False, 'why': f"Couldn't sign in to {address}: {said}.{hint}"}
+    # ...the outgoing server he typed is tried too: a wrong one was first heard of when a reply he had approved did not go. One worked out for him is not held against him
+    if typ == 'imap' and (out_host or out_port):
+        from . import imapmail
+        if no := imapmail.sends(store.get_connector(c['ConnectorId'])):
+            store.save_connector({'ConnectorId': c['ConnectorId'], 'Active': 0}, 'owner')
+            return {'ok': False, 'why': f'Your incoming mail works, but sending does not: {no}. Check the outgoing server and its port, then press Connect.'}
     for s in store.list_sources(active_only=False):                 # the test claimed the mailbox; make sure it is ON
         if s['Channel'] == 'email' and (s['Address'] or '').lower() == address.lower() and not s.get('Active'):
             store.save_source({**s, 'Active': 1, 'ConnectorId': c['ConnectorId']}, 'owner')

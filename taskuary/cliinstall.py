@@ -213,9 +213,10 @@ def reset() -> None:
 ON_DONE: list = []          # what hears a CLI installed or updated, by name - an AI card's tasks waiting on it (harness.ready_again)
 
 
-def _set(phase, name='', detail='', path='', verb='install'):
+def _set(phase, name='', detail='', path='', verb='install', step='', linked=None):
     pathcache.forget()      # an install/update starts or ends: the next look at PATH is a fresh scan, whoever asks
-    _STATE.update(phase=phase, name=name, verb=verb, detail=str(detail)[-400:], path=path, at=time.time())
+    # `step`: 'link' while its agent connector goes in, and `linked` whether it did (setup's steps, AiSteps.jsx)
+    _STATE.update(phase=phase, name=name, verb=verb, detail=str(detail)[-400:], path=path, at=time.time(), step=step, linked=linked)
     for f in ON_DONE if phase == 'done' and verb in ('install', 'update', 'connector') else ():
         try: f(name)
         except Exception as e: logger.warning(f'{name}: what waited on it was not told it is ready - {e}')
@@ -274,7 +275,7 @@ def _connector(name: str, runner=None, verb: str = 'install') -> str:
     said, or '' for a CLI with none. Never what decides the CLI's own install - without it agents still start, slower."""
     from . import acpadapter
     if not acpadapter.row(name): return ''
-    _set('installing', name, acpadapter.STEP, verb=verb)
+    _set('installing', name, acpadapter.STEP, verb=verb, step='link')
     try: return acpadapter.install(name, runner=runner).get('said', '')
     except Exception as e:
         logger.warning(f'{name}: the agent connector step raised - {e}'); return ''
@@ -600,7 +601,8 @@ def install(name: str, has_npm: bool = None, system: str = None, runner=None) ->
         if found:
             ensure_on_path(Path(found).parent)
             said = _connector(name, runner)
-            _set('done', name, f'{name} is installed' + (f'. {said}' if said else ''), found)
+            from . import acpadapter
+            _set('done', name, f'{name} is installed' + (f'. {said}' if said else ''), found, linked=acpadapter.state(name).get('status') == 'installed' if acpadapter.row(name) else None)
             # ...and its hooks, right behind it (the owner, 2026-09-20: "add it to the install after
             # installing the cli"). User scope, so no checkout has to exist yet; a session refreshes them.
             try:

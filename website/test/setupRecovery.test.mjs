@@ -122,6 +122,26 @@ test("a sign-in whose CLI ended says it stopped, with one press to start it agai
   assert.equal(p.sent.filter((u) => u === "/api/cli/setup").length, n + 1);
 });
 
+const walked = (p) => [...p.box.querySelectorAll("[data-tq-ai-step]")].map((x) => `${x.dataset.tqAiStep} ${x.dataset.state}`);
+test("getting an AI working is one list on one page: a first sign-in is its next step, never a fault", async () => {
+  const fix = { name: "claude", title: "Claude", setup: "claude", fix: "signin", why: "Claude is installed. Next, sign in to it once. Press Sign in to Claude." };
+  const p = await open(at("ai", { fix, wall: { walled: true, press: "", line: "set up" } }), []);
+  assert.deepEqual(walked(p), ["install done", "wall done", "signin now", "check todo"]);
+  assert.ok(p.box.querySelector('[data-tq-ai-step="signin"]').contains(p.button("Sign in to Claude")), "its button stands under its own step");
+  assert.doesNotMatch(p.box.querySelector("[data-tq-setup-line]").getAttribute("style") || getComputedStyle(p.box.querySelector("[data-tq-setup-line]")).color, /danger/);
+  const q = await open(at("ai", { fix: { ...fix, wrong: true, why: "Claude's sign-in didn't finish." } }), []); assert.deepEqual(walked(q), ["install done", "signin bad", "check todo"], "one that did not finish is said as that");
+});
+
+test("an install walks its steps where it stands: the tool, its connector, then the sign-in", async () => {
+  const codex = { name: "codex", title: "Codex", setup: "codex", installed: false, install: "codex", runs: true, connects: true }, phase = { phase: "installing", step: "" };
+  const p = await open(at("ai", { ais: [codex] }), [], { "/api/cli/install/state": phase }, { "/api/setup/first-run/ai": (now) => (now.state = { ...now.state, ok: false, why: "Next, sign in to it once.",
+    ais: [{ ...codex, installed: true }], fix: { name: "codex", title: "Codex", setup: "codex", fix: "signin", why: "Codex is installed. Next, sign in to it once." } }) });
+  await p.press(p.card("Codex")); assert.deepEqual(walked(p), ["install now", "link todo", "signin todo", "check todo"]); assert.ok(p.box.querySelector('[data-tq-ai-step="install"] [role="progressbar"]'), "the spinner is on its step");
+  Object.assign(phase, { step: "link" }); await beat(2700); assert.deepEqual(walked(p), ["install done", "link now", "signin todo", "check todo"]);
+  Object.assign(phase, { phase: "done", step: "", linked: true }); await beat(2700); assert.deepEqual(walked(p), ["install done", "link done", "signin now", "check todo"]);
+  assert.ok(p.button("Sign in to Codex")); assert.equal(p.box.querySelector('[role="alert"]'), null);
+});
+
 test("a sandbox that did not set up is tried again, and names no other AI: every AI's agents run in it", async () => {
   const fix = { name: "claude", title: "Claude", setup: "claude", fix: "wall", why: "One thing first. Press Set up." };
   const p = await open(at("ai", { fix }), [], {}, { "/api/cli/setup/wall": { error: "the admin prompt was declined" } });
@@ -172,8 +192,8 @@ test("a mailbox asks for the address and the password before the mail server, an
   const why = "Couldn't sign in to alex@northwind.example: the server said no.", p = await open(at("email", { source_types: ["imap"] }), [IMAP], {}, { "/api/setup/first-run/mail": { ok: false, why } });
   await p.press(p.card("Any mailbox"));
   const boxes = [...p.box.querySelectorAll("[data-tq-setup-scope] input")], names = boxes.map((i) => p.box.querySelector(`label[for="${i.id}"]`).textContent);
-  assert.match(names.join("|"), /^Email address\|Email password\|Mail server/); assert.doesNotMatch(names.join(), /IMAP|host/i);
-  await p.type(boxes[0], "alex@northwind.example"); assert.match(p.box.textContent, /tries imap\.northwind\.example first/);
+  assert.deepEqual(names, ["Email address", "Email password", "Incoming mail server", "Incoming port", "Outgoing mail server", "Outgoing port"]);
+  await p.type(boxes[0], "alex@northwind.example"); assert.match(p.box.textContent, /Leave empty for imap\.northwind\.example/); assert.match(p.box.textContent, /Leave empty for smtp\.northwind\.example/);
   await p.type(boxes[1], "pw"); assert.ok(!p.button("Connect").disabled, "the server is not asked for"); await p.press(p.button("Connect"));
   assert.equal(p.line(), why); assert.equal(count(p, why), 1);
 });

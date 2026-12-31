@@ -437,6 +437,7 @@ def recent_open(store, msg: dict, limit: int = OPEN_SEATS) -> list:
 # the prompt: 40 lines of at most 140 characters is ~5.6K characters (~1.4K tokens) against a prompt of 20K+, and an item idle past the
 # 40 newest is the one least likely to be what arrives now - the structural ties above still reach it by thread, sender or number.
 OPEN_ITEMS, OPEN_ITEM_CHARS, OPEN_WAITS_CHARS, OPEN_SINCE_CHARS = 40, 140, 200, 160
+OPEN_SINCE_ALL = 1200      # ...and of the whole list: ~300 tokens on a sort of ~23,000, however many tasks were written on
 
 
 def _age(at) -> str:
@@ -459,11 +460,12 @@ def open_items(store, skip=(), limit: int = OPEN_ITEMS, after: int = 0) -> list:
     arrival about the same matter from anyone, on any channel, can be named as that task (same_as). `skip` is what triage was already
     shown; `after`, only the ones opened after that task. Evidence, never a rule: the model says whether one of them is this."""
     from .senders import channel_name
-    out = []
+    out, room = [], OPEN_SINCE_ALL
     for t in store.tasks_open_brief(limit + len(skip)):
         if t['TaskId'] in skip or t['TaskId'] <= after: continue
         src = 'yours' if _own(t) else ', '.join(x for x in (channel_name(t.get('Channel') or t.get('Source')), _short(t.get('FromName'), 30)) if x)
-        out.append(_item(t, src, 'watching' if t.get('WatchedAt') else '', waits=' · '.join(x for x in (_agent(store, t), _stands(store, t)) if x)) + _since(t))
+        since = _since(t); since = since if len(since) <= room else ''; room -= len(since)
+        out.append(_item(t, src, 'watching' if t.get('WatchedAt') else '', waits=' · '.join(x for x in (_agent(store, t), _stands(store, t)) if x)) + since)
         if len(out) >= limit: break
     return out
 

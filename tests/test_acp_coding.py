@@ -524,7 +524,7 @@ def test_a_start_that_failed_keeps_what_woke_it_and_runs_once_its_ai_answers(wor
     assert until(lambda: general.waits_on(s.get_dispatch(tid)) == 'claude' and not [x for x in terminal.SESSIONS.values() if x.task_id == tid])
     assert [n['Note'] for n in s.waiting_notes(tid)] and 'importer check failed' in s.waiting_notes(tid)[0]['Note']
     lines = lambda: [c for c in s.list_comments(tid) if general.FAILED_MARK in (c.get('Body') or '')]
-    assert len(lines()) == 1
+    assert until(lambda: len(lines()) == 1)          # the row is stored first, its line a moment after
     assert waitroom.deliver(s, tid)['state'] == 'queued', 'the waiting room never starts it again on its own clock'
     s._exec("UPDATE dispatchq SET NextAt='2026-01-01 00:00:00'"); blackboard.drain(s)               # ...a try of the queue's that fails too
     assert until(lambda: s.get_dispatch(tid)['Attempts'] == 2 and not [x for x in terminal.SESSIONS.values() if x.task_id == tid])

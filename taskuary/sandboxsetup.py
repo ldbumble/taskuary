@@ -348,13 +348,13 @@ def main() -> int:
     if _acl():
         from . import sandbox_win
         if sandbox_win.build(background=False, rest=False):
-            print('step Setting the wall on your folders', flush=True)
+            print('step Locking your private folders away from the agents', flush=True)
             said = None
             while sandbox_win._BUILD.locked():
                 b = sandbox.BUILD
                 if b['of'] and (now := (b['of'] - b['left'], b['of'], b.get('at') or '')) != said: print(f'progress {now[0]} {now[1]} {now[2]}', flush=True); said = now
                 time.sleep(0.3)
-            print('step The wall is on - your folders open to the agents in the background', flush=True)
+            print('step Your private folders are locked away from the agents', flush=True)
     return 0
 
 # --- the folders he let agents into, for good

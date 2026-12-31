@@ -2,10 +2,9 @@
 ; Build: TASKUARY_ONEDIR=1 pyinstaller taskuary.spec --distpath dist\onedir, then
 ;        iscc /DAppVersion=X.Y.Z.W installer\taskuary.iss   ->  dist\TaskuarySetup.exe
 ;
-; For this user by default, in %LOCALAPPDATA%\Programs - no admin rights, no IT ticket. The first page offers "for all users" as
-; well, and only that asks Windows for the admin yes, like any installer. Uninstalling takes back what Taskuary put outside its folder (the
-; agents' wall, its hooks in his CLIs, its PATH entry - taskuary/uninstall.py) and asks whether his data (~\.taskuary) goes too; a quiet
-; uninstall keeps it. Updates run this same file quietly (taskuary/update.py) and never reach the uninstaller.
+; For this user, in %LOCALAPPDATA%\Programs; for all users or in another folder only from the command line (/ALLUSERS, /DIR). THREE SCREENS, NOTHING TO
+; DECIDE (the owner, 2026-12-30): Install, the bar, Open Taskuary - a folder, a shortcuts page and a page repeating both stood before the bar.
+; Uninstalling removes everything Taskuary put on the computer, his data (~\.taskuary) too unless he unticks it; a quiet uninstall keeps the data. Updates run this same file quietly (taskuary/update.py) and never reach the uninstaller.
 
 #ifndef AppVersion
   #define AppVersion "0.0.0.0"
@@ -24,7 +23,11 @@ AppSupportURL=https://github.com/ldbumble/taskuary/issues
 DefaultDirName={autopf}\Taskuary
 DefaultGroupName=Taskuary
 DisableProgramGroupPage=yes
-DisableDirPage=auto
+DisableDirPage=yes
+DisableWelcomePage=no
+DisableReadyPage=yes
+WizardImageFile=side.bmp
+WizardSmallImageFile=logo.bmp
 PrivilegesRequired=lowest
 ; ...and never a question about it: "for me or for all users" was the first thing a new person was asked (2026-12-30); an install made with /ALLUSERS keeps it
 PrivilegesRequiredOverridesAllowed=commandline
@@ -42,6 +45,17 @@ CloseApplications=yes
 RestartApplications=no
 
 [Messages]
+SetupWindowTitle=Install Taskuary
+WelcomeLabel1=Install Taskuary
+WelcomeLabel2=Your AI assistant for email, chat and tasks.%n%nIt takes a couple of minutes. Windows will ask for your permission once, to make the locked-down user your agents run as. That keeps them away from your passwords.
+ClickNext=
+FinishedHeadingLabel=Taskuary is ready
+FinishedLabelNoIcons=Next, pick your AI and connect your email. Taskuary walks you through it.
+FinishedLabel=Next, pick your AI and connect your email. Taskuary walks you through it.
+ClickFinish=
+WizardInstalling=Installing Taskuary
+InstallingLabel=This takes a couple of minutes.
+StatusExtractFiles=Copying files...
 ConfirmUninstall=Remove %1 from this computer?
 UninstalledAll=%1 is removed from this computer.
 
@@ -73,7 +87,7 @@ Name: "{autoprograms}\Taskuary"; Filename: "{app}\Taskuary.exe"
 Name: "{autodesktop}\Taskuary"; Filename: "{app}\Taskuary.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\Taskuary.exe"; Description: "{cm:LaunchProgram,Taskuary}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Taskuary.exe"; Description: "Open Taskuary now"; Flags: nowait postinstall skipifsilent
 
 [Code]
 var
@@ -180,7 +194,7 @@ begin
     T := StrToIntDef(Total, 0);
     if T > 0 then begin
       G.Position := G.Min + Round((G.Max - G.Min) * (D / T));
-      WizardForm.StatusLabel.Caption := 'Setting the wall on your folders (' + IntToStr(D) + ' of ' + IntToStr(T) + ' done) - Windows updates every file in a folder, a few minutes on a full disk...';
+      WizardForm.StatusLabel.Caption := 'Locking your private folders away from the agents (' + IntToStr(D) + ' of ' + IntToStr(T) + ')...';
       WizardForm.FilenameLabel.Caption := At;
     end;
   end;
@@ -192,7 +206,7 @@ var
   Ok: Boolean;
 begin
   if not WizardSilent then begin
-    WizardForm.StatusLabel.Caption := 'Setting up the wall Taskuary''s agents run in...';
+    WizardForm.StatusLabel.Caption := 'Setting up the locked-down user your agents run as...';
     WizardForm.FilenameLabel.Caption := '';
     WizardForm.ProgressGauge.Position := WizardForm.ProgressGauge.Min;
   end;
@@ -205,6 +219,18 @@ begin
   if Ok then Log('Taskuary: the wall''s setup ran (' + IntToStr(Code) + ')')
   else Log('Taskuary: the wall''s setup did not start - ' + SysErrorMessage(Code) + '; the app asks at the first agent start');
   if not WizardSilent then WizardForm.ProgressGauge.Position := WizardForm.ProgressGauge.Max;
+end;
+
+{ the shortcut is made without a page to ask it on, and no file name flies past under the bar }
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := PageID = wpSelectTasks;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if CurPageID = wpWelcome then WizardForm.NextButton.Caption := 'Install';
+  if CurPageID = wpInstalling then WizardForm.FilenameLabel.Visible := False;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

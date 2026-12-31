@@ -602,7 +602,7 @@ def test_the_installers_step_says_each_part_on_the_bar_as_it_goes(his, monkeypat
          mock.patch.object(sandbox, 'on', return_value=True), mock.patch.object(sandbox_win, 'build', side_effect=build):
         assert sandboxsetup.main() == 0
     out = capsys.readouterr().out.splitlines()
-    assert out[0] == 'step Setting the wall on your folders' and out[-1].startswith('step The wall is on')
+    assert out[0] == 'step Locking your private folders away from the agents' and out[-1].startswith('step Your private folders are locked')
     assert r'progress 0 2 C:\Users\alex' in out and r'progress 1 2 C:\Users\alex\.ssh' in out
 
 

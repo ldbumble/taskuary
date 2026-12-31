@@ -107,8 +107,9 @@ def test_a_write_no_connection_makes_raises_no_card_and_names_the_website():
     """A real task, 2026-12-28: a write the connection does not make stood as a card, failed at his press, and the agent told him the vendor
     could not do it. Every connection that writes answers it as it is asked, and names the way on."""
     import pytest
-    from taskuary import apiwrites, reports
-    for t in apiwrites.types():
+    from taskuary import apireads, apiwrites, reports
+    closed = [t for t in apiwrites.types() if not apiwrites.opened(apireads.table()[t])]; assert closed
+    for t in closed:          # ...one opened to its whole API answers at the vendor: a path nobody listed is asked for, not refused
         s = MemoryStore(); cid = s.get_connector_by_type(t)['ConnectorId']
         s.save_connector({'ConnectorId': cid, 'Active': 1, 'Secret': 'k', 'ConfigJson': '{"location_id": "l", "site": "x"}'}, 't')
         with pytest.raises(apiwrites.NotAWrite) as e:

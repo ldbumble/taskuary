@@ -17,7 +17,7 @@ while ((Get-Date) -lt $end) {
   Start-Sleep 2; Shot
   if ($w = Up) {
     if ($titles -notcontains $w.MainWindowTitle) { $titles += $w.MainWindowTitle; "window: $($w.MainWindowTitle)" }
-    $seen = $true; if ($sh.AppActivate($w.Id)) { Start-Sleep 1; Shot; $sh.SendKeys('{ENTER}') }
+    $seen = $true; if ($sh.AppActivate($w.Id)) { Start-Sleep 1; Shot; $sh.SendKeys($(if ($Name -eq 'uninstall' -and -not $yes) { '%y' } else { '{ENTER}' })); $yes = $true }          # ...a yes-or-no box opens on No
   }
   elseif ($seen) { Start-Sleep 4; if (-not (Up)) { "$Name went through, $n pictures"; exit 0 } }
 }

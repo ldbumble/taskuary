@@ -65,6 +65,11 @@ jobs:
         shell: pwsh
         run: |
           foreach ($d in 0..299) { $p = "$env:USERPROFILE\.a-full\$d"; [void][IO.Directory]::CreateDirectory($p); foreach ($f in 0..999) { [IO.File]::WriteAllText("$p\$f.txt", 'x') } }
+      # ...where every new machine is until Windows has walked his profile, minutes on a full one: AppData not yet opened to the agents. Held there, so
+      # a fast runner cannot hide it (2026-12-30: the released build passed here and died on the owner's own computer, "EPERM ... lstat AppData")
+      - name: His folders are not opened to the agents yet
+        shell: pwsh
+        run: icacls "$env:USERPROFILE\AppData" /inheritance:d | Select-Object -Last 1
       - name: Install it, pressed through as a person does
         shell: pwsh
         run: |

@@ -71,6 +71,7 @@ def front(n=10):
     if os.environ.get('NO_WINDOW') == '1': return              # ...opened in his browser: no window of its own
     for _ in range(n):
         try: http(url + '/api/window', {})
+        except ConnectionError as e: say('a press on the window was cut off, pressed again:', e)          # ...the answer came before the request's end was read
         except urllib.error.HTTPError as e: return fail(f'no window to show ({e.code})')
         time.sleep(.2)
 

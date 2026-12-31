@@ -122,3 +122,13 @@ test("a sandbox that did not set up is tried again, and names no other AI: every
   const said = p.box.querySelector("[data-tq-setup-line]").textContent;
   assert.match(said, /admin prompt was declined\. Press Set up to try again\.$/); assert.doesNotMatch(said, /ChatGPT|API key/);
 });
+
+test("an AI this computer cannot have offers another one, never the same press again", async () => {
+  const why = "Gemini CLI can't be installed on this computer - pick ChatGPT or an API key instead.";
+  const ais = [{ name: "gemini", title: "Gemini CLI", setup: "gemini", installed: false, install: "", runs: true }, { name: "claude", title: "Claude", setup: "claude", installed: true, runs: true }];
+  const p = await open(at("ai", { ais, fix: { name: "gemini", title: "Gemini CLI", setup: "gemini", fix: "", install: "", why } }), []);
+  const filled = () => [...p.box.querySelectorAll(".MuiButton-contained")].map((x) => x.textContent);
+  assert.deepEqual(filled(), ["Pick a different AI"]); assert.ok(!p.button("Try again"));
+  assert.equal([...p.box.querySelectorAll("button")].filter((b) => b.textContent.trim() === "Pick a different AI").length, 1, "said once");
+  await p.press(p.box.querySelector(".MuiButton-contained")); assert.ok(p.card("Claude"), "every AI is on the screen again");
+});

@@ -576,6 +576,9 @@ function SetupFlow({ onFinish, onChanged, revisit = false, hidden = false }) {
   const cliPane = !!cli && !!pane?.sid && pane.name === cli.setup, stopped = cliPane && !!pane.over;
   // a card standing alone with nothing else of its own to press (a sign-in or an install that failed) is tried again from here
   const alone = focus ? [...ai, ...coding].find((c) => c.key === focus && c.go) : null;
+  // ...and one this computer cannot have at all is never tried again: its line said to pick another over a button that failed the same way (2026-12-30)
+  const noWay = q === "ai" && !!fixed && focus === `cli-${fixed.name}` && (fixed.runs === false || (!fixed.installed && !fixed.install));
+  const pickOther = () => { setOpen(null); setErr(""); if (signing) cancelSignin(); setBrowse(true); };
   const cliDetail = busy ? (
     <Working>{said || "Checking it works by sorting one test email - up to two minutes."}</Working>
   ) : signing ? (
@@ -621,7 +624,8 @@ ${fix.detail || ""}`, screen: "Setup",
     </Box>
   ) : q === "ai" && its === "install" && fixed?.install ? (
     <Button variant="contained" disableElevation title="Installs it on this computer, then checks it works" onClick={() => install(fixed)}>Install {fixed.title}</Button>
-  ) : alone ? <Button variant="contained" disableElevation onClick={alone.go}>{btnLabel("try_again")}</Button> : null;
+  ) : noWay ? <Button variant="contained" disableElevation onClick={pickOther}>Pick a different AI</Button>
+    : alone ? <Button variant="contained" disableElevation onClick={alone.go}>{btnLabel("try_again")}</Button> : null;
   // THE ONE LIT MOVE, in this order: the open setup's own button (a card's Connect, Sign in with Microsoft, Sign in to Claude, Update,
   // Try again - Light finds it) or Setup complete's; the row's fix (Install, Change AI); the step's card (setupSteps.cardOf); the row's
   // Next. Is this you? lights its own (FirstRunAbout).
@@ -680,7 +684,7 @@ ${fix.detail || ""}`, screen: "Setup",
   const shelf = (k, cards, more, group = null) => q === k && (
     <Shelf cards={cards} more={more} opened={(open && `c${open.id}`) || (k === "ai" && focus) || null} group={group}
       detail={<Box data-tq-setup-scope="" sx={open ? undefined : PRESSES}>{open ? detail : cliDetail}</Box>} allLabel={k === "ai" ? "Pick a different AI" : "Show all"}
-      onAll={k !== "ai" ? (open ? shutCard : null) : held ? null : () => { setOpen(null); setErr(""); if (signing) cancelSignin(); setBrowse(true); }} />
+      onAll={k !== "ai" ? (open ? shutCard : null) : held || noWay ? null : pickOther} />
   );
   const afterAbout = async () => onward(await reload());
   // ...left for his tasks: on to the sandbox where it is still to set up - no agent starts before it - else into his day

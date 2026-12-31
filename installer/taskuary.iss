@@ -110,10 +110,16 @@ end;
 function InitializeUninstall(): Boolean;
 var
   Code: Integer;
+  Dat: String;
 begin
   SetEnvironmentVariable('PYINSTALLER_SUPPRESS_SPLASH_SCREEN', '1');
   Result := UninstallSilent;
-  if not Result then Exec(ExpandConstant('{uninstallexe}'), '/SILENT /NORESTART /ASKED=1', '', SW_SHOWNORMAL, ewNoWait, Code);
+  { ...once this one has let go of its record: started beside it, the second could not open unins000.dat and said "Cannot uninstall" (2026-12-30) }
+  if not Result then begin
+    Dat := ChangeFileExt(ExpandConstant('{uninstallexe}'), '.dat');
+    Exec(ExpandConstant('{cmd}'), '/D /S /C "for /L %i in (1,1,60) do (2>nul (>>"' + Dat + '" (call )) && (start "" "' + ExpandConstant('{uninstallexe}') +
+         '" /SILENT /NORESTART /ASKED=1 & exit) || ping -n 2 127.0.0.1 >nul)"', '', SW_HIDE, ewNoWait, Code);
+  end;
 end;
 
 { '' when the build in Dir can start: its Taskuary.exe, its Python DLL, and every file its list (installer/bundle_files.py) names. }

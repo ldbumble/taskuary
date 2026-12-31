@@ -6,7 +6,8 @@ export const WAIT_KINDS = ["timeout", "slow", "service", "dropped", "offline"]; 
 export const SIGN_KINDS = ["signin", "key", "access"];                                // his to fix, in the sign-in row
 
 // A failed check leaves LastSyncAt intact. Retrying it should preserve the switch on a previously checked card.
-export const turnsOnAfterCheck = (conn, authorized = false) => !conn.Active && !conn.LastSyncAt && !authorized;
+// ...but in setup, which has no switch of its own, Connect is how an off card comes back on.
+export const turnsOnAfterCheck = (conn, authorized = false, setup = false) => !conn.Active && (setup || (!conn.LastSyncAt && !authorized));
 
 // the card's trouble, from its row: a missing Microsoft permission (`needs`: names) and a model not picked are said the same way
 export function troubleOf(conn, { needs = [], noModel = false } = {}) {

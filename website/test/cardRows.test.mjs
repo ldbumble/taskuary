@@ -40,6 +40,8 @@ test("retrying a failed check on an off card preserves its switch", () => {
   assert.equal(turnsOnAfterCheck({ Active: false, LastError: "timed out" }), true);
   assert.equal(turnsOnAfterCheck({ Active: false }, true), false);
   assert.equal(turnsOnAfterCheck(on), false);
+  assert.equal(turnsOnAfterCheck(off, true, true), true, "setup has no switch: its Connect turns the card on");
+  assert.equal(turnsOnAfterCheck(on, true, true), false);
 });
 
 test("an AI card is offered each job Settings hands out, and says who does it now", () => {

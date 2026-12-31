@@ -3202,7 +3202,7 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
     : (conn.PickedFor && !conn.PickedFor.length) || (conn.Hears && !conn.Hears.mine) ? "jobs" : "");
   const next = useRef(nextUp); next.current = nextUp;
   const goOn = () => setTimeout(() => at.only(next.current()), 0);       // ...read off the card as it now is: a sign-in adds its own mailbox
-  const at = useRows(() => (!credsDone(conn, parse(conn.ConfigJson), m) || (isAI && conn.NeedsModel) ? "signin" : nextUp()));
+  const at = useRows(() => (!credsDone(conn, parse(conn.ConfigJson), m) || (isAI && conn.NeedsModel) || (embedded && !conn.Active) ? "signin" : nextUp()));
 
   // THE CREDENTIALS SAVE THEMSELVES (the owner, 2026-11-05): each box once its typing pauses, the key when its box is left (useBoxesSave);
   // Connect saves what is left, checks it and switches the card on in one press.
@@ -3218,7 +3218,7 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
   // always did. A card already connected is only checked: one he switched off stays off
   const owed = useRef(false);       // pressed with no model picked yet: picking it goes on by itself
   const connect = async () => {
-    const first = turnsOnAfterCheck(savedConn, creds);
+    const first = turnsOnAfterCheck(savedConn, creds, embedded);
     setBusy("test"); setTest(null); owed.current = false;
     try {
       if (!(await boxes.flush())) { setBusy(""); setTest({ ok: false, detail: "That didn't save. The box above says why." }); return; }
@@ -3343,7 +3343,7 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
             <Fold open={advanced} data-tq-advanced-fold=""><Box sx={{ display: "flex", flexDirection: "column", gap: 1.75, pt: 1.25 }}>{late.map(field)}</Box></Fold>
           </Box>}
           <TestLine test={saveSaid} mt={0} />
-          {(!signs || creds || borrows || (conn.HasSecret && state !== "signed_out") || waSt?.connected) && <ConnectPress connected={creds} quiet={borrows || (state === "signed_out" && !secret)} busy={busy === "test"} disabled={noKey || (noModel && keyed(conn))}
+          {(!signs || creds || borrows || (conn.HasSecret && state !== "signed_out") || waSt?.connected) && <ConnectPress connected={creds && !(embedded && !conn.Active)} quiet={borrows || (state === "signed_out" && !secret)} busy={busy === "test"} disabled={noKey || (noModel && keyed(conn))}
             why={noKey ? "Paste the key first" : noModel && keyed(conn) ? "Pick its model first" : ""} onClick={connect}>
             {borrows && <Typography sx={{ fontSize: 13, color: DIM }}>Or read through your Outlook card's sign-in</Typography>}</ConnectPress>}
           <TestLine test={busy === "test" ? null : test} mt={0} cid={conn.ConnectorId} />

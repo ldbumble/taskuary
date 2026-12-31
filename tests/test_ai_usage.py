@@ -333,6 +333,31 @@ def test_each_card_type_carries_the_cache_the_way_its_provider_takes_it_and_a_re
     assert kinds == ['list', 'str', 'str'], 'asked again without the marker, and never marked again on this card'
 
 
+def test_a_gemini_call_with_a_long_shared_part_is_the_next_line_of_an_opened_conversation(monkeypatch):
+    """HIPAA AI, 2026-12-31: triage was $43 of $71 there and reused 14% of its words - two calls that only begin alike reuse nothing on Gemini, one that goes on from
+    another reuses all of it. The opening is made once a second mail came and found none, never twice for one crowd, and never by a call whose model is no Gemini."""
+    sent, there, now = [], [False], [100.]
+    def post(url, headers, body, *a, **k):
+        opening = len(body['messages']) == 2 and body['messages'][-1]['content'] == llm.READY[0]; sent.append(body)
+        if opening: there[0] = True
+        return NS(status_code=200, headers={}, text='', json=lambda: {'model': body['model'], 'choices': [{'message': {'content': 'ok'}, 'finish_reason': 'stop'}],
+                  'usage': {'prompt_tokens': 9000, 'completion_tokens': 1, 'prompt_tokens_details': {'cached_tokens': 7000 if there[0] and not opening else 0}}})
+    monkeypatch.setattr(llm, 'post_retrying', post); monkeypatch.setattr(llm, '_OPENED', {}); monkeypatch.setattr(llm.time, 'monotonic', lambda: now[0])
+    class Now:          # ...the opening's own thread, run where it is begun
+        def __init__(self, target, args=(), **k): self.go = lambda: target(*args)
+        def start(self): self.go()
+    monkeypatch.setattr(llm.threading, 'Thread', Now)
+    system = llm.stable('G' * 20_000, 'M' * 200, rest='EVIDENCE of this mail'); ask = llm.make_llm('hipaa_ai', {'base_url': 'https://ai.northwind.example/v1', 'model': 'gemini-4-hydrogen'}, 'k')
+    openings = lambda: sum(len(b['messages']) == 2 for b in sent)
+    ask(system, 'mail 1'); assert openings() == 0, 'one mail by itself pays for no opening'
+    m = sent[0]['messages']; assert [x['role'] for x in m] == ['system', 'user', 'assistant', 'user'] and m[0]['content'] == 'G' * 20_000 + 'M' * 200
+    assert m[-1]['content'] == 'EVIDENCE of this mail\n\nmail 1', "what is this mail's own comes after all that is shared"
+    now[0] += 5; ask(system, 'mail 2'); assert openings() == 1 and sent[-1]['messages'] == m[:2]
+    now[0] += 5; ask(system, 'mail 3'); ask(system, 'mail 4'); assert openings() == 1, 'found: none is made again'
+    there[0] = False; now[0] += 1000; ask(system, 'mail 5'); assert openings() == 1, 'gone by the next mail: mails this far apart do not pay for one each'
+    sent.clear(); llm.make_llm('hipaa_ai', {'base_url': 'https://ai.northwind.example/v1', 'model': 'test-model'}, 'k')(system, 'mail'); assert len(sent[0]['messages']) == 2
+
+
 def test_an_openai_card_routes_a_shared_head_to_one_cache_kept_a_day_and_a_model_that_refuses_it_is_asked_without():
     "A mail an hour after the last outlived OpenAI's in-memory cache; the calls that share a head name it, and it is kept 24h."
     ok, bodies = {'choices': [{'message': {'content': '{}'}}], 'usage': {'prompt_tokens': 9, 'completion_tokens': 1}}, []

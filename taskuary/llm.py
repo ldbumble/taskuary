@@ -12,7 +12,7 @@ triage.classify_intent expects. Which brain is the owner's choice (setting `tria
 Cloud keys are cheap and instant per message; a CLI run is slower and heavier but keeps
 everything on one model (and one bill). Choose it in Settings -> Which AI does what.
 """
-import base64, contextvars, hashlib, json, mimetypes, re, requests
+import base64, contextvars, hashlib, json, mimetypes, re, requests, threading
 from contextlib import contextmanager
 from pathlib import Path
 from time import sleep
@@ -1699,6 +1699,31 @@ def blocks(system, marks: int = 4, ttl: bool = True, seconds: bool = False):
 
 def cached(system, marks: int = 4): return blocks(system, marks) or str(system)
 
+# ...AND GEMINI REUSES A CALL IT CAN CONTINUE, not a beginning two calls share: with the same 15,000 tokens first and another mail after them, 0 of 9 calls
+# reused a word of it; as the next line of one short opening call, 9 of 9 reused 84% (HIPAA AI, 2026-12-31 - triage was $43 of $71 there, 14% of it reused, where an agent's
+# turns, each the last one gone on, reused 95%). So a job with a long stable part is asked as that conversation's next line, and the opening is made where a call
+# finds none and others came shortly before it. Nothing is kept at Google that was not: it is its own memory of a prompt, as before
+_GEMINI, READY, OPEN_FROM = re.compile(r'gemini', re.I), ('Ready?', 'Ready.'), 16_000          # characters: Gemini reuses nothing under 4,096 tokens
+_OPENED, _OPENED_LOCK = {}, threading.Lock()          # (card, stable part, format) -> {asked, opened, opening, within}
+
+def continues(system, model: str, answered: str = '', mode: str = 'implicit') -> bool:
+    "Whether this call is asked as an opened conversation's next line: a long stable part, on a Gemini that caches by itself."
+    return mode == 'implicit' and bool(_GEMINI.search(str(answered or model or ''))) and len(''.join(getattr(system, 'blocks', None) or [])) >= OPEN_FROM
+
+def opening_due(key, began: float, reused: bool) -> bool:
+    """Whether the opening is made now, after a call that began at `began`: it found none, another came within `within` before it, and none was made since. One made and
+    gone again by the next call was made for nothing: the wait it is good for is halved, so mails far apart never pay for both."""
+    with _OPENED_LOCK:
+        r = _OPENED.setdefault(key, {'asked': None, 'opened': None, 'opening': False, 'within': 3600.}); was, r['asked'] = r['asked'], max(began, r['asked'] or began)
+        if reused or r['opening'] or was is None: return False
+        if r['opened'] is not None:
+            if began < r['opened']: return False
+            r['within'] = min(r['within'], max(60., (began - r['opened']) / 2)); r['opened'] = None
+        if abs(began - was) > r['within']: return False
+        r['opening'] = True; return True
+def opened(key, ok: bool) -> None:
+    with _OPENED_LOCK: _OPENED[key].update(opening=False, opened=time.monotonic() if ok else None)
+
 
 # OPENAI'S OWN TWO CACHE FIELDS (cost, 2026-11-24): its cache is a prefix on the machine a request is routed to, by a hash of the prompt's first
 # tokens - and a 30-minute clock or a mail an hour after the last outlives the in-memory cache (5-10 minutes idle). `prompt_cache_key` routes
@@ -1854,6 +1879,26 @@ def make_llm(t, cfg: dict, key: str):
         # blocks must be non-empty") where OpenAI let it by - a blank system is left out, and a blank ask is the system's words
         if not str(user or '').strip() and not images: system, content = '', system
         msgs = ([{'role': 'system', 'content': marked(system)}] if str(system or '').strip() else []) + [{'role': 'user', 'content': content}]
+        line = continues(system, model, _ANSWERED.get(ek), cache_mode(cfg, model, _ANSWERED.get(ek)))
+        if line:
+            user = '\n\n'.join(x for x in (system.rest.strip(), str(user)) if x); content = [*content[:-1], {'type': 'text', 'text': user}] if images else user
+            msgs = [{'role': 'system', 'content': ''.join(system.blocks)}, {'role': 'user', 'content': READY[0]}, {'role': 'assistant', 'content': READY[1]}, {'role': 'user', 'content': content}]
+        def open_line(url, body, began, j):
+            "The opening the next call goes on from, made off this one's thread, where it is due."
+            n = int(((j.get('usage') or {}).get('prompt_tokens_details') or {}).get('cached_tokens') or 0); key = (ek, hash(msgs[0]['content']), json.dumps(body.get('response_format'), sort_keys=True))
+            if not opening_due(key, began, n * 8 > len(msgs[0]['content'])): return
+            first = {**{k: v for k, v in body.items() if k not in ('max_tokens', 'max_completion_tokens')}, 'messages': msgs[:2], 'max_tokens': 16}
+            tags = {'gateway': aiusage.gateway_headers(headers, version=cfg.get('gateway_health', True) is True)} if t == 'hipaa_ai' else {}
+            def go():
+                ok = False
+                try:
+                    r = post_retrying(url, headers, first, (CONNECT_TIMEOUT, READ_TIMEOUT), **tags); ok = r.status_code == 200
+                    if ok: aiusage.openai(r.json(), getattr(r, 'headers', None))
+                except Exception as e:
+                    from loguru import logger
+                    logger.debug(f'{t}: the opening its next calls go on from was not made - {e}')
+                finally: opened(key, ok)
+            threading.Thread(target=contextvars.copy_context().run, args=(go,), daemon=True, name='llm-opening').start()
         last = None
         tracking = {}
         adapt = adapted = False
@@ -1879,7 +1924,7 @@ def make_llm(t, cfg: dict, key: str):
                             **({'response_format': fmt} if fmt else {}), **({'reasoning_effort': thin or effort} if (thin or effort) and ek not in _NO_EFFORT else {})}
                     # a local model may spend its first call loading weights off disk, a reasoning deployment its time on a long
                     # prompt - room to answer, and a quick give-up on an endpoint that is not there
-                    r = post_retrying(url, headers, body, (CONNECT_TIMEOUT, READ_TIMEOUT), **tracking)
+                    began = time.monotonic(); r = post_retrying(url, headers, body, (CONNECT_TIMEOUT, READ_TIMEOUT), **tracking)
                     tracking.pop('reason', None)
                     if unmarked(r, msgs): r = post_retrying(url, headers, body, (CONNECT_TIMEOUT, READ_TIMEOUT), **tracking)
                     if r.status_code in (400, 422) and 'prompt_cache' in (r.text or '') and body.pop('prompt_cache_key', None):
@@ -1894,6 +1939,7 @@ def make_llm(t, cfg: dict, key: str):
                         r = post_retrying(url, headers, body, (CONNECT_TIMEOUT, READ_TIMEOUT), **tracking)
                     if r.status_code == 200:
                         aiusage.openai(r.json(), getattr(r, 'headers', None)); heard(r)
+                        if line: open_line(url, body, began, r.json())
                         ch = (r.json().get('choices') or [{}])[0]
                         said = said_text(ch.get('message') or {})
                         if cut_by_thinking(r.json()): _THINKS.add(thinking_key); raise _Empty('length')

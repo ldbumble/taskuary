@@ -1,6 +1,6 @@
 """THE VALUES A CONNECTION'S GUIDE NAMES, from the very functions its sign-in uses (the owner, 2026-12-01: "the instruction for linkedin
 guide are terrible. It says use this host exactly but does not say what host"). A guide step writes a value as {key}; the card draws it as
-the value with a copy icon (website/src/guideValues.js, CopyValue), and the AI walk reads the step filled in (build.card_brief). One source:
+the value with a copy icon (website/src/guideValues.js, CopyValue), and Set up with AI's agent reads the step filled in (suggest.facts). One source:
 the redirect a step shows is the one the sign-in sends, so the two can never differ."""
 import json, re
 

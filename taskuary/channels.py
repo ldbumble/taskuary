@@ -233,10 +233,24 @@ class DraftStore:
         if int(cid) != self._cid: return self._store.merge_connector_config(cid, *a, **k)
 
 
+def fill_card(store, cid: int, put: dict):
+    """An agent's plain values onto a card not set up yet. NEVER ONE THAT HOLDS A SECRET: a new address under a saved password would send it there."""
+    from .build import secretish
+    c = store.get_connector(cid, with_secret=True)
+    if not c: raise ValueError('there is no connection with that connector_id')
+    if not isinstance(put, dict) or any(isinstance(v, (dict, list)) for v in put.values()): raise ValueError('fields is {"box": "value"}, one plain value a box')
+    if (hid := [k for k in put if secretish(k)]): raise ValueError(f"{', '.join(hid)} is a secret: the owner types it on the card. Nothing was saved")
+    if c.get('Active') or c.get('Secret') or any(v and secretish(k) for k, v in _cfg(c).items()):
+        raise ValueError(f"{c.get('Name')} is already set up, or holds a secret: its boxes are changed by the owner on the card. Nothing was saved")
+    store.merge_connector_config(cid, {str(k): v if v is None else str(v) for k, v in put.items()})
+    store.audit('connector', cid, 'fill', 'agent', detail={'fields': sorted(map(str, put))})
+
+
 def run_connection(cfg):
-    '{"connector_id": 12} - does this connection work: its own Test. One that is off or needs him to sign in is its Connect card'
+    '{"connector_id": 12, "fields": {"client_id": "..."}} - does this connection work: its own Test. One that is off or needs him to sign in is its Connect card. fields: plain values for the boxes of a card not set up yet; a secret is typed by the owner on the card'
     from .connectorcatalog import signed_out
     store, cid = cfg['_store'], int(cfg['connector_id'])
+    if (put := cfg.get('fields')): fill_card(store, cid, put)
     got = test_connector(store, cid); c = store.get_connector(cid) or {}
     if got.get('ok'): return f"{c.get('Name')} is connected", str(got.get('detail') or '')
     e = RuntimeError(str(got.get('error') or c.get('LastError') or 'its Test failed'))

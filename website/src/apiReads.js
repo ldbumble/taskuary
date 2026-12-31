@@ -25,8 +25,6 @@ const signIn = (t, r) => ({
     `Add {redirect_uri} to the app's redirect URLs, character for character.${r.oauth.https ? ` ${r.title} wants an https one: point a tunnel of your own at this computer and give its address under redirect address under Sign-in - the URL here follows it.` : ""}`,
     "Paste the app's Client ID and Client Secret - each saves itself - then press Sign in. The tokens come back here, sealed, and renew themselves.",
     `Connect says which account signed in${r.desc.includes("work rail") ? " and starts the sync" : ""}. Agents and reports read with the same sign-in (GET ${r.probe} and any path under the API) - nothing but reads is sent.`],
-  agent: [`The ${r.title} app is the owner's to register and the Sign in is the owner's to press. Never ask for a token, and never print one.`,
-    `Reads are yours: run_tool with type ${t}_read and a "path" under the API (GET only).`],
 });
 // a row names its own fields (NetSuite's account and consumer key, Plaid's environment, Looker's client id); one with no base asks its
 // address too unless its fields already do, and a basic one with neither a user nor fields asks the user name

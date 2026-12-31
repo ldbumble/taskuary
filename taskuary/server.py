@@ -9703,7 +9703,7 @@ def wa_chats(cid: int):
     return {'data': rows}
 
 # ── SET UP WITH AI, every kind, on its own page (taskuary/build.py): the Assistant drafts, checks, saves; the page shows its steps ──
-class BuildBody(BaseModel): kind: str; words: str = ''; ref: int | None = None; ctx: dict | None = None; message_id: int | None = None
+class BuildBody(BaseModel): kind: str; words: str = ''; message_id: int | None = None
 class BuildAnswer(BaseModel): text: str
 
 @app.post('/api/build')
@@ -9712,7 +9712,7 @@ def build_start(body: BuildBody):
     m = store.get_message(body.message_id) if body.message_id is not None else None
     # ...a past email a skill is made from: reference data, read by the model as such (build.SKILL_SYSTEM)
     example = {k: m.get(k) for k in ('Subject', 'FromName', 'SentAt')} | {'BodyText': (m.get('BodyText') or '')[:12000]} if m else None
-    try: return build.start(store, body.kind, body.words, body.ref, body.ctx, example)
+    try: return build.start(store, body.kind, body.words, example)
     except ValueError as e: raise HTTPException(422, str(e))
 
 @app.get('/api/build/{bid}')

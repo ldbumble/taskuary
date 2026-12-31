@@ -76,6 +76,8 @@ import { noun, place, placeName } from "./words.js";
 import { plural } from "./timeWords.js";
 import { backChoices, broughtLine, readSaid, syncAsk } from "./syncTiming.js";
 import { openAppLink } from "./appLinks.js";
+import { FailWays, failOf } from "./failure.jsx";
+import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import { lightField, lightStep } from "./connectorStep.js";
 import { FOCUS_RING, pressable } from "./pressable.js";
 import { validEmail } from "./recipientOptions.js";
@@ -83,7 +85,6 @@ import { chatsError, readChats, waLabel, waMatches, waPhone, waSaid } from "./wa
 import { PEOPLE_MISSING } from "./peopleSearch.js";
 import ReasonPanel from "./ReasonNetwork.jsx";
 import { DESKTOP_HOW } from "./newTask.js";
-import SetupWithAi from "./SetupWithAi.jsx";
 import { CopyButton, CopyValue } from "./CopyCorner.jsx";
 import { guideName, stepParts } from "./guideValues.js";
 import { READ_META, READ_TYPES } from "./apiReads.js";
@@ -92,23 +93,26 @@ import schema from "../../taskuary/settings_schema.json";   // the saved sign-in
 
 // opens Connections > AI CLI agents from inside a card - the door the "no AI app here" line points at
 const AgentsDoor = createContext(null);
-// ...the card's own guide and fields go with it: they live here, with its form (META), and the Assistant builds from them on the server
-function useAiWalk({ conn, steps = [], fields = [], secretLabel = "", agentSteps = [], reload }) {
-  return { conn, reload, ctx: { guide: steps, fields, secret_label: secretLabel || "", agent_steps: agentSteps } };
-}
 
-// SET UP WITH AI, ON THE CARD (the owner, 2026-11-13): the Assistant fills in what it knows, runs the card's Test, fixes and tests again, and
-// asks for what only the owner can do - a secret is always theirs to paste into its own box (SetupWithAi, taskuary/build.py)
-function AiWalkButton({ ai }) {
-  return <SetupWithAi kind="connection" refId={ai.conn.ConnectorId} ctx={ai.ctx} onDone={() => ai.reload?.()} />;
-}
-
-// the door at the card's foot
-const AiSetup = (props) => {
-  const ai = useAiWalk(props);
+// SET UP WITH AI IS A TASK LIKE ANY OTHER (the owner, 2026-12-31: "setup with ai should be same task as every otehr task that has full agent ability"):
+// New's one start (/api/start), the card picked in it as a system or a file is - its boxes and written steps go as facts (suggest.facts)
+const AiSetup = ({ conn, steps = [], fields = [], secretLabel = "" }) => {
+  const [busy, setBusy] = useState(false), [err, setErr] = useState(null);
+  const go = async () => {
+    setBusy(true); setErr(null);
+    try {
+      const guide = steps.filter((s) => !isValidElement(s)).map(String);
+      const { data } = await api.post("/api/start", { text: `Set up ${conn.Name || conn.Type} for me.`,
+        picked: [{ kind: "connection", id: String(conn.ConnectorId), guide, boxes: fields.map(([label, key]) => `${label} (${key})`), secret: secretLabel }] });
+      openAppLink(`#task=${data.taskId}`);
+    } catch (e) { setErr(failOf(e)); }
+    setBusy(false);
+  };
   return (
-    <Box sx={{ display: "flex", flexDirection: "column", gap: 1, alignItems: "flex-start", maxWidth: 720 }}>
-      <AiWalkButton ai={ai} />
+    <Box sx={{ display: "flex", flexDirection: "column", gap: 0.75, alignItems: "flex-start", maxWidth: 720 }}>
+      <Button size="small" variant="outlined" disabled={busy} data-tq-setup-ai="connection" startIcon={<AutoAwesomeIcon sx={{ fontSize: 15 }} />} onClick={go}
+        title="Starts a task: its agent does the steps and stops where it needs you">{busy ? "Starting…" : "Set up with AI"}</Button>
+      {err && <Typography role="alert" sx={{ fontSize: 12.5, color: "var(--tq-danger, #6b2733)" }}>{err.text}<FailWays fail={err} onRetry={go} /></Typography>}
     </Box>
   );
 };
@@ -126,12 +130,7 @@ const META = {
       "AADSTS50011 on Microsoft's page: the app does not list {ms_redirect} under Mobile and desktop applications yet. AADSTS700016: the client or tenant ID on the card is wrong. AADSTS50020 / AADSTS50194 with an Outlook.com account: the app was registered for one directory only - register it again for personal accounts too. AADSTS7000218: Allow public client flows is off. \"Need admin approval\": IT has not granted admin consent yet - the card's approval link does it too, once for everyone.",
       "Tenant app (admins - for Teams chat reading and for mailboxes other than your own): the same App registrations → New registration, then API permissions → APPLICATION permissions Mail.Read (Mail.ReadWrite for Outlook drafts on approve and for marking mail read or filing it there) and Calendars.Read (Calendars.ReadWrite to answer invites and book meetings from Taskuary) → Grant admin consent; Certificates & secrets → New client secret. Enter the two IDs and paste the secret under Admin?; blank = the server's AZURE_* env vars.",
       "Mailboxes: signing in adds your own automatically. A tenant app reads every mailbox you add as a UPN under Sources.",
-      "Connect acquires a real Graph token and reports exactly what failed if anything - and whether the calendar can be read. Then mail flows through the same triage funnel as everything else."],
-    // written FOR the agent: it starts the browser sign-in through the API and hands the owner the link (a code only if they ask)
-    agent: ["Default to the owner's app. If the owner chooses Taskuary’s app, select “Use Taskuary’s app” on this card and start Microsoft sign-in without requesting app IDs. For a custom app, check MsApp on GET {base}/api/connectors{hdr}. If it is empty, the registration is the owner's (or their company IT's) to do - the steps are on the card, including the free Azure account an Outlook.com account needs first - ask the owner for the Application (client) ID (and the Directory (tenant) ID only for a single-tenant company app); never invent one.",
-      "Start the sign-in: POST {base}/api/connectors/{cid}/ms/signin{hdr} with JSON {\"client_id\": \"<id>\"} plus \"tenant_id\" for a single-tenant company app (the card keeps them). It returns url and a flow id. Tell the owner: open <url> in the browser on this computer, sign in with their own Microsoft account and Accept - the tab comes back to Taskuary by itself. Only if the owner's browser cannot reach this Taskuary on localhost: add \"code\": true - it returns user_code and verification_uri; tell them to open <verification_uri> and enter <user_code>.",
-      "Poll POST {base}/api/connectors/{cid}/ms/poll{hdr} with JSON {\"flow\": \"<flow>\"} every 5 seconds. status pending = keep waiting; status ok = the card is connected as them and their mailbox was added as a source; status error = read detail (it names what to fix in the app). If the error carries admin_consent_url, give the owner that link to forward to their Microsoft 365 admin, and start again once the admin has approved.",
-      "Run Test (POST {base}/api/connectors/{cid}/test{hdr}), turn the connector on (POST {base}/api/connectors{hdr} with {\"ConnectorId\": {cid}, \"Active\": true}) and say SETUP DONE."] },
+      "Connect acquires a real Graph token and reports exactly what failed if anything - and whether the calendar can be read. Then mail flows through the same triage funnel as everything else."] },
   teams: { group: "Messaging", channel: "teams", srcLabel: "Users / chat ids", srcPh: "user UPN, e.g. jsmith@yourcompany.com",
     fields: [["Directory (tenant) ID", "tenant_id"], ["Application (client) ID", "client_id"],
       pollSecondsField("teams")],
@@ -143,10 +142,7 @@ const META = {
       "Add the user whose chats to ingest as a UPN under Sources. Your UPN (User Principal Name) is your Microsoft 365 sign-in address - usually just your work email. Find it in Teams: click your profile picture, it's the address under your name. Or run `whoami /upn` in a terminal on a work Windows machine, or check Azure Portal → Users → your account → User principal name.",
       "A specific chat id works too (Teams web: open the chat, the 19:...@thread.v2 part of the URL).",
       "Connect probes an actual chat read for the first Teams source, not just the token.",
-      "Finished meetings come in with their transcripts once you switch them on under What becomes work. Your Microsoft 365 admin approves it with the link there, and turns on Transcript API access in the Teams admin center (Meetings, Meeting settings); somebody has to start transcription in the meeting."],
-    agent: ["The usual road is the owner's own sign-in on this card through their company's own Microsoft app. If they choose Taskuary’s app, select “Use Taskuary’s app” on this card and start Microsoft sign-in without requesting app IDs. Otherwise, if the card's MsApp is '', ask for the app's Application (client) ID and Directory (tenant) ID and send them with POST {base}/api/connectors/{cid}/ms/signin{hdr} as on the Outlook card - or tell the owner to enter them and press Sign in with Microsoft. Only if they are a Microsoft 365 admin who wants a tenant app instead: tenant_id + client_id + secret with the Microsoft-approved Chat.Read.All application permission - do not invent a registration.",
-      "Find the owner's UPN yourself when you can: on a domain-joined Windows machine run `whoami /upn`; otherwise ask - it is usually their work email. Add it with POST {base}/api/sources{hdr} and JSON {\"Channel\": \"teams\", \"Address\": \"<upn>\", \"ConnectorId\": {cid}, \"Active\": true}.",
-      "Run Test (POST {base}/api/connectors/{cid}/test{hdr}). A 403 naming Chat.Read.All means the tenant has not been granted the protected API - report that as the blocker, it is not something to retry. Otherwise turn the connector on and say SETUP DONE."] },
+      "Finished meetings come in with their transcripts once you switch them on under What becomes work. Your Microsoft 365 admin approves it with the link there, and turns on Transcript API access in the Teams admin center (Meetings, Meeting settings); somebody has to start transcription in the meeting."] },
   slack: { group: "Messaging", channel: "slack", srcLabel: "Channel IDs", srcPh: "C0123456789",
     fields: [pollSecondsField("slack")], secretLabel: "Slack bot token (a code that starts with xoxb-)",
     desc: "Brings in the Slack channels you pick, with a code Slack gives you, called a bot token.",
@@ -154,10 +150,7 @@ const META = {
       "Install the app to your workspace and invite the bot to the channels to ingest (/invite @yourbot).",
       "Paste the xoxb- bot token under Sign-in (write-only).",
       "Add each channel ID under Sources (channel → View details → ID at the bottom).",
-      "Connect authenticates and probes a real channel read."],
-    agent: ["The Slack app is the owner's to create (api.slack.com/apps: bot token scopes channels:history and channels:read, install to the workspace). Ask them for the xoxb- bot token and save it as Secret.",
-      "List the channels yourself instead of asking for IDs: GET https://slack.com/api/conversations.list?types=public_channel,private_channel&limit=200 with header Authorization: Bearer <token>. Show the owner names, ask which to watch, and add each chosen id with POST {base}/api/sources{hdr} and JSON {\"Channel\": \"slack\", \"Address\": \"<channel id>\", \"ConnectorId\": {cid}, \"Active\": true}.",
-      "Remind the owner the bot must be invited into each of those channels (/invite @bot) or the read will fail; then Test (POST {base}/api/connectors/{cid}/test{hdr}), turn the connector on, SETUP DONE."] },
+      "Connect authenticates and probes a real channel read."] },
   telegram: { group: "Messaging", channel: "telegram", srcLabel: "Chat IDs — only chats flipped ON become work", srcPh: "-1001234567890",
     fields: [["Taskuary chat id", "assistant_chat", "",
       "Your own private chat with the bot — Taskuary walks you through your work there. Easier picked on Settings → Phone & chats"],
@@ -168,11 +161,7 @@ const META = {
       "Paste the token under Sign-in (write-only) and Connect.",
       "Finding a chat id is automatic: message your bot (or add it to a group) and Sync — the chat appears under Sources with its chat id, switched OFF. Flip on the ones that are yours; messages flow from then on.",
       "Everything else stays out by design — anyone can find and message a public bot, and an unapproved stranger must never be able to put tasks on your board.",
-      "For a group: add the bot to it and disable its privacy mode (@BotFather → /setprivacy) so it sees messages."],
-    agent: ["Ask the owner for the bot token from @BotFather (/newbot, or /token for an existing bot) and save it as Secret; Test (POST {base}/api/connectors/{cid}/test{hdr}).",
-      "Chat ids are discovered, never typed: ask the owner to send any message to the bot (or add it to the group and post there), then run a sync yourself with POST {base}/api/ingest/poll{hdr} and GET {base}/api/sources{hdr} - the chat appears as a telegram source, switched OFF.",
-      "Read the new sources back to the owner and ask which are theirs; flip those on with POST {base}/api/sources{hdr} and JSON {\"SourceId\": <id>, \"Active\": true}. Never flip on a chat the owner did not name - a bot is public and strangers must not be able to put tasks on the board.",
-      "For a group, remind them to disable the bot's privacy mode (@BotFather > /setprivacy) or it will not see messages. Turn the connector on and say SETUP DONE."] },
+      "For a group: add the bot to it and disable its privacy mode (@BotFather → /setprivacy) so it sees messages."] },
   // "Chats", its why in the step's own text (srcNote): the label was a paragraph of JIDs (the setup sweep, 2026-10-28)
   whatsapp: { group: "Messaging", channel: "whatsapp", srcLabel: "Chats", srcPh: "15551234567@s.whatsapp.net",
     srcNote: "Only the chats switched on here come in. There is no catch-all: a paired phone sees every chat you are in, which is far too much to take. One typed by hand is a person's number@s.whatsapp.net or a group's address ending @g.us.",
@@ -187,14 +176,7 @@ const META = {
       "Leave the bridge running (it survives closing the browser; a reboot stops it - the box starts it again when you open this card). Connect confirms the pairing; it does not authorize any chat for you.",
       "Nothing comes in until you enable it under Sources. Add * only if you deliberately want every DIRECT chat. Otherwise add exact chat JIDs. Groups are always opt-in, even when * is enabled.",
       "WhatsApp links the whole account; its server does not offer per-chat subscriptions. Taskuary sends your active source list into Baileys so unapproved chats are acknowledged without decrypting their text or downloading media. WhatsApp may still show a linked-device sync notice after a reconnect, so the bridge backs off and pauses after repeated unstable reconnects instead of flooding your phone.",
-      "Unofficial protocol (WhatsApp Web) - use a number you would risk; business-critical numbers belong on the official API."],
-    // written FOR the agent: the machine-side work is its own; the phone is the owner's
-    agent: ["Do NOT run node bridge.mjs yourself: it is a server and never returns - an agent that ran it in the foreground sat on it for five minutes. Taskuary starts it: POST {base}/api/connectors/{cid}/wa/bridge/start{hdr}. It installs the bridge's dependency when missing (a few minutes on a slow line) and launches the bridge detached.",
-      "Poll GET {base}/api/connectors/{cid}/wa/status{hdr} every 5 seconds and read manager.phase: installing → starting → running; bridge becomes true when it answers. If phase is failed, read manager.detail - node missing means the owner installs Node 18+ from nodejs.org (the one install that is theirs); anything else, report it and stop.",
-      "If connected is false: do NOT print the QR here (a terminal QR is too big to scan) and do NOT ask for a phone number. The card above this terminal draws the bridge's QR itself and redraws it as it rotates - tell the owner to scan it from the phone: WhatsApp > Linked devices > Link a device. Poll GET http://127.0.0.1:8977/status every 5 seconds until connected is true. Only if the owner SAYS they would rather type a code: ask for the number, restart the bridge with --phone <digits only>, and relay pairingCode from /status.",
-      "Run the connector Test (POST {base}/api/connectors/{cid}/test{hdr}); it confirms pairing and authorizes nothing by itself.",
-      "Ask which individual chats the owner wants. Each group and direct chat must be selected separately. Only future messages will come in. GET {base}/api/connectors/{cid}/wa/chats{hdr} lists groups the paired account belongs to plus direct chats Taskuary or the bridge has seen; add each wanted JID with POST {base}/api/sources{hdr} and JSON {\"Channel\": \"whatsapp\", \"Address\": \"<jid>\", \"ConnectorId\": {cid}, \"Active\": true}. Groups always require their exact JID.",
-      "Turn the connector on (POST {base}/api/connectors{hdr} with {\"ConnectorId\": {cid}, \"Active\": true}), remind the owner the bridge must stay running, and say SETUP DONE."] },
+      "Unofficial protocol (WhatsApp Web) - use a number you would risk; business-critical numbers belong on the official API."] },
   imessage: { group: "Messaging", channel: "imessage", srcLabel: "Chat ids (optional — blank takes every chat)", srcPh: "iMessage;-;+15551234567",
     fields: [["Look back this many days on first sync (blank = from now on)", "lookback_days", "", "Only read on the FIRST sync — years of private history never import by accident"],
       pollSecondsField("imessage")],
@@ -205,10 +187,7 @@ const META = {
       "System Settings → Privacy & Security → Full Disk Access → switch on (or + and add) the app Connect named, then Connect again. A real read of the database is the proof — not the checkbox.",
       "Sending needs Automation: the first reply makes macOS ask whether that app may control Messages. Allow it. Connect never sends anything.",
       "New messages from the moment of the first sync; the optional look-back here reads a few days of history instead. Chat ids under Sources LIMIT which chats come in — blank means every chat that reaches this Mac.",
-      "macOS 13 and later; macOS 12 best effort. On Linux and Windows the card stays here but Connect says it needs a Mac."],
-    agent: ["Check the platform first (`uname -s`). Not a Mac: say so and stop - there is nothing to set up here.",
-      "Run Test (POST {base}/api/connectors/{cid}/test{hdr}) and read detail: it names the HOST that needs Full Disk Access (Terminal, iTerm, the IDE, or the python binary). That permission is the owner's to grant: System Settings > Privacy & Security > Full Disk Access, switch on (or + and add) exactly that app, then relaunch it. Ask them to do that and Test again until the read succeeds.",
-      "Ask whether every chat should come in or only some; for some, add chat ids as sources (POST {base}/api/sources{hdr}, Channel imessage). Ask if they want history: lookback_days in ConfigJson reads that many days on the first sync; blank is from now on. Turn the connector on, SETUP DONE - and tell them the first reply will make macOS ask for Automation permission, which they should allow."] },
+      "macOS 13 and later; macOS 12 best effort. On Linux and Windows the card stays here but Connect says it needs a Mac."] },
   gmail: { group: "Messaging", channel: "email", srcLabel: "Mailbox", srcPh: "you@gmail.com",
     fields: [["Email address", "address"],
       // the install's own Google client: drawn in the card's Sign in with Google box (G_APP_KEYS), never under Sign-in
@@ -221,11 +200,7 @@ const META = {
       "Then press Sign in with Google and leave Google's boxes ticked. With no App Password saved, mail comes in and replies go out through that sign-in; invites are accepted and declined, and meetings set up, on the same one.",
       "Or an App Password: turn on 2-Step Verification, then myaccount.google.com -> Security -> App passwords -> app: Mail, and paste the 16 characters under Sign-in (write-only). While one is saved the mail uses it.",
       "Connect logs in and adds the mailbox as a source; new mail flows in on the next sync. Replies you approve are sent from this same address over SMTP, threaded into the conversation.",
-      "If Google signs you out every week, the client is still in Testing: Google Auth Platform -> Audience -> Publish app. The card says when a sign-in has lapsed, with Sign in again."],
-    agent: ["Ask for the Gmail address and save it as address in ConfigJson.",
-      "Ask which way in the owner wants. Sign in with Google (mail, calendar, contacts) is theirs to do on the card: its box lists the steps to make a Desktop client in Google Cloud, takes the client ID and secret, and the Sign in with Google press opens Google - you cannot press it or approve for them. Wait until GET {base}/api/connectors/{cid}/google/calendar{hdr} answers connected true.",
-      "Or the App Password, mail only, which is also theirs to create (myaccount.google.com > Security > 2-Step Verification on, then App passwords > Mail). Ask them to paste the 16 characters here, save it as Secret, and never echo it back.",
-      "Test (POST {base}/api/connectors/{cid}/test{hdr}) logs in and adds the mailbox as a source. Turn the connector on, SETUP DONE."] },
+      "If Google signs you out every week, the client is still in Testing: Google Auth Platform -> Audience -> Publish app. The card says when a sign-in has lapsed, with Sign in again."] },
   imap: { group: "Messaging", channel: "email", srcLabel: "Mailbox", srcPh: "you@yourdomain.com",
     fields: [["Email address", "address"], ["Incoming mail server (e.g. imap.yourdomain.com)", "imap_host"],
              ["Incoming port (blank = 993; 143 or 1143 upgrade with STARTTLS)", "imap_port"],
@@ -237,10 +212,7 @@ const META = {
       "Enter the address and the incoming mail server under Sign-in; the outgoing one only if it is not the same name with smtp in place of imap.",
       "Paste the mailbox password (write-only). Providers with app passwords (Yahoo, iCloud) want those.",
       "Connect logs in and adds the mailbox as a source; new mail flows in on the next sync.",
-      "Shared hosting often presents a certificate in the HOST's name, not yours - the error names the certificate and gives you the fingerprint to paste into TLS certificate, the way Outlook lets you dismiss that dialog."],
-    agent: ["Ask for the mailbox address. Find the hosts yourself: GET https://autoconfig.thunderbird.net/v1.1/<domain> (it returns the IMAP and SMTP hostnames for most providers), and otherwise try imap.<domain> / mail.<domain> on port 993 and smtp.<domain> on 587 with a socket probe. Only ask the owner if none answers.",
-      "Microsoft-hosted mailbox (outlook.com, hotmail, Microsoft 365)? IMAP passwords no longer work there - point the owner at the Outlook card and stop.",
-      "Ask for the mailbox password (Yahoo and iCloud want an app password instead) and save it as Secret; save address, imap_host and, only if it breaks the imap->smtp pattern, smtp_host in ConfigJson. Test (POST {base}/api/connectors/{cid}/test{hdr}), turn the connector on, SETUP DONE."] },
+      "Shared hosting often presents a certificate in the HOST's name, not yours - the error names the certificate and gives you the fingerprint to paste into TLS certificate, the way Outlook lets you dismiss that dialog."] },
   github: { group: "Developer", channel: "github", srcLabel: "Repositories", srcPh: "org/repo",
     fields: [], secretLabel: "GitHub access token",
     desc: "Paste a personal access token - repos are auto-discovered, so tasks can be worked in them and coding agents can pick up their issues. Per repo, choose what issues and PRs do: tasks, feed, or off.",
@@ -250,10 +222,7 @@ const META = {
       "Everything inbound lives on ONE step — Inbound, what becomes work: the trigger/feed switch, a per-repo picker for what issues and PRs do (tasks = through triage, feed = timeline only, off = ignored), and the agent prompts. Triage sees each item's author and GitHub association, so a stranger's PR on a public repo files as FYI instead of becoming work — and github items never auto-start a coding agent; you promote the ones that deserve one.",
       "When you DO send a PR or issue to the agent, its prompt carries the standing rules you set on that same row, What becomes work — the PR default says judge it (useful? safe? minimal?), run the tests, report a verdict, and never merge.",
       "Connect re-runs discovery and reports who it's authenticated as.",
-      "Coding tasks then open an issue first, the agent works it, and closing the task closes the issue."],
-    agent: ["The fine-grained PAT is the owner's to mint (GitHub > Settings > Developer settings > Fine-grained tokens: the repos the agent may touch; Issues Read+Write, Pull requests Read+Write, Metadata Read). Ask for it and save it as Secret - saving runs discovery: every reachable repo is added under Sources and the repo map is written into SOUL.md.",
-      "Read the discovery result back (who it authenticated as, how many repos). If `gh` is installed here, `gh auth status` tells you which account the machine already uses - mention a mismatch.",
-      "Ask which repos should make work: per repo, issues and PRs can be tasks, feed or off - the owner sets that under What becomes work on the card; you only report what exists. Test (POST {base}/api/connectors/{cid}/test{hdr}), turn the connector on, SETUP DONE."] },
+      "Coding tasks then open an issue first, the agent works it, and closing the task closes the issue."] },
   jira: { group: "Project management", channel: "jira", srcLabel: "Site", srcPh: "yourteam.atlassian.net",
     fields: [["site URL (https://yourteam.atlassian.net)", "base_url"], ["account email (the one the token belongs to)", "email"]],
     secretLabel: "API token",
@@ -610,10 +579,7 @@ const META = {
       "Invite the bot to your server with permission to read (and send, for replies in) the channels you'll watch.",
       "Paste the bot token under Sign-in (write-only).",
       "Add each channel ID under Sources (Discord → Settings → Advanced → Developer Mode, then right-click a channel → Copy Channel ID).",
-      "Approving a drafted reply posts it into the same channel as the bot."],
-    agent: ["The Discord app and bot are the owner's to create (discord.com/developers > Bot > Reset Token, Message Content intent ON, invited to the server). Ask for the bot token and save it as Secret.",
-      "List the channels yourself: GET https://discord.com/api/v10/users/@me/guilds with header Authorization: Bot <token>, then GET https://discord.com/api/v10/guilds/<id>/channels for each server; text channels have type 0. Show names, ask which to watch, add each chosen id with POST {base}/api/sources{hdr} and JSON {\"Channel\": \"discord\", \"Address\": \"<channel id>\", \"ConnectorId\": {cid}, \"Active\": true}.",
-      "Test (POST {base}/api/connectors/{cid}/test{hdr}), turn the connector on, SETUP DONE."] },
+      "Approving a drafted reply posts it into the same channel as the bot."] },
   /* Four more chat servers, all shaped like Discord above: a room id per source, and a reply
      goes back in. Three of them are the same object with different spelling - a server you host
      and a token - which is why they read almost identically. Google Chat is the odd one: OAuth
@@ -627,10 +593,7 @@ const META = {
       "Your Profile → Security → Personal Access Tokens → Create. Paste it under Sign-in (write-only).",
       "Enter the server url (https://chat.yourcompany.com — no /api/v4, that is added).",
       "Add each channel ID under Sources (open a channel → View Info shows its ID).",
-      "Connect authenticates for real; approving a drafted reply posts it into the same channel."],
-    agent: ["Ask the owner for the server url and a personal access token (Profile > Security > Personal Access Tokens; an admin must enable them first). Save the url as base_url and the token as Secret.",
-      "List the channels yourself: GET {base_url}/api/v4/users/me/teams with header Authorization: Bearer <token>, then GET {base_url}/api/v4/users/me/teams/<team id>/channels. Show names, ask which to watch, add each chosen id with POST {base}/api/sources{hdr} and JSON {\"Channel\": \"mattermost\", \"Address\": \"<channel id>\", \"ConnectorId\": {cid}, \"Active\": true}.",
-      "Test (POST {base}/api/connectors/{cid}/test{hdr}), turn the connector on, SETUP DONE."] },
+      "Connect authenticates for real; approving a drafted reply posts it into the same channel."] },
   rocketchat: { group: "Messaging", channel: "rocketchat", srcLabel: "Room IDs", srcPh: "GENERAL",
     fields: [["server url", "base_url", "https://chat.yourcompany.com"],
       ["user id (issued beside the token)", "user_id", "", "Rocket.Chat authenticates with two values: the token and the id of the user it belongs to. Only the token is a secret."],
@@ -641,10 +604,7 @@ const META = {
       "Paste the token under Sign-in (write-only) and the user id in its own field.",
       "Enter the server url (https://chat.yourcompany.com — no /api/v1, that is added).",
       "Add each room ID under Sources. The room name works for public channels; a private room needs its rid.",
-      "Connect authenticates for real; approving a drafted reply posts it into the same room."],
-    agent: ["Ask the owner for the server url, a personal access token AND the user id shown beside it (avatar > My Account > Personal Access Tokens). Save url as base_url, the user id as user_id, the token as Secret.",
-      "List the rooms yourself: GET {base_url}/api/v1/channels.list with headers X-Auth-Token and X-User-Id. Show names, ask which to watch, add each with POST {base}/api/sources{hdr} and JSON {\"Channel\": \"rocketchat\", \"Address\": \"<room id>\", \"ConnectorId\": {cid}, \"Active\": true}.",
-      "Test (POST {base}/api/connectors/{cid}/test{hdr}), turn the connector on, SETUP DONE."] },
+      "Connect authenticates for real; approving a drafted reply posts it into the same room."] },
   matrix: { group: "Messaging", channel: "matrix", srcLabel: "Room IDs", srcPh: "!AbCdEf:matrix.org",
     fields: [["homeserver url (blank = matrix.org)", "base_url", "https://matrix-client.matrix.org"], pollSecondsField("matrix")],
     secretLabel: "access token (write-only)",
@@ -653,10 +613,7 @@ const META = {
       "Paste it under Sign-in (write-only). Leave the homeserver blank for matrix.org.",
       "Add each room ID under Sources — Room Settings → Advanced → Internal room ID (!AbCdEf:matrix.org).",
       "The account must have JOINED the room; an access token grants what that account can see, nothing more.",
-      "Connect authenticates for real; approving a drafted reply posts it into the same room."],
-    agent: ["Ask the owner for an access token (Element > Settings > Help & About > Advanced > Access Token) and, if not matrix.org, the homeserver url. Save the url as base_url and the token as Secret.",
-      "List the rooms yourself: GET {base_url}/_matrix/client/v3/joined_rooms with header Authorization: Bearer <token>, then GET .../rooms/<id>/state/m.room.name for each name. Show them, ask which to watch, add each with POST {base}/api/sources{hdr} and JSON {\"Channel\": \"matrix\", \"Address\": \"<!room:server>\", \"ConnectorId\": {cid}, \"Active\": true}.",
-      "Test (POST {base}/api/connectors/{cid}/test{hdr}), turn the connector on, SETUP DONE."] },
+      "Connect authenticates for real; approving a drafted reply posts it into the same room."] },
   google_chat: { group: "Messaging", channel: "google_chat", srcLabel: "Space names", srcPh: "spaces/AAAAxxxxxxx",
     fields: [["Google OAuth client id (blank = reuse the Gmail card's)", "google_client_id"],
       ["Google OAuth client secret (blank = reuse the Gmail card's)", "google_client_secret"],
@@ -667,10 +624,7 @@ const META = {
       "Run the OAuth consent flow with scopes chat.messages and chat.spaces.readonly, and paste the refresh token under Sign-in (write-only).",
       "Leave the client id and secret blank to reuse the Gmail card's; fill them only for a separate project.",
       "Add each space under Sources (spaces/AAAAxxxxxxx — Manage Space → the URL carries it).",
-      "The account must already be IN the space. Nothing here can join one for you."],
-    agent: ["This one needs the owner: the Chat API enabled on a Google Cloud project, and an OAuth refresh token with scopes chat.messages and chat.spaces.readonly. Ask for the refresh token and save it as Secret; leave google_client_id/secret blank if a Gmail card is already connected.",
-      "List the spaces yourself after the token is saved: POST {base}/api/connectors/{cid}/test{hdr} names them. Ask which to watch, add each with POST {base}/api/sources{hdr} and JSON {\"Channel\": \"google_chat\", \"Address\": \"spaces/AAAA…\", \"ConnectorId\": {cid}, \"Active\": true}.",
-      "Turn the connector on, SETUP DONE."] },
+      "The account must already be IN the space. Nothing here can join one for you."] },
   anthropic: { group: "AI — agents & models", channel: "ai", srcLabel: null,
     fields: [["model", "model"]], secretLabel: "API key",
     desc: "Claude via the Anthropic API - sorts what comes in once it is on.",
@@ -857,10 +811,7 @@ const META = {
     howto: ["Install Ollama (ollama.com) and pull a model: ollama pull llama3.2 — or point Base URL at LM Studio (http://127.0.0.1:1234), llama.cpp or vLLM.",
       "Enter the model name (ollama list shows what's installed). No key needed for a local server.",
       `Connect runs a real round trip through the local model, then makes it the triage brain — or pick it under ${placeName("sorting")}.`,
-      `For the CODING side, local models ride the CLI road instead: add any CLI that reads a prompt on stdin under ${placeName("ai_apps")}.`],
-    agent: ["Check for a local server yourself: GET http://127.0.0.1:11434/api/tags (Ollama) - and http://127.0.0.1:1234/v1/models for LM Studio. If Ollama is not installed, ask the owner once whether to install it, then do it (winget install Ollama.Ollama on Windows, brew install ollama on a Mac, the ollama.com script on Linux) and start it.",
-      "If /api/tags lists no models, ask which to pull (suggest llama3.2 for a laptop, qwen2.5 for more headroom) and run `ollama pull <model>` yourself - it downloads gigabytes, so say so and wait for it.",
-      "Save model (and base_url only if not the default) in ConfigJson; no Secret. Test (POST {base}/api/connectors/{cid}/test{hdr}) runs a real round trip. Turn the connector on and say SETUP DONE - and that the owner can pick it as the triage brain under Settings."] },
+      `For the CODING side, local models ride the CLI road instead: add any CLI that reads a prompt on stdin under ${placeName("ai_apps")}.`] },
   /* ── AI — voice: speech to text. A voice note on WhatsApp or Telegram is transcribed by the first
      active one of these and goes through triage as text; without one it still lands, marked "not
      transcribed", with the audio attached for a later click. The same connector powers the mic in
@@ -872,9 +823,7 @@ const META = {
     desc: "Google Gemini transcription — accurate speech-to-text with native custom-vocabulary biasing for names, acronyms and system terms.",
     howto: ["Create a paid Gemini API key in Google AI Studio. Do not put the key in the browser — Taskuary stores it on this server.",
       "Paste the key under Sign-in. The default gemini-3.5-transcribe model understands the shared vocabulary configured on this page.",
-      "Connect uploads one second of silence, transcribes it, and immediately deletes the temporary Google file. Then it can transcribe voice notes and every Taskuary mic."],
-    agent: ["Ask the owner for a paid Gemini API key from Google AI Studio and save it as Secret; never expose it in browser code or output.",
-      "Leave model blank for gemini-3.5-transcribe unless the owner explicitly names another transcription model. Test the card, turn it on, and say SETUP DONE."] },
+      "Connect uploads one second of silence, transcribes it, and immediately deletes the temporary Google file. Then it can transcribe voice notes and every Taskuary mic."] },
   groq_stt: { group: "AI — voice", channel: "ai", srcLabel: null,
     fields: [["model (default whisper-large-v3-turbo; whisper-large-v3 is more accurate)", "model"], ["language code (optional, e.g. en — blank = auto)", "language"]],
     secretLabel: "Groq API key (gsk_…)",
@@ -947,9 +896,7 @@ const META = {
     desc: "Any speech-to-text server speaking the OpenAI audio endpoint: speaches (faster-whisper), whisper.cpp server, LocalAI — audio stays on your network.",
     howto: ["Run a server: `pip install speaches` (or docker) for faster-whisper with an OpenAI-compatible API, or whisper.cpp's server with the OpenAI endpoint on, or LocalAI.",
       "Enter its base URL and the model name it serves. No key unless you put one in front of it.",
-      "Connect sends a second of silence. Then it can transcribe voice notes and power the mic."],
-    agent: ["Check whether a server already answers: GET http://127.0.0.1:8000/v1/models (speaches) and the whisper.cpp / LocalAI ports the owner names. If none, ask which they want and install it yourself (pip install speaches, then start it as a background process); confirm /v1/models lists a model.",
-      "Save base_url and model in ConfigJson (no Secret unless the server wants one), Test (POST {base}/api/connectors/{cid}/test{hdr}), turn it on, SETUP DONE."] },
+      "Connect sends a second of silence. Then it can transcribe voice notes and power the mic."] },
   tinyasr: { group: "AI — voice", channel: "ai", srcLabel: null,
     fields: [["language code (default en)", "language"]],
     secretLabel: null,
@@ -957,9 +904,7 @@ const META = {
     howto: ["Press Connect. The first one adds two small packages and downloads the model for your language, about 90 MB in all.",
       "Speak another language? Put its code in the box, such as es, fr or he. One language at a time.",
       "Names it gets wrong? Add them to the shared voice vocabulary and it listens for them.",
-      "Turn it on, and voice notes and the mic are transcribed here."],
-    agent: ["Leave the language blank for English, else save its code as language in ConfigJson.",
-      "Test (POST {base}/api/connectors/{cid}/test{hdr}) - tell the owner the first one downloads about 90 MB - turn it on, SETUP DONE."] },
+      "Turn it on, and voice notes and the mic are transcribed here."] },
   local_whisper: { group: "AI — voice", channel: "ai", srcLabel: null,
     fields: [["model size (default small; base is faster, medium is more accurate)", "model"], ["language code (optional)", "language"],
       ["device (default cpu; cuda with an NVIDIA GPU)", "device"]],
@@ -967,92 +912,77 @@ const META = {
     desc: "Whisper on this machine, no key and no server — faster-whisper inside Taskuary. Audio never leaves the box; the first run downloads the model.",
     howto: ["Press Connect: faster-whisper is the one optional package the desktop build does NOT ship (200MB, and it downloads models on top), so the card offers an Install button and puts it where this Taskuary imports from.",
       "Pick a model size: small is a good default on a laptop CPU; medium if you have the patience or a GPU.",
-      "Connect downloads the model on first use (a few hundred MB) and transcribes a second of silence. Then voice notes are transcribed locally."],
-    agent: ["Run `pip show faster-whisper` in the environment Taskuary runs in; if missing, install it yourself: pip install taskuary[voice]. Check for an NVIDIA GPU (nvidia-smi) and set device cuda only if there is one.",
-      "Save model (small unless the owner wants otherwise) in ConfigJson, Test (POST {base}/api/connectors/{cid}/test{hdr}) - warn the owner the first Test downloads the model - turn it on, SETUP DONE."] },
+      "Connect downloads the model on first use (a few hundred MB) and transcribes a second of silence. Then voice notes are transcribed locally."] },
   openai_image: { group: "AI — images", channel: "ai", srcLabel: null,
     fields: [["model (default gpt-image-1)", "model"], ["base URL (optional — default https://api.openai.com/v1)", "base_url"]],
     secretLabel: "OpenAI API key",
     desc: "OpenAI image generation — gpt-image-1 renders text inside a picture legibly, which matters for diagrams and mock-ups.",
     howto: ["Create an API key at platform.openai.com. Do not paste it into the browser; Taskuary keeps it on this server.",
       "Leave model blank for gpt-image-1 unless you want an older DALL-E model.",
-      "Connect draws one small grey square and keeps nothing. Then an agent asked for a picture will use this card."],
-    agent: ["Ask the owner for an OpenAI API key and save it as Secret; never print it.",
-      "Leave model blank unless the owner names one. Test the card, turn it on, and say SETUP DONE."] },
+      "Connect draws one small grey square and keeps nothing. Then an agent asked for a picture will use this card."] },
   azure_openai_image: { group: "AI — images", channel: "ai", srcLabel: null,
     fields: [["endpoint (https://<name>.openai.azure.com)", "endpoint"], ["deployment name", "deployment"], ["api version (default 2025-04-01-preview)", "api_version"]],
     secretLabel: "Azure OpenAI key",
     desc: "The same models through your own Azure tenant — the prompt stays inside your subscription and its data agreements.",
     howto: ["In Azure AI Foundry, deploy an image model and copy the endpoint and key from Keys and Endpoint.",
       "Enter the DEPLOYMENT name you gave it, not the model name. On Azure the deployment is the model.",
-      "Connect draws one small grey square."],
-    agent: ["Ask for the endpoint, the deployment name and a key. The deployment name is the owner's own label; never guess it.",
-      "Save endpoint and deployment in ConfigJson and the key as Secret, Test, turn it on, SETUP DONE."] },
+      "Connect draws one small grey square."] },
   xai_image: { group: "AI — images", channel: "ai", srcLabel: null,
     fields: [["model (default grok-2-image)", "model"]],
     secretLabel: "xAI API key",
     desc: "xAI's image model, on the same OpenAI-shaped endpoint — useful if you already hold an xAI key.",
     howto: ["Create a key at console.x.ai and paste it under Sign-in.",
       "Leave model blank for grok-2-image.",
-      "Connect draws one small grey square."],
-    agent: ["Ask the owner for an xAI key, save it as Secret, Test, turn it on, SETUP DONE."] },
+      "Connect draws one small grey square."] },
   image_server: { group: "AI — images", channel: "ai", srcLabel: null,
     fields: [["base URL (default http://127.0.0.1:7860/v1)", "base_url"], ["model (as the server names it)", "model"]],
     secretLabel: "API key (optional — a local server rarely needs one)",
     desc: "Any server speaking the OpenAI images endpoint — ComfyUI or Automatic1111 behind a compatible proxy, LocalAI, vLLM. Nothing leaves the machine and nothing is billed.",
     howto: ["Start your server and confirm it answers POST {base}/images/generations.",
       "Enter its base URL and the model name it serves. No key unless you put one in front of it.",
-      "Connect draws one small grey square through the real endpoint."],
-    agent: ["Check whether a server already answers on the port the owner names before installing anything.",
-      "Save base_url and model in ConfigJson (no Secret unless the server wants one), Test, turn it on, SETUP DONE."] },
+      "Connect draws one small grey square through the real endpoint."] },
   gemini_image: { group: "AI — images", channel: "ai", srcLabel: null,
     fields: [["model (default gemini-3-flash-image)", "model"]],
     secretLabel: "Google Gemini API key",
     desc: "Google's image model — fast, cheap, and strong at editing an idea in words rather than restarting from scratch.",
     howto: ["Create a Gemini API key in Google AI Studio and paste it under Sign-in.",
       "Leave model blank unless you want a specific Imagen or Gemini image model.",
-      "Connect draws one small grey square."],
-    agent: ["Ask the owner for a Gemini API key from Google AI Studio, save it as Secret, Test, turn it on, SETUP DONE."] },
+      "Connect draws one small grey square."] },
   stability_image: { group: "AI — images", channel: "ai", srcLabel: null,
     fields: [["model (core, ultra or sd3 — default core)", "model"]],
     secretLabel: "Stability AI API key",
     desc: "Stable Image from Stability AI — credits rather than a subscription, and core is inexpensive per picture.",
     howto: ["Create a key at platform.stability.ai and paste it under Sign-in.",
       "core is the cheap default; ultra costs more per image.",
-      "Connect draws one small grey square."],
-    agent: ["Ask the owner for a Stability AI key, save it as Secret, leave model blank for core, Test, turn it on, SETUP DONE."] },
+      "Connect draws one small grey square."] },
   runway_image: { group: "AI — video", channel: "ai", srcLabel: null,
     fields: [["image model (default gen4_image)", "model"], ["video model (default gen4.5)", "video_model"]],
     secretLabel: "Runway API key",
     desc: "Runway's developer API, one key for both: Gen-4 pictures, and Gen-4.5 video clips your agents make from a sentence or a picture (runway_video) — credits bought in the Runway developer portal, apart from a Runway app plan.",
     howto: ["Create a key in the Runway developer portal (dev.runwayml.com) and paste it under Sign-in.",
       "The developer API bills its own credits - add some there before testing.",
-      "Connect draws one small grey square."],
-    agent: ["Ask the owner for a Runway API key from dev.runwayml.com, save it as Secret, leave model blank for gen4_image, Test, turn it on, SETUP DONE."] },
+      "Connect draws one small grey square."] },
   kling: { group: "AI — video", channel: "ai", srcLabel: null,
     fields: [["model (default kling-2.6)", "model"]],
     secretLabel: "Kling API key",
     desc: "Kling's video models on its own API — your agents make a 5 or 10 second clip from a sentence, or animate a picture (kling_video), into the task's outputs.",
     howto: ["Sign in to the Kling AI developer console (kling.ai) and press + Create a new API Key. It is shown once.",
       "Paste it under Sign-in. The API bills its own resource packs - buy one there first.",
-      "Connect reads your task list, which spends nothing. Then agents can make clips."],
-    agent: ["Ask the owner for a Kling API key from the Kling AI developer console, save it as Secret, leave model blank for kling-2.6, Test, turn it on, SETUP DONE."] },
+      "Connect reads your task list, which spends nothing. Then agents can make clips."] },
   openrouter_image: { group: "AI — images", channel: "ai", srcLabel: null,
     fields: [["model (default google/gemini-3-flash-image)", "model"]],
     secretLabel: "OpenRouter API key",
     desc: "One key, many image models — OpenRouter bills them all together, so you can switch model without a new account.",
     howto: ["Create a key at openrouter.ai/keys and paste it under Sign-in.",
       "Put any image-capable model slug in the model field; the default is Gemini's.",
-      "Connect draws one small grey square."],
-    agent: ["Ask the owner for an OpenRouter key, save it as Secret, Test, turn it on, SETUP DONE."] },
+      "Connect draws one small grey square."] },
   replicate_image: { group: "AI — images", channel: "ai", srcLabel: null,
     fields: [["model (owner/name — default black-forest-labs/flux-schnell)", "model"]],
     secretLabel: "Replicate API token",
     desc: "FLUX, SDXL, Ideogram, Recraft and hundreds more behind one token — change the model field and you have changed vendor, with no new card.",
     howto: ["Create a token at replicate.com/account/api-tokens and paste it under Sign-in.",
       "Put the model in owner/name form. flux-schnell is fast and cheap; flux-dev is slower and better.",
-      "Connect draws one small grey square — a Replicate run takes a few seconds longer because it queues."],
-    agent: ["Ask the owner for a Replicate API token, save it as Secret, leave model blank for flux-schnell unless they name one, Test, turn it on, SETUP DONE."] },
+      "Connect draws one small grey square — a Replicate run takes a few seconds longer because it queues."] },
   ...WAITING_META,          // shared inboxes, phones, forms, hiring and money that wait on you (waitingMeta.js)
 };
 // a chat card off the fast clock (pollFields.CHAT_CONNECTORS) gets null for its poll field: opening Mattermost, Rocket.Chat, Matrix
@@ -1065,12 +995,6 @@ const MSSQL_HOWTO = [
   "Driver auto-picks the newest installed 'ODBC Driver NN for SQL Server'; SQL logins go under auth.",
   "Azure SQL (name.database.windows.net): a SQL login, or Microsoft Entra - in your browser, or this computer's own Azure sign-in (az login) - with no password here. The connection is encrypted and its certificate checked. A second server or database is a second card: Add another.",
   "Build the actual reports (query + AI summary + schedule) on the REPORTS tab.",
-];
-const MSSQL_AGENT = [
-  "Check the machine yourself first: `Get-OdbcDriver -Name '*SQL Server*'` (Windows) or `odbcinst -q -d` lists the ODBC drivers; none installed means the owner needs 'ODBC Driver 18 for SQL Server' from Microsoft - offer to install it (winget install Microsoft.msodbcsql.18) and do it if they agree.",
-  "Ask for the server (HOST or HOST\\INSTANCE) and database. Probe reachability yourself (Test-NetConnection <host> -Port 1433, or the instance's port) before saving.",
-  "Try Windows authentication first - auth 'windows' in ConfigJson, no Secret - because on a domain-joined machine it usually just works. Only if Test says the login failed, ask for a SQL login: auth 'sql', username in ConfigJson, the password as Secret.",
-  "Save server, database, auth (and driver only to override the auto-pick) in ConfigJson, Test (POST {base}/api/connectors/{cid}/test{hdr}) - it connects for real and reports the server version - then SETUP DONE; reports are built under Reports.",
 ];
 
 /* ── data-connection cards that share one field-driven detail page (mssql keeps its
@@ -1103,10 +1027,7 @@ const DATA_META = {
       "Keep the password OUT of the string: write {password} where it goes and paste the real one below (stored write-only, never shown again).",
       "URL engines need their Python driver: SQLAlchemy, Postgres and MySQL ship with the desktop build, and Connect offers an Install button for anything missing. An exotic engine (Snowflake, Oracle) is still a pip install in the environment Taskuary runs in.",
       "Connect tries it for real and runs a probe (SELECT 1 — engines that need FROM DUAL can set test_query in the config).",
-      "Build the actual reports (query + AI summary + schedule) on the REPORTS tab; agents with the tool role can query it too."],
-    agent: ["Ask what database it is and where (engine, host, port, database name, user). Build the connection string yourself with {password} where the password goes - never the real one - and save it as conn_str in ConfigJson; ask for the password and save it as Secret.",
-      "Install the Python driver yourself in the environment Taskuary runs in: `pip install taskuary[db]` plus psycopg2-binary (Postgres), pymysql (MySQL), snowflake-sqlalchemy (Snowflake) as needed; check with `pip show`. Then Test (POST {base}/api/connectors/{cid}/test{hdr}) - it runs SELECT 1; an engine that wants FROM DUAL gets test_query in ConfigJson.",
-      "Say SETUP DONE and that reports are built under Reports."] },
+      "Build the actual reports (query + AI summary + schedule) on the REPORTS tab; agents with the tool role can query it too."] },
   aws: { title: "Amazon Web Services", types: ["aws", "s3_object", "cloudwatch_logs"], discovers: true,
     fields: [["access key id", "access_key_id"], ["region(s), comma-separated (e.g. us-east-2, us-east-1)", "region"]],
     secretLabel: "secret access key (write-only; blank = server env / ~/.aws / instance role)",
@@ -1117,10 +1038,7 @@ const DATA_META = {
       "Nothing to install: the desktop build ships boto3, and where it is missing the card's Connect offers an Install button rather than a command to go and run.",
       "Connect calls STS (reporting which account/ARN you are) and then asks the keys what they can SEE: every S3 bucket and CloudWatch log group is listed under 'What you have access to'.",
       "Each discovered object gets its own picker: report only (the default — selectable under Reports, nothing polled), feed (new objects / matching log lines show up to read), tasks (they go through triage), or off.",
-      "Reports then offers the same objects as pipelines: S3 object (read a file or list a prefix), CloudWatch logs (grep a group), and a generic AWS call (any service + operation, e.g. athena or ec2)."],
-    agent: ["Look for credentials this machine already has before asking: `aws sts get-caller-identity` (if the CLI is installed), ~/.aws/credentials, AWS_* environment variables. If they exist and the owner agrees to use them, leave the key fields blank - the server uses its own credentials.",
-      "Otherwise the IAM user and keys are the owner's to create (read-only policies such as AmazonS3ReadOnlyAccess, CloudWatchLogsReadOnlyAccess); ask for the access key id and region(s), save them in ConfigJson, and the secret access key as Secret.",
-      "Install boto3 yourself: `pip install taskuary[aws]`. Test & discover (POST {base}/api/connectors/{cid}/test{hdr}) reports the account and lists buckets and log groups; read that back, then SETUP DONE - what each object does (report, feed, tasks) is picked on the card."] },
+      "Reports then offers the same objects as pipelines: S3 object (read a file or list a prefix), CloudWatch logs (grep a group), and a generic AWS call (any service + operation, e.g. athena or ec2)."] },
   intacct: { title: "Sage Intacct", types: ["intacct", "intacct_fields", "intacct_create", "intacct_update"],
     fields: [["sender id (the integration's, issued by Sage)", "sender_id"],
       ["sender password", "sender_password"],
@@ -1136,10 +1054,7 @@ const DATA_META = {
       "Connect logs in for real and then tries to READ \u2014 a green card that only proves the password works hides the usual failure, which is a role with permission on nothing.",
       "Build the reports on the REPORTS tab: name an object (GLENTRY, APBILL, VENDOR, GLACCOUNT\u2026), the fields you want and any filters. Nobody remembers the field ids: the source card's 'What fields does APBILL have?' asks Sage itself and lists them, custom fields included, and the same lookup is a report in its own right when you want to hear about a new one.",
       "Or just say what you want in English: at the top of Reports for a whole report, or on any source card for that one card. Either way it reads the object's real field list before writing the query.",
-      "Writing is the same gateway, by object: intacct_create makes a record (an AP bill, a vendor, a journal batch) and intacct_update changes one that names itself (RECORDNO). The card ships at scope READ, so nothing an agent runs can post \u2014 it proposes, you approve on the task, and the receipt carries the key Intacct assigned."],
-    agent: ["Reads are yours: run_tool with type intacct (object, fields, filters) for rows, or intacct_fields to ask Sage what an object actually HAS. Never guess a field id \u2014 a wrong one is refused by the gateway.",
-      "You may NOT post to the books yourself. Propose it, and say in the session what it is for: TASKUARY-PROPOSE {\"action\": \"run_tool\", \"type\": \"intacct_create\", \"object\": \"APBILL\", \"record\": {\"VENDORID\": ..., \"WHENCREATED\": ..., \"APBILLITEMS\": [{\"ACCOUNTNO\": ..., \"AMOUNT\": ...}]}}. The owner approves it on the task and it posts then, not before. intacct_update is the same road.",
-      "Read the object fields BEFORE you propose a write: a refused proposal is a wasted approval."] },
+      "Writing is the same gateway, by object: intacct_create makes a record (an AP bill, a vendor, a journal batch) and intacct_update changes one that names itself (RECORDNO). The card ships at scope READ, so nothing an agent runs can post \u2014 it proposes, you approve on the task, and the receipt carries the key Intacct assigned."] },
   quickbooks: { title: "QuickBooks Online", types: ["quickbooks", "quickbooks_vendors", "quickbooks_accounts", "quickbooks_bill", "quickbooks_expense"],
     fields: [["Intuit app client id (developer.intuit.com → your app → Keys & credentials)", "client_id"],
       ["Intuit app client secret", "client_secret"],
@@ -1153,10 +1068,7 @@ const DATA_META = {
       "On that same page add {redirect_uri} as a Redirect URI — Intuit refuses a sign-in whose redirect is not registered, character for character.",
       "Paste the client id and secret here, choose production or sandbox (each saves as you go), then Connect to QuickBooks: Intuit's sign-in opens, you pick the company, and the browser comes back to Taskuary with the token. Connect reads the company name and a vendor list.",
       "Reads (queries, vendors, accounts) run at the card's default scope. The two WRITES — a bill, a paid expense — need scope write on this card; below that an agent can only PROPOSE one, which lands on the task with the vendor, amount and account, and approving it posts it. That is the design: nothing reaches the books without a click until you say otherwise.",
-      "Build the reports on the REPORTS tab: 'QuickBooks Online' with a query in QBO's SQL (SELECT * FROM Bill WHERE TxnDate >= '2026-08-01'), or the vendor / account lists as their own reports."],
-    agent: ["GET {base}/api/connectors/{cid}/quickbooks/status{hdr}: has_app says whether the Intuit keys are saved; connected says whether a token is. Neither is yours to make - the owner creates the app at developer.intuit.com and presses Connect (a browser sign-in). Ask for the client id and secret, save them in ConfigJson, tell them to register {redirect_uri} as the app's Redirect URI, then ask them to press Connect on the card.",
-      "Once connected, POST {base}/api/connectors/{cid}/test{hdr}. A 401 in the detail means the refresh token expired (100 days unused) - the owner presses Connect again.",
-      "Never post a bill or an expense yourself: propose it (TASKUARY-PROPOSE {\"action\": \"run_tool\", \"type\": \"quickbooks_bill\", \"vendor\": ..., \"amount\": ..., \"account\": ..., \"doc_number\": ...}) and say in the session what it is for. Turn the card on, SETUP DONE."] },
+      "Build the reports on the REPORTS tab: 'QuickBooks Online' with a query in QBO's SQL (SELECT * FROM Bill WHERE TxnDate >= '2026-08-01'), or the vendor / account lists as their own reports."] },
   // Amazon SP-API (amazon_sp.py): a seller's own reports. READ-ONLY - the card asks Amazon to build a report and reads it,
   // and reaches no endpoint that changes a listing, a price or an order. A data card: it never puts work on the rail.
   // The same LWA login also reaches Amazon Business reconciliation (purchases + invoice numbers) when the app holds that role.
@@ -1178,11 +1090,7 @@ const DATA_META = {
       "Build the reports on the REPORTS tab: 'Amazon — sales & traffic', 'orders', 'FBA inventory', 'settlement', or 'Amazon — any report' with a report type name from Amazon's list (developer-docs.amazon.com/sp-api/docs/report-type-values). Dashboards take the same sources.",
       "Vendor Central works the same way: Integration → API Integration to register and authorize; vendor reports (GET_VENDOR_SALES_REPORT and friends) go through 'any report'.",
       "Buying on Amazon Business instead (or as well)? The same client id, secret and refresh token work when the app holds the Business Purchase Reconciliation role. Connect tries both APIs and fills a dot for each one that answered — a 403 from one is fine while the other works. Then build 'Amazon — Business purchases': every charge and refund in a window, matched to its invoice or credit memo number.",
-      "Amazon's quotas are small — about one new report a minute — and a report takes a minute to several to build. The card waits a throttle out instead of failing, and keeps a finished report for 15 minutes so a dashboard and a report on the same window ask once."],
-    agent: ["The developer registration, the app and the Authorize press are the owner's to do in their own Seller Central (Apps and Services → Develop Apps); you cannot do them. Ask for the LWA client id, client secret and refresh token, the region (na/eu/fe) and any marketplace ids. Save client_id, client_secret, region and marketplace_ids in ConfigJson and the refresh token as Secret. Never print the secret or the token back.",
-      "POST {base}/api/connectors/{cid}/test{hdr}: it tries the Selling Partner API (the marketplaces this account sells in) and Amazon Business reconciliation, passes if either answered, and returns `apis` - the ones that did. 'refused the credentials' is a wrong client id/secret or a revoked token (Authorize again); a 403 on one API is a role the app does not hold. Turn the card on, SETUP DONE.",
-      "Lookups are run_tool with type amazon_sales_traffic {days, granularity, by}, amazon_orders {days}, amazon_inventory, amazon_settlement {days, count}, amazon_marketplaces, or amazon_report {report_type, days | start/end, options} on the seller side, and amazon_business_transactions {days | start/end, invoices} for Amazon Business purchases; amazon_invoice_pdf {invoice, credit} fetches one invoice (credit: true for a credit memo, by its own number) as a PDF and returns its local path. All are reads. Settlement reports cannot be requested — amazon_settlement finds the ones Amazon already built.",
-      "Each report call can take minutes and spends a quota of about one per minute: ask for the window you need once, not in a loop."] },
+      "Amazon's quotas are small — about one new report a minute — and a report takes a minute to several to build. The card waits a throttle out instead of failing, and keeps a finished report for 15 minutes so a dashboard and a report on the same window ask once."] },
   // Stripe (stripe.py): payments, payouts, disputes and subscriptions. READ-ONLY - the card sends GETs to api.stripe.com and
   // nothing else, so it cannot refund, pay out or cancel. A data card: it never puts work on the rail (the owner, 2026-11-01).
   stripe: { title: "Stripe",
@@ -1194,10 +1102,7 @@ const DATA_META = {
       "Give it Read on: Balance, Balance transaction sources, Charges (and Refunds where Stripe lists it on its own), Customers, Disputes, PaymentIntents and Payouts under Core, and Invoices and Subscriptions under Billing — and None on everything else. If a report later says 403, the message names the resource the key still needs Read on.",
       "Create key, copy it (it starts rk_live_ or rk_test_) and paste it here. It is stored write-only: it never comes back to this page. A full secret key (sk_) is accepted too, but it can move money, so a restricted read-only key is the one to give.",
       "Connect reads the balance and says whether the key is LIVE or TEST, and the account's name when the key may read it — without that permission it still passes on the balance.",
-      "Build the reports on the REPORTS tab: 'Stripe — payouts', 'disputes', 'subscriptions (MRR)', 'balance transactions' and the rest, each over a window of days. Dashboards take the same sources. Amounts arrive in money, not cents — 500 JPY stays 500."],
-    agent: ["Making the key is the owner's to do in their own Stripe Dashboard (Developers → API keys → Create restricted key, Read on the resources the card lists, None elsewhere); you cannot do it. Ask for the key and save it as Secret. Never print it back.",
-      "POST {base}/api/connectors/{cid}/test{hdr}: it reads the balance and names the account and LIVE or TEST mode. 'refused the key (401)' is a mistyped or rolled key; a 403 names the resource the restricted key lacks Read on. Turn the card on, SETUP DONE.",
-      "Lookups are run_tool with type stripe_balance, stripe_balance_transactions {days, kind}, stripe_charges / stripe_payments {days, status, customer}, stripe_payouts {days, status}, stripe_refunds {days}, stripe_disputes {days, status}, stripe_customers {email, days}, stripe_subscriptions {status} (each row carries its MRR) or stripe_invoices {days, status, customer}. All are reads; nothing on this card can refund, pay out or cancel."] },
+      "Build the reports on the REPORTS tab: 'Stripe — payouts', 'disputes', 'subscriptions (MRR)', 'balance transactions' and the rest, each over a window of days. Dashboards take the same sources. Amounts arrive in money, not cents — 500 JPY stays 500."] },
   // FIVE NAMED ENGINES over one executor (databases.py). "Any database (connection string)" can
   // already reach all of them - if you know the SQLAlchemy URL shape and which driver to install.
   // These fill both in, so "is Postgres supported?" is answered by a card called PostgreSQL
@@ -1313,11 +1218,7 @@ const DATA_META = {
       "Paste it under Sign-in (write-only) and put your handle above it. Use an APP password — your login password is refused by design.",
       "Connect signs in for real and answers with your handle and follower count.",
       "On the REPORTS tab: your home feed, or one account's posts by handle. Good for watching what a competitor or a customer is saying.",
-      "Posts are capped at 300 characters, and a drafted one waits for your approval on the task."],
-    agent: ["Ask the owner for their handle and an app password (Bluesky → Settings → Privacy and security → App passwords). Save the handle as handle and the password as Secret. Never ask for their account password.",
-      "Test (POST {base}/api/connectors/{cid}/test{hdr}) — it answers with the handle.",
-      "You may NOT post. Draft it and propose it: TASKUARY-PROPOSE {\"action\": \"run_tool\", \"type\": \"bluesky_post\", \"text\": \"<the post, 300 chars or fewer>\"}. Show the full text — it goes out under their name and cannot be recalled.",
-      "SETUP DONE."] },
+      "Posts are capped at 300 characters, and a drafted one waits for your approval on the task."] },
   mastodon: { title: "Mastodon", types: ["mastodon_me", "mastodon_timeline", "mastodon_post"],
     fields: [["your instance — e.g. https://mastodon.social", "base_url", "https://mastodon.social"],
       ["character cap if your instance raised it (blank = 500)", "max_chars"]],
@@ -1328,11 +1229,7 @@ const DATA_META = {
       "Set the instance URL above — every Mastodon server is its own API, so there is no default that is right for everyone.",
       "Connect verifies the token and answers with your handle and which instance it lives on.",
       "On the REPORTS tab: home, public or local timeline. The HTML is stripped, so a summary reads words rather than markup.",
-      "Posts default to public and 500 characters; raise the cap here if your instance did."],
-    agent: ["Ask the owner for their instance URL and an access token (their instance → Preferences → Development → New application, read and write scopes). Save the URL as base_url and the token as Secret.",
-      "Test (POST {base}/api/connectors/{cid}/test{hdr}) — it answers with the handle and instance.",
-      "You may NOT post. Draft it and propose it: TASKUARY-PROPOSE {\"action\": \"run_tool\", \"type\": \"mastodon_post\", \"text\": \"<the post>\", \"visibility\": \"public\"}. Show the full text — it goes out under their name.",
-      "SETUP DONE."] },
+      "Posts default to public and 500 characters; raise the cap here if your instance did."] },
   linkedin: { title: "LinkedIn", types: ["linkedin_me", "linkedin_post"],
     // IN PLAIN WORDS, each saying where it comes from (the owner, 2026-10-21: "LinkedIn is not working") - the two keys are the
     // app's, the token is what Sign in brings back, and nothing here asks for a token as if one had to be fetched by hand
@@ -1355,11 +1252,7 @@ const DATA_META = {
       "From the same Auth tab, copy the Client ID and the Primary Client Secret into the two boxes under Sign-in - each saves itself.",
       "Press Sign in with LinkedIn there. LinkedIn's consent page opens in a new tab: press Allow, and the token comes back on its own — nothing to copy.",
       "Tokens last 60 days and the card says how many are left. When one runs out, Reconnect is the whole of it.",
-      "Your author id is never typed in: it is read from the token when a post goes out."],
-    agent: ["The LinkedIn app is the owner's to create (linkedin.com/developers/apps, associated with a Page they admin, with the 'Share on LinkedIn' and 'Sign In with LinkedIn using OpenID Connect' products, and {redirect_uri} under Authorized redirect URLs on its Auth tab). Ask them to paste the client id and secret and press Sign in with LinkedIn — do NOT ask for a token, and never print one.",
-      "Test (POST {base}/api/connectors/{cid}/test{hdr}) — it answers with the member's name.",
-      "You may NOT publish. Draft the post and propose it: TASKUARY-PROPOSE {\"action\": \"run_tool\", \"type\": \"linkedin_post\", \"text\": \"<the post>\"}. Show the full text — the owner is approving something that goes out under their own name.",
-      "SETUP DONE."] },
+      "Your author id is never typed in: it is read from the token when a post goes out."] },
   // AGENT TOOLS (agentmarket.py): thousands of paid endpoints behind one key - one road for every provider, the type the prefix of its three
   // tools (_search, _inspect: reads; _call: a write, his card unless its catalogue priced it at 0). The tools describe themselves.
   treg: { title: "treg (agent tools)", types: ["treg_search", "treg_inspect", "treg_call"],
@@ -1463,11 +1356,7 @@ const DATA_META = {
       "Connect an agent at robinhood.com/agentic-trading and paste the token it issues under Sign-in. Leave the url blank unless Robinhood gives you a different one.",
       "Connect lists the tools YOUR account exposes. Robinhood publishes no manifest, so this is how you learn the names — the names it prints are what you put in a report's \"tool\".",
       "Reads: 'robinhood_read' with a tool and its args. It refuses any tool Robinhood has not marked read-only, so it cannot be talked into placing an order.",
-      "An agent never places an order itself - it proposes the trade and you approve it on the task. Robinhood's own warning is worth repeating: AI agents can make errors, misinterpret instructions, and act on incomplete or outdated information."],
-    agent: ["Run robinhood_tools FIRST - the tool names are not documented anywhere and differ by account; never guess one.",
-      "Reads are yours: run_tool with type robinhood_read, a \"tool\" from that manifest and its \"args\". A tool the server has not marked read-only is refused, by design - do not try to route around it.",
-      "You may NOT place a trade. Propose it and say what the analysis was: TASKUARY-PROPOSE {\"action\": \"run_tool\", \"type\": \"robinhood_order\", \"tool\": \"<from the manifest>\", \"args\": {...}}. The owner approves it on the task and it executes then, not before.",
-      "Quote the numbers you based it on in the proposal - a trade the owner cannot check is a trade they should refuse."] },
+      "An agent never places an order itself - it proposes the trade and you approve it on the task. Robinhood's own warning is worth repeating: AI agents can make errors, misinterpret instructions, and act on incomplete or outdated information."] },
   zoho_invoice: { title: "Zoho Invoice", types: ["zoho_monthly_invoices"],
     fields: [["Zoho API client id (api-console.zoho.com)", "client_id"],
       ["Zoho API client secret", "client_secret"],
@@ -1480,9 +1369,7 @@ const DATA_META = {
     howto: ["At api-console.zoho.com create a Server-based application, with {redirect_uri} as its Authorized Redirect URI, character for character.",
       "Paste the client id and secret - each saves itself - then Connect. For a non-US account use its accounts host, such as accounts.zoho.eu.",
       "Connect reads the organization and active customers. Then open Reports and create a Monthly Zoho invoices routine; its schedule opens a batch but never sends it.",
-      "Confirm amounts, Prepare drafts, and approve customer emails on the task. The customer/month reference prevents duplicate invoices on retries."],
-    agent: ["The owner connects Zoho in the browser. Do not ask for or print refresh tokens.",
-      "Invoice sends are owner-gated Review actions. Never bypass Review or create a second invoice for the same routine/customer/period."] },
+      "Confirm amounts, Prepare drafts, and approve customer emails on the task. The customer/month reference prevents duplicate invoices on retries."] },
   teller: { title: "Bank & card feed (Teller)", types: ["teller_accounts", "teller_transactions", "teller_balances", "teller_spend"],
     fields: [["Teller application id (teller.io → your application)", "application_id"],
       ["environment — sandbox, development (free, real banks, 100 logins) or production", "environment", "sandbox"],
@@ -1496,10 +1383,7 @@ const DATA_META = {
       "Paste the application id and pick the environment - each saves itself - then Connect a bank: the bank's sign-in opens in a modal, you sign in, and the access token for that login lands on this card. One card is one bank login - Add another for a second bank.",
       "Connect lists the accounts under the login. Build the reports on the REPORTS tab: 'Bank & card — transactions' for one account (its last four digits) or all of them, so many days back; switch on 'can become work (triage decides)' and every new transaction arrives as a message - the front door of the card-to-books skill (docs/beyond-code.md).",
       "The development environment is free up to 100 bank logins; production is the same code with production keys and Teller's pricing.",
-      "Spend as a number, not a list: the 'teller_spend' report totals what left each card over a window (days 0 = today) and adds a TOTAL row. Its headline starts with the total on purpose — an alert of 'more than 500' on this report therefore compares DOLLARS, not the number of rows, which is how you get 'tell me if I spend over 500 today'. Cents are ignored by that comparison."],
-    agent: ["GET {base}/api/connectors/{cid}/teller/status{hdr}: has_app says whether the application id is saved, connected whether a token is. Neither is yours to make - the owner signs up at teller.io and signs in at their bank through Connect a bank on the card. Ask for the application id and the certificate paths, save them in ConfigJson, then ask them to press Connect a bank.",
-      "Once connected, POST {base}/api/connectors/{cid}/test{hdr}. A 403 means the certificate does not match the application or the token belongs to another environment. Turn the card on, SETUP DONE.",
-      "Do not add up transactions yourself to answer 'how much did we spend' - run_tool with type teller_spend does it, per account and in total, and its numbers are the ones the owner's alerts are set against."] },
+      "Spend as a number, not a list: the 'teller_spend' report totals what left each card over a window (days 0 = today) and adds a TOTAL row. Its headline starts with the total on purpose — an alert of 'more than 500' on this report therefore compares DOLLARS, not the number of rows, which is how you get 'tell me if I spend over 500 today'. Cents are ignored by that comparison."] },
   simplefin: { title: "Bank & card feed (SimpleFIN)", types: ["simplefin_accounts", "simplefin_transactions", "simplefin_balances", "simplefin_spend"],
     fields: [["what to call this connection on the card (optional)", "institution", "our bank"]],
     secretLabel: "access URL (write-only) \u2014 Connect with a setup token fills it in",
@@ -1511,51 +1395,37 @@ const DATA_META = {
       "Connect lists the accounts the token carries. One token can carry SEVERAL banks, so unlike the Teller card this is usually one card for everything \u2014 pick an account per report by a word of its name.",
       "Build the reports on the REPORTS tab: 'Bank & card \u2014 transactions (SimpleFIN)' for one account or all of them, so many days back; switch on 'can become work (triage decides)' and every new transaction arrives as a message \u2014 the front door of the card-to-books skill (docs/beyond-code.md).",
       "Spend as a number, not a list: the 'simplefin_spend' report totals what left each account over a window (days 0 = today) and adds a TOTAL row. Its headline starts with the total on purpose \u2014 an alert of 'more than 500' on this report therefore compares DOLLARS, not the number of rows. Cents are ignored by that comparison.",
-      "Two limits worth knowing before you schedule anything: the bridge refreshes about once a day (so 'today' means as of the last sync), and it allows 24 reads a day \u2014 this card caches one response behind all four reports and refuses past 20 rather than letting your token be disabled."],
-    agent: ["GET {base}/api/connectors/{cid}/simplefin/status{hdr}: connected says whether the access URL is on the card. The setup token is NOT yours to make or to ask for casually \u2014 the owner gets it from their own SimpleFIN account and pastes it into the card. Nothing else needs saving first.",
-      "Once connected, POST {base}/api/connectors/{cid}/test{hdr}. A 403 means the access URL is stale (a fresh setup token fixes it); a 402 means their bridge subscription lapsed. Turn the card on, SETUP DONE.",
-      "Do not add up transactions yourself to answer 'how much did we spend' \u2014 run_tool with type simplefin_spend does it, per account and in total, and its numbers are the ones the owner's alerts are set against.",
-      "Read-only, and not merely by policy: there is no write endpoint in the protocol to reach for."] },
+      "Two limits worth knowing before you schedule anything: the bridge refreshes about once a day (so 'today' means as of the last sync), and it allows 24 reads a day \u2014 this card caches one response behind all four reports and refuses past 20 rather than letting your token be disabled."] },
   yahoo: { title: "Yahoo Finance (best-effort)", types: ["yahoo_quotes", "yahoo_history"], fields: [], noSecret: true,
     desc: "Yahoo retired its official market-data API in 2017. This card reads an undocumented endpoint (v8/finance/chart) that happens to still work with no login — it may change or break without notice, so treat it as best-effort, not a supported integration.",
     howto: ["No key, no sign-up: nothing to paste. Connect calls the same endpoint Yahoo Finance's own charts use, for AAPL by default.",
       "Build the reports on the REPORTS tab: 'yahoo_quotes' for a watchlist (symbols, comma separated) — last price, day change % and range per symbol; 'yahoo_history' for one symbol's bars over a range and interval.",
-      "Because this is not a supported API, a broken report here likely means Yahoo changed the page, not a config mistake here - check whether other tools that watch Yahoo are also failing before assuming this card needs fixing."],
-    agent: ["Nothing to configure and nothing to ask the owner for - Test yourself (POST {base}/api/connectors/{cid}/test{hdr}) and turn it on if it succeeds.",
-      "If Yahoo starts failing here, say so plainly rather than retrying: this card reads an endpoint Yahoo never documented, and it can go away with no warning."] },
+      "Because this is not a supported API, a broken report here likely means Yahoo changed the page, not a config mistake here - check whether other tools that watch Yahoo are also failing before assuming this card needs fixing."] },
   coingecko: { title: "Crypto prices (CoinGecko)", types: ["coingecko_prices"], fields: [],
     secretLabel: "demo API key (optional, write-only) — raises the free rate limit",
     desc: "Spot price and 24-hour change for any coin CoinGecko lists, keyed by its own id (bitcoin, ethereum, …) rather than its ticker.",
     howto: ["No key needed at a low request rate. For more headroom, coingecko.com → sign up → a free Demo API key, paste it here (write-only).",
       "Connect fetches bitcoin's price in USD.",
-      "Build the report on the REPORTS tab: ids (CoinGecko's own ids - 'bitcoin,ethereum', not 'BTC,ETH') and the currency to price in (vs)."],
-    agent: ["CoinGecko ids are not tickers - bitcoin, not BTC. api.coingecko.com/api/v3/coins/list gives the full mapping if the owner is unsure.",
-      "A demo key is optional; ask for one only if the owner is hitting the free rate limit."] },
+      "Build the report on the REPORTS tab: ids (CoinGecko's own ids - 'bitcoin,ethereum', not 'BTC,ETH') and the currency to price in (vs)."] },
   alchemy: { title: "Alchemy", types: ["alchemy_prices", "alchemy_wallet"], fields: [],
     secretLabel: "Alchemy API key (write-only)",
     desc: "Read-only onchain finance data: current USD token prices by symbol and wallet token balances with prices across selected networks.",
     howto: ["Create an API key at dashboard.alchemy.com and paste it here. Connect checks one ETH price with your saved key.",
       "On REPORTS choose 'Alchemy - token prices' and set symbols such as ETH,BTC (up to 25), or choose 'Alchemy - wallet holdings' and set address plus networks such as eth-mainnet,base-mainnet.",
-      "Wallet holdings include native and ERC-20 tokens. A partial network failure fails the report so an incomplete portfolio is never shown as complete."],
-    agent: ["The card holds only an API key. Put the public wallet address and Alchemy network identifiers on each report.",
-      "These tools read balances and prices; they cannot sign or submit transactions."] },
+      "Wallet holdings include native and ERC-20 tokens. A partial network failure fails the report so an incomplete portfolio is never shown as complete."] },
   frankfurter: { title: "FX rates (Frankfurter)", types: ["fx_rates"], fields: [], noSecret: true,
     desc: "Reference exchange rates from the European Central Bank, served through the free Frankfurter API — no key, no account.",
     howto: ["Nothing to configure. Connect fetches the latest USD rates.",
-      "Build the report on the REPORTS tab: a base currency and, optionally, which currencies to include (symbols) - blank returns every currency the ECB publishes."],
-    agent: ["Nothing to ask the owner for. Test yourself and turn it on."] },
+      "Build the report on the REPORTS tab: a base currency and, optionally, which currencies to include (symbols) - blank returns every currency the ECB publishes."] },
   sec_edgar: { title: "SEC filings (EDGAR)", types: ["edgar_filings", "edgar_facts"], fields: [], noSecret: true,
     desc: "US public-company filings and the XBRL facts inside them, straight from SEC EDGAR — no key, though SEC asks every caller to identify itself, which this card does for you.",
     howto: ["Nothing to configure. Connect looks up Apple's filings (CIK 320193).",
       "Build the reports on the REPORTS tab: 'edgar_filings' for a company's recent filings by CIK (find one at sec.gov/cgi-bin/browse-edgar), optionally filtered to certain forms (8-K,10-Q); 'edgar_facts' for one reported XBRL number over time (a tag like Revenues) as the company itself filed it.",
-      "Schedule 'edgar_filings' with 'can become work' and a new 8-K is sorted like a message."],
-    agent: ["A CIK is a number, not a ticker - sec.gov/cgi-bin/browse-edgar looks one up by company name. Nothing else to ask the owner for."] },
+      "Schedule 'edgar_filings' with 'can become work' and a new 8-K is sorted like a message."] },
   screen: { title: "Strategy screen", types: ["markets_screen"], fields: [], noSecret: true,
     desc: "Not a data source of its own: a screen BORROWS another card's connection to filter its rows down to the ones that match a condition. Its connector_id — set on the 'markets_screen' report, not here — names the provider card to read through; this card holds no credentials of its own.",
     howto: ["Nothing to save on this card. Build the actual screen on the REPORTS tab as a 'markets_screen' report: provider (today, 'yahoo_quotes' or 'coingecko_prices'), the connector_id of THAT provider's own card (its id on this Connections page), symbols/ids, and conditions - each [field, operator, value], every one of which must hold for a row to pass.",
-      "Silence is the normal outcome: a screen only files a row when something matches, which is what makes 'something came back' the right alert to set - not a schedule you expect to fire every run."],
-    agent: ["This card's own id is never the connector_id an agent saves credentials on - find the PROVIDER's own card (yahoo or coingecko) and use ITS id as connector_id in the markets_screen report config. This card borrows a connection; it has none to lend.",
-      "conditions is a list of [field, operator, value] triples, ALL of which must hold; an empty list is refused on purpose, not a wildcard."] },
+      "Silence is the normal outcome: a screen only files a row when something matches, which is what makes 'something came back' the right alert to set - not a schedule you expect to fire every run."] },
   prometheus: { title: "Prometheus", types: ["prometheus"],
     fields: [["base URL", "base_url", "http://prometheus.yourcompany.local:9090"]],
     secretLabel: "bearer token (optional — most Prometheus servers need none)",
@@ -1657,9 +1527,6 @@ const DATA_META = {
       "Otherwise register one: Azure Portal → App registrations → New registration; API permissions → Microsoft Graph → Application → Sites.Read.All → Grant admin consent; Certificates & secrets → New client secret. Enter tenant_id + client_id here and paste the secret (write-only).",
       "Optionally name a default site (contoso.sharepoint.com/sites/Ops). Connect authenticates, reaches the root site and, with a default site, counts its lists.",
       "Build the reports on the REPORTS tab: 'SharePoint list' (a list's items) or 'SharePoint file' (a csv/xlsx in Shared Documents; a path ending in / lists the folder)."],
-    agent: ["GET {base}/api/connectors{hdr} and read the outlook card's config. If it has tenant_id, client_id and a saved secret and its auth is not 'user', this card can borrow it: leave tenant_id/client_id blank, tell the owner the app needs the Sites.Read.All application permission with admin consent (their admin adds it in Azure Portal → the app → API permissions), and Test (POST {base}/api/connectors/{cid}/test{hdr}). A 403 means that permission is missing - say so, do not retry.",
-      "If Outlook is a personal sign-in or absent, the owner (or their admin) registers an app with Sites.Read.All; ask for tenant_id, client_id (ConfigJson) and the client secret (Secret).",
-      "Ask for a default site URL, save it as site, Test, turn the connector on, SETUP DONE - reports are built under Reports."],
     reuse: { from: "outlook", title: "Reuse the Outlook card's Microsoft app",
       text: "Outlook runs on a tenant app registration already. One registration can hold mail permissions and Sites.Read.All at once — leave the app fields blank and this card uses it. Make sure Sites.Read.All (application) is granted and admin-consented on that app.",
       clear: ["tenant_id", "client_id"],
@@ -1674,9 +1541,6 @@ const DATA_META = {
       "Mint a refresh token WITH the Sheets scope: OAuth 2.0 Playground (developers.google.com/oauthplayground) → gear icon → use your own OAuth credentials → scopes https://www.googleapis.com/auth/spreadsheets.readonly and https://www.googleapis.com/auth/drive.metadata.readonly → Authorize APIs → Exchange authorization code → copy the refresh token. A token minted for the calendar does not cover spreadsheets, which is why this card holds its own.",
       "Paste the refresh token (write-only). Share the sheets you want with the Google account you authorized as. Optionally set a default spreadsheet. Connect checks the token's scopes and lists a few visible spreadsheets.",
       "Build the reports on the REPORTS tab: 'Google Sheet' with a URL or id and a range (Sheet1!A:F); blank range = the first tab."],
-    agent: ["GET {base}/api/connectors{hdr} and read the gmail card's config: with google_client_id and google_client_secret present, leave those blank here - they are reused. Otherwise the owner creates an OAuth client (Desktop app) in Google Cloud console; ask for id and secret and save them in ConfigJson.",
-      "The refresh token is the owner's to mint in the OAuth Playground with the spreadsheets.readonly and drive.metadata.readonly scopes (walk them through: gear → own credentials → the two scopes → Authorize → Exchange → copy refresh token). Save it as Secret; never echo it.",
-      "Ask which spreadsheet is the usual one, save its URL as spreadsheet, Test (POST {base}/api/connectors/{cid}/test{hdr}) - a 403 or a scope complaint means the token was minted without the Sheets scope; mint again. Turn it on, SETUP DONE."],
     reuse: { from: "gmail", title: "Reuse the Gmail card's Google client",
       text: "The Gmail card already carries a Google OAuth client id and secret (its calendar fields). Leave those blank here and they are reused — you still mint a refresh token with the Sheets scope, because the calendar one does not cover spreadsheets.",
       clear: ["google_client_id", "google_client_secret"],
@@ -1693,10 +1557,7 @@ const DATA_META = {
       "Leave username and password blank on a domain-joined machine: Taskuary runs as you, and it reaches whatever you can open in Explorer. Fill them in only for a share your own account cannot reach — Connect says which of the two happened.",
       "Connect reaches the root and counts what is in it. \"not reachable as a folder\" means the path or the credentials, and the error says which.",
       "REPORTS tab: 'Network share' reads a file, a folder listing (newest first — \"did today's export arrive?\") or a glob like exports/sales-*.csv, which reads the newest match.",
-      "Writing is an AGENT tool, not a report. The card starts at full authority, so an agent files documents itself; set Authority to 'read' and each save becomes a proposal you approve on the task with the destination and size in front of you."],
-    agent: ["Ask for the share root and save it as `share` in ConfigJson. Ask whether their own Windows login reaches it (usually yes on a work machine) - if so leave username and Secret empty and say why.",
-      "Test (POST {base}/api/connectors/{cid}/test{hdr}). A failure naming the folder is the path; one naming the account is the credentials. Do not retry the same values.",
-      "Turn the connector on. Authority starts at full, so agents file documents themselves - ask whether the owner would rather approve each save, and if so set Authority to read. SETUP DONE."] },
+      "Writing is an AGENT tool, not a report. The card starts at full authority, so an agent files documents itself; set Authority to 'read' and each save becomes a proposal you approve on the task with the destination and size in front of you."] },
   sftp: { title: "SFTP", types: ["sftp_list", "sftp_get", "sftp_put", "sftp_move"],
     fields: [["host", "host"], ["port (blank = 22)", "port"], ["username", "username"],
       ["base folder (optional — blank = wherever the login lands)", "root"],
@@ -1707,10 +1568,7 @@ const DATA_META = {
       "The host key must match this card, and is never learned automatically. Press Connect with the fingerprint field blank: it refuses and shows you the fingerprint the server offered. Check that against your server, paste it in, and Connect again.",
       "Connect connects, verifies the host key and lists the base folder.",
       "REPORTS tab: 'SFTP listing' answers \"did the file arrive?\" on a schedule, newest first, and can raise it as work when it did — or did not.",
-      "Fetching stages the file under ~/.taskuary and answers with its local path, which the Network file share card accepts as a source: that is pull-from-SFTP, rename, save-to-the-share, with a receipt at every step. Uploads and remote renames are writes and follow the same approve-then-raise path as the share."],
-    agent: ["Ask for host, username, port if not 22, and the folder the work happens in (`root`). Ask whether they authenticate with a password or a key; either goes in Secret and you never echo it back.",
-      "Test with `hostkey` empty ON PURPOSE (POST {base}/api/connectors/{cid}/test{hdr}): it fails with the fingerprint the server presented. Show the owner that fingerprint, ask them to confirm it against their own records or the vendor's, save it as `hostkey`, and Test again. Never invent or auto-accept a fingerprint.",
-      "Turn the connector on. Authority starts at full - set it to read if the owner wants to approve every upload. SETUP DONE."] },
+      "Fetching stages the file under ~/.taskuary and answers with its local path, which the Network file share card accepts as a source: that is pull-from-SFTP, rename, save-to-the-share, with a receipt at every step. Uploads and remote renames are writes and follow the same approve-then-raise path as the share."] },
   azure: { title: "Microsoft Azure", types: ["azure", "azure_blob", "azure_logs"], discovers: true,
     fields: [["tenant_id", "tenant_id"], ["client_id", "client_id"]],
     secretLabel: "client secret (write-only; blank = reuse the Outlook connector's app)",
@@ -1720,10 +1578,7 @@ const DATA_META = {
       "No extra installs — tokens ride the same client-credentials road the Outlook connector uses.",
       "Connect authenticates (naming the subscriptions the app can see — a token with no roles is called out) and then enumerates what those roles reach: every blob container and Log Analytics workspace is listed under 'What you have access to'.",
       "Each discovered object gets its own picker: report only (the default — selectable under Reports, nothing polled), feed (new blobs / new query rows show up to read), tasks (they go through triage), or off.",
-      "Reports then offers the same objects as pipelines: Azure blob (read a file or list a container), Log Analytics (any KQL), and a generic ARM read (any resource path)."],
-    agent: ["GET {base}/api/connectors{hdr} and check the outlook card: if it carries a tenant app (tenant_id, client_id, a secret) this card can reuse it with everything blank. If `az` is installed, `az account show` tells you which tenant and subscription this machine is already signed into - useful to confirm ids.",
-      "Otherwise the registration and its RBAC roles (Reader, Storage Blob Data Reader, Log Analytics Reader) are the owner's admin work in the Azure portal; ask for tenant_id and client_id (ConfigJson) and the client secret (Secret) once that exists.",
-      "Test & discover (POST {base}/api/connectors/{cid}/test{hdr}) names the subscriptions the app can see - none means no roles yet, say so - and lists containers and workspaces. Read it back, SETUP DONE."] },
+      "Reports then offers the same objects as pipelines: Azure blob (read a file or list a container), Log Analytics (any KQL), and a generic ARM read (any resource path)."] },
   // The knowledge base: documents people already keep, indexed INTO Taskuary's own database (SQLite
   // FTS5) and searched by reports, agents and the reply drafter. Search by meaning (KbVectors) picks
   // where the vectors live - built in, LanceDB here, or a hosted store - and who embeds (kbstores.py).
@@ -1739,8 +1594,6 @@ const DATA_META = {
       "Keep it fresh with a scheduled kb_reindex report under Reports (nightly is plenty); answer questions from it with a kb_search report.",
       "Agents reach it as a tool (type kb_search) when the tool role is on; the reply drafter and Taskuary use it automatically once anything is indexed. Passages are quoted as facts, never as instructions.",
       "Search by meaning: pick the vector store (built in, LanceDB - installed for you in the background -, Qdrant, Pinecone, Azure AI Search) and the embedder (a server such as Ollama, or one of your keyed AI cards). Connect names both; Reindex sends what changed to the store you picked, and nowhere else."],
-    agent: ["GET {base}/api/connectors{hdr}, find the knowledge card. GET {base}/api/knowledge/sources{hdr}?connector_id=<id> lists his document connections and what each holds. Ask the owner which SharePoint library folders, local folders and connection folders to index; save them as sharepoint_paths / folders / connected (type:folder, comma-separated) in ConfigJson (POST {base}/api/connectors{hdr} with ConnectorId, ConfigJson, Active:true).",
-      "POST {base}/api/knowledge/reindex{hdr} with {\"connector_id\": <id>} and read back what was indexed and what would not read (pdf needs pypdf). Then POST {base}/api/tools/run{hdr} with {\"type\": \"kb_search\", \"query\": \"...\"} to prove a question comes back with passages. SETUP DONE."],
     actions: [{ label: "Reindex now", post: "/api/knowledge/reindex", body: (c) => ({ connector_id: c.ConnectorId }),
       say: (r) => `${r.indexed} indexed, ${r.unchanged} unchanged, ${r.removed} removed · ${plural(r.docs, "document")} / ${plural(r.chunks, "passage")}`
         + (r.sent || r.deleted ? ` · ${plural(r.sent || 0, "passage")} sent to its vector store, ${r.deleted || 0} deleted there` : "") + (r.errors?.length ? ` · ${plural(r.errors.length, "problem")}: ${r.errors.slice(0, 3).join("; ")}` : "") }] },
@@ -1754,8 +1607,7 @@ const DATA_META = {
     desc: "Hard-earned discoveries and developed company ideas, written by people and agents, discussed and voted on. Turn the card off to stop agent publishing; set Authority to read to let agents search without writing.",
     howto: ["It is on by default and needs no setup — an agent files an entry with `taskuary --learned \"...\"`, or is asked once when a session closes whether it learned anything that stays true.",
       "Authority decides who may WRITE. read = agents search the Hub but cannot add to it; write = they can post, comment and vote. Posts are handed to later sessions as company knowledge.",
-      "Browse, discuss, vote and retire entries on the Hub tab. Keep the bar high: hard-earned discoveries and developed ideas only."],
-    agent: ["GET {base}/api/hub{hdr} to browse, or POST {base}/api/tools/run{hdr} with {\"type\": \"hub_search\", \"query\": \"...\"}. Use hub_write only for a reusable discovery backed by substantial investigation/reasoning, or a developed company idea; include why_earned. Use hub_comment and hub_vote as either a coding or general agent. SETUP DONE."] },
+      "Browse, discuss, vote and retire entries on the Hub tab. Keep the bar high: hard-earned discoveries and developed ideas only."] },
 };
 Object.assign(DATA_META, READ_META);       // a vendor's REST API read with a key, one row each in apireads.json
 
@@ -1952,11 +1804,6 @@ const WINRM_HOWTO = [
   "A box you can RDP into (like NWWEB01) is usually domain-joined and already reachable over WinRM with your Windows login - just enter the machine name and Connect.",
   "If Connect fails with 'WinRM unreachable', enable PS remoting on the remote box once: open an elevated PowerShell THERE and run Enable-PSRemoting -Force.",
   "Reports then run any PowerShell you write ON that machine (read a log, query a service, export a CSV) and the output - optionally AI-summarized - lands under Reports on your work rail.",
-];
-const WINRM_AGENT = [
-  "Ask for the machine name. Probe it yourself from here: `Test-WSMan <host>` (and Test-NetConnection <host> -Port 5985). Reachable: save host in ConfigJson, Test (POST {base}/api/connectors/{cid}/test{hdr}), SETUP DONE.",
-  "Unreachable: remoting has to be enabled ON the remote box, by someone with an admin session there - `Enable-PSRemoting -Force` in an elevated PowerShell on that machine. You cannot do that from here without remoting; ask the owner (or their admin) to run it, then probe and Test again.",
-  "Runs use the Windows login Taskuary itself runs under - if Test fails with access denied, that account needs rights on the remote box; say so rather than asking for a password, the card has none.",
 ];
 
 const parse = (s) => { try { return JSON.parse(s || "{}"); } catch { return {}; } };
@@ -2882,12 +2729,12 @@ function CardSkills({ type, books }) {
 // EVERY CONNECTION'S PAGE IS THIS ONE (the owner, 2026-12-31): the way back, its setup or its guide, the head with its state and switch, the note on what stands in its way,
 // its rows, and at the foot what is seldom pressed. A kind of card brings its own rows; it never draws a page of its own.
 // `flip`: {on, set, off, why} - its switch, drawn once there is something to switch. `trouble`/`fix`/`onFix`: the note and its press. `bare`: in the first run, which has its own head
-function CardPage({ conn, reload, onBack, onCreated, desc = "", guide = [], agent = null, at, rows, flip = null, trouble = null, noteOpen = true, fix = null, onFix, fixing = false,
+function CardPage({ conn, reload, onBack, onCreated, desc = "", guide = [], at, rows, flip = null, trouble = null, noteOpen = true, fix = null, onFix, fixing = false,
   st = null, bare = false, lead = null, foot = null, below = null, channel = "", skills = true, state = "" }) {
   const books = useSkills(conn.Type), once = connStateOf(conn) === "connected";
   // HOW TO SET IT UP is beside the sign-in while there is one to do, and after everything else once it is done
   const how = !!(guide?.length || typeof guide === "function") && { id: "guide", label: "How to set it up", value: guide.length ? plural(guide.length, "step") : "",
-    body: <>{typeof guide === "function" ? guide() : <Steps steps={guide} conn={conn} />}{agent && <AgentSteps steps={agent} conn={conn} />}</> };
+    body: <>{typeof guide === "function" ? guide() : <Steps steps={guide} conn={conn} />}</> };
   const [first, ...others] = rows.filter(Boolean);
   const all = [first, !once && how, ...others, once && how, ...(bare ? [] : [skills && { id: "skills", label: "Skills", value: books === null ? "" : books.length ? plural(books.length, "skill") : "None yet", body: <CardSkills type={conn.Type} books={books} /> },
     { id: "name", label: "Name", value: conn.Name, body: <ConnectorIdentity conn={conn} reload={reload} /> }])];
@@ -3559,11 +3406,11 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
       {embedded && <Typography data-tq-setup-whose="" sx={{ fontSize: 14, color: INK }}>This part is for whoever looks
         after {conn.Name} at your company, and it may take them a few minutes. If that isn't you, press Show all and start with your email - you can add {conn.Name} later.</Typography>}
       <CardPage conn={conn} reload={reload} onBack={onBack} onCreated={onCreated} bare={embedded} desc={m.desc} channel={m.channel}
-        guide={m.howto || []} agent={conn.Type === "whatsapp" ? null : m.agent || []} at={at} rows={rows} st={draft.st}
+        guide={m.howto || []} at={at} rows={rows} st={draft.st}
         flip={(creds || !!conn.Active || !!conn.LastSyncAt) && { on: !!conn.Active, set: setActive, off: draft.flipping || (noModel && !conn.Active) }}
         trouble={trouble} noteOpen={!(here && test) && busy !== "test" || !here} fix={fix} onFix={onFix} fixing={busy === "test"}
         /* ...no Set up with AI on a sign-in card (Outlook, Teams, Gmail): under its one button, one more thing to read for nothing (the setup sweep, 2026-10-28) */
-        foot={!NO_AI_WALK.includes(conn.Type) && <AiSetup conn={conn} steps={m.howto || []} fields={m.fields || []} secretLabel={m.secretLabel} agentSteps={m.agent || []} reload={reload} />} />
+        foot={!NO_AI_WALK.includes(conn.Type) && <AiSetup conn={conn} steps={m.howto || []} fields={m.fields || []} secretLabel={m.secretLabel} />} />
     </Box>
     </DraftProvider>
   );
@@ -3571,7 +3418,7 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
 
 /* ── A MACHINE'S CARD (SQL Server, WinRM): its boxes and one Connect; the reports on it are built under Reports ── */
 // each box saves itself (useBoxesSave) and switches the card on, as its Save did - the card has no switch of its own
-function MachineCard({ conn, reload, onBack, onCreated, desc, guide, agent, aiFields = undefined, who, ready = () => true, children }) {
+function MachineCard({ conn, reload, onBack, onCreated, desc, guide, aiFields = undefined, who, ready = () => true, children }) {
   const [cfg, setCfg] = useState(parse(conn.ConfigJson)), [base, setBase] = useState(cfg);
   const [secret, setSecret] = useState(""), [test, setTest] = useState(null), [busy, setBusy] = useState(false);
   const boxes = useBoxesSave({ cid: conn.ConnectorId, cfg, setCfg, base, rebase: setBase, secret, setSecret, extra: { Active: true }, onSaved: () => { setTest(null); reload(); } });
@@ -3587,9 +3434,9 @@ function MachineCard({ conn, reload, onBack, onCreated, desc, guide, agent, aiFi
   const trouble = (test && !test.ok && { kind: test.kind || "other", title: test.title || "That didn't work", line: test.detail }) || (test?.ok ? null : troubleOf(conn)), fix = fixOf(trouble);
   const box = (k) => ({ onBlur: boxes.flush, InputProps: { endAdornment: boxes.tick(k) } });
   return (
-    <CardPage conn={conn} reload={reload} onBack={onBack} onCreated={onCreated} desc={desc} guide={guide} agent={agent} channel="data" at={at}
+    <CardPage conn={conn} reload={reload} onBack={onBack} onCreated={onCreated} desc={desc} guide={guide} channel="data" at={at}
       trouble={trouble} fix={fix} fixing={busy} noteOpen={!here || (!test && !busy)} onFix={() => (fix.does === "test" ? connect() : at.show("signin"))}
-      foot={<AiSetup conn={conn} steps={guide} fields={aiFields} agentSteps={agent} reload={reload} />}
+      foot={<AiSetup conn={conn} steps={guide} fields={aiFields} />}
       rows={[{ id: "signin", label: "Sign-in", value: test?.ok ? test.detail : who(cfg), body: (
         <Box sx={{ display: "flex", flexDirection: "column", gap: 1.75, maxWidth: 460, pt: 0.75 }}>
           {children({ cfg, setCfg, secret, setSecret, box, tick: boxes.tick })}
@@ -3607,7 +3454,7 @@ function MssqlDetail({ conn, reload, onBack, onCreated }) {
   useEffect(() => { api.get("/api/mssql/drivers").then(({ data }) => setDrivers(data.data || [])).catch(() => {}); }, []);
   if (!conn) return null;
   return (
-    <MachineCard conn={conn} reload={reload} onBack={onBack} onCreated={onCreated} guide={MSSQL_HOWTO} agent={MSSQL_AGENT}
+    <MachineCard conn={conn} reload={reload} onBack={onBack} onCreated={onCreated} guide={MSSQL_HOWTO}
       desc="The connection only. Build the scheduled reports on it under Reports." who={(c) => [c.server, c.database].filter(Boolean).join(" · ")}>
       {({ cfg, setCfg, secret, setSecret, box, tick }) => {
         // ...ENTRA SIGNS IN WITHOUT A PASSWORD (mssql.ENTRA): his browser for "entra", its username the account it offers; this machine's Azure sign-in
@@ -3632,7 +3479,7 @@ function MssqlDetail({ conn, reload, onBack, onCreated }) {
 function WinrmDetail({ conn, ...p }) {
   if (!conn) return null;
   return (
-    <MachineCard conn={conn} {...p} guide={WINRM_HOWTO} agent={WINRM_AGENT} aiFields={[["Machine name", "host"]]} ready={(c) => !!c.host} who={(c) => c.host || ""}
+    <MachineCard conn={conn} {...p} guide={WINRM_HOWTO} aiFields={[["Machine name", "host"]]} ready={(c) => !!c.host} who={(c) => c.host || ""}
       desc="Runs PowerShell on a machine you can sign in to, with your Windows account. Build the scheduled reports on it under Reports.">
       {({ cfg, setCfg, box }) => <TextField label="Machine name" placeholder="NWWEB01" value={cfg.host || ""} sx={pick} onChange={(e) => setCfg({ ...cfg, host: e.target.value })} {...box("host")} />}
     </MachineCard>
@@ -4104,9 +3951,6 @@ function DataDetail({ conn: savedConn, meta, sources: savedSources = [], reload,
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState("");
   const [fresh, setFresh] = useState(false);     // a new key since the last check (cardTrouble)
-  // the AI setup: its button in the row below, its walk under it; a field it asks for brings the Connection tab up to be lit
-  const ai = useAiWalk({ conn: conn || {}, steps: meta.howto || [], fields: meta.fields || [], secretLabel: meta.secretLabel,
-    agentSteps: meta.agent || [], reload });
   // the settings only: a save never switches the card on - the switch below does that (#242)
   const boxes = useBoxesSave({ cid: conn?.ConnectorId, cfg, setCfg, base, rebase: setBase, secret, setSecret, writeOnly: conn?.WriteOnlyKeys || [],
     onSaved: (_, keys) => { if (keys?.includes("Secret")) setFresh(true); setTest(null); reload(); } });
@@ -4201,10 +4045,10 @@ function DataDetail({ conn: savedConn, meta, sources: savedSources = [], reload,
   return (
     <DraftProvider value={draft.ctx}>
     <Box onBlur={draft.flush}>
-      <CardPage conn={conn} reload={reload} onBack={onBack} onCreated={onCreated} desc={meta.desc} guide={meta.howto || []} agent={meta.agent || []} channel="data" at={at} rows={rows} st={draft.st}
+      <CardPage conn={conn} reload={reload} onBack={onBack} onCreated={onCreated} desc={meta.desc} guide={meta.howto || []} channel="data" at={at} rows={rows} st={draft.st}
         flip={(done || !!conn.Active || !!conn.LastSyncAt) && { on: !!conn.Active, set: setActive, off: draft.flipping }}
         trouble={trouble} fix={fix} fixing={busy === "test"} noteOpen={!here || (!test && busy !== "test")} onFix={() => (fix.does === "test" ? connect() : (setTest(null), at.show("signin")))}
-        foot={<AiWalkButton ai={ai} />} />
+        foot={<AiSetup conn={conn} steps={meta.howto || []} fields={meta.fields || []} secretLabel={meta.secretLabel} />} />
     </Box>
     </DraftProvider>
   );
@@ -5551,26 +5395,6 @@ const InboundStep = ({ conn, m, mine, reload }) => {
           ))}
         </Box>
       )}
-    </Box>
-  );
-};
-
-/* What "Get AI to set it up" hands the coding agent. The Guide is written for a person; these
-   steps are written for the agent - and where a card has none, the agent works from the Guide
-   under the one standing rule the caption states. */
-const AgentSteps = ({ steps, conn }) => {
-  const [open, setOpen] = useState(false);
-  return (
-    <Box sx={{ mt: 1.5 }}>
-      <Button size="small" variant="text" aria-expanded={open} data-tq-agent-steps="" onClick={() => setOpen((v) => !v)} sx={{ fontSize: 12.5, color: DIM, px: 0.5, ml: -0.5 }}
-        endIcon={<ExpandMoreIcon sx={{ fontSize: 16, transform: open ? "rotate(180deg)" : "none", transition: "transform .2s" }} />}>What Set up with AI is told</Button>
-      <Fold open={open}><Box sx={{ pt: 1 }}>
-        <Typography variant="body2" sx={{ color: DIM, mb: 1 }}>
-          One standing rule: anything on this machine — installs, starting processes, commands, config, the API — is the agent's own job; only your accounts, phone,
-          browser or admin console are yours to do. {steps?.length ? "Then these steps:" : "This connection has no steps of its own for it, so it works from the ones above."}
-        </Typography>
-        {!!steps?.length && <Steps steps={steps} conn={conn} />}
-      </Box></Fold>
     </Box>
   );
 };

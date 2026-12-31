@@ -134,8 +134,11 @@ Later and Tomorrow are gone: **Next** is the "not now", and **Remind me** puts a
 
 ## Set up with AI
 
-**Set up with AI** - on a report, dashboard, routine or skill, and on a connection's card - is the Assistant
+**Set up with AI** on a report, dashboard, routine or skill is the Assistant
 building it right there on that page, with no task: it drafts it, checks it (a report's
-preview, a connection's **Test**), fixes what failed and tries again, and saves it. Its steps show on the page,
-and so does the one question only you can answer, with a box to answer it. It never types a secret - you paste
-it into its own box - and anything that sends something out still waits for your press.
+preview), fixes what failed and tries again, and saves it. Its steps show on the page,
+and so does the one question only you can answer, with a box to answer it. Anything that
+sends something out still waits for your press.
+
+On a connection's card it starts an ordinary task. Its agent follows the card's steps, in its browser where they
+are on a website, and stops where it needs you: a sign-in, an approval, or a secret, which you type on the card.

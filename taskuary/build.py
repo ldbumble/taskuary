@@ -1,6 +1,7 @@
 """THE ASSISTANT BUILDS IT, ON ITS OWN PAGE (the owner, 2026-11-13: "the agents are in tasks but assistant is ai about taskuary itself";
 "make the code centralized and straightforward ... no memory, just full knowledge of how to access the entire app ... it should be able
-to build things"). One road for every Set up with AI - a report, a dashboard, a routine, a skill, a connection:
+to build things"). One road for every Set up with AI - a report, a dashboard, a routine, a skill (a
+connection is an ordinary task: suggest.facts):
 
     draft (the kind's own composer, the knowledge of what it can be made of) -> check it in plain code (validate, and a preview where a
     preview only reads) -> SAVE it -> done; a check that fails goes back to the model as the problem with its last draft, TRIES times;
@@ -15,10 +16,9 @@ from loguru import logger
 from . import shipped
 
 TRIES = 3                        # drafts after a failed check before it says it is stuck
-TURNS = 8                        # a connection's turns in one go (each Test is one)
 KEEP = 3600                      # a finished build is forgotten an hour later
 BUILDS, _LOCK = {}, threading.Lock()
-NOUN = {'report': 'report', 'dashboard': 'dashboard', 'workflow': 'routine', 'skill': 'skill', 'connection': 'connection'}
+NOUN = {'report': 'report', 'dashboard': 'dashboard', 'workflow': 'routine', 'skill': 'skill'}
 
 
 def _step(b, text, kind='done'): b['steps'].append({'kind': kind, 'text': str(text)[:500]})
@@ -114,17 +114,6 @@ def _json_part(s: str) -> str:
     return s[i:j + 1]
 
 
-# A CONNECTION: the card's own guide and fields (the page sends them - they live with the card's form), the card's tools as lines
-CARD_TOOLS = (
-    "THE CARD'S TOOLS - each a line of its own at the end of your reply.\n"
-    "[[CARD-SAVE: <field key> = <value>]] puts a value onto the card. Keys, tokens and passwords are not saved this way: the owner "
-    "pastes them into the card's own masked field.\n"
-    "[[CARD-TEST]] runs the card's Test; its answer comes back to you.\n"
-    "[[CARD-ASK: <field key or ->]] <what only the owner can give or do> puts it to the owner; his answer comes back in your box.\n"
-    "[[CARD-DONE]] ends the setup once a Test has passed.")
-_TOOL = re.compile(r'^[ \t]*\[\[CARD-(ASK|SAVE|TEST|DONE)(?::([^\]]*))?\]\][ \t]*(.*)$', re.M)
-
-
 def _secretish(key: str) -> bool:
     from .guard import WRITE_ONLY_CONFIG, _secretish as named
     return named(key or '') or any(str(key or '').lower() in keys for keys in WRITE_ONLY_CONFIG.values())
@@ -139,63 +128,9 @@ def secretish(key: str = '') -> bool:
     return _secretish(key) or bool(_SECRET_WORDS.search(str(key or '')))
 
 
-def card_brief(store, cid: int, ctx: dict) -> str:
-    c = store.get_connector(cid, with_secret=True) or {}
-    try: cfg = json.loads(c.get('ConfigJson') or '{}') or {}
-    except ValueError: cfg = {}
-    fields = [f for f in ctx.get('fields') or [] if isinstance(f, (list, tuple)) and len(f) > 1]
-    have = [str(f[1]) for f in fields if cfg.get(str(f[1])) not in (None, '', [], {})]
-    secret = ctx.get('secret_label') or ''
-    last = c.get('LastError') and f"failing - {c['LastError']}" or ('passed' if c.get('LastSyncAt') else 'not run yet')
-    # ...its steps with the values they name filled in - the redirect URL to give him is the one its sign-in sends (guidevalues)
-    from . import guidevalues, server
-    try: vals = guidevalues.values(store, c, server.cfg['server'])
-    except Exception: vals = {}
-    return '\n'.join(p for p in [
-        f"You are setting up the {c.get('Name') or c.get('Type')} connection (type {c.get('Type')}) in Taskuary, on its own card.",
-        "GUIDE (written for a person): " + ' '.join(f'{i + 1}. {guidevalues.fill(s, vals)}' for i, s in enumerate(ctx.get('guide') or [])),
-        "FIELDS: " + ('; '.join(f'{f[0]} (key {f[1]})' for f in fields) or 'none') + (f"; {secret} (key Secret, the owner pastes it)" if secret else ''),
-        f"THE CARD NOW: set: {', '.join(have) or 'nothing'}" + (f"; {secret}: {'saved' if c.get('Secret') else 'not saved'}" if secret else '')
-        + f"; last Test: {last}.", CARD_TOOLS] if p)
-
-
-def _connection_turn(store, b, llm) -> str:
-    from . import channels
-    cid, ctx = b['ref'], b.get('ctx') or {}
-    labels = {str(f[1]): str(f[0]) for f in ctx.get('fields') or [] if isinstance(f, (list, tuple)) and len(f) > 1}
-    for _ in range(TURNS):
-        user = {'request': b['words'], 'what_happened_so_far': [s['text'] for s in b['steps'][-12:]], **b['answers'], **_context(store)}
-        try: reply = str(llm(card_brief(store, cid, ctx), json.dumps(user, default=str), max_tokens=1500) or '')
-        except Exception as e: return _stuck(b, f'The AI did not answer: {str(e)[:200]}')
-        b['answers'].pop('problem_with_your_last_draft', None)
-        said = _TOOL.sub('', reply).strip()
-        if said: _step(b, said[:300], 'said')
-        test = False
-        for verb, arg, rest in _TOOL.findall(reply):
-            arg = (arg or '').strip()
-            if verb == 'SAVE':
-                key, _, val = arg.partition('=')
-                key, val = key.strip(), val.strip()
-                if not key: continue
-                if _secretish(key): _step(b, f'Not saved: {labels.get(key) or key} is yours to paste into its field', 'failed'); continue
-                store.merge_connector_config(cid, {key: val}); _step(b, f'Saved on the card: {labels.get(key) or key}')
-            elif verb == 'TEST': test = True
-            elif verb == 'ASK': return _ask(b, rest.strip() or said or 'What should I do next?')
-            elif verb == 'DONE': b['link'] = f'#connector={cid}'; return 'done'
-        if not test: return _ask(b, said or 'What should I do next?') if said else _stuck(b, 'The AI answered nothing I could act on.')
-        out = channels.test_connector(store, cid)
-        ok, detail = bool(out.get('ok')), str(out.get('detail') or '')[:400]
-        _step(b, ('Test passed: ' if ok else 'Test failed: ') + detail, 'done' if ok else 'failed')
-        if ok: b['link'] = f'#connector={cid}'; return 'done'
-        b['fails'] = b.get('fails', 0) + 1
-        if b['fails'] >= TRIES: return _stuck(b, f"The card's Test still fails: {detail}")
-    return _stuck(b, 'It took more turns than a setup should - say what to do next.')
-
-
 def _turn(store, b, llm) -> str:
     k = b['kind']
     if k == 'skill': return _skill_turn(store, b, llm)
-    if k == 'connection': return _connection_turn(store, b, llm)
     return _source_turn(store, b, llm, k)
 
 
@@ -223,21 +158,18 @@ def _go(store, b):
     b['thread'] = threading.Thread(target=_run, args=(store, b), daemon=True, name=f"build-{b['id']}"); b['thread'].start()
 
 
-def start(store, kind: str, words: str, ref=None, ctx: dict = None, example: dict = None) -> dict:
-    """Begin building `kind` from the owner's `words` (a connection: its card `ref` and the page's `ctx` - guide, fields, secret label)."""
+def start(store, kind: str, words: str, example: dict = None) -> dict:
+    """Begin building `kind` from the owner's `words`."""
     if kind not in NOUN: raise ValueError(f'nothing called {kind!r} can be set up')
     words = str(words or '').strip()
-    if kind == 'connection':
-        if not ref or not store.get_connector(int(ref)): raise ValueError('that connection is not here')
-        words = words or 'Set this connection up.'
-    elif not words: raise ValueError(f'Say what the {NOUN[kind]} should do.')
+    if not words: raise ValueError(f'Say what the {NOUN[kind]} should do.')
     with _LOCK:
         now = time.time()
         for k in [k for k, v in BUILDS.items() if not v['busy'] and now - v['at'] > KEEP]: BUILDS.pop(k, None)
         bid = uuid.uuid4().hex[:12]
-        b = BUILDS[bid] = {'id': bid, 'kind': kind, 'words': words, 'ref': int(ref) if ref else None, 'ctx': ctx or {}, 'example': example,
+        b = BUILDS[bid] = {'id': bid, 'kind': kind, 'words': words, 'ref': None, 'example': example,
                            'answers': {}, 'steps': [], 'ask': '', 'error': '', 'done': False, 'busy': False, 'link': '', 'at': now}
-    if kind != 'connection' or str(words) != 'Set this connection up.': _step(b, words, 'you')      # what was asked, first
+    _step(b, words, 'you')      # what was asked, first
     _go(store, b)
     return view(b['id'])
 

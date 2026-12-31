@@ -87,20 +87,35 @@ def test_a_skill_is_written_after_its_check_and_a_bad_draft_is_drafted_again(st)
     assert v['steps'][1]['kind'] == 'failed' and 'how the job is done' in v['steps'][1]['text']
 
 
-def test_a_connection_saves_what_it_knows_never_a_secret_tests_and_finishes(st):
-    cid = st.save_connector({'Type': 'imap', 'Name': 'Mail', 'ConfigJson': '{}'}, 'owner')
-    said = iter(['Filling in the server.\n[[CARD-SAVE: host = imap.example.com]]\n[[CARD-SAVE: password = hunter2]]\n[[CARD-TEST]]',
-                 'The password is yours.\n[[CARD-ASK: Secret]] Paste the app password into Password, then Save.'])
-    ctx = {'guide': ['Find the IMAP server'], 'fields': [['Server', 'host']], 'secret_label': 'Password'}
-    with mock.patch.object(channels, 'test_connector', return_value={'ok': False, 'detail': 'login failed'}):
-        v = run(st, lambda sys, user, **k: next(said), 'connection', '', ref=cid, ctx=ctx)
-    cfg = json.loads(st.get_connector(cid)['ConfigJson'])
-    assert cfg.get('host') == 'imap.example.com' and 'password' not in cfg
-    assert v['ask'].startswith('Paste the app password') and 'Test failed: login failed' in [s['text'] for s in v['steps']]
-    said = iter(['[[CARD-TEST]]', '[[CARD-DONE]] Mail comes in now.'])
-    with mock.patch.object(channels, 'test_connector', return_value={'ok': True, 'detail': 'signed in'}):
-        v = again(st, lambda sys, user, **k: next(said), v['id'], 'pasted it')
-    assert v['done'] and v['link'] == f'#connector={cid}'
+def test_set_up_with_ai_on_a_card_is_a_task_like_any_other(st):
+    """The owner, 2026-12-31: "setup with ai should be same task as every otehr task that has full agent ability"."""
+    from taskuary import general, suggest
+    cid = st.save_connector({'Type': 'teams_bot', 'Name': 'Teams assistant bot', 'ConfigJson': '{}'}, 'owner')
+    said = suggest.facts(st, [{'kind': 'connection', 'id': str(cid), 'guide': ['Create a new bot.', 'Copy its IDs.', {'x': 1}],
+                               'boxes': ['Application (client) ID (client_id)'], 'secret': 'client secret'}])
+    assert f'connector_id {cid}' in said and 'not set up yet' in said and '2. Copy its IDs.' in said and '(client_id)' in said
+    assert suggest.facts(st, [{'kind': 'connection', 'id': '99999', 'guide': ['x']}]) == ''
+    from fastapi.testclient import TestClient
+    got = {}
+    def start(store, text, kind, *a, **k): got.update(text=text, kind=kind, **k); return {'taskId': 7, 'ref': 'TQ-0007', 'started': True}
+    with mock.patch.object(concierge, 'handoff_task', start):
+        r = TestClient(server.app).post('/api/start', json={'text': 'Set up the Teams bot for me.', 'picked': [{'kind': 'connection', 'id': str(cid), 'guide': ['Create a new bot.']}]})
+    assert r.status_code == 200 and got['kind'] == 'general' and got['said'] == 'Set up the Teams bot for me.' and '1. Create a new bot.' in got['text']
+    assert TestClient(server.app).post('/api/build', json={'kind': 'connection', 'words': 'x'}).status_code == 422      # no second builder
+
+
+def test_an_agent_fills_plain_boxes_only_on_a_card_that_holds_no_secret(st):
+    new = st.save_connector({'Type': 'teams_bot', 'Name': 'Bot', 'ConfigJson': '{}'}, 'owner')
+    ran = lambda cid, put: channels.run_connection({'_store': st, 'connector_id': cid, 'fields': put})
+    with mock.patch.object(channels, 'test_connector', return_value={'ok': True, 'detail': 'ok'}):
+        ran(new, {'client_id': 'abc'})
+        assert json.loads(st.get_connector(new)['ConfigJson'])['client_id'] == 'abc'
+        with pytest.raises(ValueError, match='secret'): ran(new, {'client_secret': 'x', 'tenant_id': 't'})
+        assert 'tenant_id' not in json.loads(st.get_connector(new)['ConfigJson'])
+        # ...a new address under a saved password would send that password to it
+        held = st.save_connector({'Type': 'imap', 'Name': 'Mail', 'ConfigJson': '{"host": "imap.northwind.example"}', 'Secret': 'pw'}, 'owner')
+        with pytest.raises(ValueError, match='holds a secret'): ran(held, {'host': 'elsewhere.example'})
+        assert json.loads(st.get_connector(held)['ConfigJson'])['host'] == 'imap.northwind.example'
 
 
 def test_with_no_ai_it_says_how_to_connect_one(st):

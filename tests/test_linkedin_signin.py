@@ -272,9 +272,9 @@ class TheGuideGivesTheRedirect(unittest.TestCase):
         self.assertEqual(d['scopes'], linkedin.SCOPES)
 
     def test_the_ai_walk_reads_the_step_with_the_url_in_it(self):
-        from taskuary import build, server
+        from taskuary import server, suggest
         cid = server.store.get_connector_by_type('linkedin')['ConnectorId']
-        brief = build.card_brief(server.store, cid, {'guide': ['On the Auth tab add {redirect_uri} to Authorized redirect URLs.']})
+        brief = suggest.facts(server.store, [{'kind': 'connection', 'id': str(cid), 'guide': ['On the Auth tab add {redirect_uri} to Authorized redirect URLs.']}])
         self.assertIn(f"add {linkedin.redirect_uri(server.cfg['server'])} to Authorized", brief)
         self.assertNotIn('{redirect_uri}', brief)
 

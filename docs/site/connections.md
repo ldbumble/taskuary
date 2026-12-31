@@ -35,7 +35,7 @@ database connection string may contain `{password}` so the saved password stays 
 readable part of the configuration.
 
 A key or a password goes on its card, never into a chat. **Set up with AI** on the card
-fills the other boxes and checks it for you; a secret box is yours to paste into.
+starts a task whose agent does the steps, fills the other boxes and checks it; a secret box is yours to paste into.
 
 ## The five roles
 

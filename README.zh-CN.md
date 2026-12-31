@@ -14,7 +14,7 @@ Taskuary 把邮件、聊天和工单整理成一份工作清单。相关消息�
 
 **[引导体验](https://taskuary.com/demo/?demo=guided)** · [▶ 观看有声视频 · 18 秒](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/Taskuary.mp4) · [下载 Windows 安装包](https://github.com/ldbumble/taskuary/releases/latest/download/TaskuarySetup.exe) · [在本机运行](#在本机运行) · [英文文档](https://taskuary.com/docs/) · [English](https://github.com/ldbumble/taskuary/blob/master/README.md)
 
-演示使用虚构消息和预设的智能体会话，发送操作为模拟。无需关联账号或提供 AI 密钥。[直接打开示例收件箱](https://taskuary.com/demo/)。
+[打开案例演示](https://taskuary.com/demo/)，查看使用公开资料的研究任务、图表和工程交接。演示使用预设的智能体会话，无需关联账号或提供 AI 密钥。[打开示例收件箱](https://taskuary.com/demo/?sample=operations)可体验模拟发送。
 
 [⭐ 如果 Taskuary 能帮你理清每天的工作，欢迎在 GitHub 上给项目加星。](https://github.com/ldbumble/taskuary)
 
@@ -44,7 +44,7 @@ Taskuary 把邮件、聊天和工单整理成一份工作清单。相关消息�
 
 ## 打开任务时，你能看到什么？
 
-在[演示](https://taskuary.com/demo/)中打开 **Reconcile the August GL export**。智能体对比了银行流水和总账导出文件，找到了四笔内部转账，恰好解释了 4,180 的差额。你可以核对结果，再决定怎么回复。
+在[示例收件箱](https://taskuary.com/demo/?sample=operations)中打开 **Reconcile the August GL export**。智能体对比了银行流水和总账导出文件，找到了四笔内部转账，恰好解释了 4,180 的差额。你可以核对结果，再决定怎么回复。
 
 收到 GitHub 问题后，默认由你决定是否启动智能体。你也可以按仓库设置，允许受信任的贡献者触发自动启动。在这个例子里，编程智能体复现了导入故障，修复了代码，跑完了测试，最后问你是否创建拉取请求。
 

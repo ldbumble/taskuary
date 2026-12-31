@@ -394,7 +394,7 @@ class AboutTests(unittest.TestCase):
             for doc in ('style', 'soul'):
                 draft = firstrun.job_state(s, doc)
                 self.assertEqual(draft['state'], 'empty')
-                self.assertIn('sent replies', draft['why'])
+                self.assertIn('write this yourself', draft['why'])
         with mock.patch.object(histgen, 'generate', side_effect=RuntimeError('Mailbox access denied')):
             firstrun.learn(s, {}, wait=True, docs=('style',))
         self.assertEqual(firstrun.job_state(s, 'style')['state'], 'failed')

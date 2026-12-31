@@ -53,7 +53,8 @@ class HistgenTests(unittest.TestCase):
              mock.patch.object(histgen, '_page', side_effect=[PermissionError('403'), [], [], [msg], []]) as page:
             with self.assertRaisesRegex(RuntimeError, 'Check mailbox access'):
                 histgen._sent_samples(store, 90)
-            with self.assertRaises(histgen.NoSentExamples):
+            # ...connected, and nothing came back: the account that was read is named, never "connect a mailbox" (a new machine, 2026-12-30)
+            with mock.patch.object(store, 'list_connectors', return_value=[card]), self.assertRaisesRegex(histgen.NoSentExamples, 'read alex@example.com.*no sent mail came back.*not the account you send from'):
                 histgen._sent_samples(store, 90)
             samples, _, _ = histgen._sent_samples(store, 90)
             self.assertIn('2026-10-25', samples[0])

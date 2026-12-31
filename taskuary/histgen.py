@@ -158,6 +158,9 @@ def sent_mail(store, days):
     rows = _imap_sent(store, days) if not (sent or inbox) or any(
         c.get('Active') and c.get('Type') in ('imap', 'gmail') for c in store.list_connectors()) else []
     how = ' and '.join(x for x, on in (('Graph', sent or inbox), ('IMAP', rows)) if on) or ('Graph' if n else 'IMAP')
+    # ...what each mailbox gave back, always: Microsoft answered with nothing at all for a mailbox full of mail, and nothing here said which
+    # one was asked (a new machine, 2026-12-30)
+    logger.info(f"history: {len(sent + rows)} sent and {len(inbox)} received in {days} days over {how}, from {', '.join(b['address'][:1] + '***@' + b['address'].rpartition('@')[2] for b in mailboxes(store)) or 'no mailbox'}")
     return sent + rows, inbox, n + len({m.get('mailbox') or '?' for m in rows}), how
 
 
@@ -199,6 +202,11 @@ def _sent_samples(store, days):
     if not samples:
         if read_error:
             raise RuntimeError('Could not read sent mail. Check mailbox access on Connections and try again.')
+        # ...a mailbox IS connected: the account that was read is the one thing to check, so it is named - never "connect a mailbox"
+        if (boxes := [b['address'] for b in mailboxes(store)]):
+            what = f'none of the {len(sent)} sent emails had enough of your own words' if sent else 'no sent mail came back'
+            raise NoSentExamples(f"Taskuary read {' and '.join(boxes)} for the last {days} days and {what}. If that is not the account you send from, "
+                                 'sign in with the right one on Connections, then try again.')
         raise NoSentExamples('no sent mail to learn from - connect a mailbox (Outlook, Gmail or IMAP) and let one sync '
                            'run, or approve a few drafts first')
     step = max(1, len(samples) // STYLE_SAMPLES)          # spread across the window, not just last week

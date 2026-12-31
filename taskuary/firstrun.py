@@ -1132,10 +1132,9 @@ def learn(store, ans: dict, wait: bool = False, docs=DRAFTS, *, replace_edits=Tr
             except _NoWorkstreams as e:
                 empty, why = True, str(e)
             except histgen.NoSentExamples as e:
-                if _mailboxes(store):
-                    empty, why = True, 'No sent replies to learn from yet. You can write this yourself or leave it blank.'
-                else:
-                    why = str(e)
+                logger.info(f'setup: {d} found nothing to learn from')
+                empty = bool(_mailboxes(store))
+                why = f'{e} Or write this yourself, or leave it blank.' if empty else str(e)
             except Exception as e:
                 logger.info(f'setup: {d} not learned from the mail - {e}'); why = _unread(store, e)
             with _LOCK:

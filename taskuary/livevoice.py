@@ -218,6 +218,7 @@ LOOKS = {'task': 'that task', 'tasks': 'your tasks', 'calendar': 'your calendar'
          'knowledge': 'your knowledge base', 'docs': 'the help pages', 'connection': 'that connection', 'connections': 'your connections', 'setting': 'your settings', 'settings': 'your settings', 'chat': 'what was said before'}
 
 HOLD, LATE, SETTLE, ONCE = 8., 8., .35, 600          # seconds a provider has to begin what it was asked; his words have to be written down; they are still coming; and how much is said in one go
+TAIL = 1.          # its voice reaches him, and the microphone, later than it was sent: for this long after it, its own words heard are still its own
 MISSED = 'I did not catch that. Say it once more.'
 SLOW, LONG = 6., 60.          # ...with nothing said for so long, he hears what it is doing; and a provider that heard him begin and never said he was done is not waited for
 _ON = {}          # the one talk there is: a second page takes it over, or two voices answer him
@@ -231,7 +232,7 @@ class Talk:
         self.said, self.waiting, self.heard_at, self.at, self.hearing, self.sounds = {}, {}, 0., None, 0., 0.          # ...`hearing`: since when he speaks; `sounds`: until when he hears it; his words by their item, those not written down yet
         self.queue, self.streamed, self.told, self.hushed = collections.deque(), collections.Counter(), set(), set()          # (whose, a sentence) to say; what was said as it was written
         self.busy = self.owed = 0.; self.ours, self.calls, self.own, self.line, self.item = False, [], [], None, None
-        self.works, self.look, self.quiet, self.last, self.state, self.trouble, self.over = [], '', 0., '', '', '', ''          # ...`over`: what it was saying as he began
+        self.works, self.look, self.quiet, self.last, self.spoke, self.state, self.trouble, self.over = [], '', 0., '', '', '', '', ''          # ...`spoke`: all it said since it was last quiet; `over`: that, as he began
         self.handing, self.fresh, self.jobs, self.dock = asyncio.Lock(), asyncio.Event(), set(), 0
 
     async def page(self, m):
@@ -306,12 +307,12 @@ class Talk:
             self.hearing, self.owed = now, 0.; await self.page({'type': 'stop'})
             if e.get('item_id'): self.waiting[e['item_id']] = now
             if self.line and now < self.sounds: self.hushed.add(self.line); self.queue = collections.deque(q for q in self.queue if q[0] != self.line)
-            self.over = self.last if now < self.sounds else ''; self.line, self.sounds = None, 0.
+            self.over = self.spoke if self._ours(now) else ''; self.line, self.sounds = None, 0.
             await self._stood()
         elif t == 'input_audio_buffer.speech_stopped': self.hearing, self.owed, self.ours = 0., now + HOLD, self.ours and now < self.busy
         elif t == 'conversation.item.input_audio_transcription.completed':
             self.waiting.pop(e.get('item_id'), None); self.heard_at = now
-            if now < self.sounds: self.over = self.last
+            if self._ours(now): self.over = self.spoke
             if not (words := str(e.get('transcript') or '').strip()) or echoes(words, self.over):
                 self.said.pop(e.get('item_id'), None)
                 if not self.said: self.at = None          # ...he said nothing then: what stood before him is read as he does
@@ -338,6 +339,10 @@ class Talk:
                 if self.last: self.queue.appendleft((self.line, self.last)); self.last = ''
                 self.ours, self.busy = False, now + 1
             else: self.trouble = str(err.get('message') or '')[:200]; logger.warning(f'live voice: {self.voice.label} - {self.trouble}')
+
+    def _ours(self, now) -> bool:
+        "May what is heard now be the voice itself: asked to speak, speaking, or only just done? (CI on a slow Mac, 2027-01-01: its own \"send that one\" pressed a card.)"
+        return now < self.sounds + TAIL or self.ours and now < self.busy
 
     # ── what he says ──
     async def _stood(self):
@@ -409,13 +414,15 @@ class Talk:
         if not self.queue or self.hearing or not self.up or now < self.busy or now < self.owed: return
         whose, out = self.queue[0][0], []
         while self.queue and self.queue[0][0] == whose and (not out or sum(map(len, out)) < ONCE): out.append(self.queue.popleft()[1])
-        self.line, self.last, self.ours, self.busy = whose, ' '.join(out), True, now + HOLD
+        self.line, self.last, self.ours, self.busy = whose, ' '.join(out), True, now + HOLD; self.spoke += ' ' + self.last
         await self.send(self.voice.say(self.last))
     async def _ticks(self):
         "...and where no event of the provider's says it may: one that never began what it was asked holds nothing up."
         import websockets
         while True:
             await asyncio.sleep(.1); now = time.monotonic()
+            # ...quiet, and nothing heard is still being written down: what is heard from here on is his, the very same words too
+            if not (self._ours(now) or self.hearing or self.waiting or now < self.heard_at + TAIL): self.spoke = self.over = ''
             if self.works and not self.queue and now > max(self.quiet, self.busy) + SLOW:
                 self.quiet = now + 3 * SLOW; self._add(None, f'Still on it. I am looking at {at}.' if (at := LOOKS.get(self.look.split('.')[0])) else 'Still on it.')
             with contextlib.suppress(websockets.ConnectionClosed): await self._speak()

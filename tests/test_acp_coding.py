@@ -1124,7 +1124,7 @@ def test_what_came_of_a_held_step_reaches_a_coding_turn_at_work(world, monkeypat
     monkeypatch.setattr(gate, 'tool_call', lambda tc, c: (c.__setitem__('wait', 'tok1'), (gate.HELD, 'held for his press'))[1])
     t = open_(s, tid, repo, seed='push it'); assert idle(t)
     assert len(steers) == 1 and words in steers[0], steers
-    assert not [e for e in events.pending(s, tid) if words in str(e.get('text'))], 'heard in its turn - never again at the next'
+    assert until(lambda: not [e for e in events.pending(s, tid) if words in str(e.get('text'))]), 'heard in its turn - never again at the next'          # ...put by as the steer comes back, beside the turn's end
     assert not [u for u in codingchat.acp_updates(tid, t.sid) if u['sessionUpdate'] == 'user_message_chunk' and words in u['content']['text']], 'its echo is no line of the chat'
 
 

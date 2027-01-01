@@ -209,6 +209,19 @@ def test_its_own_voice_come_back_through_the_microphone_is_no_word_of_his(road, 
         f.hears('Yes, go ahead and send it.'); until(lambda: pressed)
 
 
+@pytest.mark.parametrize('late', [0., .6])
+def test_its_own_words_heard_before_or_just_after_its_sound_press_nothing_and_his_do(road, pressed, monkeypatch, late):
+    "A slow line: the echo's start is heard as it is asked to speak, or once the sound it sent is over by the clock."
+    s, c, f = road; tid = task(s, 'Offsite agenda'); email(s, c, tid, 'gail@northwind.example', '09:00')
+    on, asked = thinks('Gail wrote: yes, send that one. CALL: ' + json.dumps({'kind': 'next', 'params': {'rows': [1]}}), 'CALL: ' + json.dumps({'kind': 'approve', 'params': {}}), 'It is sent.')
+    with on, Page(c) as p:
+        until(lambda: p.of('ready')); f.hears('What needs me?'); until(lambda: any('send that one' in x for x in f.said))
+        until(lambda: len([x for x in p.got if isinstance(x, bytes)]) >= 3 * len(f.said)) if late else None; time.sleep(late and .3 + late)
+        f.hears('Yes, send that one'); time.sleep(1.5)
+        assert not pressed and len(asked) == 1 and [t for r, t in talk(s) if r == 'user'] == ['What needs me?']
+        time.sleep(lv.TAIL); f.hears('Yes, send that one.' if late else 'Yes, go ahead and send it.'); until(lambda: pressed)          # ...once it is quiet, the very same words are his
+
+
 def test_words_the_live_model_answers_by_itself_reach_the_coordinator_all_the_same(road):
     s, c, f = road; on, asked = thinks('Good morning. Two things wait.')
     with on, Page(c) as p:

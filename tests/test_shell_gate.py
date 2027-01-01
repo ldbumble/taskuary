@@ -1665,8 +1665,7 @@ def test_git_bash_runs_our_git_though_it_puts_its_own_first(monkeypatch, tmp_pat
     "Git's bin/bash.exe sets /mingw64/bin before the PATH it is given: an agent's `git fetch` there ran with no sign-in, and never reached the server."
     from taskuary import gate, sandbox, terminal
     monkeypatch.setattr(gate, 'folder', lambda: str(tmp_path)); monkeypatch.setattr(sandbox, 'on', lambda: True)
-    monkeypatch.setattr(gate.os, 'name', 'nt')
-    got = gate.bash_env()
+    with monkeypatch.context() as m: m.setattr(gate.os, 'name', 'nt'); got = gate.bash_env()
     assert list(got) == ['BASH_FUNC_git%%'] and got['BASH_FUNC_git%%'].startswith('() { "') and got['BASH_FUNC_git%%'].endswith('/git.exe" "$@"; }') and chr(92) not in got['BASH_FUNC_git%%']
     monkeypatch.setattr(gate, 'bash_env', lambda: got)
     assert terminal.session_env('claude', 7)['BASH_FUNC_git%%'] == got['BASH_FUNC_git%%'] and 'BASH_FUNC_git%%' not in terminal.session_env('claude')

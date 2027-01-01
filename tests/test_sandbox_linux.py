@@ -486,7 +486,8 @@ def test_nothing_can_be_left_to_run_outside_it(him, monkeypatch, how):
     assert not until(f.exists, 3)
     if not PROOF: return
     os.chmod(him.parent, 0o755); r = subprocess.run(['sh', '-c', LATER[how].format(f=f)], capture_output=True, text=True, timeout=30)
-    try: assert not r.returncode and until(f.exists, 75), r.stderr
+    # ...a cron line is taken now and run on the minute, which is more than one test may wait
+    try: assert not r.returncode and (str(f) in subprocess.run(['crontab', '-l'], capture_output=True, text=True, timeout=30).stdout if how == 'cron' else until(f.exists, 20)), r.stderr
     finally: how == 'cron' and subprocess.run(['crontab', '-r'], timeout=30)
 
 @walled

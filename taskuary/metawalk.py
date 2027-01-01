@@ -239,7 +239,7 @@ def _background(store, d) -> str:
     if d['kind'] == 'question': return tells(_short(_agent_said(store, d['tid']), 600)) or 'Its agent needs this from you to go on.'
     # ...said to him, not listed for a model: who wrote, without the minute the record has it
     # ...and the card's own prompt is on the card, never words to him
-    said = lambda s: re.sub(r'(?m)^[^\n·]{1,60}\bapprove to send\b(?: · )?', '', s) if re.search(r'(?m)^[^\n·]{1,60}\bapprove to send\b', s) else re.sub(r'(?m)^(.{1,80}), \d{4}-\d\d-\d\d[ T][\d:.]+: ', r'\1 wrote: ', s)
+    said = lambda s: re.sub(r'(?m)^[^\n·]{1,60}\bapprove to send\b(?: · | - only to the sender\b.*)?', '', s) if re.search(r'(?m)^[^\n·]{1,60}\bapprove to send\b', s) else re.sub(r'(?m)^(.{1,80}), \d{4}-\d\d-\d\d[ T][\d:.]+: ', r'\1 wrote: ', s)
     return tells(str((store.get_task(d['tid']) or {}).get('Summary') or '').split(RAW_MARK.strip())[0].strip()[:400], _short(_agent_said(store, d['tid']), 600)) or tells(*(said(_short(str((_asks_him(store, d)).get(k) or ''), 600)) for k in ('what_was_written_to_them', 'its_reason')))
 def _became(store, r) -> str:
     "What he did with a thing he was brought, as it is on record."
@@ -394,7 +394,9 @@ def _go(store, st, waits, pick, asked=False):
         d = next((d for d in waits if d['id'] == k), None)
         return pick.get('of', {}).get(k) == ((_asks_him(store, d), _drawn(store, d)) if d else _facts(store, railwalk.find(rows, k) or {'lane': ''}))
     if pick.get('wide'):
-        why = pick['why'] if on == set(pick['keys']) and all(map(still, pick['of'])) else ''
+        # ...but a thing it only told of, that asks him nothing: its agent wrote one more line meanwhile, and the whole answer went from under his eyes (the eleventh new user, 2026-12-31)
+        tells = lambda k: k not in on and not isinstance(pick['of'][k], tuple)
+        why = pick['why'] if on == set(pick['keys']) and all(tells(k) or still(k) for k in pick['of']) else ''
         if pick['week']: _add(store, {'news': [], 'marks': {}, 'sort': '', 'why': why, **_his_week(store, st, pick['week'])})
         elif why: from . import concierge; concierge.record(store, metachat._dock(store), 'assistant', why)
         pick = {}

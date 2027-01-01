@@ -1098,6 +1098,14 @@ def test_what_it_said_of_two_things_is_not_said_once_one_of_them_is_settled(w):
     s, c = w; a, b = task(s, 'Offsite'), task(s, 'Venue'); r1 = email(s, c, a, 'erin@northwind.example', '09:00'); r2 = email(s, c, b, 'gail@northwind.example', '10:00')
     def ai(system, user, *x, **k): s.decide_review(r2, 'rejected', None, 'owner'); return brings([y['row'] for y in sorted(shown(user), key=lambda y: 'Offsite' not in y['title']) if 'waits_for_their_press' in y], 'Erin and Gail both wait.')
     metawalk.begin(s, ai); assert on(c)['d']['rids'] == [r1] and 'both wait' not in str(read(c)['talk'])
+def test_what_it_said_stays_where_a_thing_it_only_told_of_moved_as_he_read_it(w, monkeypatch):
+    """The eleventh new user, 2026-12-31: a new chat opened with a good summary, its sent task's agent wrote its last line meanwhile, and the summary was replaced by the raw email."""
+    s, c = w; a = task(s, 'Offsite'); r = email(s, c, a, 'erin@northwind.example', '09:00'); notice(s, 'The lift is fixed', 'n1'); walkworld.reconcile(s); real, moved = metawalk._facts, []
+    monkeypatch.setattr(metawalk, '_facts', lambda st, x: {**real(st, x), **({'its_agent_said_last': 'Sent.'} if moved else {})})
+    def ai(system, user, *x, **k):
+        rows = shown(user); moved.append(1)
+        return brings([next(y['row'] for y in rows if 'waits_for_their_press' in y), next(y['row'] for y in rows if y['title'] == 'The lift is fixed')], 'Erin waits on the offsite, and the lift works again.')
+    metawalk.begin(s, ai); talk = read(c)['talk']; assert on(c)['d']['rids'] == [r] and 'and the lift works again' in str(talk), talk
 def test_his_week_said_with_something_else_is_there_with_it(w):
     s, c = w; a = task(s, 'Offsite'); r = email(s, c, a, 'erin@northwind.example', '09:00'); walkworld.reconcile(s)
     def ai(system, user, *x, **k): rows = shown(user); return brings([next(y['row'] for y in rows if y.get('section') == 'Their own week'), next(y['row'] for y in rows if 'waits_for_their_press' in y)], 'A quiet week. Erin waits on one letter.')
@@ -1113,6 +1121,7 @@ def test_with_no_model_what_was_written_is_said_without_the_records_own_stamp(w,
     s, c = w; over(monkeypatch); monkeypatch.setattr(metawalk, '_agent_said', lambda *a: ''); a = task(s, 'Offsite'); email(s, c, a, 'erin@northwind.example', '09:00'); s.update_task(a, {'Summary': ''}, 'owner')
     monkeypatch.setattr(metawalk, '_asks_him', lambda *x: {'what_was_written_to_them': 'Erin Blake, 2026-12-30 09:45:06: Which room?'})
     d = metawalk._waits(s)[0]; assert metawalk._background(s, d) == 'Erin Blake wrote: Which room?'
+    monkeypatch.setattr(metawalk, '_asks_him', lambda *x: {'what_was_written_to_them': 'Which room?', 'its_reason': 'agent wrote this reply in its session - approve to send - only to the sender'}); assert metawalk._background(s, d) == 'Which room?'
 def test_back_again_is_one_further_back_and_never_another_question_of_that_task(w, monkeypatch):
     s, c = w; ts = [task(s, n) for n in ('Offsite', 'Venue', 'Badges')]; rs = [email(s, c, t, 'erin@northwind.example', f'0{n}:00') for n, t in enumerate(ts, 7)]; over(monkeypatch); seen = []
     go(c, 'begin')

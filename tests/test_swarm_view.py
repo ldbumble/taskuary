@@ -95,6 +95,16 @@ def test_claude_counts_older_steps_but_only_formats_the_visible_tail(world, monk
         assert [step['id'] for step in h['steps']] == seen == ['3', '4']
 
 
+def test_helpers_of_the_lead_before_stay_when_another_ai_leads(world):
+    from taskuary import chatlog
+    s, tid, day, t = world; helper(day, 'reviewer', t, f'C:/x/{task_ref(tid)}')
+    turn = chatlog.put(s, tid, 'turn', 't:1', {'started': t}, state='working')
+    for k, b in (('h1', {'name': 'Agent', 'args': {'description': 'Security review'}}), ('k1', {'name': 'Bash', 'args': {'command': 'rg token'}, 'parent': 'h1'})):
+        chatlog.put(s, tid, 'step', f's:{k}', {'k': 'tool', 'id': k, 'call': k, 'status': 'in_progress', **b}, parent=turn, state='in_progress')
+    before = swarmview.read(s, tid, True)['helpers']; s.lead_swarm(tid, 'cli:claude')
+    assert s.get_task(tid)['SwarmPick'] == 'cli:claude' and len(before) == 2 and swarmview.read(s, tid, True)['helpers'] == before
+
+
 def test_a_task_with_no_swarm_reads_nothing(world, monkeypatch):
     s, tid, *_ = world; s.cx.execute('UPDATE task SET SwarmPick=NULL WHERE TaskId=?', (tid,)); s.cx.commit()
     monkeypatch.setattr(swarmview, '_codex', lambda *a: pytest.fail('read'))

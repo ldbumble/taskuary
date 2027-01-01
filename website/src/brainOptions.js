@@ -3,6 +3,8 @@
 // contain one CLI row per profile (coding, researcher, analyst...) even though those are all the
 // same Claude executable. Keep a selected legacy value when possible, but show each CLI once.
 
+import { canLead } from "./debate.js";
+
 export function normalizeBrainOptions(rows = [], agentModels = {}, selected = []) {
   const wanted = new Map((selected || []).filter(Boolean).map((v, i) => [v, i]));
   const ordered = [...(rows || [])].sort((a, b) =>
@@ -26,22 +28,6 @@ export function normalizeBrainOptions(rows = [], agentModels = {}, selected = []
   });
 }
 
-// THE CODING PICKER LISTS EVERY AI THAT CAN CODE (the owner, 2026-11-09: "fix the picker ... it should choose the correct one"): each
-// connected CLI and each active AI card, from /api/agents' coding_options. A CLI is chosen as `brain` (its key), a card as `pick`
-// (`connector:<id>`) - the two fields the dispatch reads. Nothing chosen shows what a start would run: coding_pick, the server's own
-// resolve_brain answer. An old server without coding_options gets its CLI keys, as before.
-export function codingChoices({ options, brains = [], brain = "", pick = "", codingPick = "" } = {}) {
-  const list = options?.length ? options : brains.map((k) => ({ value: `cli:${k}`, key: k, kind: "cli", label: k }));
-  const chosen = brain ? `cli:${brain}` : String(pick || "").startsWith("connector:") ? pick : "";
-  const value = chosen || (list.some((o) => o.value === codingPick) ? codingPick : list[0]?.value || "");
-  // a brain the task names that is gone is still what it names - never silently the first entry
-  const gone = chosen && !list.some((o) => o.value === chosen)
-    ? [{ value: chosen, kind: chosen.startsWith("cli:") ? "cli" : "card", label: `${chosen.replace(/^cli:/, "")} · not connected` }] : [];
-  return { list: [...gone, ...list], value };
-}
-// what choosing one sends: { brain, pick } with the other cleared
-export const codingChoice = (v) => String(v).startsWith("cli:") ? { brain: String(v).slice(4), pick: "" } : { brain: "", pick: String(v) };
-
 // HAND THE TASK TO ANOTHER AI (the owner, 2026-11-18: "we need button on top of every task to change the backend of this both model, and
 // provider of whatever is available in app"): every AI ready here - a coding task's coding_options, any other's general brains - each with
 // its models, the one at work marked (`now`). `current` is its pick (`cli:<key>` / `connector:<id>`), `model` the model it runs.
@@ -62,11 +48,11 @@ export function switchChoices({ coding = false, codingOptions = [], generalBrain
   const ais = coding
     ? codingOptions.filter((o) => o.ready !== false).map((o) => ({ pick: o.value, label: o.label,
         models: modelRows(o.kind === "cli" ? brainModels[o.key]?.models || brainModels[o.key]?.choices : cardModels(o.value)) }))
-    : generalBrains.map((b) => ({ pick: b.pick, label: b.label, models: modelRows(cardModels(b.pick)) }));
+    : generalBrains.map((b) => ({ pick: b.pick, label: b.label, note: b.signed_out ? "not signed in" : "", models: modelRows(cardModels(b.pick)) }));
   const on = ais.find((a) => a.pick === current), named = on?.models.some((m) => m.id === model) ? model : "";
   // ...EACH AI ITS FEW MODELS (the 2026-11-18 walk: sixteen model names for one AI): its default and the first SHOWN of the list, the one at
   // work always - the rest `more`, folded under the AI's own "More models" until asked for
-  const rows = ais.flatMap((a) => [{ pick: a.pick, model: "", label: a.label, now: a === on && !named },
+  const rows = ais.flatMap((a) => [{ pick: a.pick, model: "", label: a.label, ...(a.note ? { note: a.note } : {}), now: a === on && !named },
     ...a.models.map((m, i) => ({ pick: a.pick, model: m.id, label: m.label, ai: a.label, now: a === on && m.id === named,
       ...(i >= SHOWN && !(a === on && m.id === named) ? { more: true } : {}) }))]);
   // ...and THE PILL NAMES THE MODEL ITS TICK MARKS (the owner, 2026-11-23: "why does this say both claude and codex????" - Codex ticked at its
@@ -77,6 +63,17 @@ export function switchChoices({ coding = false, codingOptions = [], generalBrain
   const why = !read ? "Reading which AIs are ready…" : !ais.length ? "No AI is connected - connect one under Connections."
     : rows.length === 1 || rows.every((r) => r.now) ? "Only one AI is ready - connect another under Connections to hand this to it." : "";
   return { rows: auto ? [{ pick: "", model: "", label: "Auto", note: runs || "what routing picks", now: !on }, ...rows] : rows, said, why };
+}
+
+// THE AI OF A TASK, as every box that speaks to its agent reads it (the chat's, Continue's): the one that ran it last, else the one that will (the
+// server's willRun) - of a swarm, its lead. null where there is no one AI to pick: two agents share the task
+export const LEADS = "The AI that leads this swarm. It assigns its own helpers.";
+export function taskAi({ task, detail = null, term = null, agents = {} }) {
+  if (!task || task.AgentPair) return null;
+  const ran = term?.pick || (term?.alive && term?.cli ? `cli:${term.cli}` : "") || detail?.ranOn?.pick || "", swarm = !!task.SwarmPick;
+  const will = ran ? null : swarm ? { ...(detail?.willRun?.pick === task.SwarmPick ? detail.willRun : {}), pick: task.SwarmPick } : detail?.willRun || null, { codingOptions = [], generalBrains = [], brainModels = {}, agentsRead = false } = agents;
+  return { coding: ["coding", "cli"].includes(String(task.Kind || "").toLowerCase()), codingOptions, generalBrains: swarm ? generalBrains.filter(canLead) : generalBrains, brainModels,
+    current: ran || will?.pick || "", model: term?.model || detail?.ranOn?.model || will?.model || "", read: agentsRead, named: will?.brain || detail?.ranOn?.brain || "" };
 }
 
 export function confirmProviderSwitch(options, from, next) {

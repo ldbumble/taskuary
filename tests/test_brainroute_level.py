@@ -277,6 +277,20 @@ def test_a_session_set_hard_moves_to_the_quick_ai_at_its_next_turn_and_his_own_p
     mine._steer(); assert mine.pick == s.a
 
 
+def test_the_ai_and_model_he_picks_in_the_box_are_what_runs_whatever_its_level(s):
+    """The owner, 2027-01-01: "make sure the pick actually works". An AI some level names was moved off at the next turn, and a model that is also
+    its AI's own default read as nobody's choice, so a quick task ran the quick model under a picker that named the one he chose."""
+    _set(s, quick=('cli:codex', ''), hard=('cli:claude', 'opus@max'))
+    tid = s.create_task({'Title': 'What time is the offsite', 'Status': 'open'}, 'owner'); s.judge_task(tid, {'difficulty': 'quick'}, 'agent')
+    own = next(o['model'] for o in general.provider_options(s) if o['pick'] == 'cli:claude') or 'opus'
+    s.keep_picked(tid, 'cli:claude', own); sess = general.GeneralSession(s, tid, pick='cli:claude', model=own)
+    sess._steer(); assert sess.pick == 'cli:claude'
+    for level in ('quick', 'hard'):
+        s.judge_task(tid, {'difficulty': level}, 'agent')
+        r = brainroute.choose(s, 'general', task=tid, want_pick=sess.pick, want_model=sess.chosen or None); assert (r.pick, r.model) == ('cli:claude', own), level
+    assert general.GeneralSession(s, tid).chosen == own            # ...and the session opened after it: the next line, a restart
+
+
 # ---- the backups, set per level (the owner, 2026-12-04: the two Backup AI rows moved beside each level's AI) ---------------------------
 
 def test_each_level_falls_to_its_own_backups(s):

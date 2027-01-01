@@ -112,10 +112,29 @@ def _checkouts(store) -> list:
     from .readonce import kept
     return kept(('readgate.checkouts', id(store)), lambda: [_n(r) for r in dict.fromkeys(map(str, checkouts(store))) if r])
 def _never() -> list:
-    "The never-places (floor.kept_secret), resolved - once a page read."
-    from . import floor
+    "The never-places (floor.kept_secret) and the sign-ins the walled agents' CLIs keep in their own home, resolved - once a page read."
+    from . import floor, sandbox
     from .readonce import kept
-    return kept(('readgate.never',), lambda: [_n(x) for x in floor.kept_secret()])
+    theirs = (sandbox.agent_home() / f for f in ('codex/auth.json', 'claude/.credentials.json', 'claude/.claude.json'))
+    return kept(('readgate.never',), lambda: [_n(x) for x in (*floor.kept_secret(), *(f for f in theirs if f.exists()))])
+
+
+# A SKILL IS INSTRUCTIONS, NOT A SIGN-IN (the owner, 2027-01-01: a listing of two skills folders was refused in the words of a read of his keys):
+# the skills folders in Taskuary's home and in the agents' own are read, and nothing beside them. By where a path really leads: `skills/../x`, a
+# link kept in one and a skills folder that is itself a link are each the place they come to
+def _skills() -> list:
+    "The skills folders, resolved - a home's own folder of that name, never a link to another place."
+    from . import config, sandbox
+    homes = [_n(h) for h in (config.home(), *(sandbox.agent_home() / d for _, d in sandbox._HOMES))]
+    return [r for r in (h + os.sep + 'skills' for h in homes) if _n(r) == r]
+def _skill(raw, p: str, pat: str) -> bool:
+    "Does reading `raw` (resolved `p`, and `pat` with its wildcards) open skills alone - each thing a wildcard matches, and a folder's links when it is read through?"
+    import glob
+    roots = _skills(); inside = lambda x: any(_in(x, r) for r in roots)
+    if not (inside(p) and inside(pat)): return False
+    hits = [p] if pat == p else [_n(h) for h in glob.glob(os.path.expanduser(str(raw)))]
+    if not all(map(inside, hits)): return False
+    return isinstance(raw, Listed) or all(inside(_n(os.path.join(d, n))) for h in hits for d, ds, fs in os.walk(h) for n in (*ds, *(f for f in fs if os.path.islink(os.path.join(d, f)))))
 
 
 # A FOLDER THE OWNER NAMES IS HIS GO-AHEAD (design round 3, 2026-11-18: "fix the rounding bug - my checkout is at <path>" from New, and the
@@ -312,12 +331,13 @@ def judge(store, tid, paths, cwd: str = '', write: bool = False, unread=(), repl
             # ANOTHER TASK'S WORK IS HIS AGENTS' TO READ (the owner, 2026-12-28: "can other agents read other tasks work folders 'read only' why not?"):
             # read, never written, and never by a task a stranger wrote on. The mail beside it (context, attachments) is not work: some is held for Trust
             if not write and all(_in(x, h + os.sep + _WORK[0]) for x in (p, pat)) and not gate.theirs(store, tid): continue
-            k = 'own_skills' if _in(p, _n(skills_folder())) else 'other_work' if any(_in(p, h + os.sep + d) for d in _WORK) else 'secret'
+            if not write and _skill(raw, p, pat) and not gate.theirs(store, tid): continue
+            k = ('own_skills' if write else 'own_data') if any(_in(p, r) and _in(pat, r) for r in _skills()) else 'other_work' if any(_in(p, h + os.sep + d) for d in _WORK) else 'secret'
             # ...anywhere in Taskuary's home the way on is the folders this task has there (its `cat ../results.txt` was refused naming none)
             here = [str(x) for x in (outputs.work_folder(int(tid)), config.home() / 'scratch' / 'outputs')] if _in(p, h) and str(tid or '').isdigit() else []
             way = ' '.join(x for x in ('' if here and k == 'secret' else pp.way_on(k), f"Open to this task: {', '.join(here)}." if here else '') if x)
             why = pp.wall_of([pp.act(k, f'{verb} {raw}')])[0]
-            return [], Within(why, _cut(str(raw)), way) if any(_in(p, r) for r in sec) else Holds(why, _cut(str(raw)), verb, _under(p, mine + granted(store, tid), sec))
+            return [], Within(why, str(raw), way) if any(_in(p, r) for r in sec) or pat != p and not any(_in(r, p) for r in sec) else Holds(why, _cut(str(raw)), verb, _under(p, mine + granted(store, tid), sec))
         if any(_in(p, r) for r in ok) or (not write and (_proc_free(p) or isinstance(raw, Listed) and any(_in(p, r) for r in _listable()))): continue
         p = resolved(os.path.expanduser(_cut(str(raw))))     # ...said as the owner's own spelling of it, never case-folded
         folder = p if os.path.isdir(p) else os.path.dirname(p)
@@ -405,11 +425,6 @@ def refused(store, tid, sid, out, write: bool = False, waits: bool = False, cmd:
     kept = 'write' if 'write' in modes else 'read' if 'read' in modes else ''
     if kept == 'write' or kept and not write: sandboxsetup._open(folder, kept == 'write'); return {}
     return shellgate.check(store, int(tid), sid, '', reads=[ask(folder, [name] if name else [], write, 'outside_wall')], waits=waits)
-
-
-def skills_folder():
-    from .skills import folder
-    return folder()
 
 
 def settings(what: str, path: str = '') -> dict:
@@ -555,6 +570,15 @@ def _content_target(w):
     return path
 
 
+def _apart(x: str, here: str, writes: bool) -> list:
+    """A PowerShell list (`gc a,b`) is each path in it, judged and named by itself: taken as one name, the second was never looked at. A name that
+    really holds a comma stays one - there already, or about to be written."""
+    if ',' not in x or '://' in x: return [x]
+    f = at(x, here) or x
+    whole = os.path.lexists(f) or writes and os.path.isdir(os.path.dirname(f))
+    return [*(y for y in x.split(',') if y), *([x] if whole else [])]
+
+
 def command_paths(cmd: str, cwd: str = '', env: dict = None, made: list = None, writes: list = None, unread: list = None) -> list:
     """Every path a shell line names as an argument, through `cd`, `bash -c "..."` and `--opt=value` - None for one built from a variable
     it cannot read. The program itself, options, URLs and switches (`/s`) are not paths. `made` gets the files the line writes rather than
@@ -614,7 +638,7 @@ def command_paths(cmd: str, cwd: str = '', env: dict = None, made: list = None, 
         # ...and a variable it reads by name (`os.environ['TASKUARY_HOME'] + '/config.toml'`, process.env.HOME) is that variable's path, joined to
         # the text after it (red team #2, T3): the script names the file as surely as `cat $TASKUARY_HOME/config.toml` does
         if code: w = [w[0], *(t for x in w[1:] for t in re.split(r"[\s'\"(),;=+]+", _joined(x)) if t and t not in ('-c', '-e'))]
-        else: w = [w[0], *(y for x in w[1:] for y in _forms(x, env))]
+        else: w = [w[0], *(z for i, x in enumerate(w[1:]) for y in _forms(x, env) for z in _apart(y, here, tool in _COPIES or tool in _WRITERS or bool(_REDIRECT.match(w[i]))))]
         dest = max((i for i, x in enumerate(w) if i and not x.startswith('-')), default=0) if tool in _COPIES else 0
         ran = not w[0] and len(w) > 1 and bool(v := _VAR.fullmatch(w[1])) and (env.get((v[1] or v[2]).lower()) in (None, '$', UNREAD))
         appends = any(x.lower() in ('-a', '--append', '-append') for x in w[1:])

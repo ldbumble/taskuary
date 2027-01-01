@@ -49,6 +49,31 @@ class BrainReachesTheSessionTests(unittest.TestCase):
         self.assertEqual(r.status_code, 200, r.text)
         self.assertEqual(seen.get('brain'), 'devin')
 
+    def test_the_one_pick_every_box_sends_reaches_a_coding_start_by_every_door(self):
+        """The owner, 2027-01-01: "make sure the pick actually works". A box sends {pick, model}; a coding start read only `brain`, so a CLI sent
+        as its pick was dropped and the default ran under a box that named another."""
+        mid = self.s.add_message({'ExternalId': 'q9', 'Channel': 'email', 'Subject': 'the importer drops rows', 'FromEmail': 'erin@northwind.example',
+                                  'SentAt': '2026-09-22 09:00:00', 'BodyText': 'it drops the last row', 'Status': 'routed'})
+        ai = {'kind': 'coding', 'pick': 'cli:devin', 'model': 'swift'}
+        def press(kind, target, **p):
+            op = self.c.post('/api/operations', json={'kind': kind, 'target': target, 'params': {**ai, **p}}).json()
+            return self.c.post(f"/api/operations/{op['id']}/execute", json={'version': op['version']})
+        for door in (lambda: self.c.post(f'/api/tasks/{self.tid}/dispatch', json=ai), lambda: press('dispatch.prepare', self.tid),
+                     lambda: press('task.create_from_message', mid, instructions='Find why')):
+            seen, patched = self._started()
+            with patched, mock.patch('taskuary.agents.developer_mode', return_value=True): r = door()
+            self.assertEqual(r.status_code, 200, r.text); self.assertEqual((seen.get('brain'), seen.get('model')), ('devin', 'swift'))
+
+    def test_an_item_pressed_again_while_its_agent_works_hands_it_to_the_ai_he_picked_then_his_words(self):
+        from fastapi import HTTPException
+        from taskuary import general
+        did = []
+        def start(body): raise HTTPException(409, 'its agent is at work')
+        with mock.patch.object(server, '_take_ai', side_effect=lambda *a: did.append(a) or (None, True)), \
+             mock.patch.object(general, 'to_agent', side_effect=lambda store, tid, text, *a, **k: did.append(text)):
+            server._start_on_item(start, {'instructions': 'Total it', 'pick': 'cli:codex', 'model': 'gpt-6.2'}, lambda: self.tid)
+        self.assertEqual(did, [(self.tid, 'cli:codex', 'gpt-6.2'), 'Total it'])
+
     def test_a_start_answers_with_its_chat_as_it_now_stands(self):
         """A walk, 2026-12-05: Send to agent drew its working dots, then the lines the start wrote landed above them and pushed them down.
         The start's answer carries the task's one open read (task_open), so the page opens the chat on it - every line in its place."""

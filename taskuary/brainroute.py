@@ -536,9 +536,10 @@ def choose(store, job: str, task=None, want_pick=None, want_model=None, gear=Non
     if subscription(store, pick): pick = pick.split(',', 1)[0]
     j = judged(store, task) if task else {}
     from . import agents
-    from .general import is_dock, chosen_model
+    from .general import is_dock, chosen_model, his_ai
     # ...and an agent's model is chosen only when the owner picked it: its brain's own default, carried by a caller, is no choice
-    if want_model and job in LEVEL_JOBS and not chosen_model(store, pick, want_model): want_model = None
+    if want_model and job in LEVEL_JOBS and not chosen_model(store, pick, want_model, (task or {}).get('TaskId')): want_model = None
+    his = bool(want_model and task) and his_ai(store, task['TaskId']) == (pick, want_model)        # ...his pick of both: no tier runs another model
     chosen = want_pick is not None or bool(want_model)
     rule, tier = ('you chose it' if chosen else 'fixed'), 'fixed'
     # WORK THAT NEEDS HANDS stays on a CLI: coding, and a general task with a browser - an API backup got the browser brief and no
@@ -558,7 +559,7 @@ def choose(store, job: str, task=None, want_pick=None, want_model=None, gear=Non
     if not pick: why = f"{held or agents.NO_AI}, so {JOB_WORDS[job]} waits"
     else: why = f"{JOB_WORDS[job]} on {_said(store, pick)}{f', {model}' if model else ''}, {'as picked for it' if chosen else 'as its card says'}{held}"
     lvl = ''
-    if pick and mode(store) == 'auto' and not (job == 'general' and is_dock(task)):
+    if pick and mode(store) == 'auto' and not his and not (job == 'general' and is_dock(task)):
         r = _first(store, f, 'tier')
         # ...the backups are the ones he set for the level the rules give this work
         if r and (to_lv := LEVEL_OF.get(r['use']['tier'])) != (was := GEAR_LEVEL.get(g)):

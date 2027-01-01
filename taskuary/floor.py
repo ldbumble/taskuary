@@ -95,9 +95,9 @@ def kept(cmd, cwd: str = '', shell: str = '') -> str:
 
 def _named(p, roams: bool = False) -> bool:
     """Does folded path `p` name a protected folder? Not the agents' own work under Taskuary's (scratch/): every task works there, so each line it asked
-    to run as him read as one naming a secret and waited (2026-12-28). `roams`: the line climbs about, so where it ends up is not known."""
+    to run as him read as one naming a secret and waited (2026-12-28) - nor the skills beside it (readgate._skills). `roams`: the line climbs about, so where it ends up is not known."""
     q = posixpath.normpath(p)
-    if not roams and '$' not in q and (m := re.search(r'(?:^|/)' + re.escape(_cf(home().name)) + r'/scratch(?:/|$)', q)): q = q[m.end():]
+    if not roams and '$' not in q and (m := re.search(r'(?:^|/)' + re.escape(_cf(home().name)) + r'/(?:scratch|skills)(?:/|$)', q)): q = q[m.end():]
     return any(re.search(r'(^|/)' + re.escape(s) + r'(/|$)', q) for s in _names())
 
 def _secrets(cmd, cwd: str, shell: str):

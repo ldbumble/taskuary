@@ -26,6 +26,7 @@ import { Md } from "./md.jsx";
 import { looksMd } from "./mdText.js";
 import { useNewest } from "./newest.js";
 import { latest } from "./singleFlight.js";
+import { AssistantAi } from "./SwitchAi.jsx";
 import { usePromptImages } from "./promptImages.jsx";
 import PickList from "./PickList.jsx";
 import { MovedPast } from "./PassedCard.jsx";
@@ -259,7 +260,7 @@ export default function MetaChatView({ onOpenTask, active = true }) {
   const [clock, setClock] = useState(() => Date.now()); useEffect(() => { setClock(Date.now()); const t = setInterval(() => setClock(Date.now()), 30000); return () => clearInterval(t); }, [data]);
   // WHAT IT SAYS, AS IT IS WRITTEN (live.WORDS): drawn in the turn at work until the read brings the whole of it
   const [saying, setSaying] = useState(null); useEffect(() => onLive("words", (ev) => ev.text && setSaying({ line: ev.line, text: ev.text })), []);
-  const agents = agentsOf(data), place = useRef({ press: { current: false } }).current, pick = useRef({}), tried = useRef("");
+  const agents = agentsOf(data), place = useRef({ press: { current: false } }).current, tried = useRef("");
   // HIS WALK IS THE SERVER'S (metawalk): each step is asked of it, and what stands on his table is the read's - in every tab, and after a restart
   const go1 = useCallback(async (what, id = null, more = {}) => { const mine = { what, id, said: more.said, line_id: lineName() }; setStep(mine); setStuck(""); if (["show", "begin", "move", "settle"].includes(what)) place.press.current = true;
     const why = await api.post("/api/metachat/focus", { do: what, id, ...more, line_id: mine.line_id }, { timeout: 0 }).then(() => "", (e) => e?.response?.data?.detail || "That did not arrive. Try again.");
@@ -316,7 +317,7 @@ export default function MetaChatView({ onOpenTask, active = true }) {
     <div className="tq-mt-chat" data-tq-meta-history="" {...(away ? {} : pics.drop)}>
     {/* ...the regular page's New chat, its icon and its word: this one is put away and he starts at the top - nothing is closed and nothing marked read */}
     {!!data && (talk.length > 0 || walk.on) && <Tooltip title="New chat"><span className="tq-mt-new"><IconButton size="small" aria-label="New chat" data-tq-meta-new="" disabled={!!away || !!going || !!step || !!data.busy} onClick={async () => { if (!await go1("fresh")) return; about.current.clear(); if (holds) began(stood.current = {}); }}><EditNoteIcon sx={{ fontSize: 19, color: DIM }} /></IconButton></span></Tooltip>}
-    <AssistantThread task={HERE} chat list={list} reloadList={go} start={start} drawRow={draw} onTyped={setTyped} selectionRef={pick} attachmentsRef={files} pics={pics} onAttach={pics.add}
+    <AssistantThread task={HERE} chat list={list} reloadList={go} start={start} drawRow={draw} onTyped={setTyped} picker={<AssistantAi />} attachmentsRef={files} pics={pics} onAttach={pics.add}
       onClearAttachments={(paths) => (paths == null ? pics.clear() : [paths].flat().forEach(pics.remove))}
       off={!!away} placeholder={away ? `You are talking on ${away.label}` : table?.d?.kind === "question" ? "Answer, or say next to come back to it" : "Ask, or say what you want done"}
       reading={!steps && <Hello head={head} first={firstOf(waits)} more={(data?.on_you || waits.length) - firstOf(waits).length} old={late || missed} works={agents.work.length} begin={walks} />}

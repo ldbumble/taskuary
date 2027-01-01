@@ -130,8 +130,8 @@ def read(store, tid: int, working: bool) -> dict:
     if not t.get('SwarmPick'): return {'helpers': [], 'now': time.time()}
     try: since = datetime.fromisoformat(str(t.get('CreatedAt'))).timestamp()
     except ValueError: since = time.time()
-    with _LOCK: hs = json.loads(json.dumps(_codex(task_ref(int(tid)), since) if 'codex' in str(t['SwarmPick']) else []))
-    hs = sorted(hs or _claude(store, tid), key=lambda h: h['at'])
+    with _LOCK: hs = json.loads(json.dumps(_codex(task_ref(int(tid)), since)))
+    hs = sorted([*hs, *_claude(store, tid)], key=lambda h: h['at'])
     for h in hs:
         if h['state'] == 'working' and not working: h.update(state='stopped', ended=max([h['at'], *(s.get('ended') or s['at'] for s in h['steps'])]))
     return {'helpers': hs, 'now': time.time()}

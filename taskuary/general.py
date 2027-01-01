@@ -619,6 +619,12 @@ def picked_cli(store, tid, tr=None) -> str:
     return p[4:] if p.startswith('cli:') and (not tr or when >= str(tr.get('CreatedAt') or '')) else ''
 
 
+def picked_on(store, tid, pick) -> str:
+    "The model he picked for this task on `pick` (his_ai) - '' where he named none, or picked another AI."
+    p, m = his_ai(store, tid)
+    return m if pick and p == pick else ''
+
+
 def place_coding(store, tid: int) -> str:
     """THE CHECKOUT a coding task on an AI card works in - the one its CLI would open in (terminal.guess_repo, the coding profile's map, else
     a search of the code folders), else the task's own folder. Marked as where its work starts (landing.mark_start), which is what
@@ -926,10 +932,19 @@ def own_models(store, pick: str) -> set:
     return {m for m in ((o or {}).get('model'), card[2] if card[0] == pick else '') if m}
 
 
-def chosen_model(store, pick: str, model) -> str:
+def his_ai(store, tid) -> tuple:
+    """(pick, model) he chose for this task in a prompt box, ('', '') where he chose none (the owner, 2027-01-01: "make sure the pick actually works"):
+    a model that is also its AI's default read as nobody's choice and the router ran another, and an AI some level names was moved off it."""
+    s = store.saved_session(int(tid)) if str(tid or '').isdigit() else None
+    try: p, m = json.loads((s or {}).get('Picked') or '["",""]')
+    except (TypeError, ValueError): return '', ''
+    return p, m
+
+
+def chosen_model(store, pick: str, model, tid=None) -> str:
     "`model` when the owner picked it for this task (the picker, Run another agent) - '' when it is only `pick`'s own default."
     m = str(model or '').strip()
-    return '' if not m or m in own_models(store, pick) else m
+    return m if m and his_ai(store, tid) == (pick, m) else '' if not m or m in own_models(store, pick) else m
 
 
 def his_model(store, tid, model, saved: bool = False):
@@ -939,7 +954,7 @@ def his_model(store, tid, model, saved: bool = False):
     task, 2026-12-02). From its saved conversation (`saved`): a model the router itself ran this task's agent on by a level rule - such a
     pin, kept before this - so the router runs the level again."""
     m = str(model or '').strip()
-    if not m or not str(tid or '').isdigit(): return m or None
+    if not m or not str(tid or '').isdigit() or his_ai(store, tid)[1] == m: return m or None
     from . import aiusage
     if not saved: return None if m == aiusage.ran_model(store, tid) else m
     try: rs = store.brain_routes(int(tid), limit=40)
@@ -2796,7 +2811,7 @@ class GeneralSession(Session):
     @property
     def chosen(self) -> str:
         "The model the owner picked for this task, '' for the pick's own default: only a pick goes to the router as one (chosen_model)."
-        return chosen_model(self.store, self.pick, self.model)
+        return chosen_model(self.store, self.pick, self.model, self.task_id)
 
     def _remember_session(self):
         from . import continuity
@@ -2846,7 +2861,7 @@ class GeneralSession(Session):
             to, model, line, back = r.pick, r.model or None, f'Running on {say(r.pick)} - {say(self.pick)} {no}.', back or self.pick
         # ...AND A TASK WHOSE LEVEL MOVED RUNS ON THAT LEVEL'S AI FROM ITS NEXT TURN (set_level, a later mail's triage, his correction): a session
         # on the AI one level is set to moves to the one its level now names - an AI no level names is his own pick, and stays
-        elif self.pick in {v['pick'] for v in brainroute.by_level(self.store).values()} and \
+        elif his_ai(self.store, self.task_id)[0] != self.pick and self.pick in {v['pick'] for v in brainroute.by_level(self.store).values()} and \
                 (r := brainroute.choose(self.store, 'general', self.store.get_task(self.task_id))).level and r.pick != self.pick:
             to, model, line = r.pick, r.model or None, f'Running on {say(r.pick)} - this task is {r.level} work now.'
         else: return
@@ -3834,7 +3849,7 @@ class GeneralSession(Session):
                 'cmd': f'{self.provider or "AI connector"} {self.ran()}'.strip(),
                 'provider': self.provider, 'pick': self.pick,
                 'connector_id': int(self.pick.split(':', 1)[1]) if self.pick.startswith('connector:') else None,
-                'model': self.ran(),
+                'model': picked_on(self.store, self.task_id, self.pick) or self.ran(),      # ...what it runs on next: his pick, before the turn that runs it
                 'resume_notice': self.resume_notice,
                 **({'tail': self.tail(tail)} if tail else {})}
         if not details: return base

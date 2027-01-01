@@ -31,36 +31,32 @@ test("API connector choices are not rewritten", () => {
   assert.deepEqual(normalizeBrainOptions([row]), [row]);
 });
 
-// THE CODING PICKER LISTS AI CARDS TOO (the owner, 2026-11-09: "fix the picker please. it should choose the correct one")
-import { codingChoice, codingChoices } from "../src/brainOptions.js";
+// EVERY BOX'S PICKER IS ONE (the owner, 2027-01-01: "the same across every single prompt box"): what a task's box offers is read here
+import { LEADS, switchChoices as choicesOf, taskAi } from "../src/brainOptions.js";
 
-
-const opts = [
-  { value: "cli:claude", key: "claude", kind: "cli", label: "Claude Code" },
-  { value: "connector:7", connector: 7, kind: "card", label: "HIPAA AI · claude-sonnet-5-5" },
-  { value: "connector:9", connector: 9, kind: "card", label: "Azure OpenAI · gpt-5" },
+const BRAINS = [
+  { pick: "cli:claude", label: "Claude Code", type: "cli", cmd: "claude", model: "opus", models: ["opus", "sonnet"], ready: true },
+  { pick: "cli:codex", label: "OpenAI Codex CLI", type: "cli", cmd: "codex", model: "gpt-6.2", models: ["gpt-6.2"], ready: true },
+  { pick: "cli:gemini", label: "Gemini CLI", type: "cli", cmd: "gemini", models: [], ready: true },
+  { pick: "cli:card-4", label: "A card", type: "cli", cmd: "claude", models: [], ready: true },
+  { pick: "connector:4", label: "Azure OpenAI", type: "azure", models: [], ready: true },
 ];
+const agents = { generalBrains: BRAINS, codingOptions: [], brainModels: {}, agentsRead: true };
 
-test("every CLI and every AI card is offered, and nothing chosen shows what the server will run", () => {
-  const got = codingChoices({ options: opts, brains: ["claude"], codingPick: "connector:7" });
-  assert.deepEqual(got.list.map((o) => o.label), ["Claude Code", "HIPAA AI · claude-sonnet-5-5", "Azure OpenAI · gpt-5"]);
-  assert.equal(got.value, "connector:7");                  // the card chosen in Settings, not the first CLI
-  assert.equal(codingChoices({ options: opts, codingPick: "cli:claude" }).value, "cli:claude");
+test("a swarm's box offers the AIs that can lead one and names its lead, no helper", () => {
+  const ask = taskAi({ task: { Kind: "general", SwarmPick: "cli:codex" }, detail: { willRun: { pick: "connector:4", model: "x" } }, agents });
+  assert.equal(ask.current, "cli:codex");
+  assert.deepEqual([...new Set(choicesOf(ask).rows.map((r) => r.pick))], ["cli:claude", "cli:codex"]);
+  assert.match(LEADS, /leads this swarm/);
 });
 
-test("a pick on the task wins, a CLI as `brain` and a card as `pick`", () => {
-  assert.equal(codingChoices({ options: opts, brain: "claude", codingPick: "connector:7" }).value, "cli:claude");
-  assert.equal(codingChoices({ options: opts, pick: "connector:9", codingPick: "cli:claude" }).value, "connector:9");
-  assert.deepEqual(codingChoice("connector:9"), { brain: "", pick: "connector:9" });
-  assert.deepEqual(codingChoice("cli:claude"), { brain: "claude", pick: "" });
+test("a task's box names what ran last, else what will; two agents sharing a task have no one AI to pick", () => {
+  const task = { Kind: "general" };
+  assert.equal(choicesOf(taskAi({ task, detail: { willRun: { pick: "cli:claude", model: "opus" } }, agents })).said, "Claude Code · opus");
+  const on = taskAi({ task, detail: { ranOn: { pick: "cli:codex", model: "gpt-6.2" }, willRun: { pick: "cli:claude" } }, agents });
+  assert.deepEqual([on.current, on.model], ["cli:codex", "gpt-6.2"]);
+  assert.equal(taskAi({ task: { Kind: "general", AgentPair: "{}" }, agents }), null);
 });
-
-test("a brain the task names that is gone stays named; an old server's CLI keys still list", () => {
-  const gone = codingChoices({ options: opts, brain: "gemini" });
-  assert.equal(gone.value, "cli:gemini"); assert.match(gone.list[0].label, /gemini · not connected/);
-  assert.deepEqual(codingChoices({ brains: ["claude", "codex"] }).list.map((o) => o.value), ["cli:claude", "cli:codex"]);
-});
-
 
 // HAND THE TASK TO ANOTHER AI (the owner, 2026-11-18): every AI ready, each with its models, the one at work marked - greyed with its reason
 // where there is nothing else to hand it to

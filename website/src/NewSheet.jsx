@@ -19,11 +19,11 @@ import CloseIcon from "@mui/icons-material/Close";
 import api from "./api";
 import { prefetchTask } from "./taskDetail.js";
 import { ACCENT, BORDER, DIM, FAINT, INK, PANEL, ROLES, label as smallLabel, mono } from "./theme.jsx";
-import { ChannelIcon, MicButton, useAgents, usePeopleSearch } from "./ui.jsx";
+import { ChannelIcon, MicButton, NoCodingTool, useAgents, usePeopleSearch } from "./ui.jsx";
 import { withFound } from "./peopleSearch.js";
 import { outcomeOf } from "./dispatchOutcome.js";
 import DebatePicker from "./DebatePicker.jsx";
-import { debateChoices, debateBody, swarmChoice, swarmBody, swarmWait } from "./debate.js";
+import { canLead, debateChoices, debateBody, swarmChoice, swarmBody, swarmWait } from "./debate.js";
 import { NO_REPO, REPEATS, hasWords, planTask, withDesktop } from "./newTask.js";
 import { AttachImage, ImageTray, usePromptImages } from "./promptImages.jsx";
 import { emailRecipientOptions, normalizeEmails, recipientId, recipientLabel, recipientOptions, sendPrefill, validEmail } from "./recipientOptions.js";
@@ -47,6 +47,7 @@ import { PromptBox } from "./AgentSummary.jsx";
 import { FOCUS_RING, pressable } from "./pressable.js";
 import { madeRow } from "./funnelPile.js";
 import SwitchAi from "./SwitchAi.jsx";
+import { LEADS } from "./brainOptions.js";
 import { usePicks, useWords, useWordsOf } from "./SuggestChips.jsx";
 import { PendingReply, Transient, useDotsHost } from "./Transient.jsx";
 
@@ -137,7 +138,7 @@ export const ChatRecipient = ({ channel, options, value, onChange }) => {
 // discovery, menus, forks, and a MUI dialog; owning this value at the sheet level rebuilt all of
 // that on every keystroke and made an ordinary sentence feel like terminal input over a slow
 // connection. The parent only hears when empty/non-empty changes and reads the value on submit.
-const AboutField = React.memo(forwardRef(function AboutField({ kind, how, onReady, bus, pics, initial = "", onWords, label = "" }, ref) {
+const AboutField = React.memo(forwardRef(function AboutField({ kind, onReady, bus, pics, initial = "", onWords, label = "" }, ref) {
   const [value, setValue] = useState(initial);
   const ready = useRef(false);
   // the words the Assistant wrote it up with (concierge._new) count as typed: the button is live from the first render
@@ -164,8 +165,6 @@ const AboutField = React.memo(forwardRef(function AboutField({ kind, how, onRead
       inputProps={{ "data-tq-field": "about", "data-tq-label": label }}
       placeholder={kind === "goal" ? "the nightly census lands in the new ledger for all three sites, and the old portal's export is switched off"
         : kind === "send" ? "the census numbers he asked for, plus why Site 7 moved"
-        : kind === "agent" ? (how === "general" ? "why did Site 3's census move four points in July?"
-          : "work out why the nightly export drops the last facility")
         : kind === "skill" ? "when someone asks for their leave balance, gather it from payroll and draft the reply for my review"
         : kind === "chat" ? "what's still open with Payworth, and which of it comes first?"
         : "chase the Payworth AP replacement"}
@@ -230,9 +229,9 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
   // NOTHING THAT MUST BE PICKED (the owner, TQ-1397: "you ask the agent what you need and it should do it ... never, ever be stuck on a repo
   // thing"): no agent or repository picker - a live session opens in its task's own folder and picks its repository itself (repochoice.block).
   // ...BUT THE AI IS HIS TO CHOOSE (the owner, 2026-11-24: "in New I asked for a certain model astra, the agent did not start with it? ... we
-  // already have the component ... on top of each task"): the task header's own chooser (SwitchAi), on Auto - what routing picks - until he
+  // already have the component ... on top of each task"): the one chooser (SwitchAi), on Auto - what routing picks - until he
   // picks another, and its agent starts on exactly that AI and model. A list not read yet never holds the Send: Auto is always a start
-  const { agentsRead, codingReady, devMode, generalBrains, generalRuns } = useAgents();
+  const { agentsRead, codingReady, devMode, generalBrains, generalRuns, codingOptions = [], codingPick, brainModels } = useAgents();
   const [ai, setAi] = useState({ pick: "", model: "" }), aiRef = useRef(ai);
   const [pair, setPair] = useState(null);
   const choices = debateChoices(generalBrains);
@@ -252,12 +251,18 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
   const selectedPair = debating && (pair.swarm ? swarmBody(swarm, pair) : debateBody(choices, pair));
   aiRef.current = debating ? selectedPair : ai;
   useEffect(() => { if (!open || kind !== "chat") setPair(null); }, [open, kind]);
-  const aiAsk = { generalBrains, current: ai.pick, model: ai.model, auto: generalRuns || {} };
   // "terminal" = a CLI on a keyboard, "general" = a general agent with no repository. Held here rather
   // than inferred from the words: a question landing in a terminal by ACCIDENT is exactly what
   // newTask.planTask exists to stop, and it will not guess for us.
   // ...and with Developer mode off there is no terminal to pick: every job is a general agent's (the owner, 2026-11-02 and 2026-11-03)
-  const how = devMode ? initialHow || "terminal" : "general";
+  const how = devMode ? initialHow || "terminal" : "general", coding = kind === "agent" && how !== "general";
+  // ...A SWARM'S IS ITS LEAD'S (the owner, 2027-01-01: "for agent swarms you are not picking the specific model per agent but the coordinator"): the same
+  // picker in the same place, of the AIs that can lead one - what it was asked for stays as he picks another. Dual has its own two
+  const leads = debating && !!pair.swarm, roles = known?.roles?.length ? known.roles : [...SWARMS.values()].find((s) => s.roles?.length)?.roles;
+  const aiAsk = leads ? { generalBrains: generalBrains.filter(canLead), current: pair.pick, model: candidate?.model || "" }
+    : { coding, codingOptions, generalBrains, brainModels, current: ai.pick, model: ai.model,
+      auto: coding ? { brain: codingOptions.find((o) => o.value === codingPick)?.label || "" } : generalRuns || {} };
+  const pickAi = ({ pick, model }) => { setAi({ pick, model }); if (leads) setPair((p) => ({ ...p, pick })); };
   // A session you open here is usually one you mean to sit in, so it does not end itself: the
   // judge that closes a router's task on a quiet screen would close this one while you read it.
   // note
@@ -294,8 +299,8 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
   // A CONNECTOR NAMED IN AN AGENT'S JOB is offered its card on the row, beside Start (connectorCatalog.connectorNamed): "connect taskuary
   // to linkedin" was only ever an agent job, with no way to Connections (a tester, 2026-10-20). The words still go to an agent if pressed.
   const words = useWords(initialText), setText = words.set;
-  // ...a general agent's job is typed into the agent chat's own box (PromptBox) - its words are read at the press from here
-  const agentBox = (kind === "agent" && how === "general") || kind === "chat", agentBoxRef = useRef(agentBox);
+  // ...an agent's job is typed into the agent chat's own box (PromptBox) - its words are read at the press from here
+  const agentBox = kind === "agent" || kind === "chat", agentBoxRef = useRef(agentBox);
   agentBoxRef.current = agentBox;
   // ...read off the box as he types, this sheet redrawn only when what it draws from them changes (PromptBox.words) - never per key
   const named = useWordsOf(words, (t) => (kind === "agent" ? connectorNamed(t) : null)), typed = useWordsOf(words, (t) => !!t.trim());
@@ -363,7 +368,7 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
           // `needs_repo` with started: false, and this announced "is on it in a live session" over
           // the top of it (the owner, 2026-09-22: "hit the new button with coding agent but it did
           // not start"). One reading of a dispatch answer, the same one every other surface uses.
-          ({ data: out } = await api.post(`/api/tasks/${data.taskId}/dispatch`, general ? { kind: "general", pick: aiRef.current.pick || null, model: aiRef.current.model || null } : {}));
+          ({ data: out } = await api.post(`/api/tasks/${data.taskId}/dispatch`, { ...(general ? { kind: "general" } : {}), pick: aiRef.current.pick || null, model: aiRef.current.model || null }));
         } catch (e) {
           // ...and the line says the task is there: "nothing started" over a task already filed sent the owner to press again
           throw { response: { data: { detail: `${data.ref} is filed but did not start - ${String(e?.response?.data?.detail || "the start was refused").replace(/\.$/, "")}. Press ${verb} to try it again.` } } };
@@ -420,7 +425,7 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
   }, [kind, channelReady, channel, to, emailTo, cc, how, when, by, who, plan, noAi, noPlanner, onDone, onOpenTask, onClose, pics, line, inline]);
 
   // ...and no live session without a coding tool the owner chose (owner-approved, 2026-10-21): Send to coding agent stays disabled
-  const noCodingTool = kind === "agent" && how === "terminal" && (!agentsRead || !codingReady);
+  const noCodingTool = coding && (!agentsRead || !codingReady);
   const canGo = hasWords({ agentBox, typed, field: hasAbout }) && !noCodingTool && (kind !== "send" || (channelReady && (channel === "email" ? emailTo.length : to.trim())));
   // a hand-off is the one Send to agent / Send to coding agent (buttons.json); the others are this form's own words
   const verb = kind === "send" ? btn("regular_agent")
@@ -525,16 +530,17 @@ export default function NewSheet({ open, active = true, onClose, onDone, onOpenT
           {/* ...THE CHAT'S OWN BOX (AgentSummary.PromptBox): paperclip, words, mic, Send - typing and Send make the task, start its agent and open
               its chat. With no AI connected it says so, with the way to connect one */}
           <PromptBox words={words} pics={pics} busy={busy} onSend={submit} label={aboutLabel} title={verb} autoFocus where="new" picks={kind === "chat" ? boxPicks : null}
-            placeholder={kind === "chat" ? "build a website · an overdue-invoices report · reply to Erin" : "why did Site 3's census move four points in July?"}
-            sendOff={noAi || (debating && !selectedPair)} extra={!debating && !noAi && !!generalBrains.length && <SwitchAi ask={aiAsk} title="The AI this job starts on - pick another AI or model"
-              onPick={({ pick, model }) => setAi({ pick, model })} />} />
-          {kind === "chat" && !noAi && <DebatePicker swarm={swarm} swarmWait={swarmWait(candidatePick, known)} roles={known?.roles} choices={choices} pair={pair} change={setPair} busy={busy} primary={ai} />}
-          {noAi && <Typography data-tq-new-no-ai="" variant="caption" sx={{ color: DIM, display: "block", mt: 0.75 }}>
+            placeholder={kind === "chat" ? "build a website · an overdue-invoices report · reply to Erin" : coding ? "work out why the nightly export drops the last facility" : "why did Site 3's census move four points in July?"}
+            sendOff={(coding ? noCodingTool : noAi) || (debating && !selectedPair)} extra={(!debating || leads) && (coding ? !!codingOptions.length : !noAi && !!generalBrains.length) && <SwitchAi ask={aiAsk}
+              title={leads ? LEADS : "The AI this job starts on - pick another AI or model"} onPick={pickAi} />} />
+          {kind === "chat" && !noAi && <DebatePicker swarm={swarm} swarmWait={swarmWait(candidatePick, known)} roles={roles} choices={choices} pair={pair} change={setPair} busy={busy} primary={ai} />}
+          {coding && agentsRead && noCodingTool && <Box sx={{ mt: 0.75 }}><NoCodingTool /></Box>}
+          {!coding && noAi && <Typography data-tq-new-no-ai="" variant="caption" sx={{ color: DIM, display: "block", mt: 0.75 }}>
             No AI is connected, so an agent can't run this yet - <Box component="a" href={place("ai").href}
               target="_blank" rel="noopener noreferrer" sx={{ color: "inherit", fontWeight: 600 }}>connect one in a new tab</Box>.</Typography>}
         </Box> : !REPEATS.includes(kind) && kind !== "meeting" && <Box>
           <Label>{aboutLabel}</Label>
-          <AboutField ref={aboutRef} kind={kind} how={how} onReady={setHasAbout} bus={said} pics={pics} initial={initialText} onWords={setText} label={aboutLabel} />
+          <AboutField ref={aboutRef} kind={kind} onReady={setHasAbout} bus={said} pics={pics} initial={initialText} onWords={setText} label={aboutLabel} />
           {kind === "send" && (
             <Typography variant="caption" sx={{ color: FAINT, display: "block", mt: 0.75 }}>
               Shorthand is fine — this is what you are telling the drafter, not what they read.

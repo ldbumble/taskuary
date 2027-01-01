@@ -7,10 +7,11 @@ export function debateChoices(brains) {
 }
 
 export const same = (a, b) => a?.pick === b?.pick && a?.model === b?.model;
+// ...an AI that can lead a swarm (the server's swarm.choose): Claude Code or Codex on its own sign-in, never an AI card
+export const canLead = b => b.type === "cli" && ["claude", "codex"].includes(b.cmd) && !!b.pick?.startsWith("cli:") && !b.pick.startsWith("cli:card-") &&
+  !b.signed_out && b.ready !== false;
 export function swarmChoice(brains, primary) {
-  const selected = brains.find(b => b.pick === primary?.pick && b.type === "cli" &&
-    ["claude", "codex"].includes(b.cmd) && b.pick?.startsWith("cli:") && !b.pick.startsWith("cli:card-") &&
-    !b.signed_out && b.ready !== false);
+  const selected = brains.find(b => b.pick === primary?.pick && canLead(b));
   if (!selected) return null;
   const models = debateChoices([selected]);
   const model = models.find(m => same(m, primary)) || models.find(m => m.model === selected.model);

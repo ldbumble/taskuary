@@ -1812,3 +1812,16 @@ def test_words_that_answer_a_click_are_marked_in_every_frame_before_the_page_is_
     assert order == ['mark', 'mark', 'mark', 'closed', 'snapshot']
     # ...a browser that does not answer never costs the agent its read
     with mock.patch.object(signin, 'connect', side_effect=signin.SignInError('gone')): assert browsergate.pressable('s-1') == 0
+
+
+def test_a_control_off_the_screen_is_scrolled_to_and_the_act_made_once_more(monkeypatch):
+    "agent-browser refused a click on a link further down the page, and the agent was left to work out the scroll (2026-12-31)."
+    from taskuary import browsergate as bg
+    off, ran = "Element '@e30' is outside the viewport, so the click would not reach it", []
+    def ran_(answers): ran.clear(); it = iter(answers); monkeypatch.setattr(bg, '_ran', lambda sid, args, *a, **k: (ran.append(args), next(it))[1])
+    ran_([(1, off), (0, ''), (0, 'done')]); assert bg._run('s', ['click', '@e30'], 5, 'act') == (0, 'done')
+    assert ran == [['click', '@e30'], ['scrollintoview', '@e30'], ['click', '@e30']]
+    ran_([(1, "Element '@e30' is covered by <p>")]); assert bg._run('s', ['click', '@e30'], 5, 'act')[0] == 1 and len(ran) == 1      # ...any other refusal is the agent's to read
+    ran_([(1, off), (1, 'gone')]); assert bg._run('s', ['click', '@e30'], 5, 'act') == (1, off) and len(ran) == 2
+
+

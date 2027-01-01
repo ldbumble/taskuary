@@ -501,3 +501,9 @@ test("what it says is on the page as it is written, under his line, and once whe
   world.busy = false; world.shown = [{ ...world.shown[0], state: "done" }, { id: "a1", role: "assistant", for: "q1", text: "Two things need you. Gail first.", at: "2026-12-30 09:00:02" }]; push("task-changed");
   await until(() => /Gail first/.test(all())); assert.equal(all().split("Two things").length, 2);
 });
+
+test("where nothing waits there is still a start: one press asks where everything stands, as his line", { timeout: 60000 }, async (t) => {
+  fresh(); world.decisions = []; world.posts = []; const open = await mount(), page = open(() => {}), { el } = page; t.after(() => page.close());
+  const up = await until(() => $(el, "[data-tq-meta-catch-up]")); assert.equal(up.textContent, "Catch me up"); assert.ok(!$(el, "[data-tq-meta-begin]"));
+  fire(up, "click"); const sent = await until(() => world.posts.find(([u]) => u === "/api/metachat/turn")); assert.equal(sent[1].text, "Catch me up"); assert.ok(sent[1].line_id);
+});

@@ -398,7 +398,7 @@ def api_docs(a: dict) -> str:
     t = str(a.get('system') or '').strip().lower()
     t = next((t[:-len(x)] for x in ('_read', '_write') if t.endswith(x)), t)
     row = apireads.table().get(t)
-    if not row: raise ValueError(f'{t or "no system"} has no API docs kept here - `system` is one of the connection types whose tools end in _read')
+    if not row: raise ValueError(refusal(f'{t or "no system"} has no API docs kept here', f'find_tools names what Taskuary does with {t or "a system"}; its vendor\'s own docs are on the web - web_search where you have it, or the browser tool'))
     u = _url(a.get('url') or row['docs'])
     if _site_of(u) not in {_site_of(row['docs']), _site_of(str(row.get('base') or ''))}: raise ValueError(f"{u} is not on {row['title']}'s own docs site ({row['docs']})")
     lost = lambda why: ValueError(refusal(f"{u} was not read: {why}", f"open it with the browser tool, or web_search where you have it; {row['title']}'s docs start at {row['docs']}"))

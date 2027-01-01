@@ -243,7 +243,7 @@ function Decision({ d, why, does, open, active: shows, onSettled, onOpenTask, fo
 }
 
 // ...before a word is said here: what needs him, by name, and the one way in
-const Hello = ({ head, first, more, old, works, begin }) => <div className="tq-mt-hello" data-tq-meta-hello=""><h2>{head.needs || (old ? "MetaChat" : begin ? "You have updates" : works ? "Your agents are on it" : "All clear")}</h2>{first.length ? <ul>{first.map((x) => <li key={x}>{x}</li>)}{more > 0 && <li>and {more} more</li>}</ul> : <p>Ask about any of your work, or say what you want done.</p>}{begin}</div>;
+const Hello = ({ head, first, more, old, works, begin, walk }) => <div className="tq-mt-hello" data-tq-meta-hello=""><h2>{head.needs || (old ? "MetaChat" : walk ? "You have updates" : works ? "Your agents are on it" : "All clear")}</h2>{first.length ? <ul>{first.map((x) => <li key={x}>{x}</li>)}{more > 0 && <li>and {more} more</li>}</ul> : <p>Ask about any of your work, or say what you want done.</p>}{begin}</div>;
 // A DECISION HE WENT PAST UNPRESSED is one line where it stood, still waiting, until it is brought up again (rule 10)
 const Passed = ({ d, why, onShow }) => <>{why && <div className="tq-mt-words">{looksMd(why) ? <Md text={why} /> : why}</div>}<p className="tq-mt-words tq-mt-past" data-tq-meta-down={d.id}>{d.title} still waits for you. <Box component="button" type="button" data-tq-meta-show={d.id} onClick={() => onShow(d.kind === "question" ? label("answer_agent") : "Look")} sx={{ ...link, fontSize: "inherit" }}>{d.kind === "question" ? label("answer_agent") : "Look"}</Box></p></>;
 
@@ -292,6 +292,8 @@ export default function MetaChatView({ onOpenTask, active = true }) {
   const press = async (r, body) => { setGoing(r.line); const why = await api.post(`/api/metachat/line/${r.line}`, body, { timeout: 0 }).then(() => "", (e) => e?.response?.data?.detail || "That did not arrive. Try again."); await go(); setGoing(""); return why; };      // ...what came of it is on its row, and why it did not arrive under it
   const steps = ["begin", "move", "settle"].includes(step?.what) || step?.what === "on" && !table, begins = !!data && !away && !step && !table && (walk.on ? (walk.ready ? (holds || walk.his) && !going : waits.length > 0 || !!walk.left) : !!walk.ready);          // ...never beside a thing already in front of him: its own Next goes on
            // ...held by words he has not sent, or by an answer that is his to take up, the next is his to bring
+  // ...AND A WAY IN WHERE NOTHING WAITS (the owner, 2027-01-01: "where is the button to start my chief of staff?"): the page said his agents are on it and offered nothing to press
+  const up = <button type="button" className="tq-chip primary" title={hint("catch_up")} data-tq-meta-catch-up="" onClick={() => send({ line_id: lineName(), text: label("catch_up"), attachments: [] }).then((why) => why && setStuck(why))}>{label("catch_up")}</button>;
   // ...what he pressed is his line at once, under the name the server keeps it by
   const said = step?.said && !talk.some((r) => r.id === step.line_id) ? [{ kind: "line", id: step.line_id, text: step.said, at: null, files: [] }] : [];
   // ...the one chat's list of it: what is being fetched for him is a turn at work at its foot, as an answer being written is
@@ -322,7 +324,7 @@ export default function MetaChatView({ onOpenTask, active = true }) {
     <AssistantThread task={HERE} chat list={list} reloadList={go} start={start} drawRow={draw} onTyped={setTyped} picker={<><TalkButton talk={talking} off={!!away} /><AssistantAi /></>} attachmentsRef={files} pics={pics} onAttach={pics.add}
       onClearAttachments={(paths) => (paths == null ? pics.clear() : [paths].flat().forEach(pics.remove))}
       off={!!away} placeholder={away ? `You are talking on ${away.label}` : table?.d?.kind === "question" ? "Answer, or say next to come back to it" : "Ask, or say what you want done"}
-      reading={!steps && <Hello head={head} first={firstOf(waits)} more={(data?.on_you || waits.length) - firstOf(waits).length} old={late || missed} works={agents.work.length} begin={walks} />}
+      reading={!steps && <Hello head={head} first={firstOf(waits)} more={(data?.on_you || waits.length) - firstOf(waits).length} old={late || missed} walk={walks} works={agents.work.length} begin={walks || !!data && !away && !data.busy && !going && !waits.length && !late && !missed && up} />}
       cards={<>
         {under && <MovedPast on={!!away}><Standing r={table} near={talk.length - talk.indexOf(table) <= 3} move={{ ...moves(table), below: false }} onGo={back} /></MovedPast>}
         {walks && talk.length > 0 && <div className="tq-mt-start">{head.needs && !table && !away && !walk.his && <p className="tq-mt-words">{head.needs}</p>}{walks}</div>}

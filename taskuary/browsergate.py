@@ -609,7 +609,16 @@ def pressable(sid: str) -> int:
 def _frames(t: dict) -> list: return [t, *(x for k in t.get('childFrames') or [] for x in _frames(k))] if t else []
 
 
+OFF_SCREEN = 'is outside the viewport'          # ...agent-browser's own words for a click it did not make
 def _run(sid: str, args: list, wait: float, tag: str, cwd: str = None) -> tuple:
+    "One command (_ran). A control off the screen is brought onto it and the act, which never reached it, made once more: scrolling to it was a step the agent had to work out."
+    rc, said = _ran(sid, args, wait, tag, cwd)
+    ref = next((a for a in map(str, args[1:]) if a.startswith('@')), '')
+    if rc == 0 or not ref or OFF_SCREEN not in str(said) or _ran(sid, ['scrollintoview', ref], 10, 'look')[0] != 0: return rc, said
+    return _ran(sid, args, wait, tag, cwd)
+
+
+def _ran(sid: str, args: list, wait: float, tag: str, cwd: str = None) -> tuple:
     """(exit code, output) of one agent-browser command in this session's browser (`tag`: what it is, for the reader). Output to a file
     (spawn.output): the daemon inherits a pipe and it never ends. `cwd`: the agent's folder, for an act that names a file by a relative path. A load
     an earlier command left stuck is stopped first, and one this command left is stopped after it - its output says so (browserview.unstick)."""

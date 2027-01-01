@@ -18,10 +18,10 @@ from tests.waiting import stays, until
 
 
 class Brain:
-    "The model: answers after `delay`, fails the turns named in `fail`, keeps what each turn was handed."
-    def __init__(self, delay=0.0, fail=()): self.delay, self.fail, self.calls = delay, set(fail), []
+    "The model: answers after `delay` - or once `go` is set, where a test holds it there - fails the turns named in `fail`, keeps what each turn was handed."
+    def __init__(self, delay=0.0, fail=()): self.delay, self.fail, self.calls, self.go = delay, set(fail), [], None
     def __call__(self, system, user, **k):
-        self.calls.append(user); n = len(self.calls); time.sleep(self.delay)       # the sleep is the point: a model that takes `delay` to answer
+        self.calls.append(user); n = len(self.calls); self.go.wait(60) if self.go else time.sleep(self.delay)       # the sleep is the point: a model that takes `delay` to answer
         if n in self.fail: raise RuntimeError('the model gave up')
         return f'Answer {n}.'
 
@@ -46,6 +46,7 @@ class OwnerLineIsKept(unittest.TestCase):
 
     def test_a_line_typed_mid_turn_is_kept_at_once_with_its_time_and_taken_with_the_next_turn(self):
         # waits for the state, never a fixed sleep: CI's macOS box had not started the first turn 0.3s in, so nothing was held (2026-11-08)
+        self.brain.go = threading.Event(); self.addCleanup(self.brain.go.set)          # ...and its answer waits for the lines: in one second Windows CI had not sent three (2026-12-31)
         first = threading.Thread(target=lambda: general.take_line(self.s, self.tid, 'Compare three tools.')); first.start()
         until(lambda: getattr(general.session_for(self.tid), 'busy', False))
         held = [threading.Thread(target=lambda w=w: general.take_line(self.s, self.tid, w)) for w in ('Make it cheapest first.', 'And add Trainly.')]
@@ -54,7 +55,7 @@ class OwnerLineIsKept(unittest.TestCase):
         self.assertEqual([w['text'] for w in kept], ['Make it cheapest first.', 'And add Trainly.'])      # kept the moment they were sent...
         self.assertEqual([w['text'] for w in server._assistant_payload(self.tid)['waiting']], [w['text'] for w in kept])   # ...on every screen
         self.assertNotIn('And add Trainly.', [b for _, b in self.said()])                                # ...waiting, not yet a turn of its own
-        typed = {w['text']: w['at'] for w in kept}
+        typed = {w['text']: w['at'] for w in kept}; self.brain.go.set()
         for t in [first, *held]: t.join(15)
         self.assertEqual(self.said(), [(general.USER_TYPE, 'Compare three tools.'), (general.ASSISTANT_TYPE, 'Answer 1.'),
                                        (general.USER_TYPE, 'Make it cheapest first.'), (general.USER_TYPE, 'And add Trainly.'),
@@ -110,6 +111,7 @@ class OwnerLineIsKept(unittest.TestCase):
         """THE SPINE AUDIT, 2026-11-09: the page that sent a line draws it at once and has to know when the conversation has it. It knew by
         the line's words and by counting the owner's lines, so a line from another window retired one the server did not have yet, and "ok"
         sent twice stood once. The page names its line; the name is kept on the waiting row and on the turn it becomes, and comes back on both."""
+        self.brain.go = threading.Event(); self.addCleanup(self.brain.go.set)
         say = lambda w, name: threading.Thread(target=lambda: general.take_line(self.s, self.tid, w, line_id=name))
         first = say('Compare three tools.', 'held-1'); first.start()
         until(lambda: getattr(general.session_for(self.tid), 'busy', False))
@@ -118,7 +120,7 @@ class OwnerLineIsKept(unittest.TestCase):
         # ...and a line the page gave no name gets one here (general.new_line_id): the ledger says by it that the agent heard it
         waits = [(w['text'], w.get('line')) for w in server._assistant_payload(self.tid)['waiting']]
         self.assertEqual([(w, n) for w, n in waits if n in ('held-2', 'held-3')], [('ok', 'held-2'), ('ok', 'held-3')])
-        made = waits[1][1]; self.assertTrue(made and made.startswith('s'))
+        made = waits[1][1]; self.assertTrue(made and made.startswith('s')); self.brain.go.set()
         for t in [first, *held]: t.join(15)
         mine = [(m['content'][0]['text'], m.get('line')) for m in server._assistant_payload(self.tid)['messages'] if m['role'] == 'user']
         self.assertEqual(mine, [('Compare three tools.', 'held-1'), ('ok', 'held-2'), ('ok', made), ('ok', 'held-3')])

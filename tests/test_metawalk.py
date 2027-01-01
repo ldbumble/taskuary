@@ -1070,6 +1070,17 @@ def test_what_is_old_is_counted_first_and_one_press_clears_the_very_rows_counted
     assert r['came']['did'] == 'cleared' and r['came']['words'] == 'Cleared 3 items. Search still finds them.'
     left = str(funnel.pile(s)); assert 'Came after the count' in left and 'Lift note' not in left
     assert c.post('/api/metachat/focus', json={'do': 'clear_old', 'id': f['id']}).status_code == 409, 'once'
+def test_several_he_asks_closed_are_named_and_go_at_one_press(jobs):
+    "'Close off the insurance stuff': refused without a reason, then four tasks to be closed one by one (the twelfth new user, 2026-12-31)."
+    s, c, t = jobs; go(c, 'begin'); refs = [metachat.task_ref(t[n]) for n in (1, 2, 4)]; titles = {s.get_task(t[n])['Title'] for n in (1, 2, 4)}
+    metachat.turn(s, 'l1', 'close those three', llm=lambda *a, **k: 'These three are settled.\nCALL: ' + json.dumps({'kind': 'pipe.close', 'params': {'select': {'keys': refs}}}))
+    f = on(c); assert set(f['old']['named']) == titles and f['old']['n'] == 3 and f['why'] == 'These three are settled.' and all(s.get_task(i)['Status'] == 'open' for i in t), f
+    go(c, 'clear_old', f['id'], said='Mark done (3)'); assert [s.get_task(t[n])['Status'] for n in (1, 2, 4)] == ['done'] * 3 and s.get_task(t[5])['Status'] == 'open'
+def test_it_knows_whether_mail_that_came_would_be_known_here(w):
+    s, c = w; assert 'MAILBOXES READ: none is connected' in metawalk._table(s, [], [])
+    cid = s.save_connector({'Type': 'imap', 'Name': 'Mail', 'Active': 1}, 't'); s.save_source({'Name': 'Mail', 'Channel': 'email', 'Address': 'alex@northwind.example', 'ConnectorId': cid}, 't')
+    assert 'alex@northwind.example (not read since' in metawalk._sees(s)
+    s._exec('UPDATE connector SET LastSyncAt=?, LastError=NULL WHERE ConnectorId=?', (time.strftime('%Y-%m-%d %H:%M:%S'), cid)); assert metawalk._sees(s) == 'alex@northwind.example'
 def test_what_changed_since_the_count_stays_and_the_receipt_says_so(w):
     s, c = w; notice(s, 'Lift note', 'old1'); notice(s, 'Badge note', 'old2'); walkworld.reconcile(s); old_asked(s, c); f = on(c); assert f['old']['n'] == 2
     f0 = Factory(s); f0.actor = 'triage'          # ...a second mail on it, itself old: its age says nothing of the change

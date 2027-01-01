@@ -131,9 +131,12 @@ const Week = ({ w }) => { const top = Math.max(1, ...w.days.map((d) => d.tokens)
   </figure>; };
 // WHAT IT SAYS WITH NOTHING OF HIS INBOX UNDER IT: its words, and his week where it speaks of that
 // ...or what is old, counted: one press clears the very rows counted (metawalk.clear_old)
+const clears = (r) => (r.old.named ? `${label("close")} (${r.old.n})` : `Clear ${r.old.n}`);
 function Says({ r, focus, at, move, onClear }) { const { box, head } = useBrought(focus, at);
   return <Box ref={box} component="section" data-tq-meta-says="" aria-label="From your assistant" sx={{ minWidth: 0 }}><Words at={head} why={r.why} />{r.week && <Week w={r.week} />}
-    {r.old && <button type="button" className="tq-chip primary" data-tq-meta-clear="" disabled={!move || move.busy || !!r.came} onClick={() => onClear(r)}>Clear {r.old.n}</button>}
+    {/* ...tasks he named: which ones, by name, over the one press that closes them */}
+    {r.old?.named && <ul className="tq-mt-words" data-tq-meta-named="" style={{ margin: "4px 0 8px", paddingLeft: 20 }}>{r.old.named.map((t, i) => <li key={i}>{t}</li>)}</ul>}
+    {r.old && <button type="button" className="tq-chip primary" data-tq-meta-clear="" disabled={!move || move.busy || !!r.came} onClick={() => onClear(r)}>{clears(r)}</button>}
     <Moves r={r} move={move} />{r.came?.did === "cleared" && <Came r={r} />}</Box>; }
 function News({ r, active, focus, at, move, onReopen, onOpenTask }) {
   const flip = (set) => (k) => set((o) => { const n = new Set(o); if (!n.delete(k)) n.add(k); return n; }), { box, head } = useBrought(focus, at), by = newsBy(r.news);
@@ -296,7 +299,7 @@ export default function MetaChatView({ onOpenTask, active = true }) {
   const draw = (x) => (x.earlier ? row(x) : <MovedPast on={!!away}>{row(x)}</MovedPast>), row = (x) => (x.earlier ? <Box component="button" type="button" data-tq-meta-earlier="" onClick={earlier} sx={{ ...link, fontSize: 12.5, justifySelf: "center" }}>Show earlier</Box>
         : x.under ? <Under r={x.under} busy={!!going} onPress={press} />
         : x.again ? <>{x.again.why && <p className="tq-mt-words">{x.again.why}</p>}<p className="tq-mt-words tq-mt-past" data-tq-meta-up-again={x.again.d?.id || x.again.id}>{titleOf(x.again)} came up again further down.</p></>
-        : x.shown.news && !x.shown.news.length ? <Says r={x.shown} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onClear={(r) => go1("clear_old", r.id, { said: `Clear ${r.old.n}` })} />
+        : x.shown.news && !x.shown.news.length ? <Says r={x.shown} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onClear={(r) => go1("clear_old", r.id, { said: clears(r) })} />
         : x.shown.news ? <News r={x.shown} active={active} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onReopen={(r) => go1("reopen", r.id)} onOpenTask={onOpenTask} />
         : x.shown.sweep ? <Sweep r={x.shown} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onWord={(r, word) => tell(r.id, "word", { word }).then(async (ok) => ok && (await go(), true))} onSettle={(r, word) => go1("settle", r.id, { word, said: choicesSaid(r, word) })} onReopen={(r, tid) => go1("reopen", r.id, { tid })} onOpenTask={onOpenTask} />
         : x.shown.item ? <Item r={x.shown} active={active} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onDid={(r) => did(r.id)} onReopen={(r) => go1("reopen", r.id)} onOpenTask={onOpenTask} />

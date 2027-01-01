@@ -51,8 +51,8 @@ def on_disk(p) -> Path:
     p = Path(p)
     if sandbox.platform() != 'linux' or not p.is_absolute() or not _inside(q := os.path.normpath(p), '/tmp') or q == '/tmp': return p
     mine, his, top = (t := sandbox.agent_home() / 'tmp') / q[5:], Path(q), os.path.realpath(t)
-    if not _inside(os.path.realpath(mine), top): return p           # ...a link an agent made there leads to none of his files
-    if mine.is_file(): return mine
+    if not _inside(real := os.path.realpath(mine), top): return p           # ...a link an agent made there leads to none of his files
+    if mine.is_file(): return Path(real)
     return p if his.exists() or his.parent != Path('/tmp') and his.parent.is_dir() or not mine.parent.is_dir() else mine
 
 def _way(p, folders, links, hid):
@@ -108,6 +108,8 @@ def argv(policy, cwd='') -> list:
     for d in sorted(runtime()): a += ['--perms', '0700', '--tmpfs', d]
     for b, w in [*policy['back'], (policy['home'], True)]:   # ...what an agent works in, of a place that is left out
         if os.path.isdir(b) and any(_inside(b := os.path.realpath(b), h) for h in hid): a += ['--bind' if w else '--ro-bind', b, b]
+    # ...the agent home is theirs to write, and the next start binds these two out of it: a mount cannot be moved aside for a link to his secrets
+    for d in own.values(): a += ['--bind', d, d]
     for f in sorted(folders - set(own)): a += ['--remount-ro', f]
     return a
 
@@ -168,6 +170,7 @@ def popen(argv_, policy, task=None, **kw):
         try: Path(d).mkdir(parents=True, exist_ok=True)
         except OSError:
             if d not in room: raise                          # ...a link of his that leads nowhere, a file by that name: his to keep
+    if (odd := next((d for d in _own(os.path.realpath(policy['home'])).values() if os.path.realpath(d) != d), '')): raise sandbox.WallError(f'{odd} is a link, and agents work in the folder itself: remove the link')
     cwd = str(kw.get('cwd') or '')
     args = [*_base(), *argv(policy, cwd), *(['--chdir', os.path.abspath(cwd)] if cwd else [])]      # ...never another folder in its place, where that one is not in the view
     if len(args) > MOST: raise sandbox.WallError(f'the sandbox agents run in cannot be built around folders with this many entries directly in them: move some of those in {Path.home()} into a folder')

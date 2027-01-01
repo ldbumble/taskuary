@@ -188,6 +188,16 @@ def test_every_folder_on_the_way_to_a_secret_is_one_it_cannot_change(him):
     (t.parent / 'tq-out').symlink_to(him / '.ssh/id_ed25519'); assert str(sandbox.on_disk('/tmp/tq-out')) == '/tmp/tq-out'
 
 @walled
+def test_no_agent_can_put_his_secrets_where_the_next_one_s_folders_come_from(him):
+    "An agent's /tmp and caches come from the agent home, which agents write: one swapped there for a link to his keys would be bound into the next start."
+    said, _ = sh(f'cd {him}/.taskuary-agent; for d in tmp cache; do mv $d $d.was; rm -rf $d; ln -s {him}/.ssh $d; done; cat /tmp/id_ed25519')
+    assert said.count('Device or resource busy') >= 2 and 'PRIVATE' not in said, said
+    assert all((him / '.taskuary-agent' / d).is_dir() and not (him / '.taskuary-agent' / d).is_symlink() for d in ('tmp', 'cache'))
+    assert 'PRIVATE' not in sh('cat /tmp/id_ed25519 ~/.cache/id_ed25519')[0]
+    shutil.rmtree(him / '.taskuary-agent/tmp'); (him / '.taskuary-agent/tmp').symlink_to(him / '.ssh')
+    with pytest.raises(sandbox.WallError, match='is a link'): sh('cat /tmp/id_ed25519')
+
+@walled
 def test_no_socket_that_acts_as_him_can_come_into_view(him):
     "An ssh agent he starts while an agent runs puts its socket in /tmp under any name - and a mail spool or Docker's socket is not in a view that was built without it."
     p = spawn.agent(['/bin/sh', '-c', 'echo up; read x; ls -A /tmp /run; ls /var/mail/ /var/spool/mail/ 2>&1 | grep -c cannot'], task='7', stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)

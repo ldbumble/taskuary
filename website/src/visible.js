@@ -104,3 +104,12 @@ export function looking(fn, ms, tick, every, socket) {
 // A VALUE'S CHANGE, ONCE (speed round, 2026-11-18): `moved(now)` is true when `now` is not what the previous call saw - the first call only
 // remembers `first`, so an effect that runs on its first draw is not a change. The chat's "working" flag tells the page through it.
 export const changes = (first) => { let was = first; return (now) => { const moved = was !== now; was = now; return moved; }; };
+
+// WHAT IS FETCHED ONLY WHERE HE CAN SEE IT, one rule for a row's outputs, a diff, a file's preview and a clip: `f`, once, as `el` comes within `near`
+// of the screen - counted from the edge of the chat it scrolls in too (`scrollMargin`; a browser without it waits for the edge itself). -> its cancel
+export const whenSeen = (el, f, near = "200px") => {
+  if (!el || typeof IntersectionObserver === "undefined") { f(); return () => {}; }
+  const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); f(); } }, { rootMargin: near, scrollMargin: near });
+  io.observe(el); return () => io.disconnect();
+};
+export const AHEAD = "800px";        // ...a file, a picture, a clip: about a screen ahead of him

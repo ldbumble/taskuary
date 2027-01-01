@@ -516,17 +516,17 @@ _BUILT: dict = {}
 BUILT_KEEP = 8
 
 
-def read(store, tid: int, level: str = None, ending: bool = False, also=None, catch: bool = True, name: str = None, over: bool = False) -> dict:
+def read(store, tid: int, level: str = None, ending: bool = False, also=None, catch: bool = True, name: str = None, over: bool = False, newest: bool = False) -> dict:
     """`name`: the chat's name as the caller read it before this read (stamp) - the same name read before is the same chat, built then.
-    `over`: nothing works - a turn the log still holds at work is drawn over (_serve)."""
+    `over`: nothing works - a turn the log still holds at work is drawn over (_serve). `newest`: its newest part (_part)."""
     import pickle
     from . import slowwhere
-    k = (id(store), int(tid), level or '', bool(ending), bool(over))
+    k = (id(store), int(tid), level or '', bool(ending), bool(over), bool(newest))
     if name and not catch and (hit := _BUILT.get(k)) and hit[0] == name and hit[2]() is store:
         slowwhere.note('transcript as built', 'kept')
         with store.pinned_read(): side = also() if also else None
         return {**pickle.loads(hit[1]), **({'also': side} if also else {})}
-    with slowwhere.part('chat built'): got = _read(store, tid, level, ending, also, catch, over)
+    with slowwhere.part('chat built'): got = _read(store, tid, level, ending, also, catch, over, newest)
     if name and not catch:
         if len(_BUILT) >= BUILT_KEEP and k not in _BUILT: _BUILT.pop(next(iter(_BUILT)))
         _BUILT[k] = (name, pickle.dumps({x: y for x, y in got.items() if x != 'also'}, protocol=5), weakref.ref(store))
@@ -547,26 +547,45 @@ def _in_hand(store, tid: int) -> dict:
         got = kept[tid] = kept.pop(tid, None) or new
         while len(kept) > 4: kept.pop(next(iter(kept)))
     return got
-def _log_rows(store, tid: int, mine: dict) -> list:
-    "Task `tid`'s log rows in order, each with its `name`: those `mine` holds as they still stand, the rest read."
+# A LONG CHAT OPENS ON ITS NEWEST PART (his task of 2,850 rows, 2027-01-01: its first open was 5.7 s, every step of every turn read, built and sent before a
+# line was drawn): the steps of the newest turns, PART rows of them, are read with every row's name, place and card; an older turn stands in its
+# place without its steps (`unread`: how many), and the page's next read of the chat brings them, said against the part it holds (server _chat_read)
+PART, PART_ITEMS = 400, 8       # ...and the chat's last items whole, whatever they hold: what the page draws as it opens (lateRows.SOON), and room
+def _part(names: list) -> set:
+    "The Ids of the turns left `unread` among the rows named `names`: never one at work, nor one whose card waits, nor the newest."
+    kids, left, n, items = {}, set(), 0, 0
+    for r in names:
+        if r['Parent'] is not None: kids.setdefault(r['Parent'], []).append(r)
+    for r in reversed([r for r in names if r['Parent'] is None]):
+        ks = kids.get(r['Id'], [])
+        if n >= PART and items >= PART_ITEMS and r['Kind'] == 'turn' and r['State'] not in LIVE and any(k['Kind'] == 'step' for k in ks) \
+                and not any(k['Kind'] == 'card' and k['State'] == 'pending' for k in ks): left.add(r['Id'])
+        n, items = n + 1 + len(ks), items + 1
+    return left - {max((r['Id'] for r in names if r['Parent'] is None and r['Kind'] == 'turn'), default=0)}
+def _log_rows(store, tid: int, mine: dict, newest: bool = False) -> tuple:
+    """(task `tid`'s log rows in order, each with its `name`: those `mine` holds as they still stand, the rest read; the turns left unread - _part,
+    with `newest` alone: a step of one not in hand is its name, no body)."""
     # Older logs filed both the reopen reason and the status transition as presses.
     # Match the reason by audit ID so even two real reopens in one second stay distinct.
     where = ("FROM chatlog WHERE TaskId=? AND (Kind!='press' OR Key NOT IN "
              "(SELECT 'p:' || Id FROM audit WHERE EntityType='task' AND EntityId=? AND Action='reopen')) ")
-    name, had = lambda r: tuple(r[k] for k in _NAMED), mine['rows']
-    if not had: new = {r['Id']: {**r, 'name': name(r)} for r in store._rows(f'SELECT * {where}ORDER BY Id', (tid, tid))}
+    name, had, left, bare = lambda r: tuple(r[k] for k in _NAMED), mine['rows'], set(), {}
+    if not had and not newest: new = {r['Id']: {**r, 'name': name(r)} for r in store._rows(f'SELECT * {where}ORDER BY Id', (tid, tid))}
     else:
-        now = {r['Id']: name(r) for r in store._rows(f"SELECT {', '.join(_NAMED)} {where}ORDER BY Id", (tid, tid))}
+        names = store._rows(f"SELECT {', '.join(_NAMED)} {where}ORDER BY Id", (tid, tid))
+        now, left = {r['Id']: name(r) for r in names}, _part(names) if newest else left
         # ...and a card's always: one taken off and put back can stand under the number and name it had
         moved = [i for i, n in now.items() if i not in had or had[i]['name'] != n or n[3] == 'card']
-        read_ = {r['Id']: {**r, 'name': name(r)} for at in range(0, len(moved), 500)
-                 for r in store._rows(f"SELECT * FROM chatlog WHERE Id IN ({','.join('?' * len(moved[at:at + 500]))})", moved[at:at + 500])}
-        new = {i: read_.get(i) or had[i] for i in now if i in read_ or i in had}
+        bare = {r['Id']: {**r, 'Body': None, 'name': now[r['Id']]} for r in names if r['Kind'] == 'step' and r['Parent'] in left}
+        # ...in one read, however many (a list bound whole: no statement a slice of them)
+        ids = json.dumps([i for i in moved if i not in bare])
+        read_ = {r['Id']: {**r, 'name': name(r)} for r in store._rows('SELECT * FROM chatlog WHERE Id IN (SELECT value FROM json_each(?))', (ids,))}
+        new = {i: read_.get(i) or had[i] for i in now if i in read_ or i in had and (i not in bare or had[i]['name'] == now[i])}
     mine['rows'], mine['items'] = new, {i: x for i, x in dict(mine['items']).items() if i in new}
-    return list(new.values())
+    return [new.get(i) or bare[i] for i in now if i in new or i in bare] if left else list(new.values()), left
 
 
-def _read(store, tid: int, level: str = None, ending: bool = False, also=None, catch: bool = True, over: bool = False) -> dict:
+def _read(store, tid: int, level: str = None, ending: bool = False, also=None, catch: bool = True, over: bool = False, newest: bool = False) -> dict:
     """`level`: how much of each turn's work is shown (detailed) - the task's own, else its kind's setting.
     The task's chat in its one order: top-level rows by their place, each turn with its steps and its cards and failures, each card at
     the step it came after. `ending`: the turn's answer is filed and its session has not let
@@ -580,7 +599,7 @@ def _read(store, tid: int, level: str = None, ending: bool = False, also=None, c
     # ...read on one reader snapshot, and built after it, never under the writer's lock (store.pinned_read): `also`, what else must be read
     # in the same view (serve: what waits by the box)
     with store.pinned_read():
-        rows = _log_rows(store, int(tid), mine := _in_hand(store, int(tid)))
+        rows, left = _log_rows(store, int(tid), mine := _in_hand(store, int(tid)), newest)
         side = also() if also else None
     kids, kept, out, turns = {}, {}, [], {}
     w = waits_from(rows)[0]
@@ -600,7 +619,7 @@ def _read(store, tid: int, level: str = None, ending: bool = False, also=None, c
         if r['Parent'] is not None or not _drawn(r): continue
         if r['Kind'] == 'turn' and r['Id'] > w: continue                   # ...a turn begun under a card that waits: kept (waits_from)
         ks = kids.get(r['Id'], []) if r['Kind'] == 'turn' else []
-        still = r['Kind'] == 'turn' and r['State'] not in LIVE and r['Id'] != wp and (lvl, r['name'], *(k['name'] for k in ks))
+        still = r['Kind'] == 'turn' and r['State'] not in LIVE and r['Id'] != wp and r['Id'] not in left and (lvl, r['name'], *(k['name'] for k in ks))
         if still and (hit := mine['turns'].get(r['Id'])) and hit[0] == still:
             x = pickle.loads(hit[1]); x['cards'] = cards(ks); turns[x['id']] = r['Id']
             if x['steps'] or x['cards'] or x.get('fail'): over_.add(x['id']); out.append(x)
@@ -608,7 +627,8 @@ def _read(store, tid: int, level: str = None, ending: bool = False, also=None, c
         x = _item(r)
         if r['Kind'] == 'turn':
             turns[x["id"]] = r["Id"]
-            x['steps'] = [_held(item(k), wb) if r['Id'] == wp else item(k) for k in ks if k['Kind'] == 'step']
+            if r['Id'] in left: x['unread'] = sum(1 for k in ks if k['Kind'] == 'step')
+            x['steps'] = [] if r['Id'] in left else [_held(item(k), wb) if r['Id'] == wp else item(k) for k in ks if k['Kind'] == 'step']
             # ...a turn with its failed line says the failure once: there, never again as an error step under it
             # ...nor as the CLI's own words of it (its quota notice, said and then failed on)
             if (f := str(x.get('fail') or '').strip().rstrip('.')):
@@ -638,7 +658,7 @@ def _read(store, tid: int, level: str = None, ending: bool = False, also=None, c
             if still:
                 x = {**detailed(x, lvl, more(r['Id'])), 'cards': x['cards']}; over_.add(x['id'])
                 mine['turns'][r['Id']] = (still, pickle.dumps({k: v for k, v in x.items() if k != 'cards'}, protocol=5))
-            if r['State'] not in LIVE and not (x['steps'] or x['cards'] or x.get('fail')): continue
+            if r['State'] not in LIVE and not (x['steps'] or x['cards'] or x.get('fail') or x.get('unread')): continue
         out.append(x)
     moved_past(store, out, tid)
     # ...AND HIS PRESS THAT BEGAN A TURN IS THAT TURN'S INPUT (the owner, 2026-12-18: "anything that triggers agent should show on canvas ... on
@@ -2170,10 +2190,15 @@ def _newest_turn(store, tid: int):
 
 
 # ── THE READER (stage 8): the page's chat is the log's - and what stands beside it, read here ──────────────────────────────────────────────
-def serve(store, tid: int, level: str = None, known: str = '') -> dict:
-    "The chat of task `tid` (_serve), its mail read once (conversation.mail_once)."
+def serve(store, tid: int, level: str = None, known: str = '', newest: bool = False) -> dict:
+    """The chat of task `tid` (_serve), its mail read once (conversation.mail_once). `newest`: its newest part (_part), `unread` saying how many turns
+    still stand without their steps - none on a short one, nor where the turn that asks him is one of them: its words say where the question stands."""
     from .conversation import mail_once
-    with mail_once(): return _serve(store, tid, level, known)
+    with mail_once():
+        got = _serve(store, tid, level, known, newest)
+        left = {x['id'] for x in got['items'] if x.get('unread')}
+        if left and (got.get('asking') or {}).get('turn') in left: return _serve(store, tid, level, known)
+        return {**got, 'unread': len(left)} if left else got
 
 
 def _at_work(store, tid: int, hold_, said: bool = False) -> tuple:
@@ -2250,7 +2275,7 @@ def rest(store, tid: int) -> None:
         else: turnend.unowned(store, tid)
 
 
-def _serve(store, tid: int, level: str = None, known: str = '') -> dict:
+def _serve(store, tid: int, level: str = None, known: str = '', newest: bool = False) -> dict:
     """What the page draws for task `tid`: the log's items, in its one order, each turn at its level, and beside them what waits by the box,
     what the agent asks, the line of cards and the hold. A task with nothing in the log yet shows what the log has; what waits is never also
     drawn (an input is in one place)."""
@@ -2272,7 +2297,7 @@ def _serve(store, tid: int, level: str = None, known: str = '') -> dict:
     name = stamp(store, tid, level or '')
     # ...and its place in the order of answers (nth): the log's Rev read with its rows, in their one view - never a Rev older than what it draws
     also = lambda: (_waits_from(store, tid), (store._one('SELECT Rev+Steps AS n FROM chatlog_task WHERE TaskId=?', (tid,)) or {'n': 0})['n'] or 0)
-    got = read(store, tid, level, ending, also=also, catch=False, name=name); w, at = got.pop('also')      # ...one view of the hand-over
+    got = read(store, tid, level, ending, also=also, catch=False, name=name, newest=newest); w, at = got.pop('also')      # ...one view of the hand-over
     # ...the same rule on what this read holds (its answer may be filed between the check above and the read): the newest thing a finished
     # turn with nothing heard under it and no line of his waiting - nothing works, no dots under a finished answer
     tail = next((x for x in reversed(got['items']) if x['kind'] in ('turn', 'line', 'arrival', 'press')), None)
@@ -2282,7 +2307,7 @@ def _serve(store, tid: int, level: str = None, known: str = '') -> dict:
     if at_work and tail and tail['kind'] == 'press' and (h := _halted(store, tid)): at_work = _owed(store, tid, h) or workflows.at_work(tid)
     # ...and a turn it holds at work while nothing works is drawn over, as a turn over is drawn - its level's rows, never all it wrote (read `over`)
     if not at_work and any(x['kind'] == 'turn' and x.get('state') in LIVE for x in got['items']):
-        got = read(store, tid, level, ending, also=also, catch=False, name=name, over=True); w, at = got.pop('also')
+        got = read(store, tid, level, ending, also=also, catch=False, name=name, over=True, newest=newest); w, at = got.pop('also')
     out = got['items']
     # ...A TASK A STRANGER'S WORDS HOLD DRAWS NO CARD TO PRESS until he trusts them (the judge's browser round, 2026-11-19: the reply drafted on a
     # stranger's mail stood as the email card, Send lit, where the hold's line and its Trust belong): the hold is the one move, beside the list
@@ -2311,7 +2336,15 @@ def _serve(store, tid: int, level: str = None, known: str = '') -> dict:
     from .batch import about
     from .card import _kept, bare, kept_card, post, shown, view, view_of, view_set
     ks, tabs = _kept(store, tid), None
-    for c in (c for x in out for c in ([x] if x['kind'] == 'card' else x.get('cards') or [] if x['kind'] == 'turn' else [])):
+    cards = [c for x in out for c in ([x] if x['kind'] == 'card' else x.get('cards') or [] if x['kind'] == 'turn' else [])]
+    # ...THE REVIEWS STILL OPEN, AND EVERY SET'S, READ ONCE FOR THE CHAT, never once a card: a task of many bulk cards read each one's rows apart
+    rids_of = lambda c: [int(r) for r in c.get('rids') or [c['review']] if str(r).isdigit()] or [c['review']]
+    among = lambda col, xs: store.card_reviews(f"rv.{col} IN (SELECT value FROM json_each(?)) ORDER BY rv.ReviewId", (json.dumps(sorted(xs)),)) if xs else []
+    open_rows = {r['ReviewId']: r for r in among('ReviewId', {i for c in cards if isinstance(c.get('review'), int) for i in [*rids_of(c), c['review']] if i not in ks})}
+    batch_of = lambda c: c.get('batch') or ((ks[c['review']].get('row') if c['review'] in ks else open_rows.get(c['review'])) or {}).get('Batch')
+    sets = {}
+    for r in among('Batch', {b for c in cards if isinstance(c.get('review'), int) and (b := batch_of(c))}): sets.setdefault(r['Batch'], []).append(r)
+    for c in cards:
         # ...EACH ROW SAYS WHETHER IT WAITS ON HIM AND WHAT DRAWS IT (design gap 2): its row's State, the one copy - the page reads these two
         c['waits'] = c.get('status') == 'pending'
         if not isinstance(c.get('review'), int): c['component'] = c.get('what') or 'card'; continue
@@ -2320,16 +2353,15 @@ def _serve(store, tid: int, level: str = None, known: str = '') -> dict:
         # read once here - each with its view, and a post's card; the page draws it from these alone, never from a second read of the task
         # ...and a card of many rows each of its rows' (card.view_set): the read that draws the card at the foot behind it says how each tab stands
         # (eval round 3: a tab his press settled stood waiting beside the card the queue drew next, its own row a read behind)
-        rids = [int(r) for r in c.get('rids') or [c['review']] if str(r).isdigit()] or [c['review']]
+        rids = rids_of(c)
         # ...A SET OR A LIST (one call's rows, one Batch) is one card of all its rows, each with its tab's name (cardqueue.sets), never a post alone
-        own = ks[c['review']].get('row') if c['review'] in ks else store.get_review(c['review'])
-        if (batch := c.get('batch') or (own or {}).get('Batch')):
-            every = store.card_reviews('rv.Batch=? ORDER BY rv.ReviewId', (batch,)); rids = [r['ReviewId'] for r in every]
+        if (batch := batch_of(c)):
+            every = sets.get(batch, []); rids = [r['ReviewId'] for r in every]
             if tabs is None: tabs = {t['rid']: t['name'] for ts in cardqueue.sets(store, tid).values() for t in ts}
             if (rs := [r for r in every if r['ReviewId'] not in ks]): c['views'] = {str(k): v for k, v in view_set(store, rs)['rows'].items()}
             # ...and a list's run as it stands (bulkcard.state: its row's state, its counts off the rows) - what its bar draws, with no read of its own
             if c.get('run'): c['run'] = {k: v for k, v in bulkcard.state(store, batch, every).items() if k != 'rows'}
-        else: every = store.card_reviews(f"rv.ReviewId IN ({','.join('?' * len(o))})", o) if (o := [i for i in rids if i not in ks]) else []
+        else: every = [open_rows[i] for i in rids if i in open_rows]
         # ...each said once: its own review (`row`), the others of a card of many beside it (`rows`), and a field with nothing in it (none, '', 0) not at all
         tab = lambda i: {'Tab': tabs[i]} if batch and i in tabs else {}
         open_ = [r for r in every if r['ReviewId'] not in ks]

@@ -3187,14 +3187,16 @@ def conversation_list(task_id: int, rev: str = '', level: str = ''):
 
 CHAT_KEPT = 15.          # seconds a chat's name answers its poll on the stamp alone (_chat_read)
 
-def _chat_read(task_id: int, level: str = '', rev: str = '') -> dict:
+def _chat_read(task_id: int, level: str = '', rev: str = '', newest: bool = False) -> dict:
     """WHAT THE TASK'S CHAT IS DRAWN FROM, ONE READ OF ONE ROUTE (the owner, 2026-12-09: "we made this one chat, append only, how can it not
     be?"): its transcript as the log keeps it (chatlog.serve) and everything the chat stands on beside it - the agent's state, its pick, the
     card it holds, its session (`chat`, _assistant_payload) - under one name, `rev`: the log's (chatlog.stamp) and the state's. A poll naming
     it while both still stand gets that name alone; changed, only what moved from the list it held (funnel_presentation.since).
     THE POLL THAT MOVED NOTHING IS THE STAMP'S ONE STATEMENT (design-gaps 3: it built the whole state, 28 statements, to compare a name):
     the name this read answered is kept by the stamp it was read under (`_chat_names`), and a poll naming it while that stamp stands is
-    `same` with nothing else read. What no table and no session holds (a file on disk, an installed CLI) is read again after CHAT_KEPT s."""
+    `same` with nothing else read. What no table and no session holds (a file on disk, an installed CLI) is read again after CHAT_KEPT s.
+    `newest`: a long chat's newest part (chatlog._part), as its open answers it - under a name of its own, so the page's next poll, naming it, is
+    answered with what that part left out: the older turns' steps, by the one road that says what moved (since)."""
     from . import chatlog, funnel_presentation
     from .readonce import once
     if (name := chatlog.stamp(store, task_id, level)) is None: raise HTTPException(404, 'task not found')
@@ -3205,10 +3207,10 @@ def _chat_read(task_id: int, level: str = '', rev: str = '') -> dict:
         state = lambda: _stood('chat', task_id, lambda: _revisioned(_assistant_payload(task_id)))
         chat = rev and state()
         if chat and rev == f"{name}~{chat['rev']}": return {'rev': rev, 'same': True}
-        with slowwhere.part('transcript'): got = chatlog.serve(store, task_id, level or None, rev.split('~')[0])
+        with slowwhere.part('transcript'): got = chatlog.serve(store, task_id, level or None, rev.split('~')[0], newest)
         chat = chat or state()
-        if got['rev'] == name: names[(task_id, level)] = (name, f"{name}~{chat['rev']}", time.monotonic())
-        got = {**got, 'chat': chat, 'rev': f"{got['rev']}~{chat['rev']}"}
+        if got['rev'] == name and not got.get('unread'): names[(task_id, level)] = (name, f"{name}~{chat['rev']}", time.monotonic())
+        got = {**got, 'chat': chat, 'rev': f"{got['rev']}~{chat['rev']}{'~newest' if got.get('unread') else ''}"}
     return funnel_presentation.since(store, got, rev or None, ('chat', task_id), 'rev', lambda o: o.get('id') if isinstance(o, dict) else None, ())
 
 @app.get('/api/tasks/{task_id}/open')
@@ -3238,7 +3240,7 @@ def _open_read(task_id: int) -> dict:
     "The open's one read, and nothing it touches: what its read model keeps (_open_kept)."
     from .readonce import once
     with store.held_settings(), once():
-        return {'task': _task_detail(task_id), 'conversation': _chat_read(task_id)}
+        return {'task': _task_detail(task_id), 'conversation': _chat_read(task_id, newest=True)}
 
 # THE OPEN'S READ MODEL: A TASK AT REST IS READ ONCE, AND ANSWERED FROM THAT READ UNTIL A WRITE MOVES IT (the owner, 2026-12-14: "Instant is
 # the goal for every freaking button. Get this right once and for all"). A task's open was built from nothing at every ask - its mail, its

@@ -14,6 +14,7 @@ import { ASIDE_SAID, cardCopyText } from "./cardView.js";
 import CopyCorner, { CopyBlock } from "./CopyCorner.jsx";
 import { CcRow, DraftField, StubLabel, TINT, ToRow } from "./ui.jsx";
 import { attUrl } from "./fileSave.js";
+import { AHEAD, whenSeen } from "./visible.js";
 import { FOCUS_RING, pressable } from "./pressable.js";
 import { Md, MdLine } from "./md.jsx";
 import { changeSaid, lengthSaid, sentenceChange, tints } from "./textDiff.js";
@@ -576,7 +577,9 @@ export const CARD_MEDIA = { display: "block", width: "100%", height: "auto", asp
   maxHeight: "var(--tq-post-height, 75dvh)", objectFit: "contain", mt: 1, mb: 0.5,
   borderRadius: "8px", bgcolor: "var(--tq-inset, #eef2f5)" };
 function ReviewVideo({ f }) {
-  const player = useRef(null), [size, setSize] = useState(null), src = attUrl(f.file);
+  const player = useRef(null), [size, setSize] = useState(null), [near, setNear] = useState(false), src = attUrl(f.file);
+  // ...its first bytes are asked for once it is near the screen: every clip of a long chat was, as it opened
+  useEffect(() => whenSeen(player.current, () => setNear(true), AHEAD), []);
   const expand = async () => {
     const v = player.current;
     try {
@@ -590,7 +593,7 @@ function ReviewVideo({ f }) {
       <span>{size ? size.w + " × " + size.h + (size.h > size.w ? " · Portrait" : size.w > size.h ? " · Landscape" : " · Square") : "Video"}</span>
       <Button size="small" data-tq-video-expand="" disabled={f.over === true} onClick={expand} startIcon={<OpenInNewIcon />}>Full screen</Button>
     </Box>
-    <Box component="video" ref={player} controls playsInline preload="metadata" data-tq-act-video={f.value}
+    <Box component="video" ref={player} controls playsInline preload={near ? "metadata" : "none"} data-tq-act-video={f.value}
       src={src} aria-label={f.alt || f.file?.name || "The post's video"}
       onLoadedMetadata={({ currentTarget: v }) => setSize({ w: v.videoWidth, h: v.videoHeight })}
       sx={{ ...CARD_MEDIA, mt: 0, mb: 0, background: "var(--tq-media-bg, #000)", "&:fullscreen": { aspectRatio: "auto", maxHeight: "none", height: "100%", borderRadius: 0 } }} />

@@ -59,6 +59,14 @@ export const mentionsPicture = (body) => /\[(image|cid|inline image)|cid:/i.test
 // ...A MESSAGE'S FILES AS LAST READ, drawn at once where it is opened again (two recorded walks, 2026-12-06: the mail he opened stood 155 px,
 // then 212 a beat later as its files' row landed - on every open of the task): the read still goes, and what it brings replaces these
 const lastRead = new Map();
+// ...a picture of `dims` [width, height] in `most` of height: the size it would take once loaded, held before it is
+export const fitIn = (dims, most) => (dims?.[0] > 0 && dims[1] > 0 ? { width: Math.round(Math.min(dims[0], most * dims[0] / dims[1])), height: "auto", aspectRatio: `${dims[0]} / ${dims[1]}` } : {});
+// ...loaded as it nears the screen, in the room its shape takes (`dims`, mailfiles.att_row) from its first frame - its own once loaded, where it is turned
+// on its side (a phone's photo says so apart from its size)
+const Picture = ({ a, most }) => { const [turned, setTurned] = useState(false);
+  const look = ({ currentTarget: i }) => setTurned(!!a.dims && (i.naturalWidth > i.naturalHeight) !== (a.dims[0] > a.dims[1]));
+  return <Box component="img" src={attUrl(a)} alt={a.name} loading="lazy" decoding="async" onLoad={look}
+    sx={{ display: "block", maxHeight: most, maxWidth: "100%", objectFit: "contain", ...(turned ? {} : fitIn(a.dims, most)) }} />; };
 // `rows`: the files as the chat's row of the message carries them (chatlog._mail_row) - drawn as they are, never read again here
 export const Attachments = ({ messageId, canFetch, dense, original, skip = null, bare = null, rows = null }) => {
   const [got, setGot] = useState(() => rows || lastRead.get(messageId) || null), items = got && skip ? got.filter((a) => !skip(a)) : got;
@@ -112,8 +120,7 @@ export const Attachments = ({ messageId, canFetch, dense, original, skip = null,
               sx={{ appearance: "none", p: 0, border: `1px solid ${BORDER}`, borderRadius: 1.5, overflow: "hidden", cursor: "zoom-in",
                 bgcolor: "var(--tq-panel, #fff)", alignSelf: "flex-start", maxWidth: "100%",
                 "&:hover": { borderColor: "var(--tq-border, #d8cfbe)" } }}>
-              <Box component="img" src={attUrl(a)} alt={a.name}
-                sx={{ display: "block", maxHeight: dense ? 150 : 420, maxWidth: "100%", objectFit: "contain" }} />
+              <Picture a={a} most={dense ? 150 : 420} />
             </Box>
           ))}
         </Box>

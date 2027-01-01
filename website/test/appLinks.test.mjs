@@ -51,3 +51,22 @@ test("a web link in a report's run opens as the web does: only a task's number h
   assert.equal(taskNum(12), 12); assert.equal(taskNum("12"), 12);
   for (const x of ["processing:pi_3a09", "idea-4", "", null, undefined, "TQ-0012"]) assert.equal(taskNum(x), null, String(x));
 });
+
+// A SEARCH THAT LANDS ON AN OLD LINE OF A LONG CHAT STAYS THERE (found opening a 3,000-row task, 2027-01-01): the chat keeps its own place and was told nothing, so
+// it went back to where it had opened as its rows drew in. It is told it was placed; brought again only where the line has left its view
+test("a line in a chat is landed on at once and the chat is told; while it is in sight it is never moved again", async () => {
+  const { focusPlace } = await import("../src/appLinks.js"), { VIEW_PLACED } = await import("../src/chatStream.js"), was = { window: globalThis.window };
+  let next = [], top = 5000; const moves = [], told = [];
+  globalThis.window = { requestAnimationFrame: (f) => next.push(f), addEventListener() {}, removeEventListener() {} };
+  const chat = { scrollTop: 0, parentElement: null, dispatchEvent: (e) => told.push(e.type), getBoundingClientRect: () => ({ top: 0, bottom: 600 }) };
+  const line = { isConnected: true, parentElement: chat, closest: (s) => (s === "[data-tq-follows-end]" ? chat : null), setAttribute() {}, removeAttribute() {}, classList: { add() {}, remove() {} }, style: {}, animate() {},
+    getBoundingClientRect: () => ({ top: top - chat.scrollTop, bottom: top - chat.scrollTop + 120 }), scrollIntoView: (o) => { moves.push(o.behavior); chat.scrollTop = top - 240; } };
+  const frames = (n) => { for (let i = 0; i < n; i += 1) { const fs_ = next; next = []; fs_.forEach((f) => f()); } };
+  try {
+    focusPlace(null, () => line); frames(14);
+    assert.deepEqual([moves, told], [["instant"], [VIEW_PLACED]], "one move, no glide, and the chat knows it was placed");
+    top += 900; chat.scrollTop += 900; frames(3);                // ...rows above it draw in, and the chat holds it where it stood
+    assert.equal(moves.length, 1, "in sight: left where the chat holds it");
+    top += 9000; frames(3); assert.equal(moves.length, 2, "out of sight: brought again"); assert.equal(told.length, 2);
+  } finally { next = []; globalThis.window = was.window; }
+});

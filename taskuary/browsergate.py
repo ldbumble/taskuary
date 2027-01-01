@@ -613,13 +613,14 @@ def _run(sid: str, args: list, wait: float, tag: str, cwd: str = None) -> tuple:
     """(exit code, output) of one agent-browser command in this session's browser (`tag`: what it is, for the reader). Output to a file
     (spawn.output): the daemon inherits a pipe and it never ends. `cwd`: the agent's folder, for an act that names a file by a relative path. A load
     an earlier command left stuck is stopped first, and one this command left is stopped after it - its output says so (browserview.unstick)."""
-    from . import browserview, spawn
+    from . import browserview, sandbox, spawn
     # ...and in a captured run nothing Taskuary itself runs changes a page but a fixture's (capture.browser) - whatever road asked for it
     if (no := captured(None, sid, acts(shlex.join([EXE, *map(str, args)])), lambda: [address(sid)])): raise RuntimeError(no)
     exe = browserview.program()
     if not exe: raise RuntimeError('agent-browser is not installed')
     if (g := GONE.get()) is not None and g.is_set(): raise RuntimeError(f'{LATE} - its answer was already given')
     if args[:1] == ['snapshot']: pressable(sid)
+    if args[:1] in (['screenshot'], ['pdf'], ['upload']): args = [args[0], *(str(sandbox.on_disk(a)) if str(a).startswith('/') else a for a in args[1:])]
     t0 = time.time()
     _ = browserview.began(sid) if args and _moves(args) else browserview.unstick(sid)
     try: rc, said = spawn.output([exe, '--session', browserview.session_name(sid), *args], wait,
@@ -658,7 +659,8 @@ def run_act(sid, args, wait, tag, cwd=None):
     if (args[:1] != ['upload'] or len(args) < 3 or rc <= 0 or rc == 124
             or not re.search(r'not (?:an? )?file input|not (?:an? )?input element|not (?:an? )?input\[type=file\]', str(said), re.I)):
         return rc, said
-    paths = [Path(f).expanduser() for f in args[2:]]
+    from .sandbox import on_disk
+    paths = [on_disk(Path(f).expanduser()) for f in args[2:]]
     paths = [(Path(cwd) / f if cwd and not f.is_absolute() else f).resolve() for f in paths]
     if any(not f.is_file() for f in paths): return 1, 'An upload file is missing. Check its path before trying again.'
     return picked(sid, args[1], [str(f) for f in paths])
@@ -1402,7 +1404,9 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
                                          # ...WITH THE TAB IT WAS HELD ON (held_tab): his press runs there, and only while that tab is on this page
                                          'url': (tab_ := _held_at(sid))[1] or pg['url'], **({'tab': tab_[0]} if tab_[0] else {}),
                                          'site': site, 'name': signin.named(pg.get('name') or site, sid), 'what': v['what'], 'why': v['why'], **({'cwd': cwd} if cwd else {}),
-                                         'keys': [step['key']], **({'routine_allows': True} if allowed else {}), **({'looked': True} if looked and not pg.get('pay') else {}), **({'pays': v['pays']} if v.get('pays') else {}),
+                                         'keys': [step['key']], **({'routine_allows': True} if allowed else {}), **({'looked': True} if looked and not pg.get('pay') else {}),
+                                         # ...words to people: his press, or his own word for them on this task (yolo.his_word) - never where he asked to look first
+                                         **({'speaks': True} if v.get('kind') == 'speaks' and not (requested or allowed or pg.get('pay')) else {}), **({'pays': v['pays']} if v.get('pays') else {}),
                                          'fields': pg.get('fields') or [], **({'near': a['near']} if a.get('near') and v.get('kind') == 'deletes' else {}),
                                          **({'control': {'name': c['name'], 'role': c['role']}} if c.get('role') else {})}, 'agent')
             store.audit('task', tid, 'browser_act_held', 'taskuary', 'system', {'verb': a['verb'], 'site': site, 'why': v['why']})

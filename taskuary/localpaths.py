@@ -55,6 +55,7 @@ def _real(r) -> Path:
 
 def resolve(raw: str, allowed: list, windows: bool = None) -> Path | None:
     """The existing file or folder `raw` names, resolved - None where it is not there, or not under one of `allowed`."""
+    from . import sandbox
     s = candidate(raw)
     if not s or '\n' in s or '\x00' in s: return None
     windows = (os.name == 'nt') if windows is None else windows
@@ -68,7 +69,7 @@ def resolve(raw: str, allowed: list, windows: bool = None) -> Path | None:
         elif parts and parts[0] == '~': p = home().joinpath(*parts[1:])
         else: p = home().joinpath(*parts)               # "Downloads\x": read against his home
         if p is None: return None
-        p = p.resolve()
+        p = sandbox.on_disk(p).resolve()
     except (OSError, ValueError, RuntimeError): return None
     # ...each root as the file system names it: Windows hands the temp folder out by its 8.3 short name (its 8.3 form, a ~1 at the end of a folder name) and
     # resolve() spells the path long, so a file in it was never "under" its root - his path drawn as words, no link (walk, 2026-12-05)

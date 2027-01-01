@@ -71,14 +71,28 @@ def stamped_leads(items) -> frozenset:
     over everyone's mail, counted where the rail can see it (general._stamped counts the same over the store). A pure function
     of the snapshot, so a preview built from it changes when, and only when, the mail it was counted in does."""
     from .triage import LEAD_SENDERS
-    seen, who = set(), {}
+    global _OPENINGS
+    # ...each item's openings are read once: a root no write touched hands on the very message list it had (store._rail_update), and every
+    # rebuild cut and split the head of all ~12,000 bodies again (2026-12-31)
+    had, now, seen, who = _OPENINGS, {}, set(), {}
     for item in items:
-        for m in (item.get('view') or {}).get('messages', []):
-            if m.get('MessageId') in seen or m.get('Direction') == 'out' or not m.get('BodyText'): continue
-            seen.add(m.get('MessageId'))
-            sender = str(m.get('FromEmail') or m.get('FromName') or '').lower()
-            for l in _lead_lines(str(m['BodyText'])[:LEAD_HEAD]): who.setdefault(l, set()).add(sender)
+        ms = (item.get('view') or {}).get('messages') or ()
+        got = had.get(id(ms))
+        if got is None or got[0] is not ms: got = (ms, _openings(ms))
+        now[id(ms)] = got
+        for mid, sender, lines in got[1]:
+            if mid in seen: continue
+            seen.add(mid)
+            for l in lines: who.setdefault(l, set()).add(sender)
+    _OPENINGS = now
     return frozenset(l for l, s in who.items() if len(s) >= LEAD_SENDERS)
+_OPENINGS = {}            # id(a message list) -> (that list, held so its id is its own, its _openings): the last snapshot's, swapped whole
+
+
+def _openings(messages) -> list:
+    "(MessageId, sender, its long lead lines) of each message somebody sent that has such lines."
+    return [(m.get('MessageId'), str(m.get('FromEmail') or m.get('FromName') or '').lower(), lines) for m in messages
+            if m.get('Direction') != 'out' and m.get('BodyText') and (lines := _lead_lines(str(m['BodyText'])[:LEAD_HEAD]))]
 
 
 # THE MARK SAYS WHERE THE WORK CAME FROM (the owner, 2026-09-25), not which message is newest. A report run that joined
@@ -440,6 +454,108 @@ def _degraded(coverage, reconciliation) -> dict:
             'reconciled_generation': reconciliation.get('reconciled_generation')}
 
 
+TOMBSTONE, ROWS_ASKED = 'tombstone', 4
+_ROWS = {}                # what was asked -> {item_id: (what its row was made from, when, until when it holds, the row)} (compact_inventory)
+
+
+def _until(item, query, now):
+    "How long the item's row stands with nothing written: until something in the window leaves it, a note's time comes or a deferral ends."
+    view, days = item.get('view') or {}, timedelta(days=query['days'])
+    if (view.get('processing_read') or {}).get('deferrals') or any(t.get('Kind') == 'note' for t in view.get('tasks') or ()): return now
+    ends = [at + days for k, fields in (('messages', ('CreatedAt',)), ('tasks', ('CreatedAt',)), ('reviews', ('CreatedAt',)),
+                                        ('ideas', ('LastSaid', 'FirstSeen', 'CreatedAt'))) for r in view.get(k) or () for f in fields if (at := _stamp(r.get(f)))]
+    return min((e for e in ends if e >= now), default=datetime.max)
+
+
+def _compact(item, query, include_excluded, now, cutoff, threads, leads):
+    "One item's compact row - TOMBSTONE for one with no members left, None for one that is not presented. What it returns is kept: read, never written."
+    members = item.get('member_ids', [])
+    if not members:
+        return TOMBSTONE
+    view = item['view']
+    # an Assistant digest post is only the container for its ideas, which are roots of their own; in both
+    # views it is not presented (the duplicate-Assistant regression of 2026-09-04, back on 2026-09-06)
+    from .funnel import _assistant_wrapper
+    shown = [m for m in view.get('messages', []) if m.get('Status') not in HIDDEN_MESSAGES and not _assistant_wrapper(m)]
+    live = open_work(item)          # ...its messages are its task's, however old (open_work)
+    candidates = [m for m in shown if _matches(m.get('Channel'), m.get('SourceName'), query)
+                  and (live or _in_history(m.get('CreatedAt'), cutoff))]
+    if (view.get('processing_read') or {}).get('active') and not include_excluded:
+        candidates = [m for m in candidates if not _muted_candidate(
+            item, message_row(m, item, threads, now.strftime('%Y-%m-%d %H:%M:%S'), leads=leads))]
+    # an auto-reply never speaks for the item (autoreply.py) - one already filed on a task spoke for it, and the card
+    # read "This is an out-of-office auto-reply" over an urgent ask (2026-09-25)
+    from .autoreply import is_auto
+    message = _newest([m for m in candidates if not is_auto(m)] or candidates, 'SentAt', 'MessageId')
+    if message:
+        legacy = message_row(message, item, threads, now.strftime('%Y-%m-%d %H:%M:%S'), leads=leads)
+        target = {'kind': 'message', 'id': message['MessageId']}
+        title = message.get('Subject') or legacy.get('Title') or 'Message'
+        from .triage import person_name         # ...the sender as they are called: Outlook's "Blake, Erin at Partner Co" is Erin Blake
+        actor, stamp = person_name(message.get('FromName')) or message.get('FromName') or message.get('FromEmail') or '', message.get('SentAt') or message.get('CreatedAt')
+        channel, source, status = message.get('Channel') or '', message.get('SourceName') or '', message.get('Status') or ''
+        channel = task_mark(view.get('tasks', []), view.get('messages', [])) or channel
+        preview, category = legacy['Preview'], legacy['Category']
+    else:
+        generic = _generic_target(item, query, cutoff, vehicles_only=not shown,
+                                  include_excluded=include_excluded or not (view.get('processing_read') or {}).get('active'))
+        if not generic:
+            return None
+        kind, entity, stamp, channel, source = generic
+        id_field = {'task': 'TaskId', 'idea': 'IdeaId', 'review': 'ReviewId'}[kind]
+        target = {'kind': kind, 'id': entity[id_field]}
+        title = entity.get('Title') or entity.get('Subject') or entity.get('Text') or entity.get('Reason') or kind.title()
+        # an idea is the assistant's own word; idea rows carry no author field, and the fallback read "unknown"
+        actor, status = (entity.get('CreatedBy') or ('Advisor' if kind == 'idea' else '')), entity.get('Status') or ''
+        preview = str(entity.get('Summary') or entity.get('Text') or entity.get('Reason') or '')[:400]
+        category = 'todo' if kind == 'task' else kind
+        open_task = kind == 'task' and status in ('open', 'in_progress', 'waiting')
+        legacy = {'Channel': channel, 'SourceName': source, 'Subject': str(title)[:240],
+                  'SentAt': stamp, 'IngestedAt': entity.get('CreatedAt') or entity.get('FirstSeen'),
+                  'Preview': preview, 'MsgStatus': status, 'Category': category,
+                  'Lane': ('queued' if str(entity.get('Assignee') or '').startswith('agent:') else 'asked') if open_task
+                          else 'approve' if kind == 'review' else idea_lane(entity) if kind == 'idea' else 'fyi'}
+        # ...and the verdict that chose that lane, in words, so the pane under it can say why
+        if kind == 'idea' and (reason := idea_reason(entity)): legacy['RouteReason'] = reason
+        # ...and for a task, the LIVE AGENT's word, exactly as a message-backed row takes it above. A task
+        # with no message - the owner's own todo, a Board card - read `queued` ("waiting to start") over a
+        # agent that was mid-turn, and still `queued` once it stopped on a question (measured 2026-09-20);
+        # the pile beside it said "the agent asked you", so one item wore two words.
+        if kind == 'task':
+            tid = entity.get('TaskId')
+            legacy.update(TaskId=tid, Title=entity.get('Title'), TaskStatus=status, Assignee=entity.get('Assignee'), TaskKind=entity.get('Kind'))
+            workers = [w for w in view.get('worker_attention', []) if str(w.get('taskId', w.get('task_id'))) == str(tid)]
+            running = [r for r in view.get('runs', []) if r.get('TaskId') == tid and r.get('Status') == 'running']
+            working = SHOWN if running else None
+            waiting, line = False, ''
+            for w in workers:
+                working = shown_agent(w)
+                waiting, line = waiting or bool(w.get('waiting')), line or str(w.get('line') or '')
+            if working and open_task:
+                legacy.update(Working=working, AgentWaiting=waiting, AgentLine=line if waiting else '', NeedsYou=int(waiting),
+                              Lane='blocked' if waiting else 'working')
+    counts = {kind: sum(mid.startswith(prefix + ':') for mid in members) for kind, prefix in (
+        ('messages', 'message'), ('tasks', 'task'), ('ideas', 'idea'), ('reviews', 'review'))}
+    counts.update(members=len(members), attachments=len(view.get('attachments', [])))
+    if (view.get('processing_read') or {}).get('active'):
+        from .processing_reads import state
+        read = state(item, now)
+        active_tasks = {t['TaskId'] for t in view.get('tasks', []) if t.get('Status') not in ('done', 'dropped')}
+        working = bool((legacy.get('Working') and legacy.get('TaskStatus') not in ('done', 'dropped'))
+                       or any(w.get('taskId') in active_tasks for w in view.get('worker_attention', []))
+                       or any(r.get('TaskId') in active_tasks and r.get('Status') == 'running' for r in view.get('runs', [])))
+        legacy.update(Unread=int((read['unread'] and not read.get('deferred')) or working), Deferred=bool(read.get('deferred')),
+                      DeferUntil=read.get('defer_until'), FunnelKey='processing:' + item['item_id'])
+    return {'item_id': item['item_id'], 'member_ids': list(members),
+            'display_message_ids': [m['MessageId'] for m in candidates],
+            'context_revision': item['context_revision'], 'view_revision': item['view_revision'],
+            'activity_at': stamp if _stamp(stamp) else None,
+            'activity_basis': 'stored_local_wall_clock' if _stamp(stamp) else 'unknown',
+            'title': str(title)[:240], 'actor': str(actor)[:240], 'preview': preview,
+            'channel': channel, 'source': source, 'category': category, 'status': status,
+            'counts': counts, 'open_target': target, 'row': legacy}
+
+
 def compact_inventory(snapshot, query, *, include_excluded=False, degraded_ok=False, keep=None, leads=None):
     """`keep`: compact only the items it accepts. The thread index is still taken from EVERY item - a row
     reads its conversation across roots - so a kept item's row is byte-for-byte what the whole pass gives it.
@@ -463,95 +579,23 @@ def compact_inventory(snapshot, query, *, include_excluded=False, degraded_ok=Fa
     threads = _thread_index(snapshot['items'])
     leads = stamped_leads(snapshot['items']) if leads is None else leads
     rows, hidden, tombstones = [], 0, 0
+    # ...A ROW IS MADE AGAIN ONLY WHERE WHAT IT IS MADE FROM MOVED (2026-12-31: every write made all ~2,000 again, a third of a rail's rebuild):
+    # its item's view (view_revision is the hash of all of it), its conversations, the banner lines and the question asked - and where the
+    # clock alone can change it (_until), only until then
+    kept, asked = _ROWS.setdefault(ask := _json([query, include_excluded]), {}), set()
     for item in snapshot['items']:
         if keep is not None and not keep(item): continue
-        members = item.get('member_ids', [])
-        if not members:
-            tombstones += 1
-            continue
-        view = item['view']
-        # an Assistant digest post is only the container for its ideas, which are roots of their own; in both
-        # views it is not presented (the duplicate-Assistant regression of 2026-09-04, back on 2026-09-06)
-        from .funnel import _assistant_wrapper
-        shown = [m for m in view.get('messages', []) if m.get('Status') not in HIDDEN_MESSAGES and not _assistant_wrapper(m)]
-        live = open_work(item)          # ...its messages are its task's, however old (open_work)
-        candidates = [m for m in shown if _matches(m.get('Channel'), m.get('SourceName'), query)
-                      and (live or _in_history(m.get('CreatedAt'), cutoff))]
-        if (view.get('processing_read') or {}).get('active') and not include_excluded:
-            candidates = [m for m in candidates if not _muted_candidate(
-                item, message_row(m, item, threads, now.strftime('%Y-%m-%d %H:%M:%S'), leads=leads))]
-        # an auto-reply never speaks for the item (autoreply.py) - one already filed on a task spoke for it, and the card
-        # read "This is an out-of-office auto-reply" over an urgent ask (2026-09-25)
-        from .autoreply import is_auto
-        message = _newest([m for m in candidates if not is_auto(m)] or candidates, 'SentAt', 'MessageId')
-        if message:
-            legacy = message_row(message, item, threads, now.strftime('%Y-%m-%d %H:%M:%S'), leads=leads)
-            target = {'kind': 'message', 'id': message['MessageId']}
-            title = message.get('Subject') or legacy.get('Title') or 'Message'
-            from .triage import person_name         # ...the sender as they are called: Outlook's "Blake, Erin at Partner Co" is Erin Blake
-            actor, stamp = person_name(message.get('FromName')) or message.get('FromName') or message.get('FromEmail') or '', message.get('SentAt') or message.get('CreatedAt')
-            channel, source, status = message.get('Channel') or '', message.get('SourceName') or '', message.get('Status') or ''
-            channel = task_mark(view.get('tasks', []), view.get('messages', [])) or channel
-            preview, category = legacy['Preview'], legacy['Category']
-        else:
-            generic = _generic_target(item, query, cutoff, vehicles_only=not shown,
-                                      include_excluded=include_excluded or not (view.get('processing_read') or {}).get('active'))
-            if not generic:
-                hidden += 1
-                continue
-            kind, entity, stamp, channel, source = generic
-            id_field = {'task': 'TaskId', 'idea': 'IdeaId', 'review': 'ReviewId'}[kind]
-            target = {'kind': kind, 'id': entity[id_field]}
-            title = entity.get('Title') or entity.get('Subject') or entity.get('Text') or entity.get('Reason') or kind.title()
-            # an idea is the assistant's own word; idea rows carry no author field, and the fallback read "unknown"
-            actor, status = (entity.get('CreatedBy') or ('Advisor' if kind == 'idea' else '')), entity.get('Status') or ''
-            preview = str(entity.get('Summary') or entity.get('Text') or entity.get('Reason') or '')[:400]
-            category = 'todo' if kind == 'task' else kind
-            open_task = kind == 'task' and status in ('open', 'in_progress', 'waiting')
-            legacy = {'Channel': channel, 'SourceName': source, 'Subject': str(title)[:240],
-                      'SentAt': stamp, 'IngestedAt': entity.get('CreatedAt') or entity.get('FirstSeen'),
-                      'Preview': preview, 'MsgStatus': status, 'Category': category,
-                      'Lane': ('queued' if str(entity.get('Assignee') or '').startswith('agent:') else 'asked') if open_task
-                              else 'approve' if kind == 'review' else idea_lane(entity) if kind == 'idea' else 'fyi'}
-            # ...and the verdict that chose that lane, in words, so the pane under it can say why
-            if kind == 'idea' and (reason := idea_reason(entity)): legacy['RouteReason'] = reason
-            # ...and for a task, the LIVE AGENT's word, exactly as a message-backed row takes it above. A task
-            # with no message - the owner's own todo, a Board card - read `queued` ("waiting to start") over a
-            # agent that was mid-turn, and still `queued` once it stopped on a question (measured 2026-09-20);
-            # the pile beside it said "the agent asked you", so one item wore two words.
-            if kind == 'task':
-                tid = entity.get('TaskId')
-                legacy.update(TaskId=tid, Title=entity.get('Title'), TaskStatus=status, Assignee=entity.get('Assignee'), TaskKind=entity.get('Kind'))
-                workers = [w for w in view.get('worker_attention', []) if str(w.get('taskId', w.get('task_id'))) == str(tid)]
-                running = [r for r in view.get('runs', []) if r.get('TaskId') == tid and r.get('Status') == 'running']
-                working = SHOWN if running else None
-                waiting, line = False, ''
-                for w in workers:
-                    working = shown_agent(w)
-                    waiting, line = waiting or bool(w.get('waiting')), line or str(w.get('line') or '')
-                if working and open_task:
-                    legacy.update(Working=working, AgentWaiting=waiting, AgentLine=line if waiting else '', NeedsYou=int(waiting),
-                                  Lane='blocked' if waiting else 'working')
-        counts = {kind: sum(mid.startswith(prefix + ':') for mid in members) for kind, prefix in (
-            ('messages', 'message'), ('tasks', 'task'), ('ideas', 'idea'), ('reviews', 'review'))}
-        counts.update(members=len(members), attachments=len(view.get('attachments', [])))
-        if (view.get('processing_read') or {}).get('active'):
-            from .processing_reads import state
-            read = state(item, now)
-            active_tasks = {t['TaskId'] for t in view.get('tasks', []) if t.get('Status') not in ('done', 'dropped')}
-            working = bool((legacy.get('Working') and legacy.get('TaskStatus') not in ('done', 'dropped'))
-                           or any(w.get('taskId') in active_tasks for w in view.get('worker_attention', []))
-                           or any(r.get('TaskId') in active_tasks and r.get('Status') == 'running' for r in view.get('runs', [])))
-            legacy.update(Unread=int((read['unread'] and not read.get('deferred')) or working), Deferred=bool(read.get('deferred')),
-                          DeferUntil=read.get('defer_until'), FunnelKey='processing:' + item['item_id'])
-        rows.append({'item_id': item['item_id'], 'member_ids': list(members),
-                     'display_message_ids': [m['MessageId'] for m in candidates],
-                     'context_revision': item['context_revision'], 'view_revision': item['view_revision'],
-                     'activity_at': stamp if _stamp(stamp) else None,
-                     'activity_basis': 'stored_local_wall_clock' if _stamp(stamp) else 'unknown',
-                     'title': str(title)[:240], 'actor': str(actor)[:240], 'preview': preview,
-                     'channel': channel, 'source': source, 'category': category, 'status': status,
-                     'counts': counts, 'open_target': target, 'row': legacy})
+        asked.add(item['item_id'])
+        made = (item['view_revision'], item['context_revision'], leads, [threads.get(c) for m in item.get('view', {}).get('messages', ()) if (c := m.get('ConversationId'))])
+        got = kept.get(item['item_id'])
+        if got is None or got[0] != made or not got[1] <= now < got[2]:
+            got = kept[item['item_id']] = (made, now, _until(item, query, now), _compact(item, query, include_excluded, now, cutoff, threads, leads))
+        if got[3] == TOMBSTONE: tombstones += 1
+        elif got[3] is None: hidden += 1
+        else: rows.append(got[3])
+    if keep is None:                       # ...a whole pass keeps its own rows and no more
+        for gone in kept.keys() - asked: kept.pop(gone, None)
+    while len(_ROWS) > ROWS_ASKED: _ROWS.pop(next((k for k in list(_ROWS) if k != ask), None), None)
     rows.sort(key=lambda row: (0, tuple(-v for v in _time_key(row['activity_at'])), row['item_id'])
               if _time_key(row['activity_at']) else (1, (), row['item_id']))
     today = [row for row in rows if (_stamp(row['activity_at']) or datetime.min).date() == now.date()]
@@ -574,6 +618,7 @@ def compact_inventory(snapshot, query, *, include_excluded=False, degraded_ok=Fa
 # mail landing every 3 s. With the census read and planned off the writer (store._census_plan) a back-to-back census costs CPU, not
 # the lock: 2 s of writer lock in 30 s with no wait, against 9-15 s before. Set it when nothing reads the rail while mail lands.
 CENSUS_EVERY = 0.0
+WHOLE_EVERY = 600.0      # seconds between looks that what the cut censuses left is what a full one would (store.processing_membership_whole)
 
 
 class MembershipWorker:
@@ -585,6 +630,7 @@ class MembershipWorker:
         self.thread = None
         self.census_at = None       # monotonic: when the last census began
         self.due_since, self.due_gen = None, None   # since when one has been due, and the generation it saw last tick
+        self.whole_at, self.whole, self.moved = time.monotonic(), None, False   # when the whole was last looked at, on which thread, a census since
 
     def reconcile(self):
         state = self.store.processing_reconcile_status()
@@ -599,9 +645,18 @@ class MembershipWorker:
             soon = self.census_at is not None and now - self.census_at < self.census_every
             if (soon or moving) and now - self.due_since < self.census_every: return
             self.census_at, self.due_since = now, None
-        result = self.store.reconcile_processing_membership()
+        result, self.moved = self.store.reconcile_processing_membership(), True
         if self.notify:
             self.notify(result)
+
+    def look_whole(self):
+        "The whole looked at on a thread of its own, where a census ran since the last look: seconds on a big home, and every read waits on this one."
+        if not self.moved or time.monotonic() - self.whole_at < WHOLE_EVERY or self.whole and self.whole.is_alive(): return
+        def look():
+            try: self.store.processing_membership_whole()
+            except Exception as exc: logger.warning(f'processing membership was not looked at whole: {exc}')
+        self.whole_at, self.moved = time.monotonic(), False
+        self.whole = threading.Thread(target=look, name='processing-whole', daemon=True); self.whole.start()
 
     def start(self):
         def run():
@@ -613,7 +668,7 @@ class MembershipWorker:
             except Exception as exc: logger.warning(f'processing membership rule stamp failed: {exc}')
             while not self.stop.is_set():
                 try:
-                    self.reconcile()
+                    self.reconcile(); self.look_whole()
                 except Exception as exc:
                     logger.warning(f'processing membership refresh failed: {exc}')
                     # ...A FAILING TICK BACKS OFF, and a reader's kick does not cut that short - it would retry a broken store as fast as
@@ -631,8 +686,9 @@ class MembershipWorker:
     def close(self):
         self.stop.set(); self.wake.set()
         self.store.membership_worker = None
-        if self.thread:
-            self.thread.join()  # Do not close its store or abandon a transaction during shutdown.
+        # The worker may still start its last whole check before it finishes.
+        if self.thread: self.thread.join()
+        if self.whole: self.whole.join()
 
 
 @asynccontextmanager

@@ -1,7 +1,7 @@
 # Taskuary
 
 [![CI](https://github.com/ldbumble/taskuary/actions/workflows/ci.yml/badge.svg)](https://github.com/ldbumble/taskuary/actions/workflows/ci.yml)
-[![PyPI](https://img.shields.io/pypi/v/taskuary.svg?cacheSeconds=300&release=0.5.1.63&asof=0.5.1.63-live)](https://pypi.org/project/taskuary/)
+[![PyPI](https://img.shields.io/pypi/v/taskuary.svg?cacheSeconds=300&release=0.5.1.67&asof=0.5.1.67-live)](https://pypi.org/project/taskuary/)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab.svg)](https://github.com/ldbumble/taskuary)
 [![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue.svg)](https://github.com/ldbumble/taskuary/blob/master/LICENSE)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/ldbumble/taskuary/badge)](https://scorecard.dev/viewer/?uri=github.com/ldbumble/taskuary)
@@ -91,7 +91,7 @@ Sending a reply leaves the task open. Choose **Mark done** when you’re finishe
 
 ## Run locally
 
-Taskuary is open source. The inbox and reports run on Windows, macOS and Linux. Running agents requires Windows or macOS.
+Taskuary is open source. It runs on Windows, macOS and Linux. On Linux, agents need `bubblewrap` and `slirp4netns` from your package manager.
 
 ### Install on Windows
 
@@ -123,7 +123,7 @@ On a GitHub or GitLab repository you connect, a coding agent can push, comment a
 
 [Development setup](https://github.com/ldbumble/taskuary/blob/master/CONTRIBUTING.md) · [Good first issues](https://github.com/ldbumble/taskuary/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) · [Code of conduct](https://github.com/ldbumble/taskuary/blob/master/CODE_OF_CONDUCT.md)
 
-Current version **v0.5.1.63**. Check the [release notes](https://github.com/ldbumble/taskuary/releases) before upgrading. Breaking changes are possible until 1.0.
+Current version **v0.5.1.67**. Check the [release notes](https://github.com/ldbumble/taskuary/releases) before upgrading. Breaking changes are possible until 1.0.
 
 <details>
 <summary>Daily PyPI installs</summary>

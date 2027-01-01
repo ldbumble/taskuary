@@ -5,7 +5,7 @@ owns a small, persistent conversation on the task.  The object implements the sa
 live-session surface as ``terminal.Term`` so assistant-ui and xterm are only renderers: queueing,
 attachments, the Wall, browser association, and session lifetime all point at one session id.
 """
-import base64, contextvars, json, mimetypes, re, threading, time, uuid
+import base64, contextvars, json, mimetypes, re, threading, time, uuid, weakref
 from .card import waiting_row
 from .say import said as _said            # a failure written to the chat is said in his words (say.py)
 from datetime import datetime
@@ -1568,21 +1568,23 @@ from .triage import LEAD_SENDERS
 LEAD_SCAN, _LEADS = 3000, {}
 
 
-_HEADS = {'store': None, 'top': None, 'rows': []}      # ...the newest LEAD_SCAN messages' (sender, opening), newest first, as of `top`
+_HEADS = {'store': None, 'top': None, 'rows': []}      # ...the newest LEAD_SCAN messages' (sender, opening, id), newest first, as of `top`
 _HEAD = 1800                                           # ...a lead paragraph is at most 1200 (triage.drop_lead), and 600 more beside it
 
 
 def _heads(store, top) -> list:
     """The openings _stamped counts in, read once per arrival and only what arrived: a task's open counted each long lead line in the newest
     3000 bodies with a scan of its own, again after every arrival (the replay on his data, 2026-12-09: 40% of a 3 s open)."""
+    global _HEADS
     w = _HEADS
     if w['store'] is store and w['top'] == top: return w['rows']
     new = w['store'] is store and w['top'] is not None and top is not None and top > w['top']
-    q = ("SELECT LOWER(IFNULL(FromEmail, FromName)) AS who, substr(BodyText, 1, ?) AS head FROM message"
+    q = ("SELECT MessageId AS mid, LOWER(IFNULL(FromEmail, FromName)) AS who, substr(BodyText, 1, ?) AS head FROM message"
          + (" WHERE MessageId > ?" if new else "") + " ORDER BY MessageId DESC LIMIT ?")
-    got = [(r['who'], r['head'] or '') for r in store._rows(q, (_HEAD, w['top'], LEAD_SCAN) if new else (_HEAD, LEAD_SCAN))]
-    w.update(store=store, top=top, rows=(got + w['rows'])[:LEAD_SCAN] if new else got)
-    return w['rows']
+    got = [(r['who'], r['head'] or '', r['mid']) for r in store._rows(q, (_HEAD, w['top'], LEAD_SCAN) if new else (_HEAD, LEAD_SCAN))]
+    rows = (got + w['rows'])[:LEAD_SCAN] if new else got
+    _HEADS = {'store': store, 'top': top, 'rows': rows}
+    return rows
 
 
 def _top(store):
@@ -1596,15 +1598,26 @@ def warm_heads(store): _heads(store, _top(store))
 def _stamped(store, line: str) -> bool:
     """Whether `line` opens the mail of LEAD_SENDERS different senders among the newest LEAD_SCAN messages. A stamp, once counted, is remembered;
     a "not yet" only until the next message lands - every arrival reads its own preview (events.arrived), so a "no" remembered for good was
-    counted at the first outside mail and kept the banner over every one after it."""
+    counted at the first outside mail and kept the banner over every one after it. ...And a message landing is counted ON TOP of the "not yet"
+    (each sender by their newest message that opens so): every chat read after any arrival looked its long lines up in all 3000 again (2026-12-31)."""
     top = _top(store)
     hit = _LEADS.get(line)
-    if hit is True or (hit is not None and hit == top): return hit is True
+    was, by = hit[1:] if hit and hit[0]() is store else (None, {})
+    if by is True: return True
+    if was is not None and was == top: return False
     if len(_LEADS) > 2048: _LEADS.clear()
-    try: n = len({w for w, h in _heads(store, top) if w is not None and line in h[:len(line) + 600]})
-    except Exception: n = 0
-    _LEADS[line] = True if n >= LEAD_SENDERS else top
-    return _LEADS[line] is True
+    if was is None or top is None or top < was: was, by = 0, {}
+    try:
+        rows = _heads(store, top)
+        new = {}
+        for w, h, mid in rows:                        # ...newest first: what was counted before is below
+            if mid <= was: break
+            if w is not None and w not in new and line in h[:len(line) + 600]: new[w] = mid
+        by = {w: mid for w, mid in {**by, **new}.items() if mid >= rows[-1][2]}
+    except Exception: by = {}
+    stamped = len(by) >= LEAD_SENDERS
+    _LEADS[line] = (weakref.ref(store), top, True if stamped else by)
+    return stamped
 
 
 def lead_wrapper(store, text: str) -> str:

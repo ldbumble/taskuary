@@ -37,6 +37,11 @@ test("a pull request card says its title, its repository and its branch", async 
   assert.deepEqual([bare.destination, bare.rows.length, bare.bare], ["", 1, true]);
 });
 
+test("a merge or an issue's close never says it closes the task: only his own press does", async () => {
+  const { proposalPresentation: show } = await import("../src/reviewProposal.js"), card = (action) => show({ Kind: "action", DraftText: JSON.stringify({ action, number: 42, repo: "northwind/ledger" }) });
+  for (const a of ["merge_pr", "close_issue"]) assert.equal(card(a).context, "The task stays open until you press Mark done");
+});
+
 // The card gallery, 2026-11-25: a settings card he approved read "✓ Approved" and nothing else; a tracker move "✓ Approved · Where NW-12 · jira
 // move" - while a declared act's card said "✓ Commented". Every pressed card reads one function for what its press did
 test("a pressed card says what its press did in the act's own word, from one function", async () => {

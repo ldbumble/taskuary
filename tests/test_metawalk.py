@@ -144,8 +144,8 @@ def test_a_line_not_plainly_read_as_a_move_is_an_ordinary_line_and_his_button_ne
     f = on(c); go(c, 'move', f['id']); assert next(r for r in read(c)['talk'] if r['id'] == f['id'])['came']['did'] == 'kept'
 
 
-def test_his_words_answer_the_question_before_him_only_where_they_are_its_answer(w):
-    s, c = w
+def test_his_words_answer_the_question_before_him_only_where_they_are_its_answer(w, monkeypatch):
+    s, c = w; monkeypatch.setattr('taskuary.general.GeneralSession._send_prompt', lambda *a, **k: None)       # ...with no AI here its turn failed at once, now and then before the look (macOS CI, 2027-01-01)
     a = task(s, 'Renew the plan'); q = question(s, c, a, '08:00'); go(c, 'begin'); f = on(c); heard = []
     def ai(is_): return lambda system, user, *a, **k: heard.append(system) or ('CALL: {"kind": "agent.answer", "params": {"text": "x"}}' if is_ else 'It is $200 a month.')
     metachat.turn(s, 'l1', 'what does Basic cost?', at=f['id'], llm=ai(False)); assert s.get_review(q)['Status'] == 'pending' and on(c)['id'] == f['id'] and read(c)['talk'][-1]['text'] == 'It is $200 a month.', 'answered under it, the question stays where it was asked'
@@ -154,8 +154,9 @@ def test_his_words_answer_the_question_before_him_only_where_they_are_its_answer
     assert read(c)['walk']['focus'] is None, 'answered, it is history: nothing on the page waits on it'
 
 
-def test_words_for_an_agent_move_nothing(w):
+def test_words_for_an_agent_move_nothing(w, monkeypatch):
     s, c = w
+    monkeypatch.setattr('taskuary.general.GeneralSession._send_prompt', lambda *a, **k: None)       # ...with no AI here its turn failed at once, now and then before the look (macOS CI, 2027-01-01)
     a, b = task(s, 'Offsite agenda'), task(s, 'Venue'); email(s, c, a, 'gail@northwind.example', '09:00'); go(c, 'begin'); f = on(c)['id']
     assert not says(s, c, f'tell {metachat.task_ref(b)} to move on', True) and on(c)['id'] == f, 'whom it is for is said'
 
@@ -419,7 +420,7 @@ def named(title, why='Gail waits on it.'): return lambda rows: brings([next((r['
 def test_what_comes_next_is_the_row_a_model_names_with_why_asked_once_a_move(busy, monkeypatch):
     s, c, tids = busy; asked = picks(monkeypatch, named('Floor job 7')); go(c, 'begin')
     assert on(c)['item']['tid'] == tids[7] and on(c)['why'] == 'Gail waits on it.' and len(asked) == 1 and len(asked[0]) == 14
-    job = next(r for r in asked[0] if r['title'] == 'Floor job 0'); assert job | {'since': '', 'row': 0} == {'row': 0, 'ref': metachat.task_ref(tids[0]), 'section': 'Tasks', 'state': 'on you', 'title': 'Floor job 0', 'who': 'Erin Blake', 'why': job['why'], 'preview': 'Please see to job 0.', 'since': '', 'last_letter': job['last_letter']}
+    job = next(r for r in asked[0] if r['title'] == 'Floor job 0'); assert job | {'since': '', 'row': 0} == {'row': 0, 'ref': metachat.task_ref(tids[0]), 'section': 'Tasks', 'state': 'open', 'title': 'Floor job 0', 'who': 'Erin Blake', 'why': job['why'], 'preview': 'Please see to job 0.', 'since': '', 'last_letter': job['last_letter']}
     for _ in range(3): read(c); go(c, 'on')
     metachat._named(s, 'next', {}); assert len(asked) == 1, 'reading the page, and a question about what is next, ask nothing'
     go(c, 'move', on(c)['id']); assert len(asked) == 2 and len(asked[1]) == 13 and len(on(c)['news']) == 3 and 'why' not in on(c), 'a pick that names no row: the order there is, and no reason'
@@ -463,10 +464,11 @@ def settles(c, f, **word):
 def test_old_open_tasks_are_gone_through_together_and_one_word_of_his_closes_and_puts_away_only_what_he_was_shown(jobs, monkeypatch):
     s, c, t = jobs; s.set_task_checklist(t[2], ['Send the keys back'], 'owner'); heard = sweeps(monkeypatch, [1, 2, 3, 4], OLD); go(c, 'begin'); f = on(c)
     assert [(x['tid'], x['is'], x['until']) for x in f['sweep']] == [(t[1], 'over', ''), (t[2], 'over', ''), (t[3], 'later', '2027-03-01'), (t[4], 'wanted', '')] and f['why'].startswith('Nobody')
+    assert 'It has to-dos open' in next(x for x in f['sweep'] if x['tid'] == t[2])['why'], 'said before his press, which ticks them as Mark done does everywhere'
     assert 'Please see to job 3.' in heard[0] and 'it has to-dos open' in heard[0] and all(s.get_task(i)['Status'] == 'open' and not s.get_task(i)['RemindAt'] for i in t), 'advice closes nothing'
     word = {f't{x["tid"]}': {'is': x['is'], 'until': x['until']} for x in f['sweep']} | {f't{t[9]}': {'is': 'over'}}; assert settles(c, f, **word).status_code == 200
-    came = next(r for r in read(c)['talk'] if r['id'] == f['id'])['came']['each']; assert [came[str(t[n])]['did'] for n in (1, 2, 3, 4)] == ['closed', 'kept', 'later', 'kept'] and came[str(t[2])]['why'] == 'it has to-dos open'
-    assert [n for n in range(10) if s.get_task(t[n])['Status'] != 'open'] == [1] and s.get_task(t[3])['RemindAt'].startswith('2027-03-01'), 'the one he was not shown stays, whatever the page sent'
+    came = next(r for r in read(c)['talk'] if r['id'] == f['id'])['came']['each']; assert [came[str(t[n])]['did'] for n in (1, 2, 3, 4)] == ['closed', 'closed', 'later', 'kept']
+    assert [n for n in range(10) if s.get_task(t[n])['Status'] != 'open'] == [1, 2] and s.get_task(t[3])['RemindAt'].startswith('2027-03-01'), 'the one he was not shown stays, whatever the page sent'
     assert next(r for r in read(c)['talk'] if r['id'] == f['id'])['word'][str(t[3])] == {'is': 'later', 'until': '2027-03-01'} and str(t[9]) not in next(r for r in read(c)['talk'] if r['id'] == f['id'])['word']
     assert settles(c, f, **word).status_code == 409 and on(c)['item']['tid'] in t and len(heard) == 1, 'once, and the walk goes on'
     c.post('/api/metachat/focus', json={'do': 'reopen', 'id': f['id'], 'tid': t[1]}); assert s.get_task(t[1])['Status'] == 'open'
@@ -1076,6 +1078,104 @@ def test_several_he_asks_closed_are_named_and_go_at_one_press(jobs):
     metachat.turn(s, 'l1', 'close those three', llm=lambda *a, **k: 'These three are settled.\nCALL: ' + json.dumps({'kind': 'pipe.close', 'params': {'select': {'keys': refs}}}))
     f = on(c); assert set(f['old']['named']) == titles and f['old']['n'] == 3 and f['why'] == 'These three are settled.' and all(s.get_task(i)['Status'] == 'open' for i in t), f
     go(c, 'clear_old', f['id'], said='Mark done (3)'); assert [s.get_task(t[n])['Status'] for n in (1, 2, 4)] == ['done'] * 3 and s.get_task(t[5])['Status'] == 'open'
+def test_named_tasks_one_press_cannot_all_close_are_not_promised_closed(jobs, monkeypatch):
+    "'One press below will close' four, over Mark done (1): finished work read as an unsent draft, and nobody was told what was left out (the fourteenth new user, 2026-12-31)."
+    from taskuary import bulk
+    assert bulk.refusal({'kind': 'wrapup', 'lane': 'yours', 'tid': 4}, 'close') == '' and bulk.refusal({'kind': 'wrapup', 'lane': 'yours', 'tid': 4, 'rid': 9}, 'close'), 'finished goes; one with a draft on it does not'
+    s, c, t = jobs; email(s, c, t[1], 'gail@northwind.example', '09:00'); walkworld.reconcile(s); refs = [metachat.task_ref(t[n]) for n in (1, 2, 4)]; heard = []
+    def ai(system, user, *a, **k):
+        heard.append(user); keys = refs if len(heard) == 1 else refs[1:]
+        return f"These {len(keys)} go.\nCALL: " + json.dumps({'kind': 'pipe.close', 'params': {'select': {'keys': keys}}})
+    metachat.turn(s, 'l1', 'close those three', llm=ai); f = on(c)
+    assert 'would close only 2' in heard[1] and 'Floor job 1' in heard[1] and f['old']['n'] == 2 and f['why'] == 'These 2 go.', (heard[1:], f)
+@pytest.mark.parametrize('typed', [False, True], ids=['pressed', 'typed'])
+def test_a_draft_it_would_not_send_is_not_drawn_over_its_send(w, monkeypatch, typed):
+    "'I'd clarify which day she means' over 'yes, Tuesday works' and a green Send, twice (the fourteenth new user, 2026-12-31)."
+    s, c = w; tid = task(s, 'Safety training'); r = email(s, c, tid, 'erin@northwind.example', '09:00'); heard = []
+    def ai(system, user, *x, **k):
+        heard.append(user); row = [z['row'] for z in shown(user) if 'waits_for_their_press' in z]
+        return ("The day is wrong.\nCALL: " + json.dumps({'kind': 'next', 'params': {'rows': row, 'as_written': False}})) if len(heard) == 1 else 'Its agent has to write that one again.'
+    monkeypatch.setattr(concierge, 'brain', lambda *x, **k: ai)
+    metachat.turn(s, 'l1', 'what is next?', llm=ai) if typed else go(c, 'begin')
+    assert metawalk.UNFIT in heard[1] and 'd' not in (on(c) or {}) and s.get_review(r)['Status'] == 'pending', read(c)['talk']
+    assert not metawalk.unfit([('a', {'title': 'x'}, {'key': 'a'})], {'rows': [1], 'as_written': False}), 'a row with no draft on it has nothing to hold back'
+def test_what_he_settled_in_a_chat_put_away_today_is_known_as_settled(w, monkeypatch):
+    "New chat, and the booking he had put down and the letter he had sent came up as new (the fourteenth new user, 2026-12-31)."
+    s, c = w; tid = task(s, 'Safety training'); mail(s, 'Safety training', 'm1', tid, '2026-12-31 08:00:00', body='Is Tuesday good?'); r = email(s, c, tid, 'erin@northwind.example', '09:00'); walkworld.reconcile(s)
+    over(monkeypatch); go(c, 'begin'); assert on(c)['d']['rids'] == [r]; assert not metawalk._earlier(s)
+    s.cx.execute("UPDATE review SET Status='rejected' WHERE ReviewId=?", (r,)); s.cx.commit(); go(c, 'fresh')
+    assert 'put down by them' in metawalk._earlier(s)[tid]; rows = metawalk._has(s, metawalk.state(s), metawalk._waits(s), metawalk.railwalk._rows(s), True)[0]
+    assert any('put down by them' in str(f.get('in_an_earlier_chat_today')) for _, f, x in rows if x and x.get('tid') == tid), rows
+def test_after_a_new_chat_what_it_says_of_a_thing_seen_before_is_still_said(w, monkeypatch):
+    "Each thing came up bare, in the plain order: the note that it was settled earlier read as a change since the coordinator looked, and its words were dropped (the fifteenth new user, 2026-12-31)."
+    s, c = w; tid = task(s, 'Safety training'); mail(s, 'Safety training', 'm1', tid, '2026-12-31 08:00:00', body='Is Tuesday good?'); walkworld.reconcile(s); heard = []
+    def ai(system, user, *x, **k): heard.append(user); return brings([r['row'] for r in shown(user) if r['title'] == 'Safety training'], 'You answered this earlier; I would close it.')
+    monkeypatch.setattr(concierge, 'brain', lambda *x, **k: ai); go(c, 'begin'); assert 'I would close it' in on(c)['why']; go(c, 'fresh'); go(c, 'begin')
+    assert 'in_an_earlier_chat_today' in heard[-1] and 'I would close it' in on(c)['why'], on(c)
+def test_a_thing_of_an_earlier_chat_says_whether_anything_came_of_it_since(w):
+    "Four he had settled were walked through once more after New chat, a press each (the eighteenth new user, 2027-01-01)."
+    s, c = w; tid = task(s, 'Safety training'); email(s, c, tid, 'gail@northwind.example', '09:00'); go(c, 'begin'); rid = on(c)['d']['rids'][0]
+    s._exec("UPDATE review SET Status='approved' WHERE ReviewId=?", (rid,)); go(c, 'fresh'); assert 'nothing has come of it since' in metawalk._earlier(s)[tid]
+    s.add_message({'TaskId': tid, 'Channel': 'email', 'ExternalId': 'late', 'Subject': 'Safety training', 'FromEmail': 'gail@northwind.example', 'BodyText': 'Another day?', 'SentAt': '2099-01-04 09:00:00', 'Direction': 'in'})
+    assert 'nothing has come' not in metawalk._earlier(s)[tid]
+def test_what_he_settled_is_not_gone_through_again_after_a_new_chat_till_something_comes_of_it(w):
+    "'Nothing else needs your approval', and Next brought the tyres, the expenses and a supplier once more (three new users, 2027-01-01)."
+    s, c = w; tid = task(s, 'Forklift tyres'); mail(s, 'Forklift tyres', 'm1', tid, '2026-12-27 08:00:00', body='Shall I?'); email(s, c, tid, 'ray@northwind.example', '09:00'); walkworld.reconcile(s); go(c, 'begin'); rid = on(c)['d']['rids'][0]
+    s._exec("UPDATE review SET Status='approved', DecidedBy='owner', DecidedAt=? WHERE ReviewId=?", (time.strftime('%Y-%m-%d %H:%M:%S'), rid)); funnel.invalidate()
+    key = next(r['key'] for r in railwalk._rows(s) if r.get('tid') == tid); go(c, 'fresh'); assert key in metawalk.state(s)['seen']; go(c, 'begin'); assert not on(c) or (on(c).get('item') or {}).get('tid') != tid
+    assert c.post('/api/metachat/focus', json={'do': 'bring', 'tid': tid}).status_code == 200 and on(c)['item']['tid'] == tid, 'a link to it opens it here'
+    assert c.post('/api/metachat/focus', json={'do': 'bring', 'tid': 9999}).status_code == 409
+    go(c, 'fresh'); assert key in metawalk.state(s)['seen'], 'looked at again is no news'
+    mail(s, 'Forklift tyres', 'm1', tid, '2099-01-04 08:00:00', body='The price went up.'); walkworld.reconcile(s); go(c, 'fresh'); assert key not in metawalk.state(s)['seen'], 'something came: it is new to him'
+def test_a_list_he_wrote_past_is_not_brought_again(jobs, monkeypatch):
+    "'Too much, just close what is finished', one press, and the same list stood there again, word for word (the twenty-first new user, 2027-01-01)."
+    s, c, t = jobs; sweeps(monkeypatch, [1, 2, 3], OLD); go(c, 'begin'); f = on(c); assert f.get('sweep')
+    says(s, c, 'too much', False); a = email(s, c, t[6], 'gail@northwind.example', '10:00'); go(c, 'show', read(c)['decisions'][0]['id']); c.post(f'/api/reviews/{a}/decide', json={'verb': 'reject'}); go(c, 'on')
+    assert sum('sweep' in r for r in read(c)['talk']) == 1 and all(s.get_task(i)['Status'] == 'open' for i in t)
+
+
+def test_an_email_that_comes_back_keeps_what_was_said_of_it_and_never_says_his_own_line(w, monkeypatch):
+    "'ask gail for that total, and remind me monday' stood over the email it had asked for (the twenty-first new user, 2027-01-01)."
+    s, c = w; tid = task(s, 'Lakeview billing'); line = 'ask gail for that total'; s.update_task(tid, {'Summary': line}, 'owner'); email(s, c, tid, 'gail@northwind.example', '09:00'); d = metawalk._waits(s)[0]
+    metachat.turn(s, 'l1', line, llm=lambda *a, **k: 'All right.'); assert line not in metawalk._background(s, d)
+    with metawalk._GO, railwalk.seated(metachat.seat()):
+        st = metawalk.state(s); st['on'] = True; metawalk._put(s, st, ('d', d), (), why='It asks for the 2026 total.'); first = st['focus']; metawalk._aside(s, st, [d]); st['focus'] = None; metawalk._go(s, st, [d], {}); metawalk._save(s, st)
+    assert st['focus'] != first and metawalk._row(s, st['focus'])['why'] == 'It asks for the 2026 total.'
+
+
+def test_what_needs_him_is_counted_as_the_page_counts_it(w):
+    "'12 open tasks, all under On you' was said beside '0 need you' (the twenty-first new user, 2027-01-01)."
+    s, c = w; a, b = task(s, 'Offsite agenda'), task(s, 'Hall booking'); email(s, c, a, 'gail@northwind.example', '09:00'); items = [{'tid': a, 'lane': 'yours'}, {'tid': b, 'lane': 'yours'}, {'mid': 9, 'lane': 'fyi'}]
+    assert metachat.counts(s, items) == 'NEED THEIR PRESS OR ANSWER NOW: 1. OPEN TASKS IN ALL: 2. REPORTS AND NOTICES UNREAD: 1.'
+def test_a_reminder_is_told_as_a_reminder(w):
+    "'You put this aside until Monday', of a thing he had asked only to be reminded to chase (the eighteenth new user, 2027-01-01)."
+    s, c = w; tid = task(s, 'Insurance'); s._exec("UPDATE task SET RemindAt='2099-01-04 09:00:00' WHERE TaskId=?", (tid,)); said = metawalk._still_open(s, [], [])
+    assert '2099-01-04 09:00:00' in said and 'put_it_away' not in said
+def test_tasks_to_close_come_up_with_what_it_says_of_them(w):
+    "Three titles and 'Mark done (3)' were the whole answer to two things he asked for (the eighteenth new user, 2027-01-01)."
+    s, c = w; ts = [metachat.task_ref(task(s, t)) for t in ('Tyres', 'Badges')]; call = 'CALL: ' + json.dumps({'kind': 'pipe.close', 'params': {'select': {'keys': ts}}}); heard = []
+    def ai(system, user, *a, **k): heard.append(user); return call if len(heard) == 1 else 'Both are finished; one press closes them.\n' + call
+    metachat.turn(s, 'l1', "close what's finished", llm=ai); assert on(c)['why'] == 'Both are finished; one press closes them.' and on(c)['old']['n'] == 2, on(c)
+    metachat.turn(s, 'l2', 'close them', llm=lambda *a, **k: call); assert on(c)['old']['n'] == 2, 'never a dead end'
+def test_a_task_he_wants_gone_goes_at_one_press_under_its_words(w):
+    "'Press Not for me below': it was under More actions, 'highlighted' twice with nothing to see, and the task stood there still (the nineteenth new user, 2027-01-01)."
+    s, c = w
+    for n, (kind, p) in enumerate((('task.not_a_task', 'ref'), ('pipe.remove', 'keys'), ('button.light', 'ref'))):
+        tid = task(s, f'Expenses {n}'); ref = metachat.task_ref(tid); q = {'select': {'keys': [ref]}} if p == 'keys' else {'ref': ref, 'button': 'remove'}
+        metachat.turn(s, f'l{n}', 'bin the expenses thing', llm=lambda *a, **k: 'This takes it off your list; Gail is not told.\nCALL: ' + json.dumps({'kind': kind, 'params': q}))
+        f = on(c); assert f.get('old'), (kind, f); assert f['old']['named'] == [f'Expenses {n}'] and 'Gail is not told' in f['why'] and s.get_task(tid)['Status'] == 'open', 'his press does it, never his words'
+        go(c, 'clear_old', f['id']); assert not s.get_task(tid), kind
+def test_what_is_called_over_and_would_stay_open_is_not_offered_as_over(jobs, monkeypatch):
+    "'These three are ready to close' - and two could not be (the nineteenth new user, 2027-01-01)."
+    from taskuary import taskstate
+    s, c, t = jobs; real = taskstate.unfinished; monkeypatch.setattr(taskstate, 'unfinished', lambda st, tid: 'its agent has yet to start' if tid == t[2] else real(st, tid))
+    sweeps(monkeypatch, [1, 2, 3, 4], OLD); go(c, 'begin'); x = next(x for x in on(c)['sweep'] if x['tid'] == t[2]); assert x['is'] == 'wanted' and x['why'] == 'its agent has yet to start'
+def test_what_clears_a_list_is_called_by_its_button(w):
+    "'Press Clear below', over All read, next: three turns to a dead end (the fifteenth new user, 2026-12-31)."
+    from taskuary import buttons
+    s, c = w; [notice(s, t, t) for t in ('The lift is fixed', 'New parking plan')]; walkworld.reconcile(s); heard = []
+    def ai(system, user, *a, **k): heard.append(user); return 'Clearing.\nCALL: {"kind": "pipe.clear", "params": {"select": {"kind": "fyi"}}}' if len(heard) == 1 else 'They go at your press.'
+    metachat.turn(s, 'l1', 'clear the noise', llm=ai); assert buttons.label('next', 'batch') in heard[1]
 def test_it_knows_whether_mail_that_came_would_be_known_here(w):
     s, c = w; assert 'MAILBOXES READ: none is connected' in metawalk._table(s, [], [])
     cid = s.save_connector({'Type': 'imap', 'Name': 'Mail', 'Active': 1}, 't'); s.save_source({'Name': 'Mail', 'Channel': 'email', 'Address': 'alex@northwind.example', 'ConnectorId': cid}, 't')
@@ -1161,3 +1261,15 @@ def test_the_fyis_he_wants_read_by_what_they_are_come_up_with_their_one_press(w,
     metachat.turn(s, 'l1', 'ok', llm=lambda system, user, **k: heard.append(user) or (x if isinstance(x := next(say), str) else x(user)))
     assert 'nothing is cleared yet' in heard[1] and len(on(c)['news']) == 3 and on(c)['why'] == 'These three can go: one press clears them.'
     assert 'Clearing all three now' not in json.dumps(read(c)['talk'])
+def test_a_list_he_clears_is_never_spoken_of_over_another_card(w, monkeypatch):
+    "'Press All read, next to clear the eight' stood over the insurance card, which has no such button: the coordinator had named that card's row (the sixteenth new user, 2026-12-31)."
+    s, c = w; over(monkeypatch); tid = task(s, 'Insurance'); email(s, c, tid, 'erin@northwind.example', '09:00')
+    for i in range(3): mail(s, f'Notice {i}', f'c-notice{i}', status='unread')
+    heard = []
+    def ai(system, user, **k):
+        heard.append(user)
+        if len(heard) == 1: return 'CALL: ' + json.dumps({'kind': 'pipe.clear', 'params': {'select': {'kind': 'fyi'}, 'scope': 'all'}})
+        if len(heard) == 2: return brings([r['row'] for r in shown(heard[0]) if r['title'] == 'Insurance'], 'Press All read, next to clear the three.')
+        raise AssertionError('it is asked no more')
+    metachat.turn(s, 'l1', 'get rid of the rest', llm=ai)
+    assert len(on(c)['news']) == 3 and on(c)['why'] == 'Press All read, next to clear the three.'

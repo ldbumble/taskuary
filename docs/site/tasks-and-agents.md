@@ -288,8 +288,9 @@ spreadsheet or a dashboard, a form filled in a browser.
 
 **Most steps go without your press.** Each one an agent sets up is a card in the chat. Your AI reads it, and
 approves it unless it could do serious harm you did not ask for: then the card waits, with the reason on it.
-Anything sent to people, a payment, a merge or a release always waits for you, and so does work a stranger
-started until you press **Trust**. With no AI to check it, a delete, a step on another
+Anything sent to people, a payment, a merge or a release waits for you, and so does work a stranger
+started until you press **Trust**. One exception: if you told the agent, in your own words on that task, that it may post or
+submit something on a website without asking, its card goes by itself and quotes what you said. With no AI to check it, a delete, a step on another
 computer or one that reads an environment variable waits too.
 
 Both run on a **brain** - a CLI such as Claude Code or Codex, or an API connection, with the model

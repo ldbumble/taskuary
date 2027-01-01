@@ -797,7 +797,10 @@ def _restart(s, tid, t):
     try:
         t.alive, t.closing = False, True; t.client.close(); terminal.SESSIONS.clear(); general.answered(tid, every=True)
         # ...the chat log's worker gets to the task before start-up files the cut turn, as it did on macOS and Windows CI: the cut said twice
-        until(lambda: not t.in_turn); chatlog.settled()
+        # ...and hands nothing on: a process that is gone gives no waiting line to an agent, and here its thread lived to (macOS CI, twice)
+        with mock.patch.object(waitroom, 'deliver', return_value={'delivered': 0}):
+            until(lambda: not t.in_turn and not any(x.name == f'acp-coding-{tid}' and x.is_alive() for x in threading.enumerate()))
+        chatlog.settled()
     finally: terminal.CLOSING.clear()
     terminal.recover_after_restart(s); general.keep_cut_turns(s)
 
@@ -806,13 +809,15 @@ def test_a_coding_turn_a_restart_cut_says_so_under_his_line_and_the_line_that_wa
     """The recorded restart, 2026-11-11 (a coding task over ACP): his lines stood in the chat as heard with nothing under them - no turn, no
     word that it was cut, nothing at work. As a chat's: the cut turn stays where it was cut and says so, the line that waited by the box
     stays there, and the session comes back for it without him typing again."""
-    from taskuary import conversation, taskstate
+    from taskuary import conversation, taskstate, turnend
     s, tid, repo = world
     monkeypatch.setenv('FAKE_ACP_HANG', '1')
     t = open_(s, tid, repo, seed=''); assert until(lambda: t.client and not t.busy)
     general.take_line(s, tid, 'Comment the totals function.', line_id='l-one')
     assert until(lambda: t.in_turn and any(u.get('sessionUpdate') == 'agent_message_chunk' for u in codingchat.acp_updates(tid, t.sid)))
     general.take_line(s, tid, 'And mention rounding.', line_id='l-two')                     # ...mid-turn, to an adapter that does not steer: by the box
+    # ...and there before the restart: a hand-over still under way goes with the process, which here lives on and put its turn under the cut (macOS CI, 2026-12-31)
+    assert until(lambda: not turnend.handing(s, tid))
     _restart(s, tid, t)
     got = conversation.items(s, tid); shape = [(x['kind'], x.get('id', '')[:5], x.get('text') or '') for x in got['items']]
     assert [k for k, *_ in shape] == ['line', 'turn', 'note'] and shape[2][2] == general.CUT_ON.strip('_'), shape
@@ -825,10 +830,32 @@ def test_a_coding_turn_a_restart_cut_says_so_under_his_line_and_the_line_that_wa
     assert [x['id'] for x in conversation.items(s, tid)['items'] if x['kind'] == 'line'] == ['l-one', 'l-two']
     # ...and with nothing waiting, the cut says how he carries on - once (a restart with no turn under way says nothing)
     # ...cut once its turn is on record as at work, not in the instant before it is written (it read as a run that left, 1 run in 2)
-    t2 = terminal.session_for(tid); assert until(lambda: t2.in_turn and conversation.items(s, tid)['working'])
+    # ...and on the run's own record, which start-up reads (terminal._turn_cut): the screen says it first, and a busy machine restarted between the two
+    t2 = terminal.session_for(tid)
+    assert until(lambda: t2.in_turn and conversation.items(s, tid)['working'] and (s.last_worker_event(tid) or {}).get('Kind') == 'working')
     _restart(s, tid, t2); _restart(s, tid, t2)
     notes = [x['text'] for x in conversation.items(s, tid)['items'] if x['kind'] == 'note']
     assert notes == [general.CUT_ON.strip('_'), general.CUT.strip('_')] and general.CARRY_ON in notes[-1], notes
+
+
+def test_a_restart_while_a_start_still_reads_its_repository_says_the_turn_was_cut(world, monkeypatch):
+    """Marked in progress only after the git read, a task whose agent was already at work was left open by a restart in between: nothing said its turn was cut, or how he
+    carries on (macOS CI, 2027-01-01)."""
+    from taskuary import conversation, landing
+    s, tid, repo = world; go = threading.Event(); read = []; s.update_task(tid, {'Status': 'open'}, 'owner')
+    monkeypatch.setenv('FAKE_ACP_HANG', '1')
+    def slow(*a, **k): read.append(s.get_task(tid)['Status']); go.wait(20)
+    monkeypatch.setattr(landing, 'mark_start', slow)
+    why = []
+    def start():
+        try: terminal.start_on_task(s, tid, 'coding', None, 'Comment the totals function.', cwd=str(repo))
+        except BaseException as e: why.append(repr(e))
+    w = threading.Thread(target=start, daemon=True); w.start()
+    try:
+        assert until(lambda: read or why) and read == ['in_progress'], why
+        t = terminal.session_for(tid); assert until(lambda: t.in_turn and (s.last_worker_event(tid) or {}).get('Kind') == 'working')
+        _restart(s, tid, t); assert [x['text'] for x in conversation.items(s, tid)['items'] if x['kind'] == 'note'] == [general.CUT.strip('_')]
+    finally: go.set(); w.join(20)
 
 
 def test_a_conversation_the_cli_no_longer_has_starts_afresh_with_the_task_never_its_error(world, monkeypatch):

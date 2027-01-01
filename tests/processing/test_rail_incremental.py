@@ -449,6 +449,8 @@ def _cards(db):
 
 def _cold_cards(db):
     from taskuary import processing_unread
+    from taskuary import processing_all
+    processing_all._ROWS.clear(); processing_all._OPENINGS = {}
     processing_unread._CARDS.clear(); funnel.invalidate(); db._processing_display_cache = {}
     return _cards(db)
 
@@ -625,3 +627,72 @@ def test_incremental_order_matches_full_sort_after_replacement_removal_and_arriv
     expected = funnel._order([r for r in full if r['key'] not in gone | updates.keys()] + list(updates.values()))
     assert funnel._replace_sorted(full, gone, updates) == expected
     assert full == before
+
+
+# WHAT ONE WRITE MAKES AGAIN (his live app, 2026-12-31: /pile 4 s, and every cheap read beside it waiting for the interpreter it held): each new
+# mail made every row, cut every body's opening, parsed the written ids once an item and followed every item to its root. Counted, never timed.
+def test_a_new_mail_makes_its_own_row_again_and_no_other(db, monkeypatch):
+    from taskuary import processing_all, processing_unread
+    _world(db); [mail(db, n) for n in range(20, 50)]
+    _cards(db)
+    made, cut, row, lines = [], [], processing_all.message_row, processing_all._lead_lines
+    monkeypatch.setattr(processing_all, 'message_row', lambda m, *a, **k: made.append(m['MessageId']) or row(m, *a, **k))
+    monkeypatch.setattr(processing_all, '_lead_lines', lambda head: cut.append(head) or lines(head))
+    mid = mail(db, 90)
+    got = _cards(db)
+    assert set(made) == {mid}, f'one mail made {len(set(made))} rows again'
+    assert len(cut) <= 1, f'one mail had {len(cut)} openings read again'
+    monkeypatch.undo()
+    assert got == _cold_cards(db)
+
+
+def test_a_new_mail_finds_no_other_items_root_again_and_parses_what_was_written_once(db, monkeypatch):
+    from taskuary import store as store_mod
+    def cost(n):
+        for i in range(n, n + 40): mail(db, i)
+        read(db)
+        followed, parsed, follow, loads = [], [], processing_rail.follow, json.loads
+        with monkeypatch.context() as m:
+            m.setattr(processing_rail, 'follow', lambda *a: followed.append(1) or follow(*a))
+            m.setattr(store_mod.json, 'loads', lambda *a, **k: parsed.append(1) or loads(*a, **k))
+            mail(db, n + 45); read(db)
+        return len(followed), len(parsed)
+    small, big = cost(100), cost(200)
+    assert big[0] <= small[0] and big[1] <= small[1], f'forty more items on the rail cost a new mail more: {small} -> {big} (roots followed, parses)'
+    assert read(db)['items'] == cold(db)['items']
+
+
+def test_an_item_folded_into_another_is_followed_again(db):
+    a, b = mail(db, 1), mail(db, 2)
+    read(db)
+    ids = [r['ItemId'] for m in (a, b) for r in db._rows("SELECT ItemId FROM processing_member WHERE EntityKind='message' AND LocalId=?", (str(m),))]
+    db.merge_processing_items(ids[0], ids[1])
+    got = read(db)
+    assert got['items'] == cold(db)['items'] and by_member(got, f'message:{a}')['item_id'] == ids[1]
+
+
+def test_filtered_lookups_respect_the_compact_query_cache_limit(db, monkeypatch):
+    from taskuary import processing_all
+    mail(db, 1)
+    snap = read(db)
+    monkeypatch.setattr(processing_all, '_ROWS', {})
+    for n in range(processing_all.ROWS_ASKED + 2):
+        query = processing_all.normalize_query(source=f'Inbox {n}')
+        processing_all.compact_inventory(snap, query, keep=lambda item: True)
+    assert len(processing_all._ROWS) == processing_all.ROWS_ASKED
+
+
+def test_a_row_kept_is_made_again_when_only_the_clock_moved_it(db):
+    """Nothing written: a mail ages out of the window, a Later comes due. A row kept past either is a row that is not so."""
+    from taskuary import processing_all, processing_unread
+    old, new = mail(db, 1), mail(db, 2)
+    db._exec('UPDATE message SET CreatedAt=? WHERE MessageId=?', ((NOW - timedelta(days=13, hours=20)).strftime('%Y-%m-%d %H:%M:%S'), old))
+    db._exec('UPDATE message SET CreatedAt=? WHERE MessageId=?', (NOW.strftime('%Y-%m-%d %H:%M:%S'), new))
+    snap = read(db)
+    ask = lambda at: {r['open_target']['id'] for r in processing_all.compact_inventory({**snap, 'as_of': at.isoformat()}, processing_all.normalize_query())[0]}
+    assert ask(NOW) == {old, new}
+    assert ask(NOW + timedelta(hours=8)) == {new}, 'a mail stayed on the rail past its window'
+    db.set_funnel_state(f'msg:{new}', 'later', until=(NOW + timedelta(hours=1)).isoformat())
+    late = lambda at: [r['row']['Deferred'] for r in processing_all.compact_inventory(
+        {**read(db), 'as_of': at.isoformat()}, processing_all.normalize_query(), include_excluded=True)[0] if r['open_target']['id'] == new]
+    assert (late(NOW), late(NOW + timedelta(hours=2))) == ([True], [False]), 'a Later that came due was still put away'

@@ -1706,11 +1706,17 @@ class StartBody(BaseModel):
     model: str = ''
     picked: list[dict] = []          # the things he picked in the box: facts under his words for its agent (suggest.facts)
 
+_SWARM_LOOKS, _SWARM_POOL = {}, ThreadPoolExecutor(2, 'swarm-look')      # pick -> the look at its sign-in now running
+
+# ...A CLI ASKED WHETHER IT IS SIGNED IN TAKES ITS SECONDS OFF THE THREADS THE PAGE READS BY (2.0 s an ask, 2026-12-31): a whole process starts for
+# it. Asks that overlap share the one look; nothing is kept after it, so a sign-in made since is seen by the next ask
 @app.get('/api/swarm-available')
-def swarm_available(pick: str):
-    import threading
+async def swarm_available(pick: str):
     from . import swarm
-    try: swarm.verified(store, pick, threading.Event())
+    if (look := _SWARM_LOOKS.get(pick)) is None:
+        look = _SWARM_LOOKS[pick] = asyncio.get_running_loop().run_in_executor(_SWARM_POOL, swarm.verified, store, pick, threading.Event())
+        look.add_done_callback(lambda _: _SWARM_LOOKS.pop(pick, None))
+    try: await asyncio.shield(look)
     except Exception: return {'available': False}
     return {'available': True, 'perspectives': [{k: p[k] for k in ('name', 'title', 'description')} for p in swarm.perspectives()]}
 
@@ -7103,6 +7109,8 @@ def agent_remind(body: AgentRemindBody, request: Request):
     if not (t := store.get_task(body.task_id)): raise HTTPException(404, 'no such task')
     # ...a call with no day on a task with no reminder took nothing off, and said it had (the stress run, 2026-11-10)
     if not str(body.until or '').strip() and not t.get('RemindAt'): raise HTTPException(422, 'no reminder is set on this task - give `until` (a day or a time) to set one')
+    from . import metachat
+    if same := metachat.reminded(store, body.task_id, body.until): raise HTTPException(409, f'not set again: the same line of theirs set the reminder "{same}" for that day already')
     try: out = remind.set_reminder(store, body.task_id, body.until, body.agent, agent=True)
     except ValueError as e: raise HTTPException(404 if 'not found' in str(e) else 422, str(e))
     operations.record_direct(store, 'task.defer', body.task_id, {'until': body.until or 'none'}, body.agent, out)
@@ -8130,13 +8138,15 @@ class MetaFocusBody(BaseModel): do: str; id: str | None = None; tid: int | None 
 
 @app.post('/api/metachat/focus')
 def metachat_focus(body: MetaFocusBody):
-    """What stands on his table in MetaChat (metawalk). `begin`: walk me through it all; `show`: that decision (`id`); `on`: where what stood there is through
+    """What stands on his table in MetaChat (metawalk). `begin`: walk me through it all; `show`: that decision (`id`); `bring`: the task `tid`, from a link in what was said; `on`: where what stood there is through
     with, bring the next - reads and closes nothing; `word`: what he chose so far on the list `id`; `did`: a card on `id` did what he pressed, and it may be through with; `move`: his Next on the card `id`, or its Mark done (`done`); `settle`: his `word` on each task gone through together
     there; `reopen`: what that move put down is back - `tid`, of several; `clear_old`: what the row `id` counted goes; `fresh`: New chat."""
     from . import metachat, metawalk
     _talks_here(); metachat.PRESS.set(body.line_id)
     his = {'said': (body.said[:120], body.line_id)} if body.said else {}          # ...the words on what he pressed, his line there as one he typed is
-    if body.do in ('reopen', 'show', 'settle', 'word', 'move', 'fresh', 'clear_old'):
+    if body.do == 'bring':          # ...a task he opened from words said here, here
+        if not body.tid or not metawalk.bring_up(store, tid=body.tid): raise HTTPException(409, 'That is not on your list now.')
+    elif body.do in ('reopen', 'show', 'settle', 'word', 'move', 'fresh', 'clear_old'):
         try: metawalk.fresh(store) if body.do == 'fresh' else metawalk.clear_old(store, body.id, **his) if body.do == 'clear_old' else metawalk.move(store, body.id, body.done, unseen=body.unseen, **his) if body.do == 'move' else metawalk.show(store, body.id, **his) if body.do == 'show' else metawalk.word(store, body.id, body.word or {}) if body.do == 'word' else metawalk.reopen(store, body.id, body.tid) if body.do == 'reopen' else metawalk.settle(store, body.id, body.word or {}, **his)
         except LookupError as e: raise HTTPException(409, e.args[0])
     elif body.do == 'did': metawalk.did(store, body.id)

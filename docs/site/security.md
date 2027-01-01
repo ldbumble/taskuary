@@ -28,14 +28,42 @@ and its tools disabled, MCP servers included. A CLI with no known way to disable
 picked as the triage brain at all (Cursor, Copilot, Kimi, OpenCode and custom commands).
 
 **Every agent runs inside a wall.** On Windows an agent runs as a Windows user of its own, on macOS inside a
-Seatbelt profile. The wall keeps it from Taskuary's own data folder and from the places your sign-ins and keys
+Seatbelt profile, on Linux inside a [bubblewrap](https://github.com/containers/bubblewrap) sandbox. The wall keeps it from Taskuary's own data folder and from the places your sign-ins and keys
 are kept (your browsers' profiles, your mail, the credential stores); everything else of yours it reads and
 writes as you would. There is no setting that turns it off. On Windows the installer asks for one admin yes at
 its end to set the wall up; say no and an agent's first start waits, its line saying why, with **Set up** on
 **Connections → AI CLI agents** - once it is set up, the start goes on by itself. A folder of yours the wall does
 not reach is one card; your yes keeps it open to every agent, listed under **Settings → Agent permissions**
-with **Remove**. On Linux agents do not run yet: the wall is not built there, so an agent start is refused
-in one line, and mail, the rail and reports work as before.
+with **Remove**.
+
+**On Linux the wall is bubblewrap**, with slirp4netns for its network: two small programs your system's package manager has
+(`sudo apt install bubblewrap slirp4netns`, or the same after `sudo dnf install` or `sudo pacman -S`). Until both are there an
+agent's first start waits, its line naming the command for your system; run it, press **Set up**, and the start goes on. Ubuntu 24.04 also lets only
+programs with an AppArmor profile build a sandbox, and has one for bubblewrap in its `apparmor-profiles` package: the
+line gives that command too. Nothing system-wide is switched off. Agents there also see no process but their own, and
+cannot reach your screen and keyboard (X11 or Wayland), your desktop session's bus, the system's bus, your ssh agent or the
+Docker socket. The limits to know:
+
+- A private place is not in the agent's view at all, whether it is there when the agent starts or is saved, replaced or
+  swapped later. The view is built as the agent starts: your home folder and the folders on the way to a private place
+  (`~/.config`, `~/.local/share`, `~/.claude` and the like) are shown with the entries they have then, without the private
+  ones. The list of private places is read then too: one you turn into a link to an ordinary folder while an agent runs is
+  closed from the next start.
+- So an agent cannot add, rename or remove an entry directly in those folders, nor change a file that sits directly in them
+  (`~/.bashrc`, `~/.gitconfig`): it is told the file system is read-only. Inside your other folders it works live. A new
+  folder you make directly in your home is seen from the next start.
+- `/tmp` is a folder of the agents' own, `~/.taskuary-agent/tmp` on your disk, because your ssh agent and desktop keep
+  sockets in the real one. An agent does not see files in your `/tmp`, only the folder it works in if that is there. A command
+  you approve runs outside the wall and does not find the agent's `/tmp` by that name. New caches it makes go to
+  `~/.taskuary-agent/cache`; the ones you have are used.
+- An agent has a network of its own. It reaches the internet and your local network, and every TCP service listening on this
+  computer: a database, a development server, Taskuary itself, which lets nobody in without a token. A service there that asks
+  for no password is open to an agent as it is to you. What an agent serves on a local port opens in your browser at the same
+  address, but not from another device. Local UDP services are not reached, and the internet is reached over IPv4 only.
+- Programs that work over the system's bus, such as `systemctl`, `nmcli` and `timedatectl`, do not work for an agent.
+- An agent cannot start a sandbox of its own inside the wall, so a Chrome it starts itself needs `--no-sandbox`.
+- In a container that allows no user namespaces, Docker's default, the wall cannot be built: agents do not run there,
+  and mail, the rail and reports work as before.
 
 **A stranger does not start an agent.** A message opens a task, but an agent starts on it by itself
 only when the sender passes **Settings → Coding agent → Who may start a worker without you**: your own

@@ -57,3 +57,15 @@ def test_a_tasks_row_carries_its_goal_as_the_title_to_draw():
     s.update_task(with_goal, {'Title': 'Try the sign-in after the password reset'}, 'router'); funnel.invalidate()
     cards = {c['tid']: c for c in processing_unread.build(s, live_state=[], include_read=True)['items'] if c.get('tid')}
     assert cards[with_goal]['task_name'] == 'Try the sign-in after the password reset', cards[with_goal]
+
+
+def test_what_he_asked_for_himself_is_called_by_its_name_and_finished_is_his_to_mark_done():
+    "His row read 'send it. two things: i need a list...', and its card said Send to agent over the finished list (the thirteenth new user, 2026-12-31)."
+    from taskuary import buttons, funnel, funnel_presentation
+    s, now = MemoryStore(), datetime.now(); said = 'send it. two things: a list for the Leeds depot, and remind me friday'
+    t = s.create_task({'Title': 'Opening a small depot in Leeds', 'Summary': said, 'Goal': said, 'Status': 'open', 'OriginBase': 'owner', 'Source': 'assistant', 'SourceRef': 'assistant:agent'}, 'owner')
+    s.add_message({'TaskId': t, 'ExternalId': f'own:{t}', 'Channel': 'own', 'Subject': 'Opening a small depot in Leeds', 'FromName': 'You', 'SentAt': now.strftime('%Y-%m-%d %H:%M:%S'), 'BodyText': said, 'Status': 'routed'})
+    s.reconcile_processing_membership(fixed_now=now.strftime('%Y-%m-%d %H:%M:%S')); funnel.invalidate()
+    card, = [c for c in processing_unread.build(s, live_state=[], include_read=True)['items'] if c.get('tid') == t]
+    assert card['task_name'] == 'Opening a small depot in Leeds'
+    assert funnel_presentation.move_of({'kind': 'wrapup', 'lane': 'yours'}) == buttons.label('close')

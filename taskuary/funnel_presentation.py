@@ -176,10 +176,10 @@ def _children(item: dict) -> list[dict]:
 def _row_order(row: dict):
     """A deterministic order for rows of ONE table, without encoding each of them as JSON.
 
-    Every row here comes from a single ``SELECT *``, so they share their column order and their
-    values alone order them. The JSON key this replaces was called 15 700 times per press.
+    Every row here comes from a single ``SELECT *`` of a table whose first column is its key, so that value alone orders them - spelled
+    as the whole row was before it, which wrote out every body and chat line of a cold rail to compare two ids (2026-12-31).
     """
-    return str(tuple(row.values()))
+    return repr(next(iter(row.values()), None)) + ","
 
 
 def _rows(cur, table: str, column: str, values) -> list[dict]:
@@ -403,7 +403,10 @@ def _backings(cur, items: list[dict]) -> dict[int, dict]:
 # found by looking up the written messages' TaskId and ConversationId as they stand. A written connector or
 # setting, rows trimmed away, or anything unreadable empties the book as before.
 _STAMPS = weakref.WeakKeyDictionary()      # store -> {'top': dirty-row top, 'by': {fingerprint: revision}, 'deps': {fingerprint: rows read}}
-_STAMPS_LOCK = threading.Lock()
+_STAMPS_LOCK, _FIRST = threading.Lock(), threading.Lock()
+def _unstamped(store) -> bool:
+    try: return not (_STAMPS.get(store) or {}).get("by")
+    except TypeError: return False             # a store that cannot be weakly referenced keeps no book
 _EMPTY_ALL = frozenset({"connector", "setting"})        # read by every reply card: a write here re-stamps everything
 
 
@@ -507,7 +510,9 @@ def present(store, payload: dict) -> dict:
             stamp(child, backings, known)
         item["presentation_revision"] = known[id(item)] if id(item) in known else item_revision(item, backings[id(item)])
 
-    with _snapshot_cursor(store) as cur:
+    # ...THE FIRST RAIL OF A RUN IS STAMPED ONCE: the start's own read and the page's, side by side, each stamped every card (2026-12-31). Behind
+    # the first, the second finds its book filled - taken inside the read, so always after the writer's lock where the read is under it
+    with _snapshot_cursor(store) as cur, _FIRST if _unstamped(store) else contextlib.nullcontext():
         for item in targets:
             collect(item)
         book = _stamps(store, _top(cur) if cur is not None else None, cur)
@@ -608,7 +613,7 @@ def move_of(item: dict | None, draft: str = '') -> str:
     # a move that IS a button says the button's own name (buttons.json) - "answer them" and "start it" named none the card had
     if kind == 'agentdone':
         return f"{buttons.label('reply')} to {who} with what it found" if it.get('mid') and str(it.get('channel') or '').lower() != 'github' else ''
-    if kind == 'wrapup': return 'close it'
+    if kind == 'wrapup': return buttons.label('close')
     if lane == 'queued': return buttons.label('regular_agent')
     if lane in ('stopped', 'saved'): return 'pick it up again'
     if kind == 'action': return buttons.label('approve', 'action') if it.get('closeout') else 'do what you asked for' if is_own(it) else 'run what the agent proposed'

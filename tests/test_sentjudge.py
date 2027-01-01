@@ -208,6 +208,7 @@ class JudgeTests(unittest.TestCase):
         self.assertEqual(assistant.followups(s, 0), [])
         with mock.patch.object(sentjudge, 'ready', return_value=False): self.assertIn("can't keep track", sentjudge.blind(s))
         with mock.patch.object(sentjudge, 'ready', return_value=True): self.assertIn("haven't read 1 of your sent message", sentjudge.blind(s))
+        with mock.patch.object(sentjudge, 'ready', return_value=True): self.assertIn(s.sent_unjudged('2000-01-01')[0]['Subject'], sentjudge.blind(s))      # ..."six what messages?" had no answer
         with mock.patch.object(sentjudge, 'ready', return_value=False):
             from taskuary import digest
             self.assertIn("NOT TRACKED: Nothing reads your sent mail", digest.gather(s, 3))

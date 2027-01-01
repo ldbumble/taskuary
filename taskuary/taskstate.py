@@ -171,6 +171,7 @@ def _standing(store, tid, key: str = None) -> dict:
     return out
 
 
+TODOS = 'it has to-dos open'
 def unfinished(store, tid) -> str:
     """WHAT KEEPS TASK `tid` FROM BEING OVER, in a few words, '' where nothing on record does: whose move it is (standing), else any state but one at rest, else
     what no state shows - a start in line, words of his not read yet, a to-do, a draft. The one answer to whether a task may be closed with nobody pressing Mark done."""
@@ -184,8 +185,8 @@ def unfinished(store, tid) -> str:
     if owed(now.t, k): return lanes.word('owed')
     if concierge._queued(store, tid): return 'its agent has yet to start'
     if general.waiting_lines(store, int(tid), shown=True) or store.waiting_notes(int(tid)): return 'its agent has yet to read what waits for it'
-    if ingest.open_todos(store, tid): return 'it has to-dos open'
-    return 'a draft is on it' if store._one("SELECT ReviewId FROM review WHERE TaskId=? AND Status IN ('pending','held')", (int(tid),)) else ''
+    if store._one("SELECT ReviewId FROM review WHERE TaskId=? AND Status IN ('pending','held')", (int(tid),)): return 'a draft is on it'
+    return TODOS if ingest.open_todos(store, tid) else ''
 
 
 def said(st: dict) -> str:
@@ -579,15 +580,19 @@ def status(store, t: dict, session=None, queued=None, key: str = None, said_: bo
 _KEPT = weakref.WeakKeyDictionary()      # store -> {'mark': dirty-row top, 'by': {tid: (its moment, when, its status)}}
 
 
+def _touched(store, low, high):
+    "The tasks a write in (low, high] can have moved - None where that cannot be told."
+    try: return store.rail_touched_tasks(low, high)
+    except Exception as e: logger.debug(f'taskstate: what the writes touched was not read - {e}'); return None
+
+
 def _kept(store):
     "The statuses read before that no write since can have moved, each for funnel.PILE_EVERY at most - and the write mark now."
-    top, touched = funnel._rail_top(store), getattr(store, 'rail_touched_tasks', None)
-    if top is None or not callable(touched): return {}, None
+    top = funnel._rail_top(store)
+    if top is None or not callable(getattr(store, 'rail_touched_tasks', None)): return {}, None
     was = _KEPT.setdefault(store, {'mark': top, 'by': {}})
     if top != was['mark']:
-        try: gone = touched(was['mark'], top)
-        except Exception as e: logger.debug(f'taskstate: what the writes touched was not read - {e}'); gone = None
-        if gone is None: was['by'] = {}
+        if (gone := _touched(store, was['mark'], top)) is None: was['by'] = {}
         else:
             for tid in gone: was['by'].pop(int(tid), None)
         was['mark'] = top
@@ -614,6 +619,7 @@ def statuses(store, tasks, observed=None, queued: dict = None) -> dict:
     rows by task where held."""
     from .readonce import once
     kept, top = _kept(store)
+    moved = {top: ()}
     out, rows = {}, {int(x['TaskId'] if isinstance(x, dict) else x): x if isinstance(x, dict) else None for x in tasks}
     # ...ONE READ OF WHAT EVERY TASK ASKS THE SAME (readonce): the rail's states asked the never-places, the open places and every checkout again
     # for each task with a held read on it (readgate.opened) - 11,600 resolves on a rail of 1,500 (his live app, 2026-12-10)
@@ -627,8 +633,13 @@ def statuses(store, tasks, observed=None, queued: dict = None) -> dict:
             try: st = {**status(store, t, live, queued.get(tid) if queued is not None else None), 'rev': funnel._rail_top(store) or 0,
                        'open': t.get('Status') not in ('done', 'dropped')} if t else None
             except Exception as e: logger.debug(f'taskstate: the status of task {tid} was not read - {e}'); out[tid] = None; continue
-            # ...kept only while no write landed since the mark it was read at: one that did may have been missed by it
-            if top is not None and (_KEPT.get(store) or {}).get('mark') == top: kept[tid] = (sig, time.time(), st)
+            # ...kept unless a write another reader has counted since the mark it was read at touched its task: that one may have been missed by it.
+            # Any write at all counted against every one, so with agents at work the rail's two readings of ~260 states each began again (2026-12-31)
+            if top is not None and (mark := (_KEPT.get(store) or {}).get('mark')) is not None:
+                if mark not in moved: moved[mark] = _touched(store, top, mark)
+                if moved[mark] is not None and tid not in moved[mark]:
+                    by = _KEPT[store]['by']; by[tid] = (sig, time.time(), st)
+                    if _KEPT[store]['mark'] != mark: by.pop(tid, None)          # ...counted in this very beat
             out[tid] = st and dict(st)
     return out
 

@@ -102,3 +102,21 @@ def test_restored_api_does_not_take_over_a_running_subscription():
     tid = store.create_task({"Title": "Existing subscription task"}, "owner")
     store.save_session(tid, 'cli:codex', 'chosen', '', '', stood_for='connector:7')
     assert general.opening(store, tid) == ('cli:codex', 'chosen', 'saved')
+
+
+def test_looks_at_one_sign_in_share_a_process_and_hold_no_request_thread(monkeypatch):
+    """GET /api/swarm-available, 2.0 s an ask (2026-12-31): each started a CLI and held one of the threads the page reads by until it answered."""
+    import asyncio
+    from taskuary import server
+    asked, on, go = [], [], threading.Event()
+    def verified(store, pick, cancel): asked.append(pick); on.append(threading.current_thread().name); assert go.wait(30); return 'claude', [], {}
+    monkeypatch.setattr(swarm, 'verified', verified)
+    async def asks():
+        two = [asyncio.ensure_future(server.swarm_available('cli:claude')) for _ in range(2)]
+        while not asked: await asyncio.sleep(.01)
+        go.set(); return await asyncio.gather(*two)
+    got = asyncio.run(asks())
+    assert [g['available'] for g in got] == [True, True] and got[0]['perspectives']
+    assert asked == ['cli:claude'] and on[0].startswith('swarm-look')
+    monkeypatch.setattr(swarm, 'verified', Mock(side_effect=ValueError('signed out')))
+    assert asyncio.run(server.swarm_available('cli:claude')) == {'available': False}, 'the look before is never the answer to the next ask'

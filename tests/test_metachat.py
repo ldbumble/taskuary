@@ -89,8 +89,9 @@ def asks(s, tid, rid, text, **kw): ws.record(s, tid, 'run1', 'input_needed', req
 def targets(s, tid): return {r['text']: r['target'] for r in ws.status(s, tid)['requests']}
 
 
-def test_an_answer_settles_the_one_question_it_names_and_an_ordinary_line_all_that_stand(w):
+def test_an_answer_settles_the_one_question_it_names_and_an_ordinary_line_all_that_stand(w, monkeypatch):
     s, c = w
+    monkeypatch.setattr('taskuary.general.GeneralSession._send_prompt', lambda *a, **k: None)       # ...with no AI here its turn failed at once, now and then before the look (macOS CI, 2027-01-01)
     tid = task(s, 'Renew the plan'); asks(s, tid, 'q1', 'Which plan?'); asks(s, tid, 'q2', 'Which card pays for it?'); t = targets(s, tid)
     say = lambda **kw: c.post(f'/api/tasks/{tid}/assistant/messages', json=kw).status_code
     assert say(text='Basic', target=t['Which plan?']) == 200 and targets(s, tid) == {'Which card pays for it?': t['Which card pays for it?']}
@@ -579,6 +580,27 @@ def test_the_turn_a_receipt_speaks_of_is_the_one_that_took_his_line_not_the_next
         s._exec('UPDATE chatlog SET State=? WHERE TaskId=? AND Key=?', (state, tid, his_)); assert receipts(c)[0]['state'] == says
 
 
+def test_what_he_asked_for_under_a_card_is_told_of_when_it_is_ready(w, monkeypatch):
+    "'It'll come back for your approval': ready in seconds, and a question he had talked past kept it unsaid until he asked where it was (the thirteenth new user, 2026-12-31)."
+    from taskuary import metawalk
+    from test_metawalk import on
+    s, c = w; tid, asks = task(s, 'Invoice export'), task(s, 'Invoices already sent'); monkeypatch.setattr('taskuary.general.GeneralSession._send_prompt', lambda *a, **k: None); monkeypatch.setattr('taskuary.general.working', lambda st, t, *a, **k: int(t) == tid)
+    waits(s, c, asks); before = on(c)['id']; ai = lambda *a, **k: 'Her note is ready.'
+    metachat.turn(s, 'l0', 'what is the weather doing', llm=brain('Rain.')); assert not metawalk._asked_since(s, before, tid)
+    metachat.turn(s, 'l1', 'draft gail the note', llm=brain(call(tid, 'x'))); email(s, c, tid, 'gail@northwind.example', '09:00')
+    assert metawalk.returned(s, tid, ai) and any('Her note is ready.' in str(r.get('why')) for r in read(c)['talk'])
+    assert any(d['tid'] == asks for d in read(c)['decisions']), 'the question is his still'
+
+
+def test_words_an_agent_at_work_was_just_given_are_waiting_not_uncertain(w, monkeypatch):
+    "'It is not certain the agent got this', in the moment between the words going in and the turn they began (the twelfth new user, 2026-12-31)."
+    from taskuary import conversation
+    s, c = w; tid = task(s, 'Insurance'); key = 'meta:l1'
+    s._exec("INSERT INTO chatlog (TaskId, Key, Kind, State, Body, At) VALUES (?,?,'line','done','{}','2026-12-31 10:00:00')", (tid, key)); conversation.hear(s, tid, [key], turn=True)
+    at_it = [True]; monkeypatch.setattr('taskuary.general.working', lambda *a, **k: at_it[0]); monkeypatch.setattr('taskuary.general.session_for', lambda t: object())
+    assert metachat._given(s, tid, key)[0] == 'waiting'; at_it[0] = False; assert metachat._given(s, tid, key)[0] == 'unsure'
+
+
 @pytest.mark.parametrize('closes', [False, True], ids=['on', 'the app closed mid-typing'])
 def test_an_answer_typed_to_a_terminal_is_not_said_to_be_sent_until_a_turn_has_it(w, pane, closes):
     from taskuary import chatlog
@@ -737,14 +759,18 @@ def test_what_he_asks_for_is_shown_where_its_own_button_is_and_nothing_is_done(w
         assert k_ in ('page.open',) or 'Nothing was done' in heard[-1], 'its model is told so, and says it'
         r = read(c)['talk'][-1]
         # ...a task of his is its own card, with its buttons, under his line - and what it claimed it did is not said over it
+        if r.get('old'): assert r['why'] == 'That one is yours to press.' and r['old']['named'] == [s.get_task(tid)['Title']] and s.get_task(tid)['Status'] == 'open' and '"Mark done (1)"' in heard[-1]; return 'its press'
         if r['role'] == 'shown': assert r['why'] == 'That one is yours to press.' and r['id'] == read(c)['walk']['focus']; return f"#task={(r.get('d') or r['item'])['tid']}"
         text = r['text']; assert text.startswith(('That one is yours to press.\n\n[Open ', 'Nothing was done. [Open ')) and text.endswith(')') and 'I closed it' not in text; return text[:-1].rpartition('](')[2]
     ref, waits = metachat.task_ref(tid), metachat.task_ref(other)
-    assert asks_for('task.complete', ref=ref) == asks_for('close', on=ref) == asks_for('agent.stop', ref=ref) == f'#task={tid}'
+    assert asks_for('agent.stop', ref=ref) == f'#task={tid}'
+    # ...told of Close with a note, then of Mark done, he had neither on his screen (the twenty-first new user, 2027-01-01)
+    assert asks_for('task.complete', ref=ref) == asks_for('close', on=ref) == asks_for('button.light', on=ref, button='close_note') == 'its press'
     assert asks_for('close', on=waits) == f'#task={other}' and s.get_review(rid)['Status'] == 'pending', 'its own card, still his to press'
     assert asks_for('report.edit', title='Ledger watch', config={'title': 'Z'}).startswith('#report=') and asks_for('connection.pause', name='Company Hub').startswith('#connector=')
     assert 'sign_replies' in asks_for('setting.set', setting='sign_replies', value='1') and asks_for('page.open', page='board') == '#board'
     assert asks_for('mine', 'look into the hall & bar', text='pay them').endswith('&text=look%20into%20the%20hall%20%26%20bar')
+    assert 'on the link "Open New with your words in it".' in str(metachat.HisPress('#new-task', 'New with your words in it')) and 'on "Hall".' in str(metachat.HisPress('#task=4', 'Hall'))
 
 
 @pytest.mark.parametrize('kind', ['confirm', 'approve', 'task.complete'])
@@ -778,6 +804,15 @@ def test_the_email_he_was_shown_is_sent_or_put_down_at_his_word(w, pressed, kind
     metachat.turn(s, 'l2', 'and that', llm=brain(does(kind), 'Done.'), at=read(c)['walk']['focus']); assert pressed[1:] == [(rid, verb)], 'one that names nothing is what stands before him'
 
 
+def test_an_email_that_came_up_as_its_agents_work_is_sent_at_his_word_too(w, pressed):
+    "An agent was back with a letter: it stood before him as that agent's work, and 'send' was refused twice as never shown (the sixteenth new user, 2026-12-31)."
+    from taskuary import metawalk, railwalk
+    s, c = w; tid = task(s, 'Weekend drivers'); rid = email(s, c, tid, 'erin@northwind.example', '09:00')
+    row = next(r for r in railwalk._rows(s) if r.get('tid') == tid); assert metawalk.bring_up(s, key=row['key'], why='The note to Erin is ready.')
+    on = metawalk._row(s, metawalk.state(s)['focus']); assert on['d']['rids'] == [rid]
+    metachat.turn(s, 'l1', 'send', llm=brain(does('approve'), 'Done.'), at=read(c)['walk']['focus']); assert pressed == [(rid, 'approve')]
+
+
 def test_an_email_he_was_not_shown_or_that_changed_since_is_never_sent_by_word(w, pressed):
     s, c = w; tid = task(s, 'Offsite'); rid = email(s, c, tid, 'gail@northwind.example', '09:00'); ref = metachat.task_ref(tid)
     for n in range(2):
@@ -807,6 +842,50 @@ def test_an_agent_he_set_going_here_is_spoken_of_when_it_is_back_and_once(w, mon
     other = task(s, 'Nothing of his here'); assert not metawalk.returned(s, other, ai)
 
 
+def test_an_agent_that_stopped_under_a_waiting_email_is_said_once_the_email_is_through(w, monkeypatch):
+    "It ended in the second he typed 'send', nobody looked again, and a finished handbook went unsaid until his Next (the twenty-second new user, 2027-01-01)."
+    from taskuary import metawalk
+    s, c = w; tid, mail_ = task(s, 'Floor handbook'), task(s, 'Is it live?'); heard = []
+    monkeypatch.setattr('taskuary.general.GeneralSession._send_prompt', lambda *a, **k: None)
+    metachat.turn(s, 'l1', 'write the handbook', llm=brain(call(tid, 'x'))); rid = email(s, c, mail_, 'marcus@northwind.example', '09:00'); metawalk.bring_up(s, tid=mail_, why='It asks Marcus.'); metawalk._on(s)
+    monkeypatch.setattr('taskuary.general.working', lambda *a, **k: False)
+    def ai(system, user, **kw): heard.append(user); return 'The handbook is ready.'
+    assert not metawalk.returned(s, tid, ai) and not read(c)['walk']['ready'], 'never over an email that waits'
+    s.decide_review(rid, 'approved', None, 'owner'); st = metawalk.state(s); st['his'] = True
+    with metawalk.railwalk.seated(metachat.seat()): metawalk._save(s, st)
+    now = read(c)['walk']; assert now['ready'] and not now.get('his'), 'the page brings it by itself'
+    metawalk.advance(s, ai); assert 'BACK JUST NOW' in heard[0] and 'Floor handbook' in heard[0] and 'The handbook is ready.' in json.dumps(read(c)['talk'])
+    n = len(heard); metawalk.advance(s, ai); assert not metawalk._untold(s) and all('BACK JUST NOW' not in h for h in heard[n:]), 'once'
+def test_of_two_back_together_the_one_it_did_not_speak_of_is_told_again_and_once(w, monkeypatch):
+    "A finished handbook was in the same breath as a letter, unsaid, and crossed off as told: he pressed Next twice and had to ask (the seventeenth new user, 2026-12-31)."
+    from taskuary import metawalk
+    s, c = w; a, b = task(s, 'Order the badges'), task(s, 'Floor handbook'); heard = []
+    monkeypatch.setattr('taskuary.general.GeneralSession._send_prompt', lambda *a, **k: None)
+    for n, t in enumerate((a, b)): metachat.turn(s, f'l{n}', 'go on', llm=brain(call(t, 'x')))
+    monkeypatch.setattr('taskuary.general.working', lambda *a, **k: False)
+    def ask(n, says): metachat.turn(s, f'm{n}', 'and?', llm=lambda system, user, **k: heard.append(user) or says)
+    ask(1, 'Order the badges is done.'); assert heard[0].count('BACK JUST NOW') == 2 and 'nothing runs on it now' in heard[0]
+    ask(2, 'Nothing else.'); again = [l for l in heard[1].splitlines() if l.startswith('BACK')]; assert len(again) == 1 and 'BACK EARLIER' in again[0] and 'Floor handbook' in again[0], again
+    ask(3, 'Nothing else.'); assert 'BACK' not in heard[2], 'twice is the most'
+
+
+def test_a_line_a_button_left_is_never_the_answer_to_what_he_asks_after_it(w):
+    "'Started Gail to check...' was drawn under the name of each answer being written after it, and ten copies of it stood on his new chat (the seventeenth new user, 2026-12-31)."
+    from taskuary import concierge
+    s, c = w; metachat.turn(s, 'l1', 'hello', llm=brain('Hello.')); dock = metachat._dock(s); concierge.record(s, dock, 'assistant', 'Started [Ring Helen](#task=7).'); seen = []
+    metachat.turn(s, 'l2', 'and now?', llm=lambda system, user, **k: seen.append(read(c)['talk']) or 'All quiet.')
+    assert next(r for r in seen[0] if r.get('state') == 'running')['id'] == 'l2' and [r.get('for') for r in seen[0] if 'Ring Helen' in r['text']] == [None]
+    assert read(c)['talk'][-1]['for'] == 'l2'
+
+
+def test_what_he_asks_of_a_task_he_put_off_comes_up_for_his_press(w):
+    "'Just tell him yes', on tyres put off to Monday: the letter was no decision of his, and after he sent it the tyres came back as new (the seventeenth new user, 2026-12-31)."
+    s, c = w; tid = task(s, 'New tyres'); mine = lambda: [d['tid'] for d in metachat.waiting(s)[0]]
+    assert c.post(f'/api/tasks/{tid}/remind', json={'until': '2099-01-04'}).status_code == 200; rid = email(s, c, tid, 'ray@northwind.example', '09:00'); now = lambda: s._exec('UPDATE review SET CreatedAt=? WHERE ReviewId=?', ('2099-01-01 09:00:00', rid))
+    now(); metachat._KEPT.clear(); assert mine() == [], 'nothing of his since: it waits for its day'
+    s.add_comment(tid, 'owner', general.USER_TYPE, 'just tell him yes'); metachat._KEPT.clear(); assert mine() == [tid]
+
+
 def test_a_card_an_agent_he_set_going_here_holds_at_is_brought_to_him_once(w, monkeypatch):
     "'I'll bring the apology back for approval shortly', and it stood ready and unsaid: an agent holds at its card and has not stopped (the eleventh new user, 2026-12-31)."
     from taskuary import metawalk, turnend, workflows
@@ -821,6 +900,17 @@ def test_a_card_an_agent_he_set_going_here_holds_at_is_brought_to_him_once(w, mo
     assert metawalk.returned(s, tid, ai) and 'READY JUST NOW' in heard[1]
     # ...and it is the raise that says so, on a task he set going here and on no other
     ran = []; monkeypatch.setattr(workflows, '_spawn', lambda f: ran.append(f)); turnend.holds(s, tid); turnend.holds(s, task(s, 'Nothing of his here')); assert len(ran) == 1
+
+
+def test_what_an_agent_puts_up_after_his_press_here_is_told_of_too(w, monkeypatch):
+    "He approved the fix here, its agent wrote the customer's letter, and nobody said so until he asked nine minutes on (the sixteenth new user, 2026-12-31)."
+    from taskuary import metawalk
+    s, c = w; tid = task(s, 'Invoice export'); rid = email(s, c, tid, 'gail@northwind.example', '09:00'); heard = []
+    def ai(system, user, **kw): heard.append(user); return 'The letter about it is ready.'
+    metawalk.bring_up(s, tid=tid, why='The fix is ready.'); assert not metawalk.returned(s, tid, ai), 'what he is looking at is no news'
+    s.decide_review(rid, 'approved', None, 'owner'); assert not metawalk.returned(s, tid, ai), 'nothing new waits yet'
+    email(s, c, tid, 'gail@northwind.example', '10:00'); assert metawalk.returned(s, tid, ai) and 'READY JUST NOW' in heard[0] and 'Invoice export' in heard[0]
+    assert not metawalk.returned(s, tid, ai) and len(heard) == 1, 'once'
 
 
 def test_an_agent_that_is_ready_is_told_of_over_a_list_he_talked_past(w, monkeypatch):
@@ -955,6 +1045,15 @@ def test_a_reminder_of_something_that_is_no_task_leaves_what_stands_before_him(w
     t = s._one("SELECT * FROM task WHERE Title='Ring Helen'"); assert '13:45' in t['RemindAt'] and not s.get_task(tid)['RemindAt'] and said(c)[-1][1] == 'I will bring it up at 1:45.'
 
 
+def test_a_reminder_his_line_set_is_not_set_again_by_the_agent_that_hears_it(w):
+    "Told 'done already', the agent writing Erin's note set it a second time (the sixteenth new user, 2026-12-31). Another day, or another line of his, is another reminder."
+    s, c = w; tid = task(s, 'Weekend drivers'); ai = brain(does('task.create_from_text', kind='todo', title='Ring the bank', text='Ring the bank', until='2099-01-05'), call(tid, 'Ask Erin.'), 'Both done.')
+    metachat.turn(s, 'l1', 'remind me on the 5th to ring the bank, and ask erin who drives', llm=ai)
+    assert metachat.reminded(s, tid, '2099-01-05 09:00') == 'Ring the bank' and not metachat.reminded(s, tid, '2099-01-06') and not metachat.reminded(s, task(s, 'Other'), '2099-01-05')
+    r = c.post('/api/agent/remind', json={'task_id': tid, 'until': '2099-01-05'}); assert r.status_code == 409 and 'Ring the bank' in r.text and not s.get_task(tid).get('RemindAt')
+    metachat.turn(s, 'l2', 'remind me of this one then too', llm=brain(call(tid, 'x'))); assert not metachat.reminded(s, tid, '2099-01-05')
+
+
 def test_an_agent_is_told_the_reminder_in_his_line_is_set(w):
     "Each agent hears his whole line: one of them set 'remind me at 3' a second time."
     s, c = w; tid = task(s, 'Office closed'); ai = brain(does('task.create_from_text', kind='todo', title='Ring the bank', text='Ring the bank', until='tomorrow 3pm'), call(tid, 'We are shut.'), 'Both done.')
@@ -1027,6 +1126,24 @@ def test_what_an_agent_answered_him_in_its_own_chat_is_known_here(w):
     with mock.patch.object(metawalk, '_agent_said', lambda st, t: 'The letter overstated it. Nothing was sent.' if t == tid else ''): assert 'The letter overstated it. Nothing was sent.' in metawalk.hand(s)
 
 
+def test_a_job_that_is_half_of_his_line_has_its_own_half_to_do(w):
+    "Erin's handbook letter was written by both agents: the whole line was the to-do of each (the nineteenth new user, 2027-01-01)."
+    from taskuary import ingest
+    s, c = w; tid, line, got = task(s, 'Handbook'), 'well tell her then. and get the handbook to Erin', []
+    new = 'CALL: ' + json.dumps({'kind': 'regular_agent', 'params': {'new': True, 'title': 'Card reconciliation to Gail', 'text': 'Tell Gail she has it.'}})
+    def handoff(store, text, *a, **k): got.append((text, k)); return {'taskId': task(store, 'x')}
+    with mock.patch.object(concierge, 'handoff_task', handoff): metachat.turn(s, 'l1', line, llm=brain(new, call(tid, 'Get the handbook to Erin.'), 'Both are on it.')); metachat.turn(s, 'l2', 'tell her she has it', llm=brain(new, 'On it.'))
+    assert [(text, k['said'], k['todo']) for text, k in got] == [(line, line, 'Card reconciliation to Gail'), ('tell her she has it',) * 2 + ('',)], 'his words stay his'
+    made = concierge.setup_task(s, line, todo='Card reconciliation to Gail', agent_job=True, kind='general')['taskId']; assert [x['text'] for x in ingest.open_todos(s, made)] == ['Card reconciliation to Gail'] and s.get_task(made)['Goal'] == line
+
+
+def test_his_own_sentence_is_no_name_for_a_job(w):
+    s, c = w; mine, got = 'yikes. ok so what do I do about it, can you sort it', []; job = lambda **k: 'CALL: ' + json.dumps({'kind': 'regular_agent', 'params': {'new': True, 'text': mine, **k}})
+    def handoff(store, text, *a, **k): got.append(k.get('title')); return {'taskId': task(store, 'x')}
+    with mock.patch.object(concierge, 'handoff_task', handoff): metachat.turn(s, 'l1', mine, llm=brain(job(), job(title='Delivery insurance'), 'On it.'))
+    assert got == ['Delivery insurance']
+
+
 def test_what_his_words_stand_for_reaches_the_agent_beside_them_said_to_be_metachats(w):
     "'Do that then' reached the supplier's agent alone, three times: the price he had turned down came back each time."
     s, c = w; tid = task(s, 'Renewal terms'); metachat.turn(s, 'l1', 'do that then', llm=brain(call(tid, 'Ask for one year. No counteroffer, no promise to sign.'), 'It is being rewritten.'))
@@ -1034,6 +1151,13 @@ def test_what_his_words_stand_for_reaches_the_agent_beside_them_said_to_be_metac
     assert lines(s, tid) == ['do that then'] and any('its words, not theirs' in n and 'No counteroffer, no promise to sign.' in n for n in notes)
     other = task(s, 'Tyres'); metachat.turn(s, 'l2', 'add the date', llm=brain(call(other, 'add the date'), 'Done.'))
     assert not s._rows("SELECT Body FROM event WHERE TaskId=? AND Kind='note'", (other,)), 'his own words again say nothing more'
+
+
+@pytest.mark.parametrize('kind, name', [('agent.tell', 'text'), ('agent.continue', 'note'), ('regular_agent', 'text')])
+def test_what_it_asks_of_an_agent_reaches_it_by_whatever_name_the_tool_gives_it(w, kind, name):
+    "An agent stopped at one chapter of sixteen was picked up with only 'good. send gail's one', and answered that: the tool's `note` was dropped (the eighteenth new user, 2027-01-01)."
+    s, c = w; tid = task(s, 'Handbook'); metachat.turn(s, 'l1', "good. send gail's one", llm=brain('On it.\nCALL: ' + json.dumps({'kind': kind, 'params': {'on': metachat.task_ref(tid), name: 'Write the other fifteen chapters.'}}), 'It goes on.'))
+    assert any('Write the other fifteen chapters.' in json.loads(r['Body'])['text'] for r in s._rows("SELECT Body FROM event WHERE TaskId=? AND Kind='note'", (tid,)))
 
 
 def test_his_answer_reaches_the_question_of_the_task_it_names_wherever_he_wrote_it(w):

@@ -1,5 +1,5 @@
 """The OS wall (sandbox.py, docs/plans/agent-sandbox.md): every agent start goes through it - one policy and one environment - and none runs
-without it: before Set up it waits, on Linux it is refused. Nothing here builds a real wall - a test that needs one runs only where SANDBOX_PROOF says so, on CI."""
+without it: before Set up it waits, where none can be built it is refused. Nothing here builds a real wall - a test that needs one runs only where SANDBOX_PROOF says so, on CI."""
 import os, subprocess, sys, types, unittest
 from pathlib import Path
 from unittest import mock
@@ -60,15 +60,15 @@ class EveryStartIsWalled(unittest.TestCase):
              p, b, self.assertRaisesRegex(sandbox.WallError, 'not set up'):
             spawn.agent(['claude'], task=7)
 
-    def test_on_linux_an_agent_start_is_refused_in_one_line(self):
+    def test_where_no_wall_can_be_built_an_agent_start_is_refused_in_one_line(self):
         _, p, b = walled()
         with mock.patch.object(sandbox, 'platform', return_value=''), p, b, self.assertRaises(sandbox.NoWall) as e: spawn.agent(['claude'], task=7)
-        self.assertNotIsInstance(e.exception, sandbox.WallError, 'refused, never queued: no wall is coming on Linux')
+        self.assertNotIsInstance(e.exception, sandbox.WallError, 'refused, never queued: no wall is coming in a closed container')
         self.assertEqual(str(e.exception), sandbox.NO_WALL); self.assertNotIn('\n', sandbox.NO_WALL)
 
     def test_there_is_no_switch_that_turns_the_wall_off(self):
         self.assertFalse(hasattr(sandbox, 'set_up'))
-        for plat, on in (('win', True), ('mac', True), ('', False)):
+        for plat, on in (('win', True), ('mac', True), ('linux', True), ('', False)):
             with mock.patch.object(sandbox, 'platform', return_value=plat), mock.patch.object(config, '_read', return_value={'sandbox': {'set_up': False}}):
                 self.assertEqual(sandbox.on(), on)
 
@@ -226,17 +226,17 @@ def test_a_command_line_past_what_a_logon_start_takes_is_carried_and_run_whole(m
 
 
 class ACLIsOwnSandboxInsideTheWall(unittest.TestCase):
-    "On macOS a second Seatbelt cannot start under ours: Codex runs with none of its own there - and only there."
+    "On macOS a second Seatbelt cannot start under ours, nor on Linux a second bwrap: Codex runs with none of its own there - and only there."
 
     @pytest.mark.acp                 # ...the real adapters' table
-    def test_only_a_set_up_mac_turns_codex_own_sandbox_off(self):
+    def test_only_a_wall_none_nests_in_turns_codex_own_sandbox_off(self):
         from taskuary import agenttools, clis
         launch = lambda: agents.acp_launch({'cmd': 'codex', 'acp_cmd': ['codex-acp']})['mode']
         with mock.patch.object(agents, '_resolve_cmd', return_value=['codex']):
-            for on, plat, mode in ((False, 'mac', 'workspace-write'), (True, 'win', 'workspace-write'), (True, 'mac', 'agent-full-access')):
+            for on, plat, mode in ((False, 'mac', 'workspace-write'), (True, 'win', 'workspace-write'), (True, 'mac', 'agent-full-access'), (True, 'linux', 'agent-full-access')):
                 with mock.patch.object(sandbox, 'on', return_value=on), mock.patch.object(sandbox, 'platform', return_value=plat):
                     self.assertEqual(launch(), mode)
-                    self.assertEqual('sandbox_mode="danger-full-access"' in agenttools.codex_args(7), on and plat == 'mac')
+                    self.assertEqual('sandbox_mode="danger-full-access"' in agenttools.codex_args(7), on and plat != 'win')
         self.assertEqual(clis.ADAPTERS['claude'].get('unnested'), None)      # ...Claude's own is off in its settings' copy (sandboxsetup)
 
 

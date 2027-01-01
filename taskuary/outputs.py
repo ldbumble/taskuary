@@ -114,7 +114,7 @@ def take(store, tid: int, raw):
 def at(store, tid, raw) -> Path:
     "Where `raw` leads: as given where it is whole, else in the first of task `tid`'s folders that holds it - where its agent works, its work folder."
     q = Path(str(raw or '').strip().strip('"\'')).expanduser()
-    if q.is_absolute(): return q.resolve()
+    if q.is_absolute(): from .sandbox import on_disk; return on_disk(q).resolve()
     from .general import workdir
     bases = [Path(workdir(store, int(tid))), work_folder(int(tid))]
     return next((b / q for b in bases if (b / q).exists()), bases[0] / q).resolve()

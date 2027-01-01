@@ -2,6 +2,51 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.67 - 2027-01-01
+
+- A restart while a start still reads its repository says the turn was cut
+- MetaChat: a task said to be done comes up with the press that closes it, and what needs the owner is counted once
+- MetaChat says an agent's finished work once the email in the way is settled, and a merge card no longer says it closes the task
+
+## 0.5.1.66 - 2027-01-01
+
+- MetaChat's instruction reaches an agent it picks up again, and New chat knows what nothing has come of
+- MetaChat: tasks to close never come up without a word of why
+- Sent mail not read yet for promises is named, not only counted
+- MetaChat: a half of his line is that half's to do, and what is offered is what its press does
+- MetaChat: what he settled is not gone through again after New chat, and a task link opens here
+
+## 0.5.1.65 - 2027-01-01
+
+- Agents run on Linux, behind a wall built with bubblewrap
+- Linux's wall proven on Ubuntu runners, and said where it is written down
+- On Linux a secret is never in an agent's view, so there is nothing to cover again
+- An agent cannot swap its own /tmp or caches for a link to his secrets
+- Protect configured Linux profile locations in the agent sandbox
+- outputs.py keeps its line endings, and a /tmp path is checked before it is looked at
+- On Linux an agent has a network of its own: no screen, no system bus
+- systemd's own door is closed with the system bus
+- Report Linux sandbox network startup failures promptly
+- The approver may press a website post on the owner's own word for it
+- MetaChat: an email that is back is sent at a word, and nothing is set, shown or left unsaid twice
+- Memory: the reflection reads its newest lessons, and old promises leave every task's brief
+- A post never goes on one word: a bare "yes" was said to something else
+- MetaChat: every agent back is told of, no line is drawn twice, and what he asks for on a put-off task is his press
+
+## 0.5.1.64 - 2026-12-31
+
+- A mail that lands is counted on top of the openings before it
+- The bell and the chats to send to are read by index, never off every chat and mail
+- A look at a CLI's sign-in holds none of the threads the page reads by
+- A start's first census carries on from the last run's, and holds the writer for no whole pass
+- One write makes one row of the rail again, not two thousand
+- The rail's states and stamps are worked out once across a write
+- Keep the faster rail checks and caches correct
+- Words an agent at work was just given read as waiting, never "it is not certain"
+- MetaChat says when what he asked for under a card is ready, and his own finished task reads as his
+- MetaChat closes finished work it is asked to, and never draws a draft it would not send over its Send
+- What MetaChat says of a thing seen before is said after a new chat too
+
 ## 0.5.1.63 - 2026-12-31
 
 - The website offers the Mac app, and no download button is hidden behind a command

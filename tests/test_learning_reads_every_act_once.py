@@ -212,3 +212,22 @@ def test_done_on_an_idea_and_a_single_promise_are_not_episodes():
     s.put_sent_verdict(m, 'email:x', False, True, 'the report', _ago(days=-1)[:10], 'test')
     got = ' '.join(e[3] for e in episodes.build(s, _ago(days=3)))
     assert 'idea:b' in got and 'idea:c' in got and 'idea:a' not in got and 'the report' not in got
+
+
+def test_it_reads_the_newest_lessons_it_has_so_one_seen_again_is_known():
+    "Cut at 6,000 characters oldest first, the newest fifty of ninety-one were never read, and one lesson was written six times over (2026-12-31)."
+    s = _store(); asked = []
+    for i in range(60): memory.infer(s, f'You want report number {i} laid out the one way it has been laid out for years, with its totals on top, its notes below and nothing else beside them', f'report {i}', [f'say{9000 + i}'], confirmed=True, source='reflect')
+    have = [f"[{r['Subject']}]" for r in memory.rows(s, memory.INFERRED)]; assert len(have) > 40
+    _said(s, 'And this one too'); learning.reflect(s, lambda system, user, **k: asked.append(user) or _lines())
+    assert all(h in asked[0] for h in have)
+    with mock.patch.object(learning, 'HAVE_CHARS', 400): have = learning._asked(s, []).split('LEARNED SO FAR:\n')[1].split('\n\n')[0]
+    assert '[report 59]' in have and have.count('[report') == 2 and all(l.endswith('beside them') for l in have.splitlines()), 'short of room, the oldest wait, and none is cut in two'
+
+
+def test_an_old_promise_is_no_memory():
+    "'You told them you'd come over on Friday' rode into every task for six weeks: a promise is owed on its own task. One he kept himself stays."
+    s = _store(); now = lambda: [r['Subject'] for r in memory.rows(s, memory.INFERRED)]
+    for n, sub in enumerate(('promise sv11', 'promise sv12', 'how exports are laid out')): memory.infer(s, f'You told them so, number {n}', sub, [f'sv{n}'], confirmed=True, source='migrate')
+    kept = next(r['Id'] for r in memory.rows(s) if r['Subject'] == 'promise sv12'); s._exec('UPDATE memory_line SET Confirmed=? WHERE Id=?', (memory.OWNER_KEPT, kept))
+    assert memory.old_promises(s) == 1 and now() == ['promise sv12', 'how exports are laid out'] and not memory.old_promises(s)

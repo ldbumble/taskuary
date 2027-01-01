@@ -3,6 +3,7 @@ default) and in-memory (tests/demo). Every mutation is meant to be paired with .
 the audit log is a Buzz-style tamper-evident hash chain (each row hashes the previous).
 """
 import contextlib, contextvars, copy, hashlib, json, os, re, sqlite3, sys, threading, time, uuid
+from collections import Counter
 from datetime import datetime, timedelta
 import weakref
 from loguru import logger
@@ -327,7 +328,6 @@ def request_reads():
 _HELD_TABLES = re.compile(r'^\s*(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s+(?:setting|doc)\b', re.I)
 CENSUS_CHUNK = 500     # census writes per turn on the writer: a press waits for one turn, never the whole pass
 CENSUS_TRIES = 3       # census passes raced by a write before one is run under a single lock, so a busy store still settles
-CENSUS_FULL_EVERY = 600.0   # seconds between full censuses: the rest read only what their writes reach (processing_membership.plan_since)
 _CENSUS_COUNTS = ('created_items', 'created_members', 'moved_members', 'retired_members', 'redirected_items',
                   'created_aliases', 'created_relations', 'retired_relations')
 READERS_KEPT = 16      # reader connections kept open for reuse: a request pool's worth of threads reading at once
@@ -860,6 +860,9 @@ CREATE TABLE IF NOT EXISTS chatlog (Id INTEGER PRIMARY KEY, TaskId INTEGER NOT N
 CREATE INDEX IF NOT EXISTS idx_chatlog ON chatlog(TaskId, Id);
 -- ...and each row's name (chatlog._NAMED) without its body: what moved in a long chat is asked of this alone
 CREATE INDEX IF NOT EXISTS idx_chatlog_named ON chatlog(TaskId, Id, Rev, Key, Kind, State, Parent, Held, At);
+-- ...and each task's own turns by how they ended (problems.collect: which failed), a handful of rows - every row of every chat was read for them,
+-- on each look of the bell (838 a day at 0.6 s, 2026-12-31)
+CREATE INDEX IF NOT EXISTS idx_chatlog_ended ON chatlog(State, TaskId, Id) WHERE Kind='turn' AND Parent IS NULL;
 DROP INDEX IF EXISTS one_live_card;
 -- ...A CARD'S PLACE IS WRITTEN ONCE (one transcript, pass 3): its row never changes its place in the log or the turn it stands in
 CREATE TRIGGER IF NOT EXISTS chatlog_card_stays BEFORE UPDATE OF Id, Parent ON chatlog WHEN OLD.Kind='card' AND (NEW.Id != OLD.Id OR NEW.Parent IS NOT OLD.Parent)
@@ -1115,6 +1118,9 @@ INDEXES = (
     # Grouped on the address's own index it fetched every mail's whole row for a name and a date - seconds on a full mailbox, again after
     # each line of his, since a new message is what the kept list is read again for
     "CREATE INDEX IF NOT EXISTS idx_message_people ON message(LOWER(FromEmail), FromEmail, FromName, SentAt, Status) WHERE FromEmail LIKE '%@%' AND Status<>'context'",
+    # ...and every chat he can send to (store.chats: the report builder's and compose's list), in the order it is grouped by: the whole mailbox,
+    # each body with it, was read for a name and a date (2.4 s an ask, 2026-12-31)
+    "CREATE INDEX IF NOT EXISTS idx_message_chats ON message(Channel, ConversationId, SentAt, Direction, FromName) WHERE ConversationId IS NOT NULL AND IFNULL(Channel,'')<>'email'",
     f"CREATE INDEX IF NOT EXISTS idx_message_mail_id ON message({meta_expr('mid')})",
     f"CREATE INDEX IF NOT EXISTS idx_message_gm_thread ON message({meta_expr('gm_thread')})",
     # ...and a chat's sender by who they are (talked_with, for every chat sender of a task at each rail poll): an expression over every line
@@ -1571,7 +1577,6 @@ class SQLiteStore:
         self._snap_hold = 0
         self._snap_cache, self._snap_gen = None, 0     # the gen counts writes, so a picture read across one is not cached
         self._processing_display_cache = {}
-        self._census_full_at = float('-inf')     # when this store last ran its census in full: never, so its first one is
         self._states_cache = None     # funnel_states(): (DirtyGeneration, newest dirty row) -> the rows read at that mark
         self._kept = {}               # _kept_rows(): table -> (its count, the rows read at it)
         self._looked = (float('-inf'), None)                  # when another connection's commits were last looked at, and their count then
@@ -4347,7 +4352,7 @@ class SQLiteStore:
             finally:
                 cur.close()
 
-    def reconcile_processing_membership(self, *, fixed_now=None, full=None):
+    def reconcile_processing_membership(self, *, fixed_now=None, full=False):
         """Reconcile exact raw entity relationships, uncapped.
 
         This is an explicit startup/background operation. Inventory and API getters
@@ -4359,14 +4364,14 @@ class SQLiteStore:
         the last one left it - else something the census read was written in between, and it is planned again from what is
         there now (which carries on from the turns already applied). After CENSUS_TRIES such races, one pass under one lock.
 
-        It reads only what the writes since the last clean census can reach (processing_membership.plan_since) - in full when `full`, and
-        when None on this store's first census and once every CENSUS_FULL_EVERY after, the check that what was cut stayed whole.
+        It reads only what the writes since the last clean census can reach (processing_membership.plan_since), a run that starts carrying
+        on from the last one's - in full when `full`, or where that reach is not known. That what was cut stayed whole is looked at beside
+        it, with nobody waiting (processing_membership_whole): run as every start's first census, the whole read raced the start's own
+        writes three times and then held the writer's lock for all of it, every writer up to 10 s behind (2026-12-31).
         """
         stamp = fixed_now or _now()
         if not isinstance(stamp, str) or not stamp:
             raise ValueError('fixed_now must be a non-empty string')
-        if full is None: full = time.monotonic() - self._census_full_at >= CENSUS_FULL_EVERY
-        if full: self._census_full_at = time.monotonic()
         def already(plan): return {**plan['before'], **dict.fromkeys(_CENSUS_COUNTS, 0), 'status': 'already_current'}
         for _ in range(CENSUS_TRIES):
             with self._processing_read() as cur: plan = self._census_plan(cur, stamp, full)
@@ -4381,6 +4386,23 @@ class SQLiteStore:
             plan = self._census_plan(cur, stamp, full)
             return already(plan) if plan['current'] else self._census_apply(cur, {**plan, 'gen': None}, plan['ops'], True, stamp)
         return self._census_turn(under_lock)
+
+    def processing_membership_whole(self) -> bool:
+        """Does a full census find nothing the cut one does not? Both planned off the writer from one snapshot, so what was written since the
+        last census is in both. Where it finds more, the mark the cut carries on from is let go: the next census runs in full and writes it."""
+        from .processing_membership import census_inputs, plan_membership, plan_since
+        # Both plans use the same temporary ID for a new group so their writes can be compared.
+        kw = {'stamp': _now(), 'new_item_id': self._processing_item_id, 'identify_new_items': True}
+        with self._processing_read() as cur:
+            mark = cur.execute('SELECT CensusMark FROM processing_reconcile_state WHERE Singleton=1').fetchone()[0]
+            cut = plan_since(cur, mark, self._processing_reconcile_status_cursor(cur)['diagnostics'], **kw)
+            if cut is None: return True
+            whole_ops, whole_result = plan_membership(census_inputs(cur), **kw)
+            if cut[1] == whole_result and Counter(cut[0]) == Counter(whole_ops): return True
+        logger.warning('processing membership: the whole census found what the cut one had not - it is run in full')
+        self._census_turn(lambda cur: cur.execute("""UPDATE processing_reconcile_state SET CensusMark=NULL,
+            DirtyGeneration=DirtyGeneration+1, MembershipGeneration=MembershipGeneration+1 WHERE Singleton=1"""))
+        return False
 
     @staticmethod
     def _processing_item_id():
@@ -4996,13 +5018,21 @@ class SQLiteStore:
     def _rail_roots(self, cur, rail, rows=None):
         """Every item, its redirect, the roots and each root's lineage - one query, followed in Python
         (this used to be one SELECT per item, ~8,000 on the owner's store, on every build). `rows`: the dirty (kind, id) pairs
-        written since the items were read - only the items they name are read again."""
+        written since the items were read - only the items they name are read again, and where none of them is folded into another or gone
+        (nearly every write: a new mail, a row's revision) no other item's root or lineage is worked out again."""
         from . import processing_rail
         if rows is None: rail['items'] = {r['ItemId']: dict(r) for r in cur.execute('SELECT * FROM processing_item')}
         else:
-            ids = {i for k, i in rows if k == 'item'}
-            rail['items'] = {**{i: r for i, r in rail['items'].items() if i not in ids}, **{r['ItemId']: dict(r) for r in cur.execute(
-                'SELECT * FROM processing_item WHERE ItemId IN (SELECT value FROM json_each(?))', (json.dumps(sorted(ids)),))}}
+            ids, was = {i for k, i in rows if k == 'item'}, rail['items']
+            now = {r['ItemId']: dict(r) for r in cur.execute(
+                'SELECT * FROM processing_item WHERE ItemId IN (SELECT value FROM json_each(?))', (json.dumps(sorted(ids)),))}
+            rail['items'] = {**{i: r for i, r in was.items() if i not in ids}, **now}
+            if all(i in now or i not in was for i in ids) and all(r['RedirectItemId'] == (was.get(i) or {}).get('RedirectItemId') for i, r in now.items()):
+                roots = {i: r for i, r in now.items() if r['RedirectItemId'] is None}
+                rail['redirect'] = {**rail['redirect'], **{i: r['RedirectItemId'] for i, r in now.items()}}
+                rail['roots'] = {**rail['roots'], **roots}
+                rail['lineage'] = {**rail['lineage'], **{i: [i] for i in roots if i not in rail['lineage']}}
+                return
         item_rows = [rail['items'][i] for i in sorted(rail['items'])]
         rail['redirect'] = {r['ItemId']: r['RedirectItemId'] for r in item_rows}
         rail['roots'] = {r['ItemId']: r for r in item_rows if r['RedirectItemId'] is None}
@@ -5137,10 +5167,11 @@ class SQLiteStore:
         from .processing_membership import ungrouped_message_sql
         ungrouped, ungrouped_params = ungrouped_message_sql('source')
         whole = last is None or rows is None
-        items = None if whole else json.dumps(sorted({i for k, i in rows if k == 'item' and i}))
+        named = set() if whole else {i for k, i in rows if k == 'item' and i}
+        items = None if whole else json.dumps(sorted(named))
         among, args = ('', ()) if whole else ('AND ItemId IN (SELECT value FROM json_each(?))', (items,))
         counted = dict(cur.execute(f'SELECT ItemId, COUNT(*) FROM processing_member WHERE RetiredAt IS NULL {among} GROUP BY ItemId', args).fetchall())
-        members = counted if whole else {**{i: n for i, n in last[0].items() if i not in set(json.loads(items))}, **counted}
+        members = counted if whole else {**{i: n for i, n in last[0].items() if i not in named}, **counted}
         # ...an item written is every row it holds asked again: its redirect is what says whether they are held on a root
         asked = None if whole else {*rows, *(tuple(r) for r in cur.execute(
             'SELECT EntityKind, LocalId FROM processing_member WHERE ItemId IN (SELECT value FROM json_each(?))', (items,)).fetchall())}

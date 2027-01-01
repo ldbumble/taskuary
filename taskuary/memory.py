@@ -874,7 +874,7 @@ def migrate(store) -> int:
     the lines a verdict wrote in his document - are what was INFERRED, with their evidence, in use where they were in use before. The
     document as it stood is kept whole (BACKUP); LEARNED.md is then the stores' face. An older install's notes table is read in the same
     way. Idempotent. Returns the lines read in (or, on an install r10's first cut read in, put back in use). Never raises."""
-    if store.get_setting(MIGRATED): n = in_use_again(store); one_press(store); his_presses(store); return n
+    if store.get_setting(MIGRATED): n = in_use_again(store); one_press(store); his_presses(store); old_promises(store); return n
     try:
         doc, n = store.get_doc(DOC) or '', 0
         for l in _old_lines(store, doc):
@@ -888,7 +888,7 @@ def migrate(store) -> int:
         if doc.strip(): store.save_doc(BACKUP, doc, 'migrate')
         store.set_setting(MIGRATED, _now(), 'migrate')
         in_use_again(store)                     # ...and what his acts already bear out goes into use, within the caps
-        one_press(store); his_presses(store)
+        one_press(store); his_presses(store); old_promises(store)
         if n: logger.info(f'memory: {n} line(s) of LEARNED.md read into the three stores - the document as it was is kept as {BACKUP}')
         return n
     except Exception as e:
@@ -912,6 +912,15 @@ def in_use_again(store) -> int:
         logger.warning(f'the lines in use before r10 not put back yet: {e}'); return 0
 
 
+def old_promises(store) -> int:
+    """A PROMISE IS OWED ON ITS TASK, NEVER A MEMORY (owed.py; the owner, 2026-12-22: "no todo's in memory"). Nine carried over from before that,
+    "You told them you'd come over on Friday", rode into every task's brief for six weeks. Taken down; one he kept himself stays."""
+    try:
+        ids = [r['Id'] for r in rows(store, INFERRED) if r['Source'] == 'migrate' and str(r['Subject']).startswith('promise sv') and r['Confirmed'] != OWNER_KEPT]
+        for i in ids: store._exec("UPDATE memory_line SET Status='dropped', UpdatedAt=? WHERE Id=?", (_now(), i))
+        if ids: render(store); logger.info(f'memory: {len(ids)} old promise(s) taken out of it')
+        return len(ids)
+    except Exception as e: logger.warning(f'the old promises were not taken out of memory yet: {e}'); return 0
 def one_press(store) -> int:
     """ONE PRESS IS ONE PRESS (the owner, 2026-11-24): a single Make it a task or Not a task put the line it taught in use at once, read like
     his word. Once: every learned line a one-off press wrote (any but FOR_GOOD's) that fewer than AUTO_AT episodes bear out goes back to

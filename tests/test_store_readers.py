@@ -296,6 +296,80 @@ def test_a_reader_waiting_on_the_worker_wakes_it(s):
     finally: w.close()
 
 
+# ── a run that starts carries on from the last one's census ───────────────────────────────────────────────
+
+def test_a_starts_first_census_reads_what_was_written_since_the_last_runs(tmp_path):
+    """The first start after a night closed (2026-12-31): its first census was always the whole one, planned beside the first rail, raced three
+    times by the start's own writes and then run under the writer's lock - every writer up to 10 s behind it."""
+    path = str(tmp_path / 'night.db')
+    a = SQLiteStore(path)
+    for i in range(30): mail(a, i)
+    a.reconcile_processing_membership(); a.close()
+    b = SQLiteStore(path)
+    try:
+        mid, read_, real = mail(b, 99), [], pm.census_inputs
+        def spy(cur, scope=None): read_.append((scope, b.lock._is_owned())); return real(cur, scope)
+        with mock.patch.object(pm, 'census_inputs', spy): r = b.reconcile_processing_membership()
+        assert r['status'] == 'complete' and r['created_members'] == 1
+        assert [under for _, under in read_] == [False] and ('message', str(mid)) in read_[0][0] and len(read_[0][0]) < 10, 'the start read the whole home again'
+    finally: b.close()
+
+
+def test_what_the_cut_censuses_missed_is_found_beside_them_and_written(s):
+    for i in range(5): mail(s, i)
+    s.reconcile_processing_membership()
+    turns, real = [], s._census_turn
+    with mock.patch.object(s, '_census_turn', lambda run: turns.append(1) or real(run)):
+        assert s.processing_membership_whole() and not turns, 'a look that finds nothing never asks for the writer'
+        mail(s, 50); assert s.processing_membership_whole() and not turns, "a mail not yet counted is the next census's, no miss"
+    s.reconcile_processing_membership()
+    # ...a member lost with nothing saying so: no cut census can see it
+    s._exec("DELETE FROM processing_member WHERE EntityKind='message' AND LocalId='1'"); s._exec('DELETE FROM processing_dirty_row')
+    s._exec("UPDATE processing_reconcile_state SET CensusMark=(SELECT COALESCE(MAX(Id), 0) FROM processing_dirty_row)")
+    assert not s.processing_membership_whole()
+    s.reconcile_processing_membership()
+    assert s._one("SELECT COUNT(*) n FROM processing_member WHERE EntityKind='message' AND LocalId='1' AND RetiredAt IS NULL")['n'] == 1
+    assert s.processing_membership_whole()
+
+
+def test_whole_census_detects_different_writes_with_the_same_count(s, monkeypatch):
+    mail(s, 1); s.reconcile_processing_membership()
+    mail(s, 2)
+    assert s.processing_membership_whole()
+    plan_since = pm.plan_since
+
+    def changed_plan(*args, **kwargs):
+        ops, result = plan_since(*args, **kwargs)
+        sql, params = ops[-1]
+        return [*ops[:-1], (sql, (*params[:-1], 'different-item'))], result
+
+    with monkeypatch.context() as patch:
+        patch.setattr(pm, 'plan_since', changed_plan)
+        assert not s.processing_membership_whole()
+    assert s._one('SELECT CensusMark FROM processing_reconcile_state WHERE Singleton=1')['CensusMark'] is None
+    assert s.reconcile_processing_membership()['created_members'] == 1
+
+
+def test_worker_close_joins_a_whole_check_started_during_shutdown(s):
+    worker = processing_all.MembershipWorker(s)
+    whole = mock.Mock()
+    worker.thread = mock.Mock()
+    worker.thread.join.side_effect = lambda: setattr(worker, 'whole', whole)
+    worker.close()
+    whole.join.assert_called_once_with()
+
+
+def test_the_worker_looks_at_the_whole_off_its_own_thread(s):
+    w, on = processing_all.MembershipWorker(s, interval=3600.0), []
+    s.processing_membership_whole = lambda: on.append(threading.current_thread().name)
+    mail(s, 1); w.reconcile(); w.look_whole()
+    assert w.whole is None, 'not due yet'
+    w.whole_at = -processing_all.WHOLE_EVERY; w.look_whole(); w.whole.join(10)
+    assert on == ['processing-whole']
+    w.whole_at = -processing_all.WHOLE_EVERY; w.look_whole(); w.whole.join(10)
+    assert len(on) == 1, 'with no census since, there is nothing to look at'
+
+
 # ── the log: once a minute per call site ─────────────────────────────────────────────────────────────────
 
 def test_a_slow_wait_is_logged_once_a_minute_per_site_with_the_rest_counted():

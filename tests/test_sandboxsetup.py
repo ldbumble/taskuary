@@ -111,9 +111,10 @@ def test_the_agents_own_sign_in_kept_in_their_claude_json_survives_a_new_copy_of
     assert json.loads(p.read_text()) == {'oauthAccount': {'emailAddress': 'agents@northwind.example'}, 'mcpServers': {}}
 
 
-def test_on_macos_claudes_own_sandbox_is_off_in_the_copy_seatbelt_does_not_nest(his):
+@pytest.mark.parametrize('plat', ['darwin', 'linux'])
+def test_claudes_own_sandbox_is_off_in_the_copy_where_none_nests_in_ours(his, plat):
     c, _, h = his
-    with mock.patch.object(sandboxsetup.sys, 'platform', 'darwin'): sandboxsetup.sync()
+    with mock.patch.object(sandboxsetup.sys, 'platform', plat): sandboxsetup.sync()
     assert json.loads((h / 'claude' / 'settings.json').read_text()) == {'model': 'opus', 'sandbox': {'enabled': False}}
     assert json.loads((c / 'settings.json').read_text())['sandbox']['enabled'] is True
 
@@ -328,8 +329,8 @@ def test_a_chat_start_that_waits_for_the_wall_is_one_stored_queued_start_retried
     finally: terminal.SESSIONS.pop(sess.sid, None)
 
 
-def test_on_linux_a_start_is_refused_in_one_line_and_never_queued(tmp_path, monkeypatch):
-    "The owner, 2026-12-06: \"for now block linux though it ruins docker\" - said once, plainly, never a silent failure, never tried again."
+def test_where_no_wall_can_be_built_a_start_is_refused_in_one_line_and_never_queued(tmp_path, monkeypatch):
+    "A container that allows no user namespaces (the owner, 2026-12-06: \"for now block linux though it ruins docker\") - said once, plainly, never a silent failure, never tried again."
     s = MemoryStore(); tid = Factory(s).task(title='Compare three payroll vendors', kind='general', status='in_progress')
     def brain(system, user, **kw): raise sandbox.NoWall(sandbox.NO_WALL)
     with mock.patch.object(general, '_selected', return_value=('api:test', 'Test', 'm')): sess = general.GeneralSession(s, tid)

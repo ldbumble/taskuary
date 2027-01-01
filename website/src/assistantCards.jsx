@@ -17,6 +17,7 @@ import api from "./api.js";
 import { fyiHead, gistFor, sortedSays, teamsDisplay } from "./fyiRow.js";
 import { dangerLine } from "./strangerLine.js";
 import { runOperation } from "./taskOps.js";
+import { pressWord } from "./pressResult.js";
 import { ChannelIcon, LinkedText, TaskuaryMark, channelColor, cleanText, fmtDateTime, fmtTime12 } from "./ui.jsx";
 import { openAppLink } from "./appLinks.js";
 import { CardErr, failOf } from "./failure.jsx";
@@ -222,28 +223,34 @@ const CODE_GLYPH = <svg width="13" height="13" viewBox="0 0 24 24" fill="none" s
 // asker: the task's own sentence (default) | false (no task to tell). agent: "auto" (drawn when it has anything) |
 // true (drawn, "No agent yet" when empty) | false. state: the agent's word ("finished", "asks you"...). did: its
 // summary when no report was filed. extra: more lines under the agent (its folded screen, its question's context).
+const HIS_REFS = ["assistant:agent", "assistant:setup", "assistant:handoff"];
 export function Story({ card, asker = true, agent = "auto", state, did, name, extra, fallback, by, words, tail = false, turn }) {
   const doc = useFetched(card?.tid ? `/api/tasks/${card.tid}` : null, card?.presentation_revision);
   const [open, setOpen] = useState(false);
   // THE ADVISOR ASKED (the owner, 2026-09-28: "why does advisor say YOU in the task? it's the advisor"): a task made from
   // an Advisor idea is created by the assistant - its asker is the Advisor, not the owner
-  const advisor = by === undefined && (String(doc?.task?.Source || "") === "assistant" || String(doc?.task?.SourceRef || "").startsWith("assistant:")
+  // ...what he asked for in a chat is made by the assistant too and is his (origin.OWNER_REFS): his own request read "Advisor · an idea", under the title "Send it." -
+  // the first sentence of the line he typed (the thirteenth new user, 2026-12-31). Its name is the task's
+  const his = HIS_REFS.includes(String(doc?.task?.SourceRef || ""));
+  const advisor = by === undefined && !his && (String(doc?.task?.Source || "") === "assistant" || String(doc?.task?.SourceRef || "").startsWith("assistant:")
     || card?.channel === "assistant");
-  const own = by === undefined && !advisor && isOwn(card);
-  const said = capital(firstSentence(doc?.task?.Summary) || firstSentence(fallback) || card?.title);
+  const own = by === undefined && !advisor && (his || isOwn(card));
+  const said = capital(his && doc.task.Title || firstSentence(doc?.task?.Summary) || firstSentence(fallback) || card?.title);
   const src = (doc?.messages || []).find((m) => m.Status !== "context") || null;
   const subject = subjectLine(src);
   const showSubject = subject && !said.toLowerCase().includes(subject.replace(/^(PR |Issue )?#\d+(\s·)?\s*/, "").toLowerCase());
-  const rest = restOf(doc?.task?.Summary);
+  const rest = his ? String(doc.task.Summary || "").trim() : restOf(doc?.task?.Summary);
   const who = advisor ? "Advisor" : own ? "You" : by === null ? "The task" : personName(by || card?.who || "Someone") || "Someone";
   // ...an FYI's age said once (the owner, 2026-10-28): its card's header already says "3d ago" over "wrote · Email · 3d ago"
   const fyi = ["fyi", "report"].includes(card?.lane) || card?.kind === "fyi";
-  const from = [advisor ? "an idea" : own ? (card?.mid && card?.channel !== "own" ? channelWord(card.channel) : kindLabel("task")) : channelWord(card?.channel),
+  const from = [advisor ? "an idea" : own ? (!his && card?.mid && card?.channel !== "own" ? channelWord(card.channel) : kindLabel("task")) : channelWord(card?.channel),
     card?.when && !fyi ? ago(card.when) : ""].filter(Boolean).join(" · ");
   const rep = reportOf(doc), r = rep ? readReport(rep.Body) : null;
   // ...and where it filed no report, its last words on the task: one that had fixed it and stopped was drawn as "No agent yet. Nobody is working on this"
   const last = (doc?.comments || []).findLast?.((c) => c.ActorType === "assistant_agent")?.Body;
   const found = r?.summary || String(did ?? card?.summary ?? "").trim() || String(last || "").trim();
+  // ...drawn as it wrote it: the rail's one line of it ran its headings and lists together, signs and all ("show me", the thirteenth new user, 2026-12-31)
+  const flat = (s) => String(s || "").replace(/\s+/g, " ").trim(), whole = !r?.summary && last && looksMd(last) && flat(last).startsWith(flat(found).slice(0, 80)) ? String(last).trim() : "";
   const drawAgent = agent === true || (agent === "auto" && (found || state || extra));
   // WHOSE TURN: yours when your step follows, the agent's while it works, theirs while you wait on them
   const whose = turn || (tail ? "you" : card?.lane === "working" ? "agent" : card?.lane === "theirs" ? "asker" : null);
@@ -263,7 +270,7 @@ export function Story({ card, asker = true, agent = "auto", state, did, name, ex
           <span className={`tq-av tq-av-glyph tq-av-agent${found || state ? "" : " none"}${lit("agent")}`}>{CODE_GLYPH}</span>
           <div className="tq-thr-body">
             <div className="tq-thr-h"><b>{found || state ? agentLabel(card, name) : "No agent yet"}</b>{state ? ` · ${state}` : ""}</div>
-            {found ? <div className="tq-thr-did">{found}</div> : !state && <div className="tq-thr-did muted">Nobody is working on this.</div>}
+            {whole ? <Clamp what="all of it"><div className="tq-card-full tq-thr-whole"><Md text={whole} /></div></Clamp> : found ? <div className="tq-thr-did">{found}</div> : !state && <div className="tq-thr-did muted">Nobody is working on this.</div>}
             {/* ONE account of the work (the owner, 2026-09-28: "the agent part has 3 parts? ... combine them"): what it found
                 is the text; what it did follows as one line; its verdict only when it is a short decision the summary
                 does not already say ("accept") - most verdicts restated the summary word for word */}
@@ -340,13 +347,14 @@ export function Clamp({ children, what = "the whole message" }) {
 function useClose(card, onDone) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [went, setWent] = useState(false);          // ...a card that stays where it stands (MetaChat's) says so on its button: it read "Closing…" for good (2026-12-31)
   const run = async () => {
     setBusy(true); setErr("");
     // onDone takes the button's label: the folded card wears it as its badge (the owner, 2026-10-22: "we don't need that text ever")
-    try { await runOperation(api, "task.complete", card.tid); onDone?.(btn("close")); }
+    try { await runOperation(api, "task.complete", card.tid); setWent(true); onDone?.(btn("close")); }
     catch (e) { setErr(failOf(e)); setBusy(false); }
   };
-  return { run, busy, err };
+  return { run, busy, err, word: went ? pressWord("done") : busy ? "Closing…" : btn("close") };
 }
 
 // the card's foot: what the verb does, the verb and Next, the link out, and the Also line. `covers`
@@ -375,7 +383,7 @@ export function Foot({ verb, then, where, covers = [], close, onDone, more, prom
   // a reply still unsent behind the card is dismissed by closing - the button says so (the owner, 2026-09-24)
   const unsent = !!(close?.draft || close?.reply_pending);
   const words = [...also, ...(close?.tid && !also.some((a) => a.verb === "close")
-    ? [{ verb: "close", label: shut.busy ? "Closing…" : btn("close"),
+    ? [{ verb: "close", label: shut.word,
          title: unsent ? `${btnHint("close")} - the drafted reply is not sent; it stays on the task` : btnHint("close"),
          onClick: shut.run, disabled: shut.busy }] : []),
     ...((close?.tid || taskId) && openTask ? TASK_ACTS.map(([act, label, title]) => ({ verb: `task:${act}`, label, title, onClick: () => openTask(close?.tid || taskId, { act }) })) : [])];
@@ -1069,7 +1077,8 @@ export function MessageCard({ card, onDone, onOpenTask, onTimeline, onSurface, o
   // work is not sent on from its card (the owner, 2026-10-18: "no keep going if finished") - more is said in the task's own box
   // ...and a run that FINISHED with no report filed reads the same: the server's move for it is Mark done (funnel_presentation.move_of,
   // the phone's reading too - the owner, 2026-10-22), never "who should take it?" over work that is over
-  const reported = (!!reportOf(doc) || card.shows?.move === btn("close")) && (own || mineAlone);
+  // ...and MetaChat's item, which carries its task's state and no `shows`: the Leeds list stood finished over Send to agent (the thirteenth new user, 2026-12-31)
+  const reported = (!!reportOf(doc) || (card.chat_done && !card.working) || card.shows?.move === btn("close")) && (own || mineAlone);
   // what they wrote, in their words, inside the ask - never for your own task, whose words the story already said
   const words = card.channel === "assistant" && card.mid ? <div className="tq-thr-words"><AdvisorWhy mid={card.mid} /></div>
     : card.mid && !mineAlone ? <div className="tq-thr-words"><Clamp><CombinedTaskText card={card} list={false} /></Clamp></div> : null;
@@ -1092,7 +1101,7 @@ export function MessageCard({ card, onDone, onOpenTask, onTimeline, onSurface, o
         fallback={card.channel === "own" ? card.preview : card.title} />} err={err}>
       {reported ? (
         <YourMove title={btn("close")}
-          go={<Button size="small" variant="contained" disableElevation disabled={shut.busy || !!busy} onClick={shut.run} sx={moveSx} title={btnHint("close")}>{shut.busy ? "Closing…" : btn("close")}</Button>}>
+          go={<Button size="small" variant="contained" disableElevation disabled={shut.busy || !!busy} onClick={shut.run} sx={moveSx} title={btnHint("close")}>{shut.word}</Button>}>
           <CardErr err={shut.err} />
         </YourMove>
       ) : verb ? (

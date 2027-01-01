@@ -1,7 +1,7 @@
 # Taskuary
 
 [![CI](https://github.com/ldbumble/taskuary/actions/workflows/ci.yml/badge.svg)](https://github.com/ldbumble/taskuary/actions/workflows/ci.yml)
-[![PyPI](https://img.shields.io/pypi/v/taskuary.svg?cacheSeconds=300&release=0.5.1.63&asof=0.5.1.63-live)](https://pypi.org/project/taskuary/)
+[![PyPI](https://img.shields.io/pypi/v/taskuary.svg?cacheSeconds=300&release=0.5.1.67&asof=0.5.1.67-live)](https://pypi.org/project/taskuary/)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab.svg)](https://www.python.org/)
 [![AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue.svg)](https://github.com/ldbumble/taskuary/blob/master/LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/ldbumble/taskuary?style=social)](https://github.com/ldbumble/taskuary)
@@ -82,7 +82,7 @@ pip install taskuary
 taskuary --demo
 ```
 
-运行 `taskuary` 连接自己的收件箱。使用应用专用密码连接 Gmail 最快。Outlook 和 Teams 需要先完成一次 Microsoft 应用注册。可以使用 **Claude Code、Codex、Gemini**、其他 API 服务或本地模型。Windows 和 macOS 支持运行智能体，Linux 支持收件箱和报表。AI 服务商可能收费。
+运行 `taskuary` 连接自己的收件箱。使用应用专用密码连接 Gmail 最快。Outlook 和 Teams 需要先完成一次 Microsoft 应用注册。可以使用 **Claude Code、Codex、Gemini**、其他 API 服务或本地模型。Windows、macOS 和 Linux 都支持运行智能体；Linux 需先用包管理器安装 `bubblewrap` 和 `slirp4netns`。AI 服务商可能收费。
 
 连接工作账号前，请了解[哪些数据会发给 AI 服务商](https://github.com/ldbumble/taskuary/blob/master/docs/PRIVACY.md)以及[审批和授权机制](https://taskuary.com/docs/security)。回复在你点 **Send** 之前都是草稿。其他步骤可以免去确认：你可以保存授权、把任务设为无需确认，或让报表和例行工作自动发给你指定的收件人。无需确认可自动批准符合条件的任务操作。对已连接仓库的直接操作和定时发送各自遵循相应的权限设置。在你连接的 GitHub 或 GitLab 仓库中，编程智能体可以直接推送、评论、创建和合并拉取请求；如需逐项审批，请在 **Settings → Agent permissions** 中把该连接设为 **read**。你还可以在设置中限制每天的 AI 调用次数，默认不限。已保存的授权可以在 **Settings → Agent permissions** 中撤销。
 
@@ -90,7 +90,7 @@ taskuary --demo
 
 [开发指南](https://github.com/ldbumble/taskuary/blob/master/CONTRIBUTING.md) · [适合新手的任务](https://github.com/ldbumble/taskuary/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) · [发行记录](https://github.com/ldbumble/taskuary/releases) · [行为准则](https://github.com/ldbumble/taskuary/blob/master/CODE_OF_CONDUCT.md) · [报告安全问题](https://github.com/ldbumble/taskuary/blob/master/SECURITY.md)
 
-当前为早期版本 **v0.5.1.63**，1.0 前可能有不兼容的变更。
+当前为早期版本 **v0.5.1.67**，1.0 前可能有不兼容的变更。
 
 <details>
 <summary>PyPI 每日安装量</summary>

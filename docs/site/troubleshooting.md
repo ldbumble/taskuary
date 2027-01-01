@@ -28,6 +28,19 @@ before Taskuary can write the useful error to `taskuary.log`. If you started Tas
 read the traceback in the terminal where you ran `taskuary`. If you started the desktop app, read
 `~/.taskuary/desktop-error.log`. Rename a corrupt `config.toml` and Taskuary writes a fresh default.
 
+## An agent waits for its sandbox on Linux
+
+Every agent runs inside a sandbox built with `bubblewrap` and `slirp4netns`. Where it cannot be built the task's line says why and gives the
+command for your system, and mail and reports go on meanwhile. Run the command in a terminal, then press **Set up** on
+**Setup**'s Agent sandbox step.
+
+| The line says | What to run |
+|---|---|
+| bubblewrap and slirp4netns are not installed (or one of them) | `sudo apt install bubblewrap slirp4netns`, the same after `sudo dnf install` or `sudo pacman -S` |
+| only programs it has a profile for (Ubuntu 24.04) | the command in the line: it installs `apparmor-profiles` and turns on the one profile for bubblewrap |
+| user namespaces are switched off | ask whoever looks after the computer: agents need them |
+| agents don't run here (a container) | run Taskuary on the computer itself |
+
 ## A connection stopped
 
 A connector card shows its own last poll and its last error, and that is the first place to look.

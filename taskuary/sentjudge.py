@@ -213,6 +213,8 @@ def blind(store, days: float = DAYS) -> str:
     place: with no AI there is nothing to read the owner's words with, so the summary says so rather than "nothing open"."""
     # said in the calm voice (welcome.py's word rule): a chat line, not a settings page
     if not ready(store): return "Nothing reads your sent mail for me yet, so I can't keep track of what you promised or asked people for."
-    n = len(store.sent_unjudged(_since(days), 500))
+    rows = store.sent_unjudged(_since(days), 500); n = len(rows)
+    # ...by name: "six what messages?" had no answer (the eighteenth new user, 2027-01-01)
+    which = list(dict.fromkeys(s for m in rows if (s := ' '.join(str(m.get('Subject') or '').split())[:80])))
     return (f"I haven't read {plural(n, 'of your sent message')} yet, so I can't vouch for any promise or ask in "
-            f"{'them' if n != 1 else 'it'}.") if n else ''
+            f"{'them' if n != 1 else 'it'}{': ' + '; '.join(which[:6]) + ('; and more' if len(which) > 6 else '') if which else ''}.") if n else ''

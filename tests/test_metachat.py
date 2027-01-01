@@ -799,6 +799,15 @@ def test_the_email_he_was_shown_is_sent_or_put_down_at_his_word(w, pressed, kind
     metachat.turn(s, 'l2', 'and that', llm=brain(does(kind), 'Done.'), at=read(c)['walk']['focus']); assert pressed[1:] == [(rid, verb)], 'one that names nothing is what stands before him'
 
 
+def test_an_email_that_came_up_as_its_agents_work_is_sent_at_his_word_too(w, pressed):
+    "An agent was back with a letter: it stood before him as that agent's work, and 'send' was refused twice as never shown (the sixteenth new user, 2026-12-31)."
+    from taskuary import metawalk, railwalk
+    s, c = w; tid = task(s, 'Weekend drivers'); rid = email(s, c, tid, 'erin@northwind.example', '09:00')
+    row = next(r for r in railwalk._rows(s) if r.get('tid') == tid); assert metawalk.bring_up(s, key=row['key'], why='The note to Erin is ready.')
+    on = metawalk._row(s, metawalk.state(s)['focus']); assert on['d']['rids'] == [rid]
+    metachat.turn(s, 'l1', 'send', llm=brain(does('approve'), 'Done.'), at=read(c)['walk']['focus']); assert pressed == [(rid, 'approve')]
+
+
 def test_an_email_he_was_not_shown_or_that_changed_since_is_never_sent_by_word(w, pressed):
     s, c = w; tid = task(s, 'Offsite'); rid = email(s, c, tid, 'gail@northwind.example', '09:00'); ref = metachat.task_ref(tid)
     for n in range(2):
@@ -842,6 +851,17 @@ def test_a_card_an_agent_he_set_going_here_holds_at_is_brought_to_him_once(w, mo
     assert metawalk.returned(s, tid, ai) and 'READY JUST NOW' in heard[1]
     # ...and it is the raise that says so, on a task he set going here and on no other
     ran = []; monkeypatch.setattr(workflows, '_spawn', lambda f: ran.append(f)); turnend.holds(s, tid); turnend.holds(s, task(s, 'Nothing of his here')); assert len(ran) == 1
+
+
+def test_what_an_agent_puts_up_after_his_press_here_is_told_of_too(w, monkeypatch):
+    "He approved the fix here, its agent wrote the customer's letter, and nobody said so until he asked nine minutes on (the sixteenth new user, 2026-12-31)."
+    from taskuary import metawalk
+    s, c = w; tid = task(s, 'Invoice export'); rid = email(s, c, tid, 'gail@northwind.example', '09:00'); heard = []
+    def ai(system, user, **kw): heard.append(user); return 'The letter about it is ready.'
+    metawalk.bring_up(s, tid=tid, why='The fix is ready.'); assert not metawalk.returned(s, tid, ai), 'what he is looking at is no news'
+    s.decide_review(rid, 'approved', None, 'owner'); assert not metawalk.returned(s, tid, ai), 'nothing new waits yet'
+    email(s, c, tid, 'gail@northwind.example', '10:00'); assert metawalk.returned(s, tid, ai) and 'READY JUST NOW' in heard[0] and 'Invoice export' in heard[0]
+    assert not metawalk.returned(s, tid, ai) and len(heard) == 1, 'once'
 
 
 def test_an_agent_that_is_ready_is_told_of_over_a_list_he_talked_past(w, monkeypatch):
@@ -974,6 +994,15 @@ def test_a_reminder_of_something_that_is_no_task_leaves_what_stands_before_him(w
     s, c = w; tid = task(s, 'Safety training'); rid = email(s, c, tid, 'erin@northwind.example', '09:00'); c.post('/api/metachat/focus', json={'do': 'show', 'key': f'{tid}:rv{rid}'})
     metachat.turn(s, 'l1', 'remind me at 1:45 to ring helen', llm=brain(does('task.defer', until='tomorrow 1:45pm'), does('task.create_from_text', kind='todo', text='Ring Helen', until='tomorrow 1:45pm'), 'I will bring it up at 1:45.'))
     t = s._one("SELECT * FROM task WHERE Title='Ring Helen'"); assert '13:45' in t['RemindAt'] and not s.get_task(tid)['RemindAt'] and said(c)[-1][1] == 'I will bring it up at 1:45.'
+
+
+def test_a_reminder_his_line_set_is_not_set_again_by_the_agent_that_hears_it(w):
+    "Told 'done already', the agent writing Erin's note set it a second time (the sixteenth new user, 2026-12-31). Another day, or another line of his, is another reminder."
+    s, c = w; tid = task(s, 'Weekend drivers'); ai = brain(does('task.create_from_text', kind='todo', title='Ring the bank', text='Ring the bank', until='2099-01-05'), call(tid, 'Ask Erin.'), 'Both done.')
+    metachat.turn(s, 'l1', 'remind me on the 5th to ring the bank, and ask erin who drives', llm=ai)
+    assert metachat.reminded(s, tid, '2099-01-05 09:00') == 'Ring the bank' and not metachat.reminded(s, tid, '2099-01-06') and not metachat.reminded(s, task(s, 'Other'), '2099-01-05')
+    r = c.post('/api/agent/remind', json={'task_id': tid, 'until': '2099-01-05'}); assert r.status_code == 409 and 'Ring the bank' in r.text and not s.get_task(tid).get('RemindAt')
+    metachat.turn(s, 'l2', 'remind me of this one then too', llm=brain(call(tid, 'x'))); assert not metachat.reminded(s, tid, '2099-01-05')
 
 
 def test_an_agent_is_told_the_reminder_in_his_line_is_set(w):

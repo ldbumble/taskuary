@@ -407,6 +407,7 @@ def _go(store, st, waits, pick, asked=False):
         st['focus'] = _add(store, {'news': [], 'marks': {}, 'sort': '', 'why': pick['why'], **(_his_week(store, st, pick['week']) if pick['week'] else {})}); return
     st['back'] = st['back'][:st['back'].index(b['id'])] if b else []
     if not got: st['focus'] = None; return
+    if got[0] == 'i' and got[1].get('tid') and (d := next((d for d in waits if d['tid'] == got[1]['tid']), None)): got = ('d', d)
     if got[0] == 'd' and got[1]['id'] in st['passed']: st['passed'][got[1]['id']] += 1
     what, x = got; on = {r['key'] for r in x} if isinstance(x, list) else {x.get('id') if what == 'd' else x.get('key')}
     # ...what he is told was said of it as it stood when the model read it: anything of it moved since, and that is not said
@@ -474,6 +475,9 @@ def _ready(store, tid: int = None, take: bool = False) -> list:
     from . import card
     with store.lock:
         ops = store._rows("SELECT * FROM operation WHERE TargetKind=? AND Status='done' AND json_extract(ParamsJson,'$.back') IS NULL", (metachat.of_seat(metachat.LINE),))
+        # ...and where he pressed the card himself: what its agent put up after his Approve stood unsaid for nine minutes, until he asked (the sixteenth new user, 2026-12-31)
+        ops += [op for op in store._rows("SELECT * FROM operation WHERE TargetKind=? AND json_extract(ParamsJson,'$.d.tid') IS NOT NULL", (metachat.of_seat(SHOWN),))
+                if (rids := metachat._params(op)['d']['rids']) and all((store.get_review(r) or {}).get('Status') not in ('pending', None) for r in rids)]
         out = [(t, op, new) for op in ops if (t := int(metachat._params(op).get('made') or op['TargetId'] or 0)) and (tid is None or t == int(tid))
                and (new := [c['id'] for c in card.waiting(store, t) if c['state'] == 'pending' and c['id'] not in (metachat._params(op).get('cards') or [])])]
         for _, op, new in out if take else (): store.update_operation(op['OpId'], {'ParamsJson': json.dumps({**(p := metachat._params(store.get_operation(op['OpId']))), 'cards': [*(p.get('cards') or []), *new]})})
@@ -527,6 +531,8 @@ def bring_up(store, st, waits, tid: int = None, mid: int = None, why: str = '', 
     if did and not d: return False          # ...that very one is settled: another on its task is not it
     # ...a handful of what only informs him is one name
     if not d and len(many := [r for k in railwalk.members_of(key) if (r := railwalk.find(rows, k))]) > 1 and all(_informs(store, r) for r in many): _aside(store, st, waits); _put(store, st, ('n', many), rows, why=why); return True
+    # ...an agent back with a letter, named by its row, was put up as its work: the letter stood before him and "send" was refused twice, as never shown (the sixteenth new user, 2026-12-31)
+    if key and not (d or mid or did) and (x := railwalk.find(rows, key)) and x.get('tid'): d = next((d for d in waits if d['tid'] == x['tid']), None)
     r = None if d else railwalk.find(rows, key) if key else next((r for r in rows if (r.get('tid') == tid if tid else str(mid) in _mark(store, r)[0])), None)
     if not (d or r): return False
     if f and ('d' in f and d and f['d']['id'] == d['id'] or 'item' in f and r and r['key'] in f['marks']): return _afresh(store, st, waits, f, why) or True

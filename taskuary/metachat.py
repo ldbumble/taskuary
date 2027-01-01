@@ -248,6 +248,7 @@ def _read(store, op, llm, cancel=None):
         _whole(p)
         with one_at_a_time(), railwalk.seated(seat()): concierge.say(store, p['text'] or 'What is this?', key=metawalk.table(store, p['at']), llm=llm, images=p['files'] or None, line=op['OpId'], trace=saying(), cancel=cancel)
         if cancel is not None and cancel.is_set(): _move(store, op, 'cancelled'); return          # ...he tapped a choice meanwhile: that is his answer, and nothing comes up over it
+        op = store.get_operation(op['OpId'])          # ...with what its turn wrote on the line (reminds)
         # ...once its turn is over, with none of that turn's locks held
         if len(hand) > 2 and not metawalk.bring(store, hand, llm) and hand[3]: concierge.record(store, _dock(store), 'assistant', hand[3])
         quiet = not [c for c in said if c] and len(hand) < 3
@@ -285,7 +286,7 @@ def _beside(store, op, n: int, d: list, said: list, others: str = ''):
     from . import say
     name = f"{op['OpId'][:56]}-{n}"
     if store.get_operation(name): return
-    store.add_operation({'OpId': name, 'Kind': 'agent.line', 'TargetKind': of_seat(LINE), 'ParamsJson': json.dumps({**_params(op), 'said': [], 'boot': _BOOT, 'deed': d}), 'Actor': 'owner', 'Version': 1, 'Status': 'running'})
+    store.add_operation({'OpId': name, 'Kind': 'agent.line', 'TargetKind': of_seat(LINE), 'ParamsJson': json.dumps({**_params(op), 'said': [], 'boot': _BOOT, 'deed': d, 'of': op['OpId']}), 'Actor': 'owner', 'Version': 1, 'Status': 'running'})
     try: _do(store, store.get_operation(name), d, said, others)
     except Exception as e:
         logger.warning(f'metachat: one of the things a line asked for was not done - {e}')
@@ -425,10 +426,21 @@ def _put_off(store, tid, until) -> Done:
     try: out = remind.set_reminder(store, int(tid), until, 'owner')
     except ValueError as e: raise concierge.CallMiss(f'{e}. Nothing was done')
     operations.record_direct(store, 'task.defer', int(tid), {'until': until}, 'owner', out)
+    if out.get('remindAt') and (op := _OP.get()): store.update_operation(op['OpId'], {'ParamsJson': json.dumps({**(was := _params(store.get_operation(op['OpId']))), 'reminds': [*was.get('reminds', []), [int(tid), out['remindAt']]]})})
     if (b := _BRIEF.get()) is not None: b.setdefault('did', []).append(f'the reminder "{(store.get_task(tid) or {}).get("Title") or task_ref(tid)}" is set for {out.get("remindAt") or until}')
     return Done(f"{task_ref(tid)} is put away and comes back {out.get('remindAt') or 'now'}")
 
 
+def reminded(store, tid: int, until) -> str:
+    """The reminder the line that reached task `tid`'s agent set itself, where the agent asks for one that same day - '' for none. Each agent hears the whole line, and
+    one told "done already" set it a second time all the same (the sixteenth new user, 2026-12-31)."""
+    from . import remind
+    try: day = str(remind.parse(until) or '')[:10]
+    except ValueError: return ''
+    last = store._one("SELECT ParamsJson FROM operation WHERE Kind='agent.line' AND (TargetId=? OR json_extract(ParamsJson,'$.made')=?) ORDER BY rowid DESC LIMIT 1", (int(tid), int(tid)))
+    of = (_params(last) if last else {}); whole = store.get_operation(of.get('of') or '') if of.get('of') else None
+    hit = next((t for t, at in (_params(whole) if whole else of).get('reminds', []) if day and at[:10] == day and t != int(tid)), None)
+    return str((store.get_task(hit) or {}).get('Title') or '') if hit else ''
 def _reminds(store, p: dict) -> Done:
     "A thing of his own to be reminded of, that is no task yet: on his list and put away until its time - nothing leaves, so his ask is all it takes."
     from . import concierge, remind
@@ -479,13 +491,15 @@ def gate(store, kind: str, p: dict, said: str = '') -> dict | None:
     from . import concierge, metawalk
     if MAY.get(kind) == SHOW: return None
     if kind == 'next' and metawalk.unfit((metawalk.HAND.get() or [()])[0], p) and ('next', 'told') not in _MET.get(): _MET.get().add(('next', 'told')); raise concierge.CallMiss(metawalk.UNFIT)
+    # ...one thing comes up at a time: "press All read, next to clear the eight" was said over another card, whose row it had named (the sixteenth new user, 2026-12-31)
+    if kind == 'next' and (rows := (_BRIEF.get() or {}).get('clears')) and buttons.label('next', 'batch') in said: p = {**p, 'rows': rows}
     if kind == 'next' and p.get('rows') and metawalk.named(p['rows'], said): return {'say': said, 'options': [], 'chips': [], 'decision': None}
     # ...several he wants gone are the list he goes through together, each his to press: what clears a set puts nothing down here by itself
     if kind in ('pipe.remove', 'pipe.clear') and (rows := metawalk.rows_of((p.get('select') or {}).get('keys') if isinstance(p.get('select'), dict) else None) or not (p.get('select') or {}).get('older_than_hours') and metawalk.rows_in(store, p.get('select'))):
         # ...and it hears that nothing went yet, once a line: told nothing, it said "Clearing all nine FYIs now" over a list that waited for a press, three times,
         # and what else he had asked for in that line was never begun (the eleventh new user, 2026-12-31)
         if not (kind, 'told') in _MET.get():
-            _MET.get().add((kind, 'told'))
+            _MET.get().add((kind, 'told')); _BRIEF.get()['clears'] = rows
             raise concierge.CallMiss(f'nothing is cleared yet: {"it goes" if len(rows) == 1 else f"these {len(rows)} go"} at the owner\'s own press, on **{buttons.label("next", "batch")}**, the button drawn under your words where you bring them up - '
                                      f'{json.dumps({"kind": "next", "params": {"rows": rows}})}')
         if metawalk.named(rows, said): return {'say': said, 'options': [], 'chips': [], 'decision': None}

@@ -1201,3 +1201,15 @@ def test_the_fyis_he_wants_read_by_what_they_are_come_up_with_their_one_press(w,
     metachat.turn(s, 'l1', 'ok', llm=lambda system, user, **k: heard.append(user) or (x if isinstance(x := next(say), str) else x(user)))
     assert 'nothing is cleared yet' in heard[1] and len(on(c)['news']) == 3 and on(c)['why'] == 'These three can go: one press clears them.'
     assert 'Clearing all three now' not in json.dumps(read(c)['talk'])
+def test_a_list_he_clears_is_never_spoken_of_over_another_card(w, monkeypatch):
+    "'Press All read, next to clear the eight' stood over the insurance card, which has no such button: the coordinator had named that card's row (the sixteenth new user, 2026-12-31)."
+    s, c = w; over(monkeypatch); tid = task(s, 'Insurance'); email(s, c, tid, 'erin@northwind.example', '09:00')
+    for i in range(3): mail(s, f'Notice {i}', f'c-notice{i}', status='unread')
+    heard = []
+    def ai(system, user, **k):
+        heard.append(user)
+        if len(heard) == 1: return 'CALL: ' + json.dumps({'kind': 'pipe.clear', 'params': {'select': {'kind': 'fyi'}, 'scope': 'all'}})
+        if len(heard) == 2: return brings([r['row'] for r in shown(heard[0]) if r['title'] == 'Insurance'], 'Press All read, next to clear the three.')
+        raise AssertionError('it is asked no more')
+    metachat.turn(s, 'l1', 'get rid of the rest', llm=ai)
+    assert len(on(c)['news']) == 3 and on(c)['why'] == 'Press All read, next to clear the three.'

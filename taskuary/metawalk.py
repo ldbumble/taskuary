@@ -466,6 +466,10 @@ def _ready(store, tid: int = None, take: bool = False) -> list:
                and (new := [c['id'] for c in card.waiting(store, t) if c['state'] == 'pending' and c['id'] not in (metachat._params(op).get('cards') or [])])]
         for _, op, new in out if take else (): store.update_operation(op['OpId'], {'ParamsJson': json.dumps({**(p := metachat._params(store.get_operation(op['OpId']))), 'cards': [*(p.get('cards') or []), *new]})})
     return out
+def _asked_since(store, fid: str, tid: int) -> bool:
+    "Did words of his set the agent of `tid` going after `fid` was put before him?"
+    return bool(store._one("SELECT 1 AS x FROM operation WHERE TargetKind=? AND rowid > (SELECT rowid FROM operation WHERE OpId=?) AND (TargetId=? OR json_extract(ParamsJson,'$.made')=?) LIMIT 1",
+                           (metachat.of_seat(metachat.LINE), fid, int(tid), int(tid))))
 def returned(store, tid: int, llm=None) -> bool:
     """An agent he set going from this conversation has stopped, or holds at a card of its own: the coordinator has a turn and says what it makes of it. Never over a card that waits on him - its next
     turn, whichever comes, has it then (heard_back). Nor over anything he is on, with nothing said since: it was swapped as he read, his Next meant for the sales report
@@ -473,7 +477,9 @@ def returned(store, tid: int, llm=None) -> bool:
     if not (_untold(store, tid) or _ready(store, tid)): return False
     f = _row(store, on) if (on := standing(store)) else {}
     # ...a list of old tasks he talked past holds nothing back: an all-clear he had asked for stood ready under one for a minute, unsaid (the twelfth new user, 2026-12-31)
-    if 'd' in f or any(k in f for k in ('sweep', 'item', 'news')) and f.get('after') == _said(store): return False
+    # ...nor does a card, once he has asked for this very thing under it: a note he asked for was ready in seventeen seconds, "it'll come back for your approval", and a question he had
+    # talked past kept it unsaid until he asked (the thirteenth new user, 2026-12-31)
+    if 'd' in f and not _asked_since(store, on, tid) or any(k in f for k in ('sweep', 'item', 'news')) and f.get('after') == _said(store): return False
     if not (back := heard_back(store)): return False
     if on: _lay_by(store, on)
     _on(store); advance(store, llm, back=back)

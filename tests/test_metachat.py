@@ -579,6 +579,27 @@ def test_the_turn_a_receipt_speaks_of_is_the_one_that_took_his_line_not_the_next
         s._exec('UPDATE chatlog SET State=? WHERE TaskId=? AND Key=?', (state, tid, his_)); assert receipts(c)[0]['state'] == says
 
 
+def test_what_he_asked_for_under_a_card_is_told_of_when_it_is_ready(w, monkeypatch):
+    "'It'll come back for your approval': ready in seconds, and a question he had talked past kept it unsaid until he asked where it was (the thirteenth new user, 2026-12-31)."
+    from taskuary import metawalk
+    from test_metawalk import on
+    s, c = w; tid, asks = task(s, 'Invoice export'), task(s, 'Invoices already sent'); monkeypatch.setattr('taskuary.general.GeneralSession._send_prompt', lambda *a, **k: None); monkeypatch.setattr('taskuary.general.working', lambda st, t, *a, **k: int(t) == tid)
+    waits(s, c, asks); before = on(c)['id']; ai = lambda *a, **k: 'Her note is ready.'
+    metachat.turn(s, 'l0', 'what is the weather doing', llm=brain('Rain.')); assert not metawalk._asked_since(s, before, tid)
+    metachat.turn(s, 'l1', 'draft gail the note', llm=brain(call(tid, 'x'))); email(s, c, tid, 'gail@northwind.example', '09:00')
+    assert metawalk.returned(s, tid, ai) and any('Her note is ready.' in str(r.get('why')) for r in read(c)['talk'])
+    assert any(d['tid'] == asks for d in read(c)['decisions']), 'the question is his still'
+
+
+def test_words_an_agent_at_work_was_just_given_are_waiting_not_uncertain(w, monkeypatch):
+    "'It is not certain the agent got this', in the moment between the words going in and the turn they began (the twelfth new user, 2026-12-31)."
+    from taskuary import conversation
+    s, c = w; tid = task(s, 'Insurance'); key = 'meta:l1'
+    s._exec("INSERT INTO chatlog (TaskId, Key, Kind, State, Body, At) VALUES (?,?,'line','done','{}','2026-12-31 10:00:00')", (tid, key)); conversation.hear(s, tid, [key], turn=True)
+    at_it = [True]; monkeypatch.setattr('taskuary.general.working', lambda *a, **k: at_it[0]); monkeypatch.setattr('taskuary.general.session_for', lambda t: object())
+    assert metachat._given(s, tid, key)[0] == 'waiting'; at_it[0] = False; assert metachat._given(s, tid, key)[0] == 'unsure'
+
+
 @pytest.mark.parametrize('closes', [False, True], ids=['on', 'the app closed mid-typing'])
 def test_an_answer_typed_to_a_terminal_is_not_said_to_be_sent_until_a_turn_has_it(w, pane, closes):
     from taskuary import chatlog

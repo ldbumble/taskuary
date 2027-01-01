@@ -633,7 +633,8 @@ def card_for(store, item, compact, live_state, now, states=None, noise=None, lea
     # task to what it asks now and the row went on reading by the first goal: he looked for the reply and it had "disappeared" (the owner, 2026-12-31)
     if tid and card.get('tid') == tid and card.get('lane') != 'fyi':
         name, goal = (' '.join(str(task.get(k) or '').split())[:240] for k in ('Title', 'Goal'))
-        subject = any(name == ' '.join(str(m.get('Subject') or '').split())[:240] for m in view.get('messages') or [])
+        # ...a mail's: his own request is filed as a message under the task's name, and its row read "send it. two things: i need..." (the thirteenth new user, 2026-12-31)
+        subject = any(name == ' '.join(str(m.get('Subject') or '').split())[:240] for m in view.get('messages') or [] if m.get('Channel') != 'own')
         if said := (goal if subject else '') or name: card['task_name'] = said
     card.update(news_since_seen(view, read, allowed))
     return card

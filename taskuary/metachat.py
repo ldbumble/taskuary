@@ -168,6 +168,7 @@ def saying():
     from . import live
     line = (_OP.get() or {}).get('OpId') or PRESS.get(); here_, began, first = seat() == SEAT, time.monotonic(), []
     def trace(kind, name='', detail=None):
+        if kind == 'tool' and here_: live.emit(live.WORDS, look=name, line=line)          # ...what it looks at meanwhile, for his ear (livevoice)
         if kind != 'words' or not detail: return
         if not first: first.append(1); logger.info(f'metachat: its first words came after {time.monotonic() - began:.1f}s')
         if here_: live.emit(live.WORDS, text=str(detail), line=line)

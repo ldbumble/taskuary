@@ -8203,6 +8203,13 @@ def metachat_focus(body: MetaFocusBody):
     else: raise HTTPException(422, 'no such move')
     return {'ok': True}
 
+@app.websocket('/api/metachat/voice/ws')
+async def metachat_voice(ws: WebSocket):
+    "He talks to MetaChat and hears it (livevoice): what he says is his line there, so this door is his page's alone - never a session's, whatever token it holds."
+    from . import livevoice
+    if not _ws_ok(ws) or guard.AGENT in (guard.scope_of(cfg['server'], h) for h in (ws.headers, {'X-Taskuary-Token': ws.query_params.get('token')})): return await ws.close(code=4401)
+    await ws.accept(); await livevoice.serve(ws, store)
+
 @app.post('/api/metachat/line/{lid}')
 def metachat_press(lid: str, body: MetaPressBody):
     "His press under a line of his: to task `tid`, read `again`, or let go."

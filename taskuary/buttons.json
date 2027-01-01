@@ -63,6 +63,7 @@
     "sync_now":        {"label": "Sync now", "hint": "Reads the mailboxes, chats and repos now", "row": [],
                         "states": {"unknown": "Check status"}, "state_hints": {"unknown": "Asks the app again how the last sync went - it starts nothing"}},
     "trust_start":     {"label": "Trust and start", "hint": "You know who wrote this: their words count as trusted and the agent starts", "row": []},
+    "talk":            {"label": "Talk", "hint": "Talk with MetaChat out loud - it answers out loud, and all of it is kept in this chat", "row": [], "states": {"on": "Stop talking"}, "state_hints": {"on": "Ends the talk and closes the microphone - what was asked goes on in the chat"}},
     "walk_here":       {"label": "Walk it here", "hint": "Brings the walk back from the phone chat to this screen", "row": []},
     "change_kind":     {"label": "Change who does it", "hint": "You, or an agent", "row": ["kind"]},
     "priority":        {"label": "Change priority", "hint": "Regular, important or urgent", "row": ["priority"]},

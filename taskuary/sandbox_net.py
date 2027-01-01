@@ -197,7 +197,9 @@ def end(*pids):
     for p in pids: os.kill(p, signal.SIGKILL); os.waitpid(p, 0)
 
 def main(slirp, doors, *argv) -> int:
-    signal.signal(signal.SIGINT, signal.SIG_DFL); keyless()
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+    try: keyless()
+    except OSError as e: os.write(2, f'the sandbox could not be started apart from his sign-in: {e}\n'.encode()); return 125
     doors = [(a, int(p)) for a, p in map(str.split, doors.splitlines())]
     (told, tells), (held, go), (ends, alive), (ready, is_up) = (os.pipe() for _ in range(4))
     at, more, keep = argv.index('--'), ['--unshare-net', '--die-with-parent', '--info-fd', str(tells), '--block-fd', str(held)], [tells, held]

@@ -1118,6 +1118,15 @@ def test_a_thing_of_an_earlier_chat_says_whether_anything_came_of_it_since(w):
     s._exec("UPDATE review SET Status='approved' WHERE ReviewId=?", (rid,)); go(c, 'fresh'); assert 'nothing has come of it since' in metawalk._earlier(s)[tid]
     s.add_message({'TaskId': tid, 'Channel': 'email', 'ExternalId': 'late', 'Subject': 'Safety training', 'FromEmail': 'gail@northwind.example', 'BodyText': 'Another day?', 'SentAt': '2099-01-04 09:00:00', 'Direction': 'in'})
     assert 'nothing has come' not in metawalk._earlier(s)[tid]
+def test_what_he_settled_is_not_gone_through_again_after_a_new_chat_till_something_comes_of_it(w):
+    "'Nothing else needs your approval', and Next brought the tyres, the expenses and a supplier once more (three new users, 2027-01-01)."
+    s, c = w; tid = task(s, 'Forklift tyres'); mail(s, 'Forklift tyres', 'm1', tid, '2026-12-27 08:00:00', body='Shall I?'); email(s, c, tid, 'ray@northwind.example', '09:00'); walkworld.reconcile(s); go(c, 'begin'); rid = on(c)['d']['rids'][0]
+    s._exec("UPDATE review SET Status='approved', DecidedBy='owner', DecidedAt=? WHERE ReviewId=?", (time.strftime('%Y-%m-%d %H:%M:%S'), rid)); funnel.invalidate()
+    key = next(r['key'] for r in railwalk._rows(s) if r.get('tid') == tid); go(c, 'fresh'); assert key in metawalk.state(s)['seen']; go(c, 'begin'); assert not on(c) or (on(c).get('item') or {}).get('tid') != tid
+    assert c.post('/api/metachat/focus', json={'do': 'bring', 'tid': tid}).status_code == 200 and on(c)['item']['tid'] == tid, 'a link to it opens it here'
+    assert c.post('/api/metachat/focus', json={'do': 'bring', 'tid': 9999}).status_code == 409
+    go(c, 'fresh'); assert key in metawalk.state(s)['seen'], 'looked at again is no news'
+    mail(s, 'Forklift tyres', 'm1', tid, '2099-01-04 08:00:00', body='The price went up.'); walkworld.reconcile(s); go(c, 'fresh'); assert key not in metawalk.state(s)['seen'], 'something came: it is new to him'
 def test_a_reminder_is_told_as_a_reminder(w):
     "'You put this aside until Monday', of a thing he had asked only to be reminded to chase (the eighteenth new user, 2027-01-01)."
     s, c = w; tid = task(s, 'Insurance'); s._exec("UPDATE task SET RemindAt='2099-01-04 09:00:00' WHERE TaskId=?", (tid,)); said = metawalk._still_open(s, [], [])

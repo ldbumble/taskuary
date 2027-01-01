@@ -308,7 +308,10 @@ export default function MetaChatView({ onOpenTask, active = true }) {
         : <Decision d={x.shown.d} why={x.shown.why} does={waits.find((w) => w.id === x.shown.d.id)} open={waits.some((w) => w.id === x.shown.d.id)} active={active} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onSettled={settle} onOpenTask={onOpenTask} onSend={send} />);
   const home = async () => { setGoing("home"); setStuck(await api.post("/api/concierge/handoff/end", {}).then(() => "", (e) => e?.response?.data?.detail || "That did not arrive. Try again.")); await go(); setGoing(""); };
   const head = headline(data || {}, late), walks = away ? <div data-tq-meta-away=""><p className="tq-mt-words">You are talking on {away.label}.</p><button type="button" className="tq-chip primary" title={hint("walk_here")} disabled={!!going} onClick={home}>{label("walk_here")}</button></div> : begins && !step && <button type="button" className="tq-chip primary" title={hint("walk")} data-tq-meta-begin="" onClick={() => go1(walk.on && walk.ready ? "on" : "begin", null, { said: label(walk.his ? "next" : "walk") })}>{label(walk.his ? "next" : "walk")}</button>;
-  return <Box data-tq-metachat="" className="tq-mt" sx={{ mx: { xs: -1.5, md: -1.75 }, my: { xs: -1.5, md: -2.25 } }}>
+  // ...a task named in what was said opens here, as itself: "View all 16 chapters" threw three new users into another tab (2027-01-01). One no longer on his list is at its own page
+  const opens = (e) => { const tid = Number(/^#task=(\d+)$/.exec(e.target.closest?.("a[href]")?.getAttribute("href") || "")?.[1]); if (!tid || e.ctrlKey || e.metaKey || e.shiftKey || away) return;
+    e.preventDefault(); e.stopPropagation(); go1("bring", null, { tid }).then((ok) => { if (!ok) { setStuck(""); onOpenTask(tid); } }); };
+  return <Box data-tq-metachat="" onClickCapture={opens} className="tq-mt" sx={{ mx: { xs: -1.5, md: -1.75 }, my: { xs: -1.5, md: -2.25 } }}>
     <h1 className="tq-mt-sr" aria-live="polite" data-tq-meta-head="">{!data ? (late ? head.rest : "Reading what is waiting…") : [head.needs, head.rest].filter(Boolean).join(" ")}</h1>
     <div className="tq-mt-chat" data-tq-meta-history="" {...(away ? {} : pics.drop)}>
     {/* ...the regular page's New chat, its icon and its word: this one is put away and he starts at the top - nothing is closed and nothing marked read */}

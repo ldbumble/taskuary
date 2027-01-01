@@ -289,14 +289,17 @@ def _has(store, st, waits, rows, all_=False) -> tuple:
     was = _earlier(store); tid = lambda k, r: r.get('tid') if r else next((d['tid'] for d in ds if d['id'] == k), None)
     mine = [(k, {**f, **({'in_an_earlier_chat_today': was[t]} if (t := tid(k, r)) in was else {})}, r) for k, f, r in mine]
     return mine + _week(store, st) if mine else mine, {d['id']: _drawn(store, d) for d in ds}
-def _earlier(store) -> dict:
+def _earlier(store, done: bool = False) -> dict:
     """{task: what he was shown of it in a chat he put away today, and what came of it}: New chat clears his screen, and the booking he had put down and the letter he had sent were each
-    brought to him as new (the fourteenth new user, 2026-12-31)."""
+    brought to him as new (the fourteenth new user, 2026-12-31). `done`: only those he sent or put down himself, with nothing of them since."""
     out = {}
     for r in store._rows("SELECT CreatedAt, TargetId, ParamsJson FROM operation WHERE TargetKind=? AND TargetId>0 AND CreatedAt>=? ORDER BY CreatedAt, rowid", (metachat.of_seat(SHOWN) + '.past', f'{datetime.now():%Y-%m-%d}')):
         p = json.loads(r['ParamsJson'] or '{}'); d = p.get('d') or {}; came = (p.get('came') or {}).get('did')
         what = [{'approved': 'sent or approved by them', 'rejected': 'put down by them', 'superseded': 'written again'}.get(v['Status'], v['Status']) for i in d.get('rids') or () if (v := store.get_review(i))]
-        out[int(r['TargetId'])] = f"{r['CreatedAt'][11:16]} {d.get('what') or 'the task'}: {', '.join(what) or came or 'shown'}{_quiet_since(store, int(r['TargetId']), r['CreatedAt'])}"
+        tid, quiet = int(r['TargetId']), _quiet_since(store, int(r['TargetId']), max((str((store.get_review(i) or {}).get('DecidedAt') or '') for i in d.get('rids') or ()), default='') or r['CreatedAt'])
+        if done and quiet and not what and tid in out: continue          # ...looked at again and passed by: as settled as it was
+        out.pop(tid, None)
+        if not done or quiet and what and set(what) <= {'sent or approved by them', 'put down by them'}: out[tid] = f"{r['CreatedAt'][11:16]} {d.get('what') or 'the task'}: {', '.join(what) or came or 'shown'}{quiet}"
     return out
 def _quiet_since(store, tid: int, at: str) -> str:
     """...and that nothing came of it after that, where nothing did: after New chat four he had settled were walked through once more, a press each, "Nothing new for you" under one (the
@@ -442,9 +445,13 @@ def _moving(f):
 
 
 def _free(store, st, waits) -> bool: return st['on'] and _over(store, _row(store, st['focus']), waits)
+def _settled(store) -> dict:
+    """What he settled himself in a chat he put away today, and nothing has come of since: not new to him. After "nothing else needs you" his Next went through tyres, expenses and a
+    supplier once more (three new users, 2027-01-01). Asked for, it comes up all the same, and anything new there brings it."""
+    over = _earlier(store, done=True); return {r['key']: _mark(store, r) for r in railwalk._rows(store) if r.get('tid') in over} if over else {}
 @_moving
 def _start(store, st, waits):
-    st.update(on=True, passed={}, seen={}, kept=[]); railwalk._write(store, railwalk._blank())
+    st.update(on=True, passed={}, seen=_settled(store), kept=[]); railwalk._write(store, railwalk._blank())
 def begin(store, llm=None, said=None):
     "Walk me through my stuff: from the top, and once. Whatever stands on his table stays there."
     _pressed(store, said); _start(store); advance(store, llm)
@@ -456,6 +463,7 @@ def fresh(store):
         if any(metachat._became(store, op)['state'] == 'running' for op in store._rows("SELECT * FROM operation WHERE TargetKind=? AND Status='running'", (metachat.of_seat(metachat.LINE),))): raise LookupError('An answer is still being written. Press it again when it is done.')
         store._exec("UPDATE operation SET TargetKind=TargetKind||'.past' WHERE TargetKind=? OR TargetKind=? AND (Status='cancelled' OR Status='done' AND NOT " + metachat.NOT_IN + ')', (metachat.of_seat(SHOWN), metachat.of_seat(metachat.LINE)))
         dock = general.dock_of(store); general.retire_dock(store); store.set_setting(metachat.of_seat(KEY), '{}', 'metachat'); railwalk._write(store, railwalk._blank())
+        _save(store, {**state(store), 'seen': _settled(store)})
         if store._one('SELECT 1 AS x FROM operation WHERE TargetKind=?', (metachat.of_seat(metachat.LINE),)): metachat._dock(store)          # ...what stays stands in the new one from its first read
     if dock: clipool.close(f"{concierge.LIVE_KEY}:{dock['TaskId']}"); store._poke('task-changed', task_id=dock['TaskId'])
 @_moving

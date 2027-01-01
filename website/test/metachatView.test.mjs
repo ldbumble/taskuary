@@ -31,6 +31,7 @@ const waitsNow = () => { const r = world.shown.find((x) => x.id === world.walk.f
 const put = (x) => { const r = { id: `s${world.shown.filter((x) => x.role === "shown").length}`, role: "shown", ...x }; world.shown = [...world.shown, r]; world.walk = { ...world.walk, focus: r.id }; };
 const walks = ({ do: what, id, said, line_id, ...more }) => { if (said) world.shown = [...world.shown, { id: line_id, role: "user", text: said, at: "2026-12-30 09:00:00" }]; world.steps.push([what, id, ...(Object.keys(more).length ? [more] : [])]); if (world.fails-- > 0) throw no(500, "down"); world.rev += 1; if (what === "settle" && world.refuse) throw no(409, world.refuse); if (what === "did") return { ok: true };
   if (what === "word") { world.shown = world.shown.map((r) => (r.id === id ? { ...r, word: { ...r.word, ...Object.fromEntries(Object.entries(more.word).filter(([t, w]) => !w.was || [w, ...w.was].some((x) => x.is === (r.word?.[t] || r.sweep.find((s) => `${s.tid}` === t)).is)).map(([t, { is, until }]) => [t, { is, until }])) } } : r)); push("task-changed"); return { ok: true }; }
+  if (what === "bring") return { ok: true };
   if (what === "show") { put({ d: world.decisions.find((x) => x.id === id) }); return { ok: true }; }
   if (what === "reopen") { world.shown = world.shown.map((r) => (r.id === id ? { ...r, came: { ...r.came, undone: true } } : r)); return { ok: true }; }
   if (what === "begin") world.walk.on = true; if (["move", "settle"].includes(what)) world.shown = world.shown.map((r) => (r.id === id ? { ...r, came: world.came || { did: "kept" } } : r));
@@ -67,6 +68,15 @@ const mount = async () => {
 };
 const $ = (el, s) => el.querySelector(s), ids = (el) => [...el.querySelectorAll("[data-tq-meta-decision]")].map((e) => e.getAttribute("data-tq-meta-decision"));
 const fire = (e, type) => e.dispatchEvent(new window.MouseEvent(type, { bubbles: true }));
+
+// "View all 16 individual chapters" threw three new users into another tab (2027-01-01)
+test("a task named in what was said opens here, and at its own page only where it is no longer on his list", { timeout: 60000 }, async (t) => {
+  world.decisions = []; world.posts = []; fresh(); put({ news: [], why: "All sixteen are written: [the chapters](#task=7)." }); world.walk.on = true; world.rev += 1;
+  const went = [], page = (await mount())((tid) => went.push(tid)), { el } = page; t.after(page.close);
+  const link = () => el.querySelector('a[data-tq-task-link="7"]'); fire(await until(link), "click"); await until(() => world.steps.some(([w]) => w === "bring"));
+  assert.deepEqual(world.steps.find(([w]) => w === "bring"), ["bring", null, { tid: 7 }]); await sleep(60); assert.deepEqual(went, [], "he stays in the conversation");
+  world.fails = 1; fire(await until(link), "click"); await until(() => went.length); assert.deepEqual(went, [7]);
+});
 
 test("asked about something else, what waits stays where it stands: right over the one answer it is in plain sight, and once the talk has gone on a line under the answer leads back to it, its way on there and nowhere twice", { timeout: 60000 }, async (t) => {
   for (const kind of ["approval", "question"]) {

@@ -644,7 +644,8 @@ def _given(store, tid: int, line: str) -> tuple:
         if n and n['Kind'] == 'turn': t = n
     if t and t['State'] in ('failed', 'stopped'): return 'stopped', ''
     if t and t['State'] != 'starting' and (given['Sid'] or chatlog._kids(store, t) or not json.loads(t['Body'] or '{}').get('cont')): return 'has', ''
-    return 'waiting' if turnend.starting(store, tid) else 'unsure', ''
+    # ...between the words going in and the turn they begin there is a moment with neither on record: "it is not certain" was said over a reply that had them (the twelfth new user, 2026-12-31)
+    return 'waiting' if turnend.starting(store, tid) or general.session_for(tid) and general.working(store, tid) else 'unsure', ''
 
 
 def _row(store, op) -> dict:

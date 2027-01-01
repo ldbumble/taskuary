@@ -57,6 +57,7 @@ EVERY_DAYS, RETRY_H = 1, 6           # a day between passes (setting lookout_eve
 # waiting on the rail. It was 3 a pass with 6 waiting, and the post's own on top: he saw "a bunch" at once (his live app, 2026-11-29)
 # STEPS: the run's turns - reads, then its ideas; CALLS: those, and a re-ask or two of an answer that was not JSON
 DAYS, MAX_IDEAS, PER_DAY, MAX_OPEN, STEPS, CALLS, MORNING_H = 30, 5, 3, 3, 5, 7, 7
+NIGHT_H = 1               # ...and from when it builds for his goals, while he sleeps
 GROUPS, OWN_GROUPS, PEOPLE, WEEKS = 30, 12, 10, 6
 # ...EVERY TASK OF THE MONTH BY ITS TITLE (the owner, 2026-12-28: "imagine you were a user and looked through every email"): what people keep bringing
 # is seen across all of them, a line each, and the 15 newest showed a day of it
@@ -206,13 +207,17 @@ def why_not(store, look: bool = False) -> str:
         from . import firstrun
         if store.get_setting(firstrun.DISMISSED) == '0': return 'setup is not finished'
         if not firstrun.first_read_done(store): return 'the first read of the mail is not in yet'
+    # ...WITH A GOAL TO BUILD FOR IT LOOKS AT NIGHT, and a full rail stops only the small ideas: a job is the factory's to start, not one more row
+    # to read (the owner, 2027-01-01: three ideas at 08:11 left no room for the job, for good)
+    from . import factory, memory
+    builds = factory.on(store) and bool(memory.goals(store))
     every = _every(store)
-    new_day = not last or (last[:10] < now[:10] and (_now().hour >= MORNING_H or last <= _ago(days=1)) if every <= 1 else last <= _ago(days=every))
+    new_day = not last or (last[:10] < now[:10] and (_now().hour >= (NIGHT_H if builds else MORNING_H) or last <= _ago(days=1)) if every <= 1 else last <= _ago(days=every))
     if not new_day:
         moved = stamp(store) > int(store.get_setting(STAMP_KEY) or 0)
         if not look: return f'ran at {last[:16]} - the day\'s pass is done; the next Advisor look runs it again when something new arrived'
         if not moved: return f'ran at {last[:16]} and nothing new has arrived since'
-    return full(store)
+    return '' if builds and new_day else full(store)
 def full(store) -> str:
     "'' while room is left today, else why not: the day's ideas are raised, or the rail holds its most."
     if (n := len(waiting(store))) >= MAX_OPEN: return f'{n} ideas already wait on the rail (at most {MAX_OPEN})'
@@ -642,15 +647,16 @@ def job_line(store, i: dict, a: dict) -> str:
     if not t: return f"  - \"{_one(i['Text'], 120)}\": " + ('waits for the owner' if i['Status'] in ('open', 'snoozed') else 'not taken up')
     said = next((c['Body'] for c in store._rows("SELECT Body FROM comment WHERE TaskId=? AND ActorType='assistant_agent' ORDER BY CommentId DESC LIMIT 1", (t['TaskId'],))), '')
     return f"  - \"{_one(i['Text'], 120)}\": task{t['TaskId']}, {'closed' if t['Status'] in ('done', 'dropped') else 'open'}" + (f". Its agent ended: {_one(said, 700)}" if said else '')
-def driving(store) -> str:
+def driving(store, goal: str = '') -> str:
+    "What he is driving, as the look reads it; `goal`: the one he pressed for, alone."
     from . import memory, workstreams as W
     ns = W.names(store)
     return '\n'.join(f"- goal{r['Id']}" + (f" ({ns[r['Workstream']]})" if r['Workstream'] in ns else '') + f": {r['Text']} In his words: "
                      + ' / '.join(f'"{w}"' for w in ws)
-                     + (('\n  Jobs for it so far:\n' + '\n'.join(job_line(store, *j) for j in js)) if (js := jobs(store, r['Subject'])) else '') for r in memory.goals(store) if (ws := goal_words(store, r)))
+                     + (('\n  Jobs for it so far:\n' + '\n'.join(job_line(store, *j) for j in js)) if (js := jobs(store, r['Subject'])) else '') for r in memory.goals(store) if goal in ('', r['Subject']) and (ws := goal_words(store, r)))
 
 
-def window(store, days: int = DAYS, due_only: bool = False) -> tuple:
+def window(store, days: int = DAYS, due_only: bool = False, goal: str = '') -> tuple:
     """(the prompt's user text, the ids it shows, the areas it read deep). ONE context, facts only: the owner (JOB, SOUL, his memory), what
     was raised before and what he did with it, the light pass (since the last pass, people, tasks), what already runs for him
     (his routines, reports and dashboards), the money and repeats
@@ -672,7 +678,7 @@ def window(store, days: int = DAYS, due_only: bool = False) -> tuple:
              f"FAMILIES YOU MAY RAISE NOW: {', '.join(fams)}" + (f" (the owner turned down or does not use: {', '.join(f for f in FAMILIES if f not in fams)})"
                                                                  if len(fams) < len(FAMILIES) else ''),
              f"THE OWNER'S JOB (JOB.md):\n{job}" if job else '', f"WHO THE OWNER IS (SOUL.md):\n{soul[:1500]}" if soul else '',
-             f"WHAT THE OWNER IS DRIVING:\n{goals_}" if (goals_ := driving(store)) else '',
+             f"WHAT THE OWNER IS DRIVING:\n{goals_}" if (goals_ := driving(store, goal)) else '',
              f"WHAT THE OWNER ASKED YOU TO REMEMBER (his memory):\n{memory[:MEMORY_CHARS]}" if memory else '',
              (said := "BEFORE - what you raised and how the owner answered (raise more like what they took up, nothing like what they turned down):\n"
                       + ('\n'.join(before(store)) or '- nothing yet')), (lead := _leads_block(store)),
@@ -1330,15 +1336,16 @@ def brain(store):
         logger.info(f'lookout: no brain - {e}'); return None
 
 
-def tick(store, llm=None, force: bool = False, wait: bool = False) -> dict:
+def tick(store, llm=None, force: bool = False, wait: bool = False, goal: str = '') -> dict:
     """One pass when due (or `force`): {ran, raised: [idea ids], updated, held: [titles], calls}. At most CALLS model calls. Never raises.
     `wait`: the scheduled Advisor look's own call (assistant.job_ideas) - a pass already running is waited for, and it runs again later in
-    the day when something new arrived (why_not's `look`). A skip says why: in the log, and on SKIP_KEY."""
+    the day when something new arrived (why_not's `look`). `goal`: the one he pressed for (factory.run) - a job for it is all this run raises. A skip says why: in the log, and on SKIP_KEY."""
+    from . import factory, memory
     out = {'ran': False, 'raised': [], 'held': [], 'calls': 0}
     if not _BUSY.acquire(blocking=wait): return out
     try:
         # ...his own ask runs whatever the day's clock says, never past the day's ideas (full): a pass then would only pay to hold them
-        if (why := why_not(store, look=wait) if not force else full(store)):
+        if (why := '' if goal else why_not(store, look=wait) if not force else '' if memory.goals(store) else full(store)):
             _skipped(store, why, loud=wait); return out | {'skipped': why}
         if llm is None: llm = brain(store)
         if llm is None: return out
@@ -1348,10 +1355,10 @@ def tick(store, llm=None, force: bool = False, wait: bool = False) -> dict:
             n[0] += 1
             return llm(system, user, **kw)
         counted.takes_want = getattr(llm, 'takes_want', None)       # ask_json hands the schema to a brain that carries one
-        mark, (user, seen, deep) = stamp(store), window(store, due_only=not force)
+        mark, (user, seen, deep) = stamp(store), window(store, due_only=not force, goal=goal)
         # NOTHING NEW, NOTHING DUE: no mail since the last pass, no lead, and every area looked at since its own last news - no call, and
-        # the day's pass is done (a new arrival runs the next look's, why_not)
-        if not force and not deep and mark <= int(store.get_setting(STAMP_KEY) or 0) and not leads(store):
+        # the day's pass is done (a new arrival runs the next look's, why_not) - but for a goal of his, built for on a quiet night too
+        if not force and not (factory.on(store) and memory.goals(store)) and not deep and mark <= int(store.get_setting(STAMP_KEY) or 0) and not leads(store):
             store.set_setting(LAST_KEY, _ts(_now()), 'advisor')
             why = f'nothing new since the last pass and every part of the work was looked at within {REVISIT_DAYS} days of its own last news'
             _skipped(store, why, loud=True); return out | {'skipped': why}
@@ -1366,13 +1373,18 @@ def tick(store, llm=None, force: bool = False, wait: bool = False) -> dict:
         # ...and a family under the 80% bar raises one a day (ideagrade.spent_today)
         from . import ideagrade
         quiet, once_, held_ = ideagrade.quiet_kinds(store), set(), list(got['dropped'])
-        room, raised, updated = room_today(store), [], []
+        room, raised, updated, built = room_today(store), [], [], bool(factory.queued(store)) and not goal
         for x in sorted(got['ideas'], key=lambda x: 'goal' not in x):          # ...the one that serves a goal of his is first, before the day's room is spent
-            if x['family'] in quiet and x['family'] in once_: held_.append((x, 'its kind raises one a day while under the bar')); continue
-            if len(raised) >= room: held_.append((x, full(store) or 'the day\'s ideas are raised')); continue
+            # ...A JOB TAKES NO ROOM FROM THE DAY'S IDEAS: one a run, and none while one still waits to start
+            if (j := bool(x.get('job'))) and built: held_.append((x, 'a job already waits to start')); continue
+            if goal and not j: held_.append((x, 'not a job for the goal you pressed')); continue
+            if not j and x['family'] in quiet and x['family'] in once_: held_.append((x, 'its kind raises one a day while under the bar')); continue
+            if not j and len(raised) - built >= room: held_.append((x, full(store) or 'the day\'s ideas are raised')); continue
             what, r = land(store, x, f'{sys_}\n\n{user}')
             if what == 'repeat': held_.append((x, f"said before as \"{_one(r.get('Text'), 80)}\" - nothing new since")); continue
-            (raised if what == 'raised' else updated).append(r['IdeaId']); once_.add(x['family'])
+            (raised if what == 'raised' else updated).append(r['IdeaId'])
+            if j: built = True
+            else: once_.add(x['family'])
         _hold(store, held_)
         if raised:
             from .learning import _woke
@@ -1396,11 +1408,12 @@ def start(store, said) -> tuple:
     from .words import name
     from . import demo
     if demo.enabled(): return False, "Nothing started: the demo world runs no Advisor passes - in your own Taskuary this starts one."
-    n = len(waiting(store))
-    if n >= MAX_OPEN:
+    from . import memory
+    n, builds = len(waiting(store)), bool(memory.goals(store))       # ...a job for a goal needs no room
+    if n >= MAX_OPEN and not builds:
         return False, (f"Nothing started: {n} ideas for your job already wait under Advisor, and it keeps at most {MAX_OPEN} at once. "
                        "Answer one of them and ask again.")
-    if (k := raised_today(store)) >= PER_DAY:
+    if (k := raised_today(store)) >= PER_DAY and not builds:
         return False, f"Nothing started: {k} ideas for your job were raised today, and it raises at most {PER_DAY} a day - the next pass is tomorrow."
     if _BUSY.locked(): return False, 'Nothing started: a pass for ideas for your job is already running - what it raises lands under Advisor.'
     llm = brain(store)

@@ -1302,6 +1302,7 @@ SETTING_RENAMES = (('coder_auto_enabled', 'coding_auto_enabled'), ('coder_contex
 # draft. Both stop short of anything leaving the building - a draft waits for you to send it,
 # and a session is one you watch - so ON is a safe default and OFF was just a slower start.
 DEFAULT_SETTINGS = {'attach_threshold': '0.42',
+                    'factory_starts': '1', 'factory_publish': '0',   # it builds for his goals at night by itself; what ships waits for him (factory.py)
                     'feed_days': '14', 'coding_auto_enabled': '1',
                     'developer_mode': '0',          # coding agents only for a developer who turns it on (agents.developer_mode, devmode.py)
                     'chat_keep_days': '15',        # archived assistant chats expire after this many days (retention.py, PW-158)

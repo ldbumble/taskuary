@@ -11912,6 +11912,21 @@ def learned_changes(days: int = 30):
     """What changed in the memory, newest first - the Docs section's What changed view (memory.changes)."""
     return {'data': memory.changes(store, max(1, min(days, 365)))}
 
+@app.get('/api/factory')
+def factory_state():
+    from . import factory
+    return factory.state(store)
+
+class FactoryBody(BaseModel): key: str
+
+@app.post('/api/factory/run')
+def factory_run(body: FactoryBody):
+    """His press on a goal: a job for it is designed and its team started, now (factory.run)."""
+    from . import factory
+    try: return factory.run(store, body.key)
+    except LookupError as e: raise HTTPException(404, str(e).strip("'\""))
+    except ValueError as e: raise HTTPException(409, str(e))
+
 class MarkBody(BaseModel):
     key: str
     how: str
@@ -12728,7 +12743,9 @@ def advisor_pass(now: float = None) -> bool:
             # (learning.reflect_if_due: once a day, never on silence); unasked work, so it waits past the day's ceiling as the Advisor does
             from . import assistant, brainroute
             try:
-                if not brainroute.auto_held(store): learning.reflect_if_due(store)
+                if not brainroute.auto_held(store):
+                    learning.reflect_if_due(store)
+                    learning.drive(store)        # ...what he is driving, its own once a day: behind a reflection that had run it was never read
             except Exception as e: logger.warning(f'reflection failed: {e}')
             assistant.clock(store)
         except Exception as e: logger.warning(f"the Advisor's own pass failed: {e}")

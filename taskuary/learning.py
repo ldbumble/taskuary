@@ -304,8 +304,6 @@ def reflect(store, llm=None) -> bool:
     store.set_setting('learn_reflect_failed', '' if ok else _today(), 'reflect')
     if not ok: return False
     put_offs(store)
-    try: drive(store, llm)
-    except Exception as e: logger.warning(f'what he is driving was not read: {e}')
     for k, v in (('learn_pending', '1' if eps else '0'), ('learn_last_reflect', datetime.now().isoformat(sep=' ', timespec='seconds'))):
         store.set_setting(k, v, 'reflect')                     # ...what is left over is owed tomorrow's reading, however few
     try:                                                       # ...and what the window's outcomes name gets its page
@@ -358,7 +356,7 @@ def _down_at(store, subject: str) -> str:
     return max((r['UpdatedAt'] for r in memory.rows(store, live=False) if r['Subject'] == subject and r['Status'] in ('wrong', 'forgotten', 'closed')), default='')
 
 
-def drive(store, llm) -> int:
+def drive(store, llm=None) -> int:
     """WHAT HE IS DRIVING, per profile, off the lines he typed to his agents (episodes.typed: his words alone - no sender's, no agent's, no
     file, nothing personal). One call a day at most, and none where he typed nothing since the last; GOAL_CHARS of his words, an even share a
     profile, newest first. The model reads what they mean; code holds that each statement rests on lines of its own profile (or of none) it was
@@ -372,6 +370,7 @@ def drive(store, llm) -> int:
     his = [(c, words) for c, words, *_ in episodes.typed(store, (datetime.now() - timedelta(days=GOAL_DAYS)).isoformat(sep=' ', timespec='seconds'))]
     newest = max((c['CommentId'] for c, _ in his), default=0)
     if not ps or day == _today() or newest <= int(upto or 0): return 0
+    if (llm := _llm(store, llm)) is None: return 0
     store.set_setting(GOALS_READ, f'{_today()} {upto or 0}', 'reflect')
     by, at, of = {}, {}, {}
     for c, words in reversed(his):

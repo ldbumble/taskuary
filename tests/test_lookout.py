@@ -1107,7 +1107,35 @@ def test_the_first_idea_serves_what_he_is_driving_and_says_which_goal_in_his_own
     before = len(s.list_tasks()) if hasattr(s, 'list_tasks') else 0
     out = lookout.tick(s, llm, force=True)
     i = s.get_idea(out['raised'][0]); a = json.loads(i['ActionJson'])
-    assert len(out['raised']) == 1 and i['Text'] == 'Close the approvals backlog by rule', 'the goal comes first when there is room for one'
+    assert i['Text'] == 'Close the approvals backlog by rule' and len(out['raised']) == 2, 'the goal comes first, and its job takes no room from the one idea there is room for'
     assert a['why'].startswith(f'The goal it serves: {text} You wrote: "{words[1]}"') and [e['ref'] for e in a['evidence']] == [f"msg{ids['backlog'][0]}"]
     assert {'A made-up goal', 'Not a goal'} <= set(out['held']), 'a goal it cannot quote him on is held'
     assert i['Status'] == 'open' and (not before or len(s.list_tasks()) == before), 'named, never started'
+
+
+def test_the_factory_starts_a_goals_job_by_itself_past_a_full_rail_one_team_at_a_time(monkeypatch):
+    """His live app, 2027-01-01: three small ideas filled the day at 08:11, so a job for a goal never had room, and nothing ever started one. The night's
+    look raises it whatever waits on the rail, its team starts with no press, and the next job waits until that team is done - kept, never lost."""
+    from taskuary import assistant, factory, ingest, memory, swarm, taskstate
+    s, ids = world(); memory.mark(s, 'goal:', 'edit', 'Month end closes itself'); g = memory.goals(s)[0]; began, busy = [], []
+    job = lambda title: idea('pitch', title, [f"msg{ids['backlog'][0]}"]) | {'goal': f"goal{g['Id']}", 'goal_quote': 'Month end closes itself', 'job': NIGHT}
+    monkeypatch.setattr(lookout, 'room_today', lambda store: 0); monkeypatch.setattr(lookout, 'full', lambda store: '3 ideas already wait on the rail')
+    monkeypatch.setattr(swarm, 'lead', lambda store: ('cli:codex', 'strong')); monkeypatch.setattr(ingest, '_spawn', lambda f, *a: began.append(a[1]))
+    monkeypatch.setattr(taskstate, 'working', lambda store, tid, *a: tid in busy)
+    assert lookout.why_not(s) == '', 'a full rail stops the small ideas, never the job'
+    out = lookout.tick(s, brain({'ideas': [job('Give every approval a rule'), idea('pitch', 'A small one', [f"msg{ids['backlog'][0]}"])]}))
+    assert [s.get_idea(i)['Text'] for i in out['raised']] == ['Give every approval a rule'] and 'A small one' in out['held']
+    first = factory.tick(s); busy.append(first['taskId'])
+    assert began == [first['taskId']] and s.get_idea(out['raised'][0])['Status'] == 'done'
+    said = assistant.idea_material(s, first['taskId'])
+    assert 'they have not seen it yet' in said and 'taken up by the owner' not in said, 'its agent is never told he asked for it'
+    lookout.tick(s, brain({'ideas': [job('Settle the two kinds with no policy')]}), force=True, goal=g['Subject'])
+    assert factory.tick(s) == {} and factory.held(s).startswith('its team is still working') and len(factory.queued(s)) == 1
+    busy.clear(); assert factory.tick(s)['taskId'] != first['taskId'] and len(began) == 2 and not factory.queued(s)
+    from taskuary import yolo
+    merge = lambda tid, kinds=('ship',): yolo.goes(s, {'Kind': 'action', 'Status': 'pending', 'TaskId': tid, 'DraftText': json.dumps({'action': 'shell_act', 'command': 'gh pr merge 7', 'kinds': list(kinds)})})
+    assert not merge(first['taskId']), 'publishing waits for him until he switches it on'
+    s.set_setting(factory.SHIPS, '1', 'test'); his = s.create_task({'Title': 'His own', 'Status': 'open', 'Kind': 'general'}, 'owner')
+    assert merge(first['taskId']) and not merge(first['taskId'], ('ship', 'post')) and not merge(his), 'its own work only, and never words to people'
+    s.set_setting(factory.STARTS, '0', 'test'); lookout.tick(s, brain({'ideas': [job('A third')]}), force=True, goal=g['Subject'])
+    assert factory.tick(s) == {} and len(factory.queued(s)) == 1, 'switched off, the job waits for his press'

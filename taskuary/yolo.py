@@ -66,7 +66,9 @@ def goes(store, rv: dict) -> bool:
     if a == 'close_issue': return not (_says(p) or batch.is_batch(store, rv.get('TaskId')))    # ...closed with a comment: words to everyone on it; a batch's: his answer to its review
     if a == 'rerun_report': return _asked_once(store, rv, p)
     # ...nor one that reads a kept secret: his press, always
-    if a == 'shell_act': return not (_shell_kinds(store, rv.get('TaskId'), p) & ASKS or floor.kept(p.get('command'), p.get('cwd') or '', p.get('shell') or ''))
+    from . import factory
+    asks = ASKS - {'ship'} if factory.ships(store, rv.get('TaskId')) else ASKS       # ...his own switch for what the factory built (the owner, 2027-01-01)
+    if a == 'shell_act': return not (_shell_kinds(store, rv.get('TaskId'), p) & asks or floor.kept(p.get('command'), p.get('cwd') or '', p.get('shell') or ''))
     if a != 'run_tool': return True                    # a code host's own acts on the task's repo: a pull request
     if p.get('flow_run'): return False  # The saved step already checked its approved scope and found a mismatch.
     return not (review_tool(p) or tells_or_pays(p))

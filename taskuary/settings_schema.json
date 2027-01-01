@@ -259,6 +259,8 @@
       "type": "text",
       "desc": "The model task agents run on, picked from their AI's own list. Blank = that AI's own default."
     },
+    "factory_starts": {"group": "Advisor", "label": "Build ahead by itself", "type": "switch", "desc": "Each night it picks a goal from what you are driving (Settings, About you, Memory), designs a job for it and starts the team. Off: the job waits on a card for your press."},
+    "factory_publish": {"group": "Advisor", "label": "May merge and publish", "type": "switch", "desc": "Whether the teams it starts may merge, push to a live branch or publish a release without you. Off: each of those waits for your press. Emails, messages and payments always wait."},
     "assistant_max_lines": {
       "group": "Advisor",
       "label": "Lines per post, at most",

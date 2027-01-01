@@ -19,6 +19,8 @@
     "auto_ai_daily_calls": "0",
     "ai_route_strong_cap": "",
     "assistant_model": "",
+    "factory_starts": "1",
+    "factory_publish": "0",
     "assistant_max_lines": "5",
     "assistant_followup_hours": "24",
     "assistant_cold_days": "3",

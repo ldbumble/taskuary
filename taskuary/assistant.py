@@ -1862,7 +1862,9 @@ def clock(store):
     # ...A NEW HAT IS NOTICED (the owner, 2026-11-01): a connector or GitHub project whose traffic no workstream places is judged,
     # added when sure - and each section kept current once a week (cheap when nothing is new)
     wsboot.tick(store)
+    from . import factory
     job_ideas(store)
+    factory.tick(store)
 
 
 def job_ideas(store, wait: bool = False, asked: bool = False) -> dict:
@@ -2217,7 +2219,7 @@ def idea_material(store, tid: int) -> str:
         except ValueError: a = {}
         # ...WHO TOOK IT UP, AS IT HAPPENED (his live task, 2026-12-05: an idea the Advisor's own triage opened was told to its agent as his):
         # his press stamps `took` (_make_task); one the Advisor opened from what it read has none
-        x = f"ADVISOR IDEA, {'taken up by the owner' if a.get('took') else 'opened by the Advisor itself - the owner has not asked for it'}: "             f"{str(a.get('title') or i.get('Text') or '').strip()}"
+        x = f"ADVISOR IDEA, {'started by the factory for a goal of the owner - they have not seen it yet' if a.get('by') else 'taken up by the owner' if a.get('took') else 'opened by the Advisor itself - the owner has not asked for it'}: "             f"{str(a.get('title') or i.get('Text') or '').strip()}"
         if a.get('title') and i.get('Text') and i['Text'] != a['title']: x += f"\n{str(i['Text']).strip()}"
         if a.get('why'): x += f"\nWhy the Advisor raised it: {a['why']}"
         if a.get('suggest'): x += f"\nIts suggestion: {a['suggest']}"
@@ -2275,6 +2277,7 @@ def _make_task(store, i: dict, a: dict, agent: bool, actor: str, start: bool = T
         # What the idea says is the task's material (idea_material), read on every turn, never said again here
         brief = ("The owner took up this Advisor idea and handed it to you: do the job it points at - they already chose it, so it is "
                  "not a proposal to judge.")
+        if a.get('by'): brief = 'The factory started this job for a goal of the owner while they are away: they have not seen it. Do the job.'
         # the SAME start as any task of its kind: the slot cap, the queue and the retry budget (A18, 2026-09-25)
         if kind == 'general': ingest._spawn(ingest._auto_general, store, tid, brief)
         elif auto_code_enabled(store): ingest._spawn(ingest._auto_code, store, tid)

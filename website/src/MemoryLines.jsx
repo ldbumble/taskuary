@@ -9,6 +9,7 @@ import { groupLines, marksFor } from "./learnedGroups.js";
 import { MarkRow } from "./LearnedView.jsx";
 import { provenance, sentence } from "./memorySentences.js";
 import ConnectAi from "./ConnectAi.jsx";
+import { label as btnLabel, hint as btnHint } from "./buttons.js";
 
 export default function MemoryLines() {
   const [g, setG] = useState(null), [err, setErr] = useState("");
@@ -18,6 +19,20 @@ export default function MemoryLines() {
     try { setG((await api.get("/api/learned/graph")).data); setErr(""); } catch (e) { setErr(e?.response?.data?.detail || "Could not read what was learned"); }
   }, []);
   useEffect(() => { load(); }, [load]);
+  const [fac, setFac] = useState(null);        // the factory: what it is doing for a goal he pressed, asked again while it works the job out
+  const looking = fac?.now?.state === "looking";
+  useEffect(() => {
+    const ask = () => api.get("/api/factory").then(({ data }) => setFac(data)).catch(() => {});
+    ask();
+    if (!looking) return undefined;
+    const t = setInterval(ask, 3000);
+    return () => clearInterval(t);
+  }, [looking]);
+  const build = async (key) => {
+    setSaid(null); setFac((f) => ({ ...f, now: { goal: key, state: "looking", said: "Starting…" } }));
+    try { const { data } = await api.post("/api/factory/run", { key }); setFac((f) => ({ ...f, now: data })); }
+    catch (e) { setFac((f) => ({ ...f, now: {} })); setSaid({ key, msg: e?.response?.data?.detail || "That did not start. Press again." }); }
+  };
   const mark = async (key, how, text) => {
     if (how === "edit" && text == null) { setSaid(null); setEdit({ key, text: g.lines.find((l) => l.key === key)?.text || "" }); return; }
     setBusy(key); setSaid(null);
@@ -58,8 +73,15 @@ export default function MemoryLines() {
                     </Box>
                   ) : <Typography sx={{ fontSize: 13.5, lineHeight: 1.45, color: l.empty ? FAINT : INK }}>{words}</Typography>}
                   {(from || l.kept || l.profile) && <Typography sx={{ fontSize: 11, color: FAINT, mt: 0.2 }}>{[l.profile, from, l.kept && !l.own ? "in use" : ""].filter(Boolean).join(" · ")}</Typography>}
+                  {fac?.now?.goal === l.key && fac.now.said && (
+                    <Typography role="status" data-tq-factory={fac.now.state} sx={{ fontSize: 12.5, color: DIM, mt: 0.5 }}>
+                      {fac.now.state === "started" ? <>A team started on <a href={`#task=${fac.now.taskId}`} style={{ color: "var(--tq-link, #55697a)" }}>{fac.now.ref}: {fac.now.said}</a></> : fac.now.said}
+                    </Typography>
+                  )}
                   {said?.key === l.key && <Typography variant="caption" role="alert" sx={{ color: ROLES.you.ink, display: "block", mt: 0.3 }}>{said.msg}</Typography>}
                 </Box>
+                {edit?.key !== l.key && l.goal === "driving" && !l.empty && (
+                  <Button size="small" disabled={looking || g.ai === false} title={btnHint("build_ahead")} onClick={() => build(l.key)}>{looking && fac.now.goal === l.key ? "Working it out…" : btnLabel("build_ahead")}</Button>)}
                 {edit?.key !== l.key && <MarkRow marks={l.empty ? ["write"] : [...(l.goal ? ["edit"] : []), ...marksFor(l)]} busy={busy === l.key} onMark={(how) => mark(l.key, how === "write" ? "edit" : how)} />}
               </Box>
             );

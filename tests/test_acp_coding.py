@@ -797,7 +797,10 @@ def _restart(s, tid, t):
     try:
         t.alive, t.closing = False, True; t.client.close(); terminal.SESSIONS.clear(); general.answered(tid, every=True)
         # ...the chat log's worker gets to the task before start-up files the cut turn, as it did on macOS and Windows CI: the cut said twice
-        until(lambda: not t.in_turn); chatlog.settled()
+        # ...and hands nothing on: a process that is gone gives no waiting line to an agent, and here its thread lived to (macOS CI, twice)
+        with mock.patch.object(waitroom, 'deliver', return_value={'delivered': 0}):
+            until(lambda: not t.in_turn and not any(x.name == f'acp-coding-{tid}' and x.is_alive() for x in threading.enumerate()))
+        chatlog.settled()
     finally: terminal.CLOSING.clear()
     terminal.recover_after_restart(s); general.keep_cut_turns(s)
 

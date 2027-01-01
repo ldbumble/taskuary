@@ -68,22 +68,49 @@ def signed_in(name: str):
 
 
 # ...and the command that ends it (the owner, 2027-01-01: "i hit disconnect and then connect it just puts back the same thing")
-LOGOUT = {'claude': ['auth', 'logout'], 'codex': ['logout'], 'grok': ['logout']}
+LOGOUT = {'claude': ['auth', 'logout'], 'codex': ['logout'], 'grok': ['logout'], 'cursor': ['logout'], 'devin': ['auth', 'logout'], 'muse': ['logout'],
+          'opencode': ['auth', 'logout']}
+
+
+def signs_out(name: str) -> str:
+    "Whose sign-in Disconnect ends: 'agents' - one of their own - 'terminal' - the one they share with his - or '' where the CLI has no sign-out command."
+    return '' if name not in LOGOUT else 'agents' if own_sign_in(name) else 'terminal'
+
+
+def _logouts(name: str) -> list:
+    "Its sign-out as it is run: once, but for OpenCode, which asks which provider unless it is named - so each one its file holds."
+    if name != 'opencode': return [LOGOUT[name]]
+    f = Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local' / 'share') / 'opencode' / 'auth.json'
+    try: return [[*LOGOUT[name], p] for p in json.loads(f.read_text(encoding='utf-8'))]
+    except FileNotFoundError: return []
+
+
+def _out_as_him(cmd: list) -> bool:
+    from . import spawn
+    return spawn.output(cmd, 30, end_tree=True)[0] == 0
+
+
+def _out_as_agents(cmd: list) -> bool:
+    import subprocess
+    from . import spawn
+    p = spawn.agent(cmd, env={**os.environ, **agent_env()}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try: return p.wait(30) == 0
+    except Exception:
+        if p.poll() is None: p.kill()
+        raise
 
 
 def sign_out(name: str) -> bool:
-    """End the agents' own sign-in by the CLI's own command, as the user who signed in: its file is that user's, and refused to his. Only theirs -
-    where the agents share his terminal's sign-in, his terminal keeps it."""
-    if name not in LOGOUT or not own_sign_in(name): return False
-    import subprocess
-    from . import spawn
-    p = None
-    try:
-        p = spawn.agent([*argv(name), *LOGOUT[name]], env={**os.environ, **agent_env()}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        ok = p.wait(30) == 0
-    except Exception as e:
-        ok = False; logger.warning(f'{name}: its sign-out did not run - {e}')
-        if p and p.poll() is None: p.kill()
+    """End this CLI's sign-in by its own command. The agents' own is ended as the user who signed in: its file is that user's, and refused to his.
+    One shared with his terminal is ended as him, his card having said so (signs_out) - as the agents' user where he is refused, since one made
+    on its card is theirs."""
+    if name not in LOGOUT: return False
+    def ran(way, cmd):
+        try: return way(cmd)
+        except Exception as e: logger.warning(f'{name}: its sign-out did not run - {e}'); return False
+    ways = (_out_as_agents,) if own_sign_in(name) else (_out_as_him, _out_as_agents)
+    try: ok = all([any(ran(w, [*argv(name), *words]) for w in ways) for words in _logouts(name)])
+    except Exception as e: ok = False; logger.warning(f'{name}: its sign-out did not start - {e}')
     if not ok: logger.warning(f'{name} was disconnected, and its own sign-out did not finish')
     return ok
 
@@ -286,6 +313,7 @@ class Signin:
         self.t, self.title, self.url, self.opened, self.sent = t, title, '', set(), ''
         self.due, self.busy, self.lock = 0., False, threading.Lock()
         self.watching = self.ready = self.open_failed = self.probing = False
+        self.had = None                       # was it signed in before this sign-in? Then its status says nothing of this one (_probe)
         self.check_lock = threading.Lock()
         self.verified = False
 
@@ -321,15 +349,19 @@ class Signin:
             return answers(profile)
 
     def _probe(self):
+        """ONE SIGNED IN ALREADY - Change account, a sign-out that failed - read as this sign-in done ten seconds in, and the old account stayed:
+        its status counts only once it has been seen signed out."""
         try:
-            if signed_in(self.t.setup) is True and self._current(): self.ready = True
+            got = signed_in(self.t.setup)
+            if self.had is None or got is False: self.had = got is True
+            elif got is True and not self.had and self._current(): self.ready = True
         finally:
             self.probing = False
 
     def _watch(self):
         from . import workerstate, spawn
         start = time.monotonic()
-        probe = start + 10
+        probe = start                         # the first look is what it was before (_probe)
         try:
             while self._current() and not spawn.closing():
                 if not self.alive() or self.ready: break
@@ -340,8 +372,8 @@ class Signin:
                 # Some login methods finish without printing a URL that the relay can capture.
                 if now >= probe and not self.probing and self.t.setup in STATUS:
                     self.probing = True
+                    probe = now + (10 if self.had is None else 20)
                     threading.Thread(target=self._probe, daemon=True).start()
-                    probe = now + 20
                 time.sleep(0.4)
             show = workerstate.SHOW[0]
             if show and self._current() and not spawn.closing(): show()

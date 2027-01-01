@@ -26,6 +26,8 @@ export const recipeOf = (cli) => (typeof cli === "string" ? cli : cli?.install |
 // reason `npm install -g` does, which is why neither holds a request open.
 const VERBS = { install: { path: "/api/cli/install", ing: "installing", noun: "installer" },
                 update: { path: "/api/cli/update", ing: "updating", noun: "updater" },
+                // ...Connect's own step: updated only where it is behind, and said either way (cliinstall.bring_current)
+                newest: { path: "/api/cli/update", ing: "checking", noun: "updater", body: { connecting: true } },
                 // the agent connector alone (acpadapter.py): the CLI's own install takes this step, this is for a CLI that was here first
                 connector: { path: "/api/cli/connector", ing: "installing the agent connector for", noun: "agent connector" } };
 
@@ -51,7 +53,7 @@ export const useCliInstall = ({ terminal = false } = {}) => {
           return null;
         }
       }
-      const started = await api.post(terminal ? `${v.path}/terminal` : v.path, { name, ...(terminal ? { terminal: true } : {}) });
+      const started = await api.post(terminal ? `${v.path}/terminal` : v.path, { name, ...v.body, ...(terminal ? { terminal: true } : {}) });
       if (started.data.sid) put(setPane, { sid: started.data.sid, taskId: started.data.taskId, name, verb });
       else if (terminal) {
         put(setBusy, ""); put(setNote, { bad: true, text: "This server started the installer in the background. Restart Taskuary to enable the installation terminal." });
@@ -66,7 +68,7 @@ export const useCliInstall = ({ terminal = false } = {}) => {
         if (data.name && data.name !== name) { put(setBusy, ""); put(setNote, { bad: true, text: `${data.name} is busy right now — try again after it` }); return null; }
         // the SERVER'S own words on the way out: an updater that says what it did beats us
         // saying "done" over the top of it
-        if (data.phase === "done") { put(setBusy, ""); put(setNote, { text: data.detail || `${name} is ready` }); return data; }
+        if (data.phase === "done") { put(setBusy, ""); put(setNote, { text: data.detail || `${name} is ready`, kept: data.step === "kept" }); return data; }
         if (data.phase === "failed") { put(setBusy, ""); put(setNote, { bad: true, text: data.detail || `could not ${verb} ${name}` }); return null; }
         if (data.detail) put(setNote, { text: data.detail });
         // the server only ever runs one at a time, and a phase that never lands must not poll forever
@@ -81,7 +83,8 @@ export const useCliInstall = ({ terminal = false } = {}) => {
   const install = useCallback((cli) => run(cli, "install"), [run]);
   const update = useCallback((cli) => run(cli, "update"), [run]);
   const connector = useCallback((cli) => run(cli, "connector"), [run]);
-  return { install, update, connector, busy, note, noteFor, setNote, pane, setPane };
+  const newest = useCallback((cli) => run(cli, "newest"), [run]);
+  return { install, update, connector, newest, busy, note, noteFor, setNote, pane, setPane };
 };
 
 // THE CARD'S OWN REINSTALL (the owner, 2026-12-01: "this is how all cards should work. If something doesn't work you go to card to try to

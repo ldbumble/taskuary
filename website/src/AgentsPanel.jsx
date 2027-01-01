@@ -10,7 +10,7 @@ import { Crumb, TaskuaryMark } from "./ui.jsx";
 import { UndoLine, removeNow } from "./Removed.jsx";
 import { useCliInstall, InstallLine, UpdateLine, ConnectorLine, recipeOf } from "./cliInstall.jsx";
 import { useCliSetup, SetupButton, CliPane, CliLogin } from "./cliSetup.jsx";
-import { toolUpdateLine } from "./cliCard.js";
+import { disconnectLine, toolUpdateLine } from "./cliCard.js";
 import { openSetup } from "./setupSteps.js";
 import { canSetup } from "./cliSetup.js";
 import { cliSteps } from "./aiSteps.js";
@@ -28,10 +28,14 @@ export const CliConnectionsPage = ({ onBack }) => {
   // agent rows on it with it. One left on it is never moved to another CLI (2026-10-06) - it has none until one is picked.
   const disconnect = async (cli) => {
     setErr("");
-    try { await removeNow(() => api.delete(`/api/cli/connections/${encodeURIComponent(cli.name)}?detach=1`), "cli", cli.label || cli.name, "Disconnected"); await load(); }
+    try { await removeNow(() => api.delete(`/api/cli/connections/${encodeURIComponent(cli.name)}?detach=1`), "cli", cli.label || cli.name, "Disconnected"); sayNewest(null); await load(); }
     catch (e) { setErr(failure(e)); }
   };
   const { install, update, connector, busy, note, noteFor, pane: installPane, setPane: setInstallPane } = useCliInstall({ terminal: true });
+  // ...and Connect's own look for a newer version first, in the background: its line is that step's (cliSteps `update`)
+  const { newest, busy: looking, note: newestNote, noteFor: newestFor, setNote: sayNewest } = useCliInstall();
+  const updateOf = (cli) => !newestNote || !newestFor || newestFor !== recipeOf(cli) ? null
+    : { state: looking ? "now" : newestNote.bad ? "bad" : newestNote.kept ? "kept" : "done", text: newestNote.text };
   // ...an install's progress and result said on the card it was pressed on (the owner, 2026-12-01: "you go to card to try to reinstall")
   const onCard = (cli) => !!note && !!noteFor && noteFor === recipeOf(cli);
   const installerRef = useRef(null);
@@ -66,6 +70,7 @@ export const CliConnectionsPage = ({ onBack }) => {
     setConnecting(cli.name); setErr("");
     try {
       const c = cli.config || {};
+      await newest(cli);                                  // whatever it says, the connection goes on with the version there is
       const { data } = await api.put(`/api/cli/connections/${encodeURIComponent(cli.name)}`, {
         cmd: c.cmd, args: c.args || [], resume_args: c.resume_args || [], timeout: c.timeout || 1500, ...(c.model_arg ? { model_arg: c.model_arg } : {}) });
       await load();
@@ -106,13 +111,14 @@ export const CliConnectionsPage = ({ onBack }) => {
   const testBtn = (cli, again) => <Button size="small" variant={again ? "outlined" : "text"} disabled={tests[cli.name]?.busy} onClick={() => runTest(cli.name)}>{tests[cli.name]?.busy ? "Testing..." : "Test"}</Button>;
   const signBtn = (cli) => <SetupButton cli={cli} opening={opening} label={cli.configured && cli.account ? "Change account" : undefined} onOpen={async (c) => { if ((await openSetup(c))?.connector) await load(); }} />;
   const stepsOf = (cli) => {
-    const rows = cliSteps({ cli, test: tests[cli.name], why: onCard(cli) && note.bad ? note.text : "", signs: canSetup({ ...cli, installed: true }), signing: ofPane(cli) });
+    const rows = cliSteps({ cli, test: tests[cli.name], why: onCard(cli) && note.bad ? note.text : "", signs: canSetup({ ...cli, installed: true }), signing: ofPane(cli), update: updateOf(cli) });
     if (!rows) return null;
+    const said = (r) => <Typography data-tq-update-said="" role="status" variant="body2" sx={{ color: DIM, overflowWrap: "anywhere" }}>{r.said}</Typography>;
     const body = { install: () => <InstallLine cli={cli} busy={busy} onInstall={async () => { if (await install(cli)) await load(); }} />, signin: () => signBtn(cli), check: () => testBtn(cli, true),
       connect: () => <Button size="small" variant="outlined" disabled={!!connecting} onClick={() => connect(cli)}>{connecting === cli.name ? "Connecting…" : "Connect"}</Button> };
     // ...a check that failed keeps the way to sign in lit beside it, and one signed in elsewhere can be checked at once
     const lit = (r) => r.state === "now" || r.state === "bad" || cli.configured && !tests[cli.name]?.ok && ["signin", "check"].includes(r.key);
-    return <NumberedSteps running={!!busy && busy === recipeOf(cli) || connecting === cli.name || !!tests[cli.name]?.busy || ofPane(cli)} rows={rows.map((r) => ({ ...r, body: lit(r) && !ofPane(cli) ? <Box>{body[r.key]()}</Box> : null }))} />;
+    return <NumberedSteps running={!!busy && busy === recipeOf(cli) || connecting === cli.name || !!tests[cli.name]?.busy || ofPane(cli)} rows={rows.map((r) => r.key === "update" ? { ...r, running: r.state === "now", body: r.said ? said(r) : null } : ({ ...r, body: lit(r) && !ofPane(cli) ? <Box>{body[r.key]()}</Box> : null }))} />;
   };
   return <Box sx={{ maxWidth: 980, mx: "auto" }}>
     <Crumb section={placeName("connections")} title={noun("cli_agents")} onBack={onBack} />
@@ -154,12 +160,13 @@ export const CliConnectionsPage = ({ onBack }) => {
           {cli.installed && <UpdateLine cli={cli} busy={busy} onUpdate={async () => { if (await update(cli)) await load(); }} />}
           {cli.configured && <Button size="small" color="error" onClick={() => disconnect(cli)}>Disconnect</Button>}
         </Box>
+        {disconnectLine(cli) && <Typography data-tq-disconnect-line="" variant="caption" sx={{ color: DIM, display: "block", mt: 0.5 }}>{disconnectLine(cli)}</Typography>}
         <ConnectorLine cli={cli} busy={busy} onInstall={async () => { if (await connector(cli)) await load(); }} />
         {onCard(cli) && !(steps && note.bad) && <Alert data-tq-install-note="" severity={note.bad ? "error" : "success"} sx={{ mt: 1 }}>{note.text}</Alert>}
         {tests[cli.name]?.ok && <Alert severity="success" sx={{ mt: 1 }}>{tests[cli.name].result || "Connection works"}</Alert>}
         {ofPane(cli) && <Box data-tq-setup-pane="" sx={{ mt: 2 }}>
           <CliLogin key={pane.sid} pane={pane} onCancel={doneSetup} restarting={!!opening} onRestart={() => openSetup({ ...cli, login: true })}
-            onVerified={() => { setSetupNote({ text: `${pane.name} answered the test.` }); doneSetup(); }} />
+            onVerified={() => { setSetupNote({ text: `${pane.name} answered the test.` }); sayNewest(null); doneSetup(); }} />
           <Button size="small" sx={{ mt: 1 }} onClick={doneSetup}>Back to all AI apps</Button>
         </Box>}
       </Box>; })}

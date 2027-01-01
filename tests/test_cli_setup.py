@@ -355,6 +355,35 @@ def test_status_probe_only_accepts_a_positive_cli_answer_for_the_current_session
     assert not signin.ready
 
 
+def test_one_signed_in_before_its_sign_in_is_not_read_as_done_until_it_has_been_signed_out(monkeypatch):
+    """Change account, or a sign-out that failed: the old sign-in's status ended the new one, and the old account stayed."""
+    from taskuary import terminal
+    t = FakeTerm([], '', 'test')
+    t.setup = 'codex'
+    signin = clisetup.Signin(t)
+    monkeypatch.setattr(terminal, 'SESSIONS', {t.sid: t})
+    for answer, ready in ((True, False), (True, False), (False, False), (True, True)):
+        monkeypatch.setattr(clisetup, 'signed_in', lambda name: answer)
+        signin._probe()
+        assert signin.ready is ready
+    terminal.SESSIONS.clear()
+
+
+def test_a_sign_out_he_is_refused_is_run_as_the_agents_user(monkeypatch):
+    "A sign-in made on the card of a CLI that shares his terminal's is the agents' user's file on Windows."
+    from taskuary import spawn
+    ran = []
+    monkeypatch.setattr(clisetup, 'own_sign_in', lambda n: False)
+    monkeypatch.setattr(clisetup, 'argv', lambda n: [n])
+    monkeypatch.setattr(clisetup, 'agent_env', dict)
+    monkeypatch.setattr(spawn, 'output', lambda a, t, **k: ran.append(('him', *a)) or (1, 'denied'))
+    monkeypatch.setattr(spawn, 'agent', lambda a, **k: ran.append(('agents', *a)) or mock.Mock(wait=lambda t: 0))
+    assert clisetup.sign_out('devin') and ran == [('him', 'devin', 'auth', 'logout'), ('agents', 'devin', 'auth', 'logout')]
+    assert not clisetup.sign_out('gemini') and clisetup.signs_out('gemini') == '' and len(ran) == 2
+    monkeypatch.setattr(clisetup, 'own_sign_in', lambda n: True)
+    assert clisetup.signs_out('claude') == 'agents'
+
+
 def test_wrapped_sign_in_url_matrix():
     import fake_login_cli as fake
     for width in (10, 15, 20, 24, 32, 48, 72, 80, 100, 120, 160, 400):

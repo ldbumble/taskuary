@@ -154,8 +154,9 @@ export const REST = "var(--tq-rest, 0 1px 2px rgba(38,37,33,.04))", PICKED = "va
 // hairline and plain ink; the meaning is the sign before the words - four shapes, so it is told without its colour. The sign and the presses stand on the first line
 const sign = (d) => <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
 export const SIGNS = { error: sign("M8.3 3h7.4L21 8.3v7.4L15.7 21H8.3L3 15.7V8.3zM12 8v4.6M12 16h.01"), warning: sign("M12 4 2.8 20h18.4zM12 10v4M12 17h.01"),
-  info: sign("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11.2V16M12 8h.01"), success: sign("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8.3 12.2l2.6 2.6 4.8-5.2") };
-const NOTE_ROLE = { error: "bad", warning: "info", info: "working", success: "done" }, NOTE_LINE = "calc(1.5em + 16px)";
+  info: sign("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11.2V16M12 8h.01"), success: sign("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8.3 12.2l2.6 2.6 4.8-5.2"),
+  meeting: sign("M6 5h12a2.5 2.5 0 0 1 2.5 2.5V18a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 18V7.5A2.5 2.5 0 0 1 6 5zM3.5 10.2h17M8 2.8V6.4M16 2.8V6.4") };
+const NOTE_ROLE = { error: "bad", warning: "info", info: "working", success: "done", meeting: "working" }, NOTE_LINE = "calc(1.5em + 16px)";
 const note = ({ ownerState }) => { const r = ROLES[NOTE_ROLE[ownerState.color || ownerState.severity]] || ROLES.muted;
   return { padding: "0 12px", borderRadius: 10, border: `1px solid ${r.bd}`, backgroundColor: `color-mix(in srgb, ${r.tint} 45%, ${PANEL})`, color: INK, fontSize: 12.5, lineHeight: 1.5,
     "& .MuiAlert-icon": { color: r.mark, opacity: 1, fontSize: "inherit", height: NOTE_LINE, alignItems: "center", padding: 0, marginRight: 9 },
@@ -163,8 +164,8 @@ const note = ({ ownerState }) => { const r = ROLES[NOTE_ROLE[ownerState.color ||
     "& .MuiAlert-action": { height: NOTE_LINE, alignItems: "center", padding: "0 0 0 12px", marginRight: -6 } }; };
 // ...AND A SMALL NOTICE AT THE FOOT OF THE PAGE (MuiSnackbar) IS TOLD THE SAME WAY: its sign before its words, on their first line. `kind`: a note's four, or a role and a line icon of its own
 export const noticed = (kind, words, icon = null) => <span style={{ display: "flex", alignItems: "flex-start", gap: 9 }}>
-  <span aria-hidden="true" style={{ display: "flex", alignItems: "center", height: "1.5em", flexShrink: 0, color: (ROLES[NOTE_ROLE[kind] || kind] || ROLES.muted).mark }}>{icon || SIGNS[kind]}</span>
-  <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{words}</span></span>;
+  <span aria-hidden="true" style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 17, height: 19, flexShrink: 0, color: (ROLES[NOTE_ROLE[kind] || kind] || ROLES.muted).mark }}>{icon || SIGNS[kind]}</span>
+  <span style={{ minWidth: 0, lineHeight: "19px", overflowWrap: "anywhere" }}>{words}</span></span>;
 
 // HOW FAR ALONG (MuiLinearProgress): one thin rounded track in the inset's shade - see-through, so it shows on an inset panel too - and one slate fill that glides
 // to its place. Never sized where it is drawn. With motion turned down it stands: a known share at once, an unknown one as a full quiet line
@@ -315,7 +316,9 @@ export const createAppTheme = (mode = "light") => createTheme({
     // the hand-raise toast: MUI's default is a black bar, the one thing on the screen not from
     // this palette. Paper, ink, a hairline and a soft shadow - a note left on the desk, not a siren
     MuiSnackbarContent: { styleOverrides: { root: { backgroundColor: PANEL, color: INK, border: `1px solid ${LIFT_EDGE}`,
-      boxShadow: LIFT, borderRadius: 10, fontSize: 12.5, fontWeight: 500, lineHeight: 1.5, maxWidth: 520, minWidth: 0 } } },
+      boxShadow: LIFT, borderRadius: 10, fontSize: 12.5, fontWeight: 500, maxWidth: 520,
+      // ...no wider than what it says: "Saved" stood in a box made for a sentence
+      "@media (min-width:600px)": { minWidth: 0 } } } },
   },
 });
 

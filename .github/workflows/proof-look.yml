@@ -13,10 +13,9 @@ jobs:
           - hi:new:1440:light
           - hi:new:1440:dark
           - hi:new:390:light
+          - hi:new:390:dark
           - hi:old:1440:light
           - hi:old:1440:dark
-          - hx:old
-          - hx:new
           - rc:new:1
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5

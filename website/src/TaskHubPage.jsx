@@ -624,7 +624,7 @@ export default function TaskHubPage() {
           action={raised && <Button size="small" onClick={() => { openTask(raised.tid); setRaisedQueue(dismissHandRaise); }}>Open</Button>} />
         <Snackbar key={meeting ? `meeting-${meeting.start}-${meeting.subject}` : "no-meeting"} open={!!meeting} data-tq-meeting-alert=""
           anchorOrigin={{ vertical: "bottom", horizontal: "right" }} sx={{ mb: raised && tab !== "Assistant" && !onBoard ? 16 : 8 }}
-          message={meeting ? noticed("working", `${meeting.subject || "A meeting"} at ${fmtTime12(meeting.start)} - starts in ${Math.max(1, Math.round((tsMs(meeting.start) - Date.now()) / 60000))} min`, <StateGlyph mark="📅" size={16} />) : ""}
+          message={meeting ? noticed("meeting", `${meeting.subject || "A meeting"} at ${fmtTime12(meeting.start)} - starts in ${Math.max(1, Math.round((tsMs(meeting.start) - Date.now()) / 60000))} min`) : ""}
           action={meeting && <>
             <Button size="small" disabled={prepping} onClick={prepare} data-tq-meeting-prepare="">
               {btnLabel("prepare")}</Button>

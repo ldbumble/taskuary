@@ -86,10 +86,13 @@ const stood = (was, now) => (was !== undefined && say(was) === say(now) ? was : 
 const each = (was, now) => { if (!was || !now || typeof was !== "object" || typeof now !== "object") return now;
   const ks = Object.keys(now), out = Object.fromEntries(ks.map((k) => [k, stood(was[k], now[k])]));
   return ks.length === Object.keys(was).length && ks.every((k) => out[k] === was[k]) ? was : out; };
+// ...AND AN OLDER TURN THE OPEN LEFT WITHOUT ITS STEPS (`unread`: chatlog._part) KEEPS THE ONES HELD: a chat read whole and opened again never draws
+// one of its rows as room again. What the answer does say of it stands, and the next read brings what moved
+const filled = (was, x) => { if (!x.unread || !was || was.unread) return x; const { unread, steps, folded, more, ...now } = x; return { ...was, ...now }; };
 // ...put into the answer itself: it is the page's one copy from here, whoever holds it
 const keep = (cur, d) => {
   if (!cur) return d;
-  const by = new Map((cur.items || []).map((x) => [x.id, x])), items = d.items.map((x) => stood(by.get(x.id), x));
+  const by = new Map((cur.items || []).map((x) => [x.id, x])), items = d.items.map((x) => stood(by.get(x.id), filled(by.get(x.id), x)));
   d.items = items.length === cur.items?.length && items.every((x, i) => x === cur.items[i]) ? cur.items : items;
   if ("asked" in d) d.asked = each(cur.asked, d.asked);
   if ("chat" in d) d.chat = each(cur.chat, d.chat);

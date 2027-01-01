@@ -16,6 +16,7 @@ import { FitTable, Md } from "./md.jsx";
 import { markNums } from "./tableFit.js";
 import { useOverlay } from "./overlays.js";
 import { csvRows, fitSvg, FOLD_LINES, folded, lineCount, outsideLink, SANDBOX, sheetsOf, shut, withSheets } from "./shownPages.js";
+import { AHEAD, whenSeen } from "./visible.js";
 import { deliverables, linesFit, MEDIA_H, mediaFit } from "./taskOutputs.js";
 import "./publishedPages.css";
 import Artifact from "./Artifact.jsx";
@@ -156,9 +157,13 @@ export function Preview({ page }) {
   // ...and a file of a kind with no preview (a zip, a .pptx) says so: read as text it drew its raw bytes over the chat
   const media = isMedia(page), none = isOutput(page) && !page.preview && !media;
   // ...a table or a page of words is as tall as it is (linesFit): its lines' room held while it loads, its own height once it has
+  // ...AND IT IS FETCHED ONCE IT IS NEAR THE SCREEN (visible.whenSeen), never as its chat opens: every file of a long task was asked for at once. Its
+  // wait is the box it keeps (below), so nothing round it moves
+  const box = React.useRef(null), still = own != null || media || none, [near, setNear] = useState(still);
+  React.useEffect(() => (near || still ? undefined : whenSeen(box.current, () => setNear(true), AHEAD)), [near, still]);
   const table = page.preview === "table" || /csv/.test(type(page)), fits = table || sheet ? "table" : /markdown/.test(type(page)) ? "md" : "", fit = fits && linesFit(page, fits);
   React.useEffect(() => {
-    if (sheet || doc || media || none) return undefined;
+    if (!(near || still) || sheet || doc || media || none) return undefined;
     if (own != null) { setBody(own); return undefined; }
     let live = true, url = "";
     api.get(page.url, picture ? { responseType: "blob" } : { responseType: "text", transformResponse: (x) => x })
@@ -178,15 +183,15 @@ export function Preview({ page }) {
         if (live) setErr(why);
       });
     return () => { live = false; if (url) URL.revokeObjectURL(url); };
-  }, [page.url, page.version, picture, pdf, sheet, doc, media, none, own]);
-  if (sheet) return <SheetPreview page={page} fit={fit} />;
-  if (doc) return <DocPreview page={page} />;
+  }, [page.url, page.version, picture, pdf, sheet, doc, media, none, own, near || still]);
+  if (sheet && near) return <SheetPreview page={page} fit={fit} />;
+  if (doc && near) return <DocPreview page={page} />;
   if (none) return <div className="tq-published-note" data-tq-no-preview="">There is no preview for this kind of file here - Download it to open it.</div>;
   if (media) return <MediaPlayer key={page.url} page={page} />;
   // ...ITS WAIT, ITS BODY AND WHY IT COULD NOT BE READ STAND IN ONE BOX (the owner, 2026-12-03: nothing drawn changes size): a text file's folded
   // lines (TextWait), a table's or a page's counted lines (linesFit), else the turn's fixed file body - never the wait's own height, then its own
-  if (text && (err || body == null)) return <TextWait said={err} />;
-  if (err || body == null) return <div className="tq-published-note" {...room(fit, { "data-tq-fit-wait": fits })}>
+  if (text && (err || body == null)) return <TextWait at={box} said={err} />;
+  if (err || body == null) return <div ref={box} className="tq-published-note" {...room(fit, { "data-tq-fit-wait": fits })}>
     {err || <CircularProgress size={12} />}</div>;
   // ...THE PAGE ITSELF, fitted to the frame's width - never the viewer's page list beside it (the owner, 2026-11-23: "show the full pdf not with
   // the side bar"); its toolbar stays for zoom, print and download
@@ -212,7 +217,7 @@ export function Preview({ page }) {
 // of them up to the column's scroll height
 // ...AND ITS WAIT IS THAT BLOCK FOLDED (a file long enough to be fetched, not sent with its row, is long enough to fold): its lines' room and
 // its press's, the spinner - or why it could not be read - on its first line
-const TextWait = ({ said = "" }) => <div className="tq-published-textview" data-tq-natural="" data-tq-text-wait="" aria-busy={!said}>
+const TextWait = ({ said = "", at = null }) => <div ref={at} className="tq-published-textview" data-tq-natural="" data-tq-text-wait="" aria-busy={!said}>
   <pre className="tq-published-text">{said || <CircularProgress size={12} />}{"\n ".repeat(FOLD_LINES - 1)}</pre>
   <Button size="small" data-tq-text-fold="" disabled tabIndex={-1} aria-hidden="true" style={{ visibility: "hidden" }}>Show all</Button></div>;
 // ...A DIFF READS AS ONE (docs/CARD-DESIGN.md rule 8): a unified diff's shape - its "--- a/" and "+++ b/" heads, or git's - read off its structure,

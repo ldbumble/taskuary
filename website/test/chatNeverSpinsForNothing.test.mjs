@@ -42,3 +42,22 @@ test("a task he comes back to draws its chat, read again unchanged or not in han
     P.store.forget(7); const c = P.open(7); await beat(); assert.equal(c.el.textContent, "Book the hall", "one it no longer holds is asked for, whatever the task's read says"); c.close();
   } finally { Date.now = real; clearInterval(hold); }
 });
+
+// A LONG CHAT'S OPEN BRINGS ITS NEWEST PART (server chatlog._part): what he opened is drawn at once, and the older turns' steps are the next read of the one
+// route, by the name of the part held - asked by itself, and again where it did not come
+test("a chat opened on its newest part is drawn, then asks for the rest by that part's name until it has it", async () => {
+  const hold = setInterval(() => {}, 1000), P = await page(); let tries = 0;
+  const row = (id, more) => ({ kind: "turn", id, state: "done", steps: [], cards: [], text: id, ...more });
+  const part = { items: [row("t:1", { unread: 3 }), row("t:2")], unread: 1, chat: {}, n: [4, 9], rev: "r9~newest" };
+  try {
+    P.store.forget(11); globalThis.ASKED_FOR = [];
+    globalThis.ANSWER = (u) => { if (!/conversation$/.test(u)) return { task: { task: { TaskId: 11 } }, conversation: part };
+      if ((tries += 1) === 1) throw new Error("the server is away"); return { ...part, unread: undefined, items: [row("t:1", { steps: [{ id: "s", k: "said" }] }), row("t:2")], n: [4, 10 + tries], rev: "r9" }; };
+    await P.detail.prefetchTask({ get: async (u) => ({ data: globalThis.ANSWER(u) }) }, 11); await beat();
+    const a = P.open(11); assert.equal(a.el.textContent, "t:1,t:2", "drawn on its first frame, every row in its place");
+    await new Promise((r) => setTimeout(r, 1500));
+    assert.deepEqual([P.store.chatOf(11).unread, P.store.chatOf(11).items[0].steps.length], [undefined, 1], "the rest came, asked again after the read that failed");
+    const n = tries; await new Promise((r) => setTimeout(r, 1200)); assert.equal(tries, n, "and then nothing more is asked");
+    a.close();
+  } finally { clearInterval(hold); P.store.forget(11); }
+});

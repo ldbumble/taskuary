@@ -182,3 +182,25 @@ test("a press whose push never arrives still draws the next kept card: its answe
   assert.equal(chatOf(7).items[1].cards[0].view.mark, "approved");
   off();
 });
+
+// A LONG CHAT OPENS ON ITS NEWEST PART (his task of 2,850 rows, 2027-01-01; server chatlog._part): an older turn stands in its place without its steps
+// (`unread`), and the next read, said against that part, brings them. Opened again over the chat read whole, no row loses the steps it was drawn with
+test("the older turns' steps come with the next read, in place; a part of the chat answered again takes none of them off a chat read whole", () => {
+  forget(8);
+  const said = (i) => ({ id: `s${i}`, k: "said", text: `Erin's part ${i} is filed.` }), full = (i, more) => ({ id: `t:${i}`, kind: "turn", state: "done", folded: 3, more: `/o/${i}`, steps: [said(i)], cards: [], ...more });
+  const stub = (i, more) => ({ id: `t:${i}`, kind: "turn", state: "done", folded: 0, steps: [], cards: [], unread: 1, ...more }), part = { unread: 2 };
+  put(8, { ...read([3, 1], [stub(1), stub(2), full(3)], part), rev: "r3~newest" });
+  assert.equal(chatOf(8).unread, 2);
+  const newest = chatOf(8).items[2];
+  assert.equal(land(8, { since: "r3~newest", rev: "r3", same: false, set: { n: [3, 2] }, drop: ["unread"], items: { rows: { "t:1": full(1), "t:2": full(2) } } }), "put");
+  assert.deepEqual([chatOf(8).unread, ...chatOf(8).items.map((x) => [x.id, x.steps.length, x.unread])], [undefined, ["t:1", 1, undefined], ["t:2", 1, undefined], ["t:3", 1, undefined]]);
+  assert.equal(chatOf(8).items[2], newest, "the row he was looking at is the row it was: nothing of it is drawn again");
+  // ...opened again after a write: the newest part says what is new, a card among it, and every older row keeps its steps - the very row, where it stands
+  const was = chatOf(8).items;
+  put(8, { ...read([4, 3], [stub(1), stub(2, { cards: [card({ status: "passed" })] }), full(3), full(4)], part), rev: "r4~newest" });
+  assert.equal(chatOf(8).items[0], was[0], "a row that says the same is the row held");
+  assert.deepEqual(chatOf(8).items.map((x) => [x.steps.length, x.folded, x.more]), [1, 2, 3, 4].map((i) => [1, 3, `/o/${i}`]));
+  assert.equal(chatOf(8).items[1].cards[0].status, "passed", "what the part does say of an older row stands");
+  assert.equal(chatOf(8).unread, 2, "and the rest is still asked for: what was held may have moved");
+  forget(8);
+});

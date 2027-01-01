@@ -3,6 +3,7 @@
 // intacct, #settings=policies, #report=new-agent - and the canvas already knows every one of them (canvasLinks.js). This is the
 // one reader: is a link one of ours, and open it.
 import { VIEW_AT, canvasRequestFromHash, placeOf } from "./canvasLinks.js";
+import { VIEW_PLACED } from "./chatStream.js";
 import { PLACES as NAMED, placeHref } from "./words.js";
 import { reading } from "./wrote.js";
 
@@ -142,6 +143,12 @@ let letGo = () => {};
 // brought back each time the panel above it stood up, then lost to the card's own hold. The page is let finish first - nothing on its way
 // from the server and the place standing still for STILL frames (WAIT at most) - and only then is it scrolled to, once, and marked held
 const STILL = 8, WAIT = 2500;
+// ...AND A CHAT IS TOLD IT WAS PLACED (VIEW_PLACED): it keeps its own place (`data-tq-follows-end`), so a search that landed on an old line of a long chat was
+// pulled back to where the chat had opened as its rows drew in. At once there, never a glide over rows that are still being drawn - and from then on the
+// chat holds the line where it stands (GeneralWorkspace `hold`): brought again (`again`) only where it is out of sight
+const bring = (e, how = {}, again = false) => { const chat = e.closest?.("[data-tq-follows-end]"), r = chat && e.getBoundingClientRect(), v = chat?.getBoundingClientRect();
+  if (again && chat && r.bottom > v.top && r.top < v.bottom) return;
+  e.scrollIntoView?.({ block: "center", ...(chat ? { behavior: "instant" } : how) }); chat?.dispatchEvent(new Event(VIEW_PLACED)); };
 // `find` looks it up again each frame: a row redrawn is a new element, and a panel card that stands up late is not there at first
 export const focusPlace = (el, find = null) => {
   if (!el && !find) return;
@@ -160,9 +167,9 @@ export const focusPlace = (el, find = null) => {
       const ny = layoutTop(e);
       if (!landed) {
         still = e === cur && Math.abs(ny - y) <= 2 && !reading() ? still + 1 : 0; cur = e; y = ny;
-        if (still >= STILL || Date.now() - t0 > WAIT) { landed = true; cur = null; mark(e); e.scrollIntoView?.({ block: "center", behavior: "smooth" }); flash(e); }
+        if (still >= STILL || Date.now() - t0 > WAIT) { landed = true; cur = null; mark(e); bring(e, { behavior: "smooth" }); flash(e); }
       } else if (e !== cur || Math.abs(ny - y) > 2) {
-        if (Math.abs(ny - y) > 2) e.scrollIntoView?.({ block: "center" });
+        if (Math.abs(ny - y) > 2) bring(e, {}, true);
         if (e !== cur) { mark(e); flash(e); }
         y = ny;
       }

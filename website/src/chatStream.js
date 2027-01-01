@@ -306,7 +306,8 @@ export const runFold = (items) => {
 // ...and where one agent works the task a head is one agent's too, now that it wears its name (agentPills): a turn another AI or model ran - his
 // pick changed between them - draws its own; a row that names nobody goes on under the head above, as it did
 const LIVE_ROW = (x) => x?.state === "working" || x?.state === "starting";
-const blank = (x) => !LIVE_ROW(x) && !x?.steps?.length && !String(x?.text || x?.answer || "").trim() && !x?.cards?.length && !x?.fail;
+// ...a turn whose steps have not come yet (`unread`: chatlog._part) is never blank: its head is where it will be
+const blank = (x) => !LIVE_ROW(x) && !x?.unread && !x?.steps?.length && !String(x?.text || x?.answer || "").trim() && !x?.cards?.length && !x?.fail;
 export const turnHeads = (items, at = null, shared = false) => {
   const out = [], of = new Map(), named = new Map();     // named: head -> the agent its rows name (one agent's task)
   (items || []).forEach((x, i) => {

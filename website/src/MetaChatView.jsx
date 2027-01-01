@@ -12,7 +12,7 @@ import { openAppLink } from "./appLinks.js";
 import { AssistantThread, Conversation, useConversation } from "./GeneralWorkspace.jsx";
 import { cardFor } from "./funnelPile.js";
 import { FullText, FyiMessage, IdeaCard, MadeRun, MeetingCard, MessageCard } from "./assistantCards.jsx";
-import { whenSeen } from "./AgentStepRows.jsx";
+import { whenSeen } from "./visible.js";
 import HeldStart from "./HeldStart.jsx";
 import LandingCard from "./LandingCard.jsx";
 import { AskedCard } from "./ReviewDecision.jsx";

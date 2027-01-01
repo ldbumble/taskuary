@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chatOf, forget, put } from "../src/chatStore.js";
-import { openRow, withMine } from "../src/chatStream.js";
+import { openRow, turnHeads, withMine } from "../src/chatStream.js";
 import { SOON, drawn, lateRows, nextLate, rowNow } from "../src/lateRows.js";
 
 const AXIOS = { name: "axios", setup(b) { b.onResolve({ filter: /^axios$/ }, () => ({ path: "axios", namespace: "stub" }));
@@ -229,4 +229,27 @@ test("a row held by its room is the row drawn in its place, and a row that stand
   assert.equal(rowNow(root, a), a);
   const gone = row("t:9", false); assert.equal(rowNow(root, gone), gone, "a row the chat no longer holds is left as it was");
   assert.equal(rowNow(root, null), null);
+});
+
+// ...AND A TURN WHOSE STEPS HAVE NOT COME YET (`unread`: a long chat opens on its newest part, server chatlog._part) is its room until they have: under its own
+// name, and its line's - a search that lands on it finds its place at once - with nothing drawn for it that the steps would change
+test("an older turn without its steps yet is its room, found by its line's name, never drawn empty; its steps here, it is drawn like any other", async () => {
+  const { open } = await page(), chat = open(), { items } = counted(18);
+  const part = items.map((x, i) => (x.kind === "turn" && i < 10 ? { kind: "turn", id: x.id, state: "done", steps: [], cards: [], answer: `comment-${i}`, unread: 4 } : x));
+  const late = lateRows(part), row = (id) => chat.conv.querySelector(`[data-tq-item="${id}"]`);
+  try {
+    assert.deepEqual(nextLate(late, part, 99).filter((id) => part.find((x) => x.id === id)?.unread), [], "nothing to draw of it yet");
+    assert.ok(nextLate(late, part, 99).includes("l:0"), "the lines among them are drawn as they were");
+    chat.draw(part, { late: null });
+    const rooms = [...chat.conv.querySelectorAll("[data-tq-unread]")];
+    assert.deepEqual(rooms.map((r) => r.getAttribute("data-tq-item")), ["t:1", "t:3", "t:5", "t:7", "t:9"]);
+    assert.ok(rooms.every((r) => r.hasAttribute("data-tq-late") && !r.textContent), "its room alone, whoever asks for it drawn");
+    assert.equal(chat.conv.querySelector('[data-tq-chat-line="comment-5"]'), row("t:5"));
+    chat.draw(items, { late: null });
+    assert.match(row("t:5").textContent, /Erin's answer 5 went/); assert.equal(chat.conv.querySelectorAll("[data-tq-late]").length, 0);
+    assert.deepEqual([...chat.conv.querySelectorAll("[data-tq-item]")].map((r) => r.getAttribute("data-tq-item")), items.map((x) => x.id), "every row where it stood");
+  } finally { chat.close(); }
+  // ...and the turn after it draws the head it will keep: a turn that goes on from one not read yet is under that one's head, as once it is
+  const on = (steps, unread) => [{ kind: "turn", id: "t:a", state: "done", steps, cards: [], unread }, { kind: "turn", id: "t:b", cont: "t:a", state: "done", steps: [{ id: "s", k: "said", text: "Done." }], cards: [] }];
+  assert.deepEqual(turnHeads(on([], 3)).map((h) => h.head), turnHeads(on([{ id: "q", k: "said", text: "First." }])).map((h) => h.head));
 });

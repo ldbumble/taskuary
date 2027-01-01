@@ -359,7 +359,7 @@ def test_a_long_task_opens_in_a_beat_with_what_is_drawn_and_no_key_opened(worked
     opened, asked, where = [], [], harness.where
     monkeypatch.setattr(vault, 'unseal', lambda v: opened.append(v) or v)
     monkeypatch.setattr(harness, 'where', lambda *a, **k: asked.append(a) or where(*a, **k))
-    got = server.task_open(tid)
+    got = {**server.task_open(tid), 'conversation': server.conversation_list(tid)}        # ...with the older turns its open leaves to the next read (chatlog._part)
     n = _counted(s); server.task_open(tid); warm = n[0]
     assert not opened, f'{len(opened)} keys decrypted to open a task'
     assert len(asked) <= 3 * 4 * 4, f'each AI card\'s harness asked {len(asked)} times - once per card a page read, not once per brain lookup'
@@ -482,6 +482,7 @@ def test_the_first_open_of_a_long_task_is_one_read_and_starts_nothing(heavy):
     reads = n[0]
     chatlog.settled(5)
     n = _counted(s); server.task_open(tid); warm = n[0]
+    got = {**got, 'conversation': server.conversation_list(tid)}        # ...with the older turns its open leaves to the next read (chatlog._part)
     size = len(json.dumps(got, default=str))
     assert not started
     # ...was 12.9 MB: what is left is each row's own words, ~130 bytes a finished row (the rows behind a shut fold still ride: their one line is
@@ -699,3 +700,170 @@ def test_what_he_types_into_a_card_is_kept_and_wakes_no_read_of_the_chat(transcr
     assert 'Hi Erin, the cooler is fixed.' in json.dumps(server.task_open(tid)), 'the next open did not read what he typed'
     told = s._one("SELECT * FROM event WHERE TaskId=? AND Kind='card' ORDER BY Id DESC LIMIT 1", (tid,))
     assert 'Hi Erin, the cooler is fixed.' in json.dumps(told, default=str), 'what the agent is told of its card kept an earlier pause of his words'
+
+
+# ── THE NEWEST PART FIRST (the owner's task of 2,850 rows, 2027-01-01: its first open was 5.7 s, every step of every turn read, built and sent
+# before its first line was drawn). Here ~3,000 rows of that shape: his lines, mail with pictures, turns of commands and words, cards, files shown.
+
+def _long(s, turns=80, steps=34):
+    """One task of ~3,000 chat rows: `turns` turns of his line and its agent's steps - words, commands with their logs, a picture, a clip, a table or a page shown
+    every fourth turn - a card a turn (every tenth a call's set of three under one Batch, the newest waiting on him) and Erin's mail, a picture on each.
+    Invented people."""
+    import json as _j, time as _t
+    from taskuary import conversation
+    s.set_setting('owner_email', 'alex@northwind.example', 'fixture'); s.set_setting('owner_name', 'Alex Doyle', 'fixture')
+    tid = s.create_task({'Title': 'Site photos for Erin', 'Kind': 'general', 'Status': 'in_progress', 'Source': 'email'}, 'owner')
+    from taskuary import origin
+    origin.raise_to(s, tid, 'trusted', 'owner')
+    draft = lambda k: s.add_review({'TaskId': tid, 'MessageId': mid, 'Kind': 'draft_reply', 'Status': 'pending', 'Channel': 'email', 'Origin': 'agent',
+                                          'DraftText': f'Hi Erin, part {k} is done. Alex'})
+    t0 = datetime.now() - timedelta(days=3)
+    for k in range(turns):
+        if not k % 2:
+            mid = s.add_message({'TaskId': tid, 'Channel': 'email', 'ExternalId': f'lg-{k}', 'ConversationId': 'site-photos', 'FromName': 'Erin Blake',
+                                 'FromEmail': 'erin@vendor.example', 'Subject': 'Site photos', 'BodyText': f'Photo {k} of the site is attached. ' * 6,
+                                 'Status': 'routed', 'Direction': 'in', 'SentAt': (t0 + timedelta(minutes=30 * k)).strftime('%Y-%m-%d %H:%M:%S')})
+            s.add_attachment({'MessageId': mid, 'Name': f'site{k}.png', 'ContentType': 'image/png', 'Size': 90_000, 'Path': f'/var/tmp/lg/site{k}.png'})
+        conversation.hear(s, tid, turn=True)
+        sid = f'sid{k}'
+        s.add_comment(tid, 'owner', 'human', f'Sort part {k} and tell Erin.', line_id=f'l-{k}')
+        chatlog.put(s, tid, 'line', f'l-{k}', {'text': f'Sort part {k} and tell Erin.', 'at': _t.time()})
+        chatlog.put(s, tid, 'turn', f't:{sid}', {'started': _t.time(), 'sid': sid, 'text': '', 'speaker': 'Claude Code / Opus'}, state='working', src=f'sid:{sid}')
+        for i in range(steps):
+            if i == 5 and not k % 4:
+                ext, kind, how = (('png', 'image/png', 'picture'), ('mp4', 'video/mp4', 'video'), ('csv', 'text/csv', 'table'), ('html', 'text/html', 'page'))[k // 4 % 4]
+                chatlog.shown(s, tid, 'Shown to him. TASKUARY-FILES ' + _j.dumps([{'id': f'output:part{k}.{ext}', 'name': f'part{k}.{ext}', 'path': f'part{k}.{ext}',
+                    'kind': 'output', 'size': 90_000, 'content_type': kind, 'url': f'/api/task-outputs/{tid}/part{k}.{ext}', 'preview': how,
+                    **({'dims': [1280, 720]} if k // 4 % 4 < 2 else {})}]))
+                continue
+            chatlog.step(s, tid, sid, f'c{i}', {'k': 'said', 'text': f'Part {k}.{i}: the picture is named and filed with the others.'} if not i % 4 else
+                         {'k': 'tool', 'name': 'shell', 'args': {'command': f'python sort.py --part {k} --step {i}'}, 'output': f'line {i} of the run log ' * 60 + '12 passed'},
+                         state='completed')
+        bulk = k % 10 == 9 and k < turns - 1
+        rids = [draft(k) for _ in range(3 if bulk else 1)]
+        if bulk: s._exec(f"UPDATE review SET Batch='set-{k}' WHERE ReviewId IN ({','.join(map(str, rids))})")
+        chatlog.advance(s, tid)
+        if k < turns - 1:
+            for rid in rids: s.decide_review(rid, 'sent' if k % 3 else 'rejected', None, 'owner')
+            chatlog.advance(s, tid)
+            chatlog.update(s, tid, f't:{sid}', state='done', text=f'Part {k} is done.')
+    return tid
+
+
+@pytest.fixture(scope='module')
+def long_home(tmp_path_factory):
+    path = str(tmp_path_factory.mktemp('long') / 'home.db')
+    s = SQLiteStore(path); s.set_setting('calendar_enabled', '0', 'fixture')
+    tid = _long(s); assert chatlog.settled(30); s.close()
+    return path, tid
+
+
+@pytest.fixture
+def long_(long_home, tmp_path, monkeypatch):
+    path = str(tmp_path / 'open.db')
+    with sqlite3.connect(long_home[0]) as src, sqlite3.connect(path) as dst: src.backup(dst)
+    s = SQLiteStore(path)
+    monkeypatch.setattr(server, 'store', s); monkeypatch.setattr(terminal, 'live_sessions', lambda **kw: [])
+    monkeypatch.setattr(chatlog, '_BUILT', {})
+    yield s, long_home[1]
+    s.close()
+
+
+def _queries(s, f) -> list:
+    "What `f` asks the database, statement by statement, on every connection."
+    seen, cxs = [], [cx for cx in (s.cx, s._rail_cx, *s._readers) if cx is not None]
+    for cx in cxs: cx.set_trace_callback(seen.append)
+    try: f()
+    finally:
+        for cx in cxs: cx.set_trace_callback(None)
+    return seen
+
+
+def test_a_long_chat_opens_on_its_newest_part_and_the_next_read_brings_the_rest(long_, monkeypatch):
+    """The open reads and sends the steps of the newest turns alone (chatlog.PART rows); every older row stands in its place, its cards whole, the turn
+    saying its steps are still to come (`unread`). The page's next poll, by that part's name, is answered with those turns and nothing else - and
+    what it then holds is the whole chat, row for row."""
+    import json
+    s, tid = long_
+    rows = s._one('SELECT COUNT(*) AS n FROM chatlog WHERE TaskId=?', (tid,))['n']
+    assert rows >= 3000
+    built, item = [], chatlog._item
+    monkeypatch.setattr(chatlog, '_item', lambda r: built.append(r['Kind']) or item(r))
+    got = server.task_open(tid)['conversation']
+    steps = built.count('step')
+    assert steps < 2 * chatlog.PART, f'{steps} steps of {rows} rows read to open it'
+    left = [x['id'] for x in got['items'] if x.get('unread')]
+    assert got['unread'] == len(left) > 50 and not any(x['steps'] for x in got['items'] if x.get('unread'))
+    assert not any(x.get('unread') for x in got['items'][-chatlog.PART_ITEMS:]), "what he opens on is whole"
+    # ...the next poll: what the part left out, said against it
+    built.clear()
+    more = server.conversation_list(tid, got['rev'])
+    assert more['since'] == got['rev'] and 'unread' in more['drop'] and set(more['items']) == {'rows'} and set(more['items']['rows']) == set(left)
+    assert built.count('step') < rows - steps, 'the steps the open read were read again'
+    whole = server.conversation_list(tid)
+    assert [more['items']['rows'].get(x['id'], x) for x in got['items']] == whole['items'], 'a row stands elsewhere, or says less, than in the chat read whole'
+    assert 'unread' not in whole and sum(len(x.get('steps') or []) for x in whole['items']) > 2500
+    # ...nothing a card shows is missing from the first answer
+    cards = lambda c: {x['id']: x['cards'] for x in c['items'] if x.get('cards')}
+    assert cards(got) == cards(whole) and len(cards(got)) == 80
+    assert len(json.dumps(got, default=str)) < 0.5 * len(json.dumps(whole, default=str))
+    assert server.conversation_list(tid, whole['rev'])['same'], 'the whole chat read is the newest word'
+
+
+def test_a_long_chat_is_read_in_the_statements_a_short_one_is(long_, tmp_path, monkeypatch):
+    """No read a row, a turn or a card: twenty turns or eighty, sets among them, the chat's one road asks the same number of statements - each set's rows
+    were read apart, one statement a bulk card. (A later read of its steps is one statement too, however many moved.)"""
+    import re
+    from taskuary import cardqueue
+    monkeypatch.setattr(cardqueue, 'FRESH', 3600.)            # ...what is kept a moment is kept for the count: the read's work, never how long the machine took
+    s, tid = long_
+    short = SQLiteStore(str(tmp_path / 'short.db')); short.set_setting('calendar_enabled', '0', 'fixture')
+    try:
+        few = _long(short, turns=20); assert chatlog.settled(30)
+        short.close(); short = SQLiteStore(str(tmp_path / 'short.db'))
+        def anew(st, t, **kw): chatlog._BUILT.clear(); st.__dict__.pop('_chat_rows', None); return chatlog.serve(st, t, **kw)
+        read = lambda st, t, **kw: anew(st, t, **kw) and [q for q in _queries(st, lambda: anew(st, t, **kw)) if not re.match(r'BEGIN|ROLLBACK', q)]
+        for kw in ({}, {'newest': True}):
+            a, b = read(short, few, **kw), read(s, tid, **kw)
+            assert len(b) <= len(a) + 2, f'{len(b)} statements for 80 turns, {len(a)} for 20 ({kw})'
+            assert sum('rv.Batch' in q for q in b) <= 1, 'a read a set'
+    finally: short.close()
+
+
+def test_what_waits_on_him_is_whole_on_the_open_wherever_it_stands(long_, monkeypatch):
+    """A card that waits, a turn at work and the turn that asks him are never left for the next read, however far above the foot they stand."""
+    s, tid = long_
+    names = [dict(r) for r in s._rows(f"SELECT {', '.join(chatlog._NAMED)} FROM chatlog WHERE TaskId=? ORDER BY Id", (tid,))]
+    first = [next(r for r in names if r['Id'] == i) for i in sorted(chatlog._part(names))[:3]]
+    names = [dict(r) for r in names]
+    for r in names:
+        if r['Id'] == first[0]['Id']: r['State'] = 'working'
+        if r['Parent'] == first[1]['Id'] and r['Kind'] == 'card': r['State'] = 'pending'
+    assert not {first[0]['Id'], first[1]['Id']} & chatlog._part(names) and first[2]['Id'] in chatlog._part(names)
+    beside = chatlog.beside
+    monkeypatch.setattr(chatlog, 'beside', lambda *a, **k: {**beside(*a, **k), 'asking': {'turn': first[2]['Key'], 'text': 'Which site?'}})
+    got = chatlog.serve(s, tid, newest=True)
+    assert 'unread' not in got and next(x for x in got['items'] if x['id'] == first[2]['Key'])['steps'], 'the turn that asks him opened without its words'
+
+
+def test_a_step_streamed_onto_a_part_is_read_with_the_rest(long_):
+    """Between the open and the next read its chat moves - his line, a turn's step: the poll by the part's name brings the older turns and what moved."""
+    import time as _t
+    s, tid = long_
+    got = server.task_open(tid)['conversation']
+    s.add_comment(tid, 'owner', 'human', 'And the gate.', line_id='l-new'); chatlog.put(s, tid, 'line', 'l-new', {'text': 'And the gate.', 'at': _t.time()}); chatlog.settled(5)
+    more, whole = server.conversation_list(tid, got['rev']), server.conversation_list(tid)
+    was, out = got['items'], []
+    for o in more['items'].get('order') or [[0, len(was)]]:
+        out += [more['items']['rows'].get(x['id'], x) for x in was[o[0]:o[0] + o[1]]] if isinstance(o, list) else [more['items']['rows'][o]]
+    assert out == whole['items'] and any(x['id'] == 'l-new' for x in out)
+
+
+def test_a_picture_of_a_message_says_its_shape(tmp_path, monkeypatch):
+    "The room a picture takes is known before it loads (mailfiles.att_row `dims`): loaded as it nears the screen, it moves nothing."
+    import struct
+    from taskuary import mailfiles
+    p = tmp_path / 'site.png'; p.write_bytes(b'\x89PNG\r\n\x1a\n' + struct.pack('>I', 13) + b'IHDR' + struct.pack('>II', 1200, 800) + b'\x08\x02\0\0\0')
+    monkeypatch.setattr(mailfiles, 'attachment_path', lambda raw: p if raw else None)
+    row = lambda name, kind, path=str(p): mailfiles.att_row({'AttachmentId': 1, 'Name': name, 'ContentType': kind, 'Size': 9, 'Inline': 0, 'Path': path})
+    assert row('site.png', 'image/png')['dims'] == [1200, 800] and 'dims' not in row('gone.png', 'image/png', None) and 'dims' not in row('notes.txt', 'text/plain')

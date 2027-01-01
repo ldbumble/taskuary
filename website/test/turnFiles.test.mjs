@@ -186,3 +186,26 @@ test("every view, page, report and idea is a card's width, the page tall and say
   const tall = /\.tq-published-page\.tq-turn-page[^{]*\{\s*height:\s*min\((\d+)vh, (\d+)px\)/.exec(css("publishedPages.css"));
   assert.ok(tall && +tall[1] >= 70 && +tall[2] >= 800, "a page's body holds most of the screen");
 });
+
+// ...AND A FILE IS FETCHED ONCE IT IS NEAR THE SCREEN (his task of 2,850 rows, 2027-01-01: every file, picture and clip of it was asked for as it opened): until
+// then it waits in the box it keeps, and nothing of it is asked for
+test("a file's preview is read as it nears the screen, never as its chat opens, and its wait is the same box", async () => {
+  const { JSDOM } = await import("jsdom"), { window } = new JSDOM("<!doctype html><body></body>", { url: "http://localhost/" }), was = {};
+  const seen = [], asked = [];
+  class IO { constructor(f, o) { this.f = f; this.o = o; } observe(el) { this.el = el; seen.push(this); } disconnect() { this.off = true; } }
+  for (const [k, v] of Object.entries({ window, document: window.document, localStorage: window.localStorage, IntersectionObserver: IO, HTMLElement: window.HTMLElement, __ASK: (u) => { asked.push(u); return Promise.resolve({ data: "Vendor,Spend\nPayworth,1200" }); } })) { was[k] = globalThis[k]; globalThis[k] = v; }
+  try {
+    const { Preview, api, mount } = await bundle(`import React from "react"; import { createRoot } from "react-dom/client"; import { flushSync } from "react-dom"; import { Preview } from "./src/PublishedPages.jsx"; import api from "./src/api.js";
+      export { Preview, api }; export const mount = (el, p) => { const r = createRoot(el); flushSync(() => r.render(<Preview page={p} />)); return () => r.unmount(); };`);
+    api.get = (u) => globalThis.__ASK(u);
+    const draw = async (p) => { const el = document.createElement("div"); document.body.append(el); const off = mount(el, p); await new Promise((r) => setTimeout(r, 20)); return { el, off }; };
+    for (const p of [{ name: "spend.csv", preview: "table", lines: 2, url: "/x/spend.csv" }, { name: "run.log", preview: "text", url: "/x/run.log" }, { name: "plan.docx", preview: "document", kind: "output", url: "/x/plan.docx" }]) {
+      seen.length = asked.length = 0;
+      const { el, off } = await draw(p), wait = el.innerHTML;
+      assert.deepEqual(asked, [], `${p.name}: nothing asked for while it is far off`); assert.equal(seen.length, 1); assert.equal(seen[0].o.scrollMargin, seen[0].o.rootMargin);
+      seen[0].f([{ isIntersecting: false }]); await new Promise((r) => setTimeout(r, 20)); assert.deepEqual(asked, []); assert.equal(el.innerHTML, wait);
+      seen[0].f([{ isIntersecting: true }]); await new Promise((r) => setTimeout(r, 30)); assert.deepEqual(asked, [p.url], "once, as it comes near"); assert.ok(seen[0].off);
+      if (p.preview === "table") assert.equal(el.querySelector("[data-tq-box]").style.height, new window.DOMParser().parseFromString(wait, "text/html").querySelector("[data-tq-box]").style.height, "in the box it waited in");
+      off(); }
+  } finally { for (const k of Object.keys(was)) globalThis[k] = was[k]; }
+});

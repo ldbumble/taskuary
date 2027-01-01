@@ -78,16 +78,22 @@ def _counts(rows) -> dict:
     return {s['key']: {'word': s['word'], 'n': n[s['key']]} for s in lanes.SECTIONS if n[s['key']]}
 
 
+def _asked_for(store, d) -> bool:
+    "Was the card `d` raised after words of his to its agent, and those after he had put its task off?"
+    off = store._one("SELECT MAX(CreatedAt) AS at FROM audit WHERE EntityType='task' AND EntityId=? AND Action='remind'", (d['tid'],))['at'] or ''
+    line = store._one('SELECT MAX(CreatedAt) AS at FROM comment WHERE TaskId=? AND ActorType=? AND Actor<>?', (d['tid'], general.USER_TYPE, 'taskuary'))['at'] or ''
+    return bool(off) and off <= line and _epoch(line) <= (d['since'] or 0)
 def waiting(store) -> tuple:
     "(what waits on him, his open tasks, where each stands) - the open tasks alone, however many he ever closed."
     ids = [r['TaskId'] for r in store._rows("SELECT TaskId FROM task WHERE Status IN ('open','in_progress','waiting')")]
     tasks = {t['TaskId']: t for t in store.list_tasks(ids=ids)}
     status = taskstate.statuses(store, list(tasks.values()))
     # ...what he put away waits for its time, not for him: held until two, it stood under "Need you" and opened his next chat (the eleventh new user, 2026-12-31)
-    # - but for a question its agent asks, which gets through a reminder as on the rail (processing_unread)
+    # - but for a question its agent asks, which gets through a reminder as on the rail (processing_unread), and for what he had it do since: "just tell him yes", on a task put off
+    # to Monday, came up as its agent's work and not as its letter, and came back as new right after he had sent it (the seventeenth new user, 2026-12-31)
     from . import remind
     now = datetime.now(); away = {i for i, t in tasks.items() if t.get('RemindAt') and remind.waiting(t, now)}
-    return [d for d in decisions(store, tasks, status) if d['tid'] not in away or d['kind'] == QUESTION], tasks, status
+    return [d for d in decisions(store, tasks, status) if d['tid'] not in away or d['kind'] == QUESTION or _asked_for(store, d)], tasks, status
 
 
 # WHAT EACH AGENT IS AT, beside his conversation: the call it is on, as its own chat's rows have it, or its last words once it is done - read off the newest end of
@@ -685,8 +691,8 @@ def talk(store, since: float = 0) -> tuple:
     ops = {op['OpId']: op for op in store._rows(f"""SELECT * FROM operation WHERE TargetKind=? AND (Status IN ('proposed','error') OR Status='running' AND (json_extract(ParamsJson,'$.deed') IS NULL OR json_extract(ParamsJson,'$.boot')<>'{_BOOT}') OR OpId IN ({','.join('?' * len(names))})
         OR {NOT_IN})""", (of_seat(LINE), *names))}
     # ...whose answer each is: kept with the line it was said for as that line is over, and until then the one being read
-    whose, read = {cid: op['OpId'] for op in ops.values() for cid in _params(op).get('said') or []}, next((n for n in names if n in ops and ops[n]['Status'] == 'running'), None)
-    out = [_row(store, ops.pop(c['line'])) if c.get('line') in ops else {**({'for': f} if c['role'] == 'assistant' and (f := whose.get(c['id']) or read) else {}), 'id': c.get('line') or f"c{c['id']}", 'role': c['role'], 'text': c['text'], 'at': c['at']} for c in said]
+    whose, read = {cid: op['OpId'] for op in ops.values() for cid in _params(op).get('said') or []}, next((c for c in said if (ops.get(c.get('line')) or {}).get('Status') == 'running'), {'id': float('inf')})
+    out = [_row(store, ops.pop(c['line'])) if c.get('line') in ops else {**({'for': f} if c['role'] == 'assistant' and (f := whose.get(c['id']) or c['id'] > read['id'] and read['line']) else {}), 'id': c.get('line') or f"c{c['id']}", 'role': c['role'], 'text': c['text'], 'at': c['at']} for c in said]
     # ...of one second, as they came: what was brought up keeps the last thing said before it (`after`)
     all_ = [(r, c['id'], 0) for r, c in zip(out, said)] + [(r, after, 1) for r, after in shown] + [(_row(store, op), float('inf'), 0) for op in ops.values()]
     rows = [r for r, *_ in sorted(all_, key=lambda x: (_epoch(x[0]['at']), *x[1:]))]

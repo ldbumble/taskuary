@@ -837,6 +837,36 @@ def test_an_agent_he_set_going_here_is_spoken_of_when_it_is_back_and_once(w, mon
     other = task(s, 'Nothing of his here'); assert not metawalk.returned(s, other, ai)
 
 
+def test_of_two_back_together_the_one_it_did_not_speak_of_is_told_again_and_once(w, monkeypatch):
+    "A finished handbook was in the same breath as a letter, unsaid, and crossed off as told: he pressed Next twice and had to ask (the seventeenth new user, 2026-12-31)."
+    from taskuary import metawalk
+    s, c = w; a, b = task(s, 'Order the badges'), task(s, 'Floor handbook'); heard = []
+    monkeypatch.setattr('taskuary.general.GeneralSession._send_prompt', lambda *a, **k: None)
+    for n, t in enumerate((a, b)): metachat.turn(s, f'l{n}', 'go on', llm=brain(call(t, 'x')))
+    monkeypatch.setattr('taskuary.general.working', lambda *a, **k: False)
+    def ask(n, says): metachat.turn(s, f'm{n}', 'and?', llm=lambda system, user, **k: heard.append(user) or says)
+    ask(1, 'Order the badges is done.'); assert heard[0].count('BACK JUST NOW') == 2 and 'nothing runs on it now' in heard[0]
+    ask(2, 'Nothing else.'); again = [l for l in heard[1].splitlines() if l.startswith('BACK')]; assert len(again) == 1 and 'BACK EARLIER' in again[0] and 'Floor handbook' in again[0], again
+    ask(3, 'Nothing else.'); assert 'BACK' not in heard[2], 'twice is the most'
+
+
+def test_a_line_a_button_left_is_never_the_answer_to_what_he_asks_after_it(w):
+    "'Started Gail to check...' was drawn under the name of each answer being written after it, and ten copies of it stood on his new chat (the seventeenth new user, 2026-12-31)."
+    from taskuary import concierge
+    s, c = w; metachat.turn(s, 'l1', 'hello', llm=brain('Hello.')); dock = metachat._dock(s); concierge.record(s, dock, 'assistant', 'Started [Ring Helen](#task=7).'); seen = []
+    metachat.turn(s, 'l2', 'and now?', llm=lambda system, user, **k: seen.append(read(c)['talk']) or 'All quiet.')
+    assert next(r for r in seen[0] if r.get('state') == 'running')['id'] == 'l2' and [r.get('for') for r in seen[0] if 'Ring Helen' in r['text']] == [None]
+    assert read(c)['talk'][-1]['for'] == 'l2'
+
+
+def test_what_he_asks_of_a_task_he_put_off_comes_up_for_his_press(w):
+    "'Just tell him yes', on tyres put off to Monday: the letter was no decision of his, and after he sent it the tyres came back as new (the seventeenth new user, 2026-12-31)."
+    s, c = w; tid = task(s, 'New tyres'); mine = lambda: [d['tid'] for d in metachat.waiting(s)[0]]
+    assert c.post(f'/api/tasks/{tid}/remind', json={'until': '2099-01-04'}).status_code == 200; rid = email(s, c, tid, 'ray@northwind.example', '09:00'); now = lambda: s._exec('UPDATE review SET CreatedAt=? WHERE ReviewId=?', ('2099-01-01 09:00:00', rid))
+    now(); metachat._KEPT.clear(); assert mine() == [], 'nothing of his since: it waits for its day'
+    s.add_comment(tid, 'owner', general.USER_TYPE, 'just tell him yes'); metachat._KEPT.clear(); assert mine() == [tid]
+
+
 def test_a_card_an_agent_he_set_going_here_holds_at_is_brought_to_him_once(w, monkeypatch):
     "'I'll bring the apology back for approval shortly', and it stood ready and unsaid: an agent holds at its card and has not stopped (the eleventh new user, 2026-12-31)."
     from taskuary import metawalk, turnend, workflows

@@ -457,16 +457,28 @@ def _untold(store, tid: int = None) -> list:
     ops = store._rows("SELECT * FROM operation WHERE TargetKind=? AND Status='done' AND json_extract(ParamsJson,'$.back') IS NULL", (metachat.of_seat(metachat.LINE),))
     of = lambda op: int(metachat._params(op).get('made') or op['TargetId'] or 0)
     return [(of(op), op) for op in ops if of(op) and (of(op) == int(tid) if tid else not general.working(store, of(op)))]
+def _unnamed(store) -> list:
+    """...and those it was told of, and neither named to him nor brought up since: [(task, op)], once more each. Two came back together, it spoke of the one, and a finished
+    handbook went unsaid until he asked (the seventeenth new user, 2026-12-31)."""
+    ops = store._rows("SELECT * FROM operation WHERE TargetKind=? AND Status='done' AND json_type(ParamsJson,'$.back')='text' AND json_extract(ParamsJson,'$.twice') IS NULL", (metachat.of_seat(metachat.LINE),))
+    def named(tid, own, at):
+        up = [(op, metachat._params(op)) for op in store._rows('SELECT * FROM operation WHERE TargetKind IN (?,?) AND CreatedAt>=?', (metachat.of_seat(SHOWN), metachat.of_seat(metachat.LINE), at)) if op['OpId'] != own]
+        if any(tid in (op['TargetId'], p.get('made')) or any(f'task:{tid}' in m[0] for m in (p.get('marks') or {}).values()) for op, p in up): return True
+        words = ' '.join([str(p.get('why') or '') for _, p in up] + [c['Body'] for c in store._rows("SELECT Body FROM comment WHERE TaskId=? AND ActorType<>? AND CreatedAt>=?", (metachat._dock(store), general.USER_TYPE, at))]).lower()
+        return any(x and x.lower() in words for x in ((store.get_task(tid) or {}).get('Title'), task_ref(tid), f'#task={tid})'))
+    return [(tid, op) for op in ops if (tid := int(metachat._params(op).get('made') or op['TargetId'] or 0)) and _open(store, tid) and not general.working(store, tid) and not named(tid, op['OpId'], metachat._params(op)['back'])]
 def heard_back(store) -> str:
     """Whose agents stopped since he last heard of them, and what each said last - told once: taken here, for the turn that tells him. While a card waited on his table the notice was
     thrown away, and one always did: the card check, the handbook and three letters were done and he had to ask (the tenth new user, 2026-12-31)."""
-    found = _untold(store)
+    found, missed = _untold(store), _unnamed(store)
     with store.lock:          # ...read and taken in one: two ends of one stop (its turn, its session) each found it untold, and both went on to speak
         mine = [(tid, op) for tid, op in found if not metachat._params(store.get_operation(op['OpId'])).get('back')]
-        for _, op in mine: store.update_operation(op['OpId'], {'ParamsJson': json.dumps({**metachat._params(store.get_operation(op['OpId'])), 'back': True})})
+        for _, op in mine: store.update_operation(op['OpId'], {'ParamsJson': json.dumps({**metachat._params(store.get_operation(op['OpId'])), 'back': f'{datetime.now():%Y-%m-%d %H:%M:%S}'})})
+        for _, op in missed: store.update_operation(op['OpId'], {'ParamsJson': json.dumps({**metachat._params(store.get_operation(op['OpId'])), 'twice': True})})
     said = lambda tid: f' Its last words: "{_short(s, 600)}"' if (s := ' '.join(str(_agent_said(store, tid) or '').split())) else ''
     named = lambda tid: f'the agent of {task_ref(tid)} "{(store.get_task(tid) or {}).get("Title") or ""}", which they set going here,'
-    return ''.join([f'BACK JUST NOW: {named(tid)} has stopped.{said(tid)}\n' for tid in dict.fromkeys(t for t, _ in mine)]
+    return ''.join([f'BACK JUST NOW: {named(tid)} has stopped: nothing runs on it now.{said(tid)}\n' for tid in dict.fromkeys(t for t, _ in mine)]
+                   + [f'BACK EARLIER, and not named to them since: {named(tid)} has stopped: nothing runs on it now.{said(tid)}\n' for tid in dict.fromkeys(t for t, _ in missed) if tid not in {t for t, _ in mine}]
                    + [f'READY JUST NOW: {named(tid)} has put up what now waits for their press.\n' for tid in dict.fromkeys(t for t, *_ in _ready(store, take=True)) if tid not in {t for t, _ in mine}])
 def _ready(store, tid: int = None, take: bool = False) -> list:
     """The cards that wait on tasks whose agent he set going here and has not been told of: [(task, line, cards)]. An agent HOLDS at its card and never stops there, so what only

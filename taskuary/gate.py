@@ -873,6 +873,14 @@ def folder() -> str:
     return _DIR['d']
 
 
+def bash_env() -> dict:
+    """GIT BASH PUTS ITS OWN git FIRST (found 2027-01-01: 9 tasks in two weeks met "could not read Username" - Git's bin\\bash.exe sets /mingw64/bin before the
+    PATH it is given, so Claude's `git fetch` never reached the launcher and had no sign-in; PowerShell keeps the order). A function bash itself
+    carries in its environment is found before any PATH. {} where git is not ours to run."""
+    if os.name != 'nt' or not (d := folder()) or 'git' not in gated(): return {}
+    return {'BASH_FUNC_git%%': '() { "' + os.path.join(d, 'git.exe').replace(chr(92), '/') + '" "$@"; }'}
+
+
 def _write(p, text, mode: int = None):
     b = text if isinstance(text, bytes) else text.encode('utf-8')
     try:

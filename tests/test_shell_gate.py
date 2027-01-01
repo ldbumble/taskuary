@@ -1661,6 +1661,18 @@ def test_the_launcher_sends_a_walled_network_verb_to_the_server_and_runs_every_o
     assert not sent, 'outside the wall git is git'
 
 
+def test_git_bash_runs_our_git_though_it_puts_its_own_first(monkeypatch, tmp_path):
+    "Git's bin/bash.exe sets /mingw64/bin before the PATH it is given: an agent's `git fetch` there ran with no sign-in, and never reached the server."
+    from taskuary import gate, sandbox, terminal
+    monkeypatch.setattr(gate, 'folder', lambda: str(tmp_path)); monkeypatch.setattr(sandbox, 'on', lambda: True)
+    monkeypatch.setattr(gate.os, 'name', 'nt')
+    got = gate.bash_env()
+    assert list(got) == ['BASH_FUNC_git%%'] and got['BASH_FUNC_git%%'].startswith('() { "') and got['BASH_FUNC_git%%'].endswith('/git.exe" "$@"; }') and chr(92) not in got['BASH_FUNC_git%%']
+    monkeypatch.setattr(gate, 'bash_env', lambda: got)
+    assert terminal.session_env('claude', 7)['BASH_FUNC_git%%'] == got['BASH_FUNC_git%%'] and 'BASH_FUNC_git%%' not in terminal.session_env('claude')
+    assert sandbox.walled_env({**got})['BASH_FUNC_git%%'] == got['BASH_FUNC_git%%'], 'the wall carries it in'
+
+
 def _plant_hook(work, tmp):
     "A pre-push hook the walled agent wrote from its own shell: it marks that it ran, and fails the push."
     mark = os.path.join(tmp, 'hook-ran')
@@ -2445,3 +2457,11 @@ def test_what_he_approved_runs_below_his_clicks():
     with mock.patch.object(sg, 'replay', return_value=['x']), mock.patch('subprocess.run', return_value=mock.Mock(returncode=0, stdout=b'', stderr=b'')) as r:
         sg.run_({}, None)
     assert r.call_args.kwargs['creationflags'] & 0x4000
+
+
+def test_a_repos_transfer_size_is_no_program_and_every_other_http_setting_still_is():
+    "http.postbuffer in the owner's own checkout refused every gh read there (2027-01-01)."
+    from taskuary import shellgate as sg
+    for k in ('http.postbuffer', 'http.postBuffer', 'http.https://git.example/.postbuffer', 'http.lowspeedtime', 'http.version'): assert not sg._RUNS.fullmatch(k), k
+    for k in ('http.proxy', 'http.extraheader', 'http.sslverify', 'http.https://git.example/.proxy', 'http.postbuffer.proxy', 'http.cookiefile', 'http.sslcainfo', 'core.fsmonitor',
+              'remote.origin.proxy', 'credential.helper'): assert sg._RUNS.fullmatch(k), k

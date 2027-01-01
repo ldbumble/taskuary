@@ -1564,11 +1564,12 @@ def _reach(p: str) -> bool:
 # ...AND NOTHING OF THE WALLED AGENT'S RUNS AS HIM ON THE WAY (the escape review, 2026-12-06): it writes in his repos from its own shell - a hook in
 # .git/hooks, a program in .git/config - and git Taskuary ran as him would have run it. Every git run as him for a walled agent, free or pressed:
 # no hook (core.hooksPath an empty folder in Taskuary's home, which the agent cannot write), no ext:: transport, no GIT_* carried in; and ONE
+# (...of http's, only how fast and how much at once is let be: a proxy, a header, a cookie file or a trust setting carries his sign-in away.) ONE
 # check (_planted) over every repo it could touch - the folder it runs in and each `-C`, and for a line his press runs whole the task's own
 # folder too, every repo under it (a `cd x && git status` reads x's core.fsmonitor) - refuses one whose config names a program, or that holds a
 # hook, and a local remote alike, with the fact. Read as the card is raised and again at his press (as_him), and at each call (git_run)
 _RUNS = re.compile(r'(core\.(sshcommand|askpass|fsmonitor|gitproxy)|credential\.(.+\.)?helper|gpg\.(.+\.)?program|remote\..+\.(receivepack|uploadpack)'
-                   r'|url\..+\.(push)?insteadof|include\.path|includeif\..+\.path|protocol\.(.+\.)?allow|http\..+|remote\..+\.proxy)', re.I)
+                   r'|url\..+\.(push)?insteadof|include\.path|includeif\..+\.path|protocol\.(.+\.)?allow|http\.(?!(.+\.)?(postbuffer|lowspeedlimit|lowspeedtime|version|maxrequests)$).+|remote\..+\.proxy)', re.I)
 CLEAN = "Taskuary runs git as the owner only where no repo the agent wrote runs a program of its own. Next: take that out of the repo's config or hooks, or ask him to run it"
 
 

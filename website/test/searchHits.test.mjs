@@ -88,3 +88,7 @@ test("a person opened with nothing on record is said to have nothing yet - never
   assert.equal(aloneAs({ q: "lortiz@dynamo.example", hits: [] }), "");
 });
 
+test("a page named exactly what was typed stands over everything that only starts with it", () => {
+  const got = arrange([{ type: "task", id: "task:1", title: "Memory use on the server" }, { type: "hub", id: "hub:2", title: "Memory notes" }, { type: "page", id: "page:m", title: "Memory" }], 6, ["memory"]);
+  assert.equal(got.flat[0].id, "page:m");
+});

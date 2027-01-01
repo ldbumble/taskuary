@@ -1,6 +1,6 @@
 name: sandbox-linux
 # The Linux wall around agents (taskuary/sandbox_linux.py), proven on real Ubuntu runners as an ordinary user: what he is told before bubblewrap can
-# run and that the line's own command mends it, a stand-in agent that cannot read his secrets, reach his screen or the system bus, or get out, a pane, and the real Claude Code and
+# run and that the line's own command mends it, a stand-in agent that cannot read his secrets, reach his screen, a bus, a socket or a local port of his, leave something to run later, or get out, a pane, and the real Claude Code and
 # Codex reaching their sign-in. SANDBOX_PROOF=1: a wall that is not there fails these tests, it never skips them.
 on:
   workflow_call:
@@ -32,7 +32,11 @@ jobs:
         with: { node-version: "22" }
       - run: pip install -e .[dev]
       - run: npm install -g @anthropic-ai/claude-code @openai/codex
-      - run: sudo apt-get update -q && sudo apt-get install -y -q xvfb x11-xserver-utils        # ...a screen as a desktop has one
+      - run: sudo apt-get update -q && sudo apt-get install -y -q xvfb x11-xserver-utils gnupg cron at        # ...a screen as a desktop has one
+      - name: What a desktop has running for him - his own systemd and its bus, cron, at
+        run: |
+          sudo systemctl enable --now cron atd; sudo loginctl enable-linger "$USER"
+          for i in $(seq 20); do [ -S "/run/user/$(id -u)/bus" ] && break; sleep 0.5; done; ls -l "/run/user/$(id -u)"
       - name: Before bubblewrap, the line says how
         run: |
           sudo apt-get remove -y bubblewrap slirp4netns >/dev/null 2>&1 || true
@@ -46,7 +50,7 @@ jobs:
           yes | bash -c "$(python -c 'from taskuary import sandbox_linux as s; print(s.APPARMOR)')"
           test "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns)" = 1
       - name: The wall's behaviour
-        run: python -m pytest -v -rs -o faulthandler_timeout=60 tests/test_sandbox_linux.py tests/test_sandbox.py tests/test_sandboxsetup.py tests/test_firstrun.py
+        run: python -m pytest -v -rs -rP -o faulthandler_timeout=60 tests/test_sandbox_linux.py tests/test_sandbox.py tests/test_sandboxsetup.py tests/test_firstrun.py
       - name: The same commit as an installed package meets the wall
         run: |
           python -m venv "$RUNNER_TEMP/clean" && "$RUNNER_TEMP/clean/bin/pip" install -q .

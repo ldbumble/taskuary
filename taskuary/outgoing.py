@@ -291,7 +291,18 @@ def _pushing(tid: int, host: str) -> bool:
     return False
 
 
-def reach(host: str, port: int): return socket.create_connection((host, port), timeout=30)
+def reach(host: str, port: int):
+    """A connection to a site - never to this computer where the wall gives an agent a network of its own (sandbox_linux): Taskuary would open for it the very
+    port that is shut there. Asked of the address the name has now, and that address is the one connected to."""
+    from . import sandbox
+    if sandbox.platform() != 'linux': return socket.create_connection((host, port), timeout=30)
+    from .sandbox_linux import here
+    err = OSError('a port of this computer')
+    for ip in dict.fromkeys(i[4][0] for i in socket.getaddrinfo(host, port, proto=socket.IPPROTO_TCP)):
+        if here(ip): continue
+        try: return socket.create_connection((ip, port), timeout=30)
+        except OSError as e: err = e
+    raise err
 
 
 class _Carry(socketserver.BaseRequestHandler):

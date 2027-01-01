@@ -41,8 +41,9 @@ with **Remove**.
 agent's first start waits, its line naming the command for your system; run it, press **Set up**, and the start goes on. Ubuntu 24.04 also lets only
 programs with an AppArmor profile build a sandbox, and has one for bubblewrap in its `apparmor-profiles` package: the
 line gives that command too. Nothing system-wide is switched off. Agents there also see no process but their own, and
-cannot reach your screen and keyboard (X11 or Wayland), your desktop session's bus, the system's bus, your ssh agent or the
-Docker socket. The limits to know:
+cannot reach your screen and keyboard (X11 or Wayland), your desktop session's bus, the system's bus, your keyring, your ssh or gpg
+agent, Docker's or Podman's socket, or a program listening on a local port. They leave nothing behind to run later: no user service,
+no cron line, and nothing in what runs as you sign in. The limits to know:
 
 - A private place is not in the agent's view at all, whether it is there when the agent starts or is saved, replaced or
   swapped later. The view is built as the agent starts: your home folder and the folders on the way to a private place
@@ -52,14 +53,26 @@ Docker socket. The limits to know:
 - So an agent cannot add, rename or remove an entry directly in those folders, nor change a file that sits directly in them
   (`~/.bashrc`, `~/.gitconfig`): it is told the file system is read-only. Inside your other folders it works live. A new
   folder you make directly in your home is seen from the next start.
+- What runs as you sign in is there to read and never to write: your shell's files, `~/.config/autostart`, `~/.config/systemd`, your
+  desktop's own settings folders, application launchers, and the folders your `PATH` looks in before the system's (so `npm install -g`
+  into one of those is refused). Where one of them is a link into a project, the file it leads to is closed as well. A file that
+  yours loads from some other folder is an ordinary file, and so is a program you run yourself.
+- `~/.local/bin` is a folder of the agents' own, `~/.taskuary-agent/bin` on your disk, with your programs shown in it. What `pip` or
+  `uv` installs there for an agent works for agents and is not on your `PATH`.
 - `/tmp` is a folder of the agents' own, `~/.taskuary-agent/tmp` on your disk, because your ssh agent and desktop keep
   sockets in the real one. An agent does not see files in your `/tmp`, only the folder it works in if that is there. A command
   you approve runs outside the wall and does not find the agent's `/tmp` by that name. New caches it makes go to
   `~/.taskuary-agent/cache`; the ones you have are used.
-- An agent has a network of its own. It reaches the internet and your local network, and every TCP service listening on this
-  computer: a database, a development server, Taskuary itself, which lets nobody in without a token. A service there that asks
-  for no password is open to an agent as it is to you. What an agent serves on a local port opens in your browser at the same
-  address, but not from another device. Local UDP services are not reached, and the internet is reached over IPv4 only.
+- An agent has a network of its own. It reaches the internet and the other computers on your local network, and of this computer
+  only Taskuary itself, which lets nobody in without a token, and your AI or your proxy where it answers on a local port
+  (`ANTHROPIC_BASE_URL`, `HTTPS_PROXY`, the provider in your Codex settings). A database, a development server or a browser's
+  debugging port of yours is not reached, by `localhost` or by this computer's address on the network. An agent that needs one
+  starts its own inside the sandbox, or you connect the database in Connections. An MCP server of yours on a local port does not
+  work for an agent either; the AI CLI agents card names it. What an agent serves on a local port opens in your browser at the
+  same address, but not from another device. The internet is reached over IPv4 only.
+- A container or a virtual machine on this computer has an address of its own, and is reached as another computer on your network is.
+- A program of yours that opens a socket file inside an ordinary folder of yours after the agent started can be reached by that file.
+  One that was open when it started cannot.
 - Programs that work over the system's bus, such as `systemctl`, `nmcli` and `timedatectl`, do not work for an agent.
 - An agent cannot start a sandbox of its own inside the wall, so a Chrome it starts itself needs `--no-sandbox`.
 - In a container that allows no user namespaces, Docker's default, the wall cannot be built: agents do not run there,

@@ -1,19 +1,29 @@
 """The network of a walled agent on Linux (sandbox_linux.popen): one of its own. Every abstract socket of his - an X server's, a desktop's, a session
 bus's - belongs to HIS network, so none is hidden by name: the agent's has none of them, nor can one come into it.
 
-  python -I -S sandbox_net.py <slirp4netns> <bwrap's arguments> -- <the agent's>
+  python -I -S sandbox_net.py <slirp4netns> <the doors: an address and its port by line> <bwrap's arguments> -- <the agent's>
 
 This process is the wall's first: it starts bwrap with a network of its own, slirp4netns to carry that to the internet, and then carries the local
-ports itself, both ways (Ports): a service of his listening on this computer's own addresses answers the agent on the same address and port, and
-what the agent serves there answers him. The agent's program starts only once all of it stands; where it cannot, it never starts and why is said.
+ports itself (Ports): of his the doors alone - Taskuary's, and where his AI answers here (sandbox_linux._doors) - on the same address and port, and
+all the agent serves there, which answers him. A database, a developer server, a browser's debugging port of his is not in the agent's network; and
+slirp4netns connects as him, so this computer's own addresses have no way to it (Ports.shut). Nor does it hold his sign-in's keys (keyless).
+The agent's program starts only once all of it stands; where it cannot, it never starts and why is said.
 Nothing is left behind: bwrap dies with this process, slirp4netns and the door into the network end as their pipe from it closes.
 Run as a file, with Python's own library alone: every start waits for it.
 """
-import fcntl, json, os, select, signal, socket, struct, sys, threading
+import errno, fcntl, json, os, select, signal, socket, struct, sys, threading
 
 OWNER_NS, FLAGS, NEWUSER, NEWNET = 0xb701, 0x8913, 0x10000000, 0x40000000       # ...ioctls NS_GET_USERNS and SIOCGIFFLAGS, setns's CLONE_*
 EVERY = 0.25                                                    # ...how often the ports are looked at
 CIDR, DNS = '192.0.2.0/24', '192.0.2.3'                         # ...a range no network has (RFC 5737): a place of his by such a number would be out of reach
+
+KEYCTL = {'x86_64': 250, 'i386': 288, 'i686': 288, 'armv7l': 311, 'armv6l': 311, 'ppc64le': 271, 's390x': 280}        # ...the call's number; 219 on every newer machine
+
+def keyless():
+    "Leave the kernel keyring his sign-in gave every process of it, for an empty one: what this starts holds none of his keys."
+    import ctypes
+    if ctypes.CDLL(None, use_errno=True).syscall(KEYCTL.get(os.uname().machine, 219), 1, None) < 0 and (e := ctypes.get_errno()) not in (errno.ENOSYS, errno.EPERM):
+        raise OSError(e, 'his keyring could not be left')       # ...a kernel without one, a container that allows none: nobody's to read
 
 def child(argv, keep, err=None) -> int:
     "`argv` as a process of this one, holding of its open files only `keep` and the three every program has."
@@ -51,7 +61,7 @@ def door(user, net, ready_writer) -> tuple:
             lists = [os.open(f, os.O_RDONLY) for f in LISTS if os.path.exists(f)]
             socket.send_fds(its, [b'.'], lists); quiet()
             while (b := its.recv(1)):
-                try: s = socket.socket(socket.AF_INET6 if b == b'6' else socket.AF_INET)
+                try: s = socket.socket(*{b'4': (socket.AF_INET,), b'6': (socket.AF_INET6,), b'r': (socket.AF_NETLINK, socket.SOCK_RAW)}[b])
                 except OSError: its.send(b'-'); continue
                 with s: socket.send_fds(its, [b'.'], [s.fileno()])
         except OSError as e: os.write(2, f'{e}\n'.encode())
@@ -83,6 +93,21 @@ def listening(lists) -> set:
                 out |= {(a, int(port, 16)) for a in address(raw)}
     return out
 
+def addresses(trie) -> set:
+    "This computer's own IPv4 addresses on its networks, off the kernel's routes - but those no network has (CIDR), which slirp4netns answers itself."
+    os.lseek(trie, 0, 0); out, at = set(), ''
+    with open(trie, closefd=False) as f:
+        for l in f:
+            if '|-- ' in l: at = l.split()[-1]
+            elif '/32 host LOCAL' in l and not at.startswith(('127.', CIDR[:-4])): out.add(at)
+    return out
+
+def told(s, kind, body, **attrs):
+    "One change to a network, asked of the kernel on its own socket `s`: `body`, then the addresses by attribute - done, or there already, or gone."
+    body += b''.join(struct.pack('HH', 8, int(k[1:])) + socket.inet_aton(v) for k, v in attrs.items())
+    s.send(struct.pack('IHHII', 16 + len(body), kind, 0x405, 1, 0) + body)          # ...NLM_F_REQUEST | ACK | CREATE
+    if (e := -struct.unpack_from('i', s.recv(4096), 16)[0]) not in (0, errno.EEXIST, errno.ESRCH): raise OSError(e, os.strerror(e))
+
 def carry(a, b):
     "Each way until both have ended: one that has said all it has to may still be answered."
     def one(frm, to):
@@ -97,23 +122,39 @@ def carry(a, b):
     a.close(); b.close()
 
 class Ports:
-    "The local ports of two networks, each one's carried into the other: looked at again and again, as programs on either side start and stop."
-    def __init__(self, ask, lists):
-        self.ask, self.lock = ask, threading.Lock()
+    "The local ports of two networks carried into each other - of his the `doors` alone: looked at again and again, as programs on either side start and stop."
+    def __init__(self, ask, lists, doors=()):
+        self.ask, self.lock, self.doors, self.no = ask, threading.Lock(), set(doors), set()
+        self.trie = os.open('/proc/self/net/fib_trie', os.O_RDONLY)
         self.sides = ([os.open(f, os.O_RDONLY) for f in LISTS if os.path.exists(f)], self.here), (lists, self.there)
         self.up = {}, {}                                        # ...{(address, port): the socket that stands for it} here, and there
 
     def here(self, v6): return socket.socket(socket.AF_INET6 if v6 else socket.AF_INET)
-    def there(self, v6):
+    def there(self, v6, kind=b''):
         with self.lock:
-            self.ask.send(b'6' if v6 else b'4'); fds = socket.recv_fds(self.ask, 1, 1)[1]
+            self.ask.send(kind or (b'6' if v6 else b'4')); fds = socket.recv_fds(self.ask, 1, 1)[1]
         if not fds: raise OSError('no socket')
         return socket.socket(fileno=fds[0])
 
+    def shut(self):
+        """No way from the agent's network to this computer's own addresses, 127.x too: a route that refuses. For a socket tied to
+        the internet's side (SO_BINDTODEVICE), which the loopback's own routes do not hold, the kernel then asks for the address next door, where
+        slirp4netns answers for none of them: nothing leaves. A door at one of them stands on the agent's loopback."""
+        now = {('127.0.0.0', 8), *((a, 32) for a in addresses(self.trie))}
+        if now == self.no: return
+        with self.there(False, b'r') as s:
+            for add, which in ((True, now - self.no), (False, self.no - now)):
+                for a, n in which:
+                    told(s, 24 if add else 25, struct.pack('8BI', socket.AF_INET, n, 0, 0, 254, 4, 0, 7, 0), _1=a)       # ...RTM_NEWROUTE, RTM_DELROUTE; RTN_UNREACHABLE
+                    if add and a in {d for d, _ in self.doors}: told(s, 20, struct.pack('4BI', socket.AF_INET, 32, 0, 254, 1), _1=a, _2=a)     # ...RTM_NEWADDR, on lo
+        self.no = now
+
     def look(self):
+        self.shut()
         for i in (0, 1):                                        # ...what listens on the one side, and is not ours, stands on the other
             (lists, _), (_, make), mine, up = self.sides[i], self.sides[1 - i], self.up[i], self.up[1 - i]
             now = listening(lists) - set(mine)
+            if not i: now = now & self.doors | {d for d in self.doors if d[0] in {a for a, _ in self.no}}       # ...one not on the loopback is in no list of it: always there
             for at in set(up) - now: up.pop(at).close()
             for at in now - set(up):
                 s = None
@@ -156,8 +197,11 @@ def names() -> bytes:
 def end(*pids):
     for p in pids: os.kill(p, signal.SIGKILL); os.waitpid(p, 0)
 
-def main(slirp, *argv) -> int:
+def main(slirp, doors, *argv) -> int:
     signal.signal(signal.SIGINT, signal.SIG_DFL)
+    try: keyless()
+    except OSError as e: os.write(2, f'the sandbox could not be started apart from his sign-in: {e}\n'.encode()); return 125
+    doors = [(a, int(p)) for a, p in map(str.split, doors.splitlines())]
     (told, tells), (held, go), (ends, alive), (ready, is_up) = (os.pipe() for _ in range(4))
     at, more, keep = argv.index('--'), ['--unshare-net', '--die-with-parent', '--info-fd', str(tells), '--block-fd', str(held)], [tells, held]
     if os.path.isfile('/etc/resolv.conf'):
@@ -173,7 +217,7 @@ def main(slirp, *argv) -> int:
         net = os.open(f"/proc/{json.loads(said)['child-pid']}/ns/net", os.O_RDONLY); user = fcntl.ioctl(net, OWNER_NS)
         pid, ask, lists = door(user, net, is_up); helpers.append(pid)
         if not lists: raise OSError('the sandbox\'s network could not be entered')
-        ports = Ports(ask, lists)
+        ports = Ports(ask, lists, doors)
         with ports.there(False) as s:                           # ...bwrap gives the loopback its address and then puts it up: whoever did either before it would fail it
             while not struct.unpack_from('H', fcntl.ioctl(s, FLAGS, struct.pack('16sH22x', b'lo', 0)), 16)[0] & 1:
                 if select.select([ended], [], [], 0.001)[0]: return code()

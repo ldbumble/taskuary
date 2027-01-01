@@ -12,7 +12,7 @@ turns the wall off, and no agent starts without it (`spawn.agent` is `sandbox.po
 queued, its why in one line with Set up on the AI CLI agents card, and goes on by itself once it is (`sandboxsetup.ready_again`). The
 installer asks for the one admin yes at its end - the in-app press's own code, `Taskuary.exe -m taskuary.sandboxsetup`, run as him after the
 swap, never on a quiet update, nothing asked where the wall is up. macOS needs no setup. Linux ("for now block linux" then) has
-its wall since 2026-12-31, built with bubblewrap: a view made of every entry but the denied ones, so nothing covers a secret and nothing can come off, and a network of its own (slirp4netns, `sandbox_net`), so no socket of his that is no file can be reached; a container that allows no user namespaces refuses an agent start in one line (`sandbox.NoWall`),
+its wall since 2026-12-31, built with bubblewrap: a view made of every entry but the denied ones, so nothing covers a secret and nothing can come off, and a network of its own (slirp4netns, `sandbox_net`), so no socket of his that is no file can be reached, nor a local port of his but Taskuary's own and his AI's; what runs as he signs in is read only; a container that allows no user namespaces refuses an agent start in one line (`sandbox.NoWall`),
 and mail, the rail and reports run on. A folder he says yes to once stays open to every agent
 (`sandboxsetup.let_in`: an inherited ACE for the agents' user on Windows), listed under Settings -> Agent permissions with Remove.
 
@@ -70,7 +70,8 @@ user since made again (`sandbox.stamp`) is closed, never handed out.
 
 - The whole internet.
 - Localhost: Taskuary's MCP server and API with its **agent token** (`guard.AGENT_ENV`, scoped to its task - never the owner
-  token), its agent browser over CDP (that browser's own sign-ins included - never his own Chrome), any local dev server.
+  token), its agent browser over CDP (that browser's own sign-ins included - never his own Chrome), any local dev server. On Linux
+  (`sandbox_linux._doors`) Taskuary's alone, and his AI or his proxy where it answers here: not the browser's port, not a dev server of his.
 - Read+write: its task's folders (`~/.taskuary/scratch/...`), the code folders he lets agents use (`repochoice.folders`,
   their `.env` and `.git/config` included), its CLI's own state dirs, the agent home.
 - Read-only: the CLI binaries and the adapter copies (`~/.taskuary/connectors`), `agent-tools/` (MCP configs, no secrets in

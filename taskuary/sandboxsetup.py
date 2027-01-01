@@ -261,6 +261,7 @@ def _start_ahead():
 
 # --- his MCP servers that need what the wall keeps from them
 
+_LOCAL = re.compile(r'\w+://(localhost|127\.[\d.]+|\[::1\])(?=[:/]|$)', re.I)
 _VAR = re.compile(r'\$\{?([A-Za-z_]\w*)|%([A-Za-z_]\w*)%')
 def _his_places() -> re.Pattern:
     "The walled places, as a server's config could name them: absolute, or from his home (~, $HOME, %USERPROFILE%)."
@@ -274,8 +275,19 @@ def needs_his(server) -> bool:
     "Does this MCP server's config reach for his secrets' places or his own environment's keys (which the walled agent does not get)?"
     from .terminal import strict_ok
     if isinstance(server, dict) and server.get('env_vars'): return True          # Codex passes these through from his environment
+    if sys.platform == 'linux' and isinstance(server, dict) and _LOCAL.match(str(server.get('url') or '')): return True        # ...a local port of his: not in its network (sandbox_linux)
     text = json.dumps(server).replace('\\\\', '/').lower()
     return bool(_his_places().search(text)) or any(not strict_ok(a or b) for a, b in _VAR.findall(json.dumps(server)))
+
+def ai_urls() -> list:
+    "Where his own settings say his AI answers: Claude's base url, and the provider his Codex runs on."
+    try: cl = (json.loads((_claude() / 'settings.json').read_text(encoding='utf-8')).get('env') or {}).get('ANTHROPIC_BASE_URL')
+    except (OSError, ValueError, AttributeError): cl = ''
+    try:
+        d = tomllib.loads((_codex() / 'config.toml').read_text(encoding='utf-8')); p = d.get('model_provider')
+        cx = ((d.get('model_providers') or {}).get(p) or {}).get('base_url') or {'ollama': 'http://localhost:11434', 'lmstudio': 'http://localhost:1234'}.get(p)
+    except (OSError, ValueError, AttributeError): cx = ''
+    return [u for u in (cl, cx) if u]
 
 def broken() -> list:
     "His MCP servers that may not work inside the wall - by name: each that reaches for what the wall keeps from it, or whose key stays out."

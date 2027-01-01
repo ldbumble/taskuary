@@ -273,3 +273,13 @@ def test_no_cli_has_a_model_named_for_a_level():
     assert all(str(v).startswith('effort:') for d in (llm.LIGHT_DEFAULT, llm.ASSISTANT_DEFAULT) for v in d.values())
 
 
+
+
+def test_a_saved_model_is_its_familys_newest_and_no_other_familys(monkeypatch):
+    "His card kept Opus 5.5, the newest the day it was saved, and a team ran on it with 5.6 out (2027-01-01)."
+    from taskuary import cli_connections, climodels
+    monkeypatch.setattr(climodels, 'catalog', lambda cli: {'models': [{'id': i} for i in ('claude-opus-5-6', 'claude-fable-6-0', 'claude-opus-5-5', 'claude-haiku-5-5')]})
+    new = lambda m: climodels.newest('claude', m)
+    assert [new(m) for m in ('claude-opus-5-5', 'claude-opus-5-5@high', 'claude-haiku-4-5-20251001', 'claude-opus-6-0', 'opus', '', 'claude-sonnet-5-5')] == \
+        ['claude-opus-5-6', 'claude-opus-5-6@high', 'claude-haiku-5-5', 'claude-opus-6-0', 'opus', '', 'claude-sonnet-5-5']
+    assert cli_connections.with_defaults({'cmd': 'claude', 'model': 'claude-opus-5-5'})['model'] == 'claude-opus-5-6'

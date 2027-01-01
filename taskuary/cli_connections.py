@@ -36,7 +36,9 @@ def with_defaults(connection):
     """
     from .clis import KNOWN
     preset = next((c for c in KNOWN if c['name'] == cli_key(connection.get('cmd'))), {})
-    return {**{k: copy.deepcopy(v) for k, v in preset.items() if k in COMMAND_FIELDS}, **connection}
+    out = {**{k: copy.deepcopy(v) for k, v in preset.items() if k in COMMAND_FIELDS}, **connection}
+    from . import climodels
+    return {**out, **{f: climodels.newest(cli_key(out.get('cmd')), out[f]) for f in GEAR_FIELDS if out.get(f)}}
 
 
 def migrate(cfg):

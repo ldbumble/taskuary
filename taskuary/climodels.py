@@ -181,6 +181,19 @@ def _homes(cli: str, his: Path) -> list:
     return [*([sandbox.agent_home() / cli] if sandbox.own_home(cli) else []), his]
 
 
+# A SAVED MODEL IS ITS FAMILY'S NEWEST (the owner, 2027-01-01, of Opus 5.5 on a card with 5.6 out: "it should always be the last model"): the id a card kept is the
+# one that was newest the day it was saved
+_VER = re.compile(r'[-.@]?\d[\d.\-]*')
+def newest(cli: str, model: str) -> str:
+    "The newest model of `model`'s own family (Opus, Sonnet, sol) on this CLI's own list, `model` itself where the list has none newer. An @effort stays."
+    m, at, effort = str(model or '').partition('@')
+    if not m or not (v := _VER.search(m)): return str(model or '')
+    num = lambda i: tuple(int(n) for n in re.findall(r'\d+', i) if len(n) < 6)          # ...a date in an id is no version
+    try: ids = [x['id'] for x in catalog(cli)['models']]
+    except Exception: return str(model)
+    return max([m, *(i for i in ids if _VER.sub('', i) == _VER.sub('', m) and _VER.search(i))], key=num) + at + effort
+
+
 def claude_home() -> Path: return Path(os.getenv('CLAUDE_CONFIG_DIR') or Path.home() / '.claude')
 
 

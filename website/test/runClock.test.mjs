@@ -45,3 +45,10 @@ test("the way to stop a turn stands by itself, for a turn held at a card, whose 
   StopCtx.v = () => stops++;
   const x = StopRun(); assert.equal(x.props["aria-label"], "Stop the agent"); x.props.onClick(); assert.equal(stops, 1);
 });
+
+test("Stop in the box stops once, and the second click of a double press of Send is no Stop", async () => {
+  const { StopBox, StopCtx } = await build(); let n = 0; StopCtx.v = () => { n += 1; };
+  const b = StopBox(); assert.equal(b.props["aria-label"], "Stop the agent"); assert.equal(b.props.disabled, false);
+  b.props.onClick({ detail: 2 }); assert.equal(n, 0); b.props.onClick({ detail: 1 }); assert.equal(n, 1);
+  StopCtx.v = null; assert.equal(StopBox().props.disabled, true);
+});

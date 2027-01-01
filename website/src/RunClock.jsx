@@ -34,6 +34,14 @@ export const StopRun = () => {
     : <IconButton size="small" data-tq-stop-run="" aria-label="Stop the agent" title="Stops this turn - the chat stays, and what you type next carries on"
       onClick={() => { setStopping(true); stop(); }} sx={{ ml: 0.5, p: 0.25, my: "-6px", verticalAlign: "-3px" }}><CloseIcon sx={{ fontSize: 13 }} /></IconButton>;
 };
+// ...AND IN THE BOX, in Send's own place while the agent works and nothing is typed (the owner, 2027-01-01: "should we add on on the prompt box?"): the x on the
+// turn's head scrolls away with it. Typed, it is Send again, so nothing in the box moves. A double press of Send never lands on it
+export const StopBox = () => {
+  const stop = React.useContext(StopCtx), [stopping, setStopping] = useState(false);
+  return <button type="button" className="tq-aui-send" data-tq-stop-box="" aria-label={stopping ? "Stopping" : "Stop the agent"} disabled={!stop || stopping}
+    title={stopping ? "Stopping…" : "Stop the agent - the chat stays, and what you type next carries on"} onClick={(e) => { if (e.detail > 1) return; setStopping(true); stop(); }}>
+    <span aria-hidden style={{ width: 12, height: 12, borderRadius: 2, background: "currentColor" }} /></button>;
+};
 export const RunClock = ({ start, at = null }) => {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);

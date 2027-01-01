@@ -42,7 +42,7 @@ import { wantsAsk, withoutAsk } from "./newTask.js";
 import { FULL_SX, useFullScreen } from "./fullScreen.js";
 import { pickFor } from "./assistantProvider.js";
 import { agentName, turnStamp } from "./agentWork.js";
-import { RunClock, StopCtx, StopRun, turnStart, when } from "./RunClock.jsx";
+import { RunClock, StopBox, StopCtx, StopRun, turnStart, when } from "./RunClock.jsx";
 import { AGENT_TURN, MESSAGE } from "./kinds.js";
 import { LocalFiles, Md, TaskLinks } from "./md.jsx";
 import { Words } from "./Words.jsx";
@@ -74,7 +74,7 @@ import ConnectAi from "./ConnectAi.jsx";
 import ReviewDecision, { ActReview, AskedCard, PageCtx } from "./ReviewDecision.jsx";
 import { withPicks } from "./questionsCard.js";
 import { heldActsLine, proposalFrom } from "./reviewProposal.js";
-import { OneBox, micInto } from "./AgentSummary.jsx";
+import { Lit, OneBox, micInto } from "./AgentSummary.jsx";
 import { usePicks } from "./SuggestChips.jsx";
 import HeldStart from "./HeldStart.jsx";
 import { lineName, sayLine } from "./answerAgent.js";
@@ -1113,7 +1113,7 @@ export function AssistantThread({ task, onAsked, onStop, picker = null, attachme
             {closedChat && <div className="tq-aui-hint" role="status" data-tq-closed-type="" style={{ padding: "6px 4px 0" }}>This task is closed. Type to reopen it.</div>}
             {/* THE ONE BOX (AgentSummary.OneBox): paperclip, chips, words, mic, Send - the same component as every other box, assistant-ui's
                 composer its root and input. Its files inside it, the one attachment look in one line (the owner, 2026-11-05), and WHERE IT CAME
-                FROM a chip at its left (2026-11-06) - a press opens it. A turn at work stops on the x of its own head, never in the box */}
+                FROM a chip at its left (2026-11-06) - a press opens it. A turn at work stops on the x of its own head, and here in Send's place while nothing is typed */}
             <div className="tq-box-seat"><OneBox root={ComposerPrimitive.Root} rootProps={{ onSubmit: (e) => { e.preventDefault(); sendBox(); } }} onFiles={onAttach} door
               chips={attachmentsRef.current.length || pics?.busy || pics?.err || came || chipsWaiting.length ? <>
                 {came && ((w) => <AttachChip data-tq-came-chip="" {...(w ? { "data-tq-pending-ids": w.ids.join(" ") } : {})} name={w ? w.label : came.label}
@@ -1129,7 +1129,7 @@ export function AssistantThread({ task, onAsked, onStop, picker = null, attachme
                     <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 1 }}>
                       {pendingChip.came && came?.onOpen && <Button onClick={() => { setPreview(null); came.onOpen(); }}>Open source</Button>}
                       <Button onClick={() => setPreview(null)}>Close</Button>
-                      {!merged.working && !merged.hold && !start && <Button variant="contained" onClick={() => {
+                      {!list?.working && !hold && !start && <Button variant="contained" onClick={() => {
                         setPreview(null);
                         sendLine("Review all new messages and attachments. Update any pending drafts for my review. Do not send anything.");
                       }}>Review with agent</Button>}
@@ -1141,8 +1141,9 @@ export function AssistantThread({ task, onAsked, onStop, picker = null, attachme
                 {pics && <>{fileChips(pics)}{fileState(pics)}</>}</> : null}
               input={<ComposerPrimitive.Input asChild onKeyDown={onKey}><GrowBox className="tq-aui-input" placeholder={askWords || placeholder || MESSAGE} /></ComposerPrimitive.Input>}
               onMic={micInto(boxWords.set)} words={boxWords} suggest={{ where: "task", taskId: Number(task?.TaskId) ? task.TaskId : null, picks: start ? null : boxPicks }} extra={picker}
-              send={<button type="button" className="tq-aui-send" aria-label="Send" data-tq-send="" disabled={sendHeld} onClick={sendBox}>
-                {sendHeld ? <CircularProgress size={14} color="inherit" /> : <SendIcon fontSize="small" />}</button>} /></div>
+              send={<Lit words={boxWords} off={(t) => !t.trim()}>{(none) => none && list?.working && onStop && !sendHeld && !attachmentsRef.current.length && !pics?.busy ? <StopBox />
+                : <button type="button" className="tq-aui-send" aria-label="Send" data-tq-send="" disabled={sendHeld} onClick={sendBox}>
+                  {sendHeld ? <CircularProgress size={14} color="inherit" /> : <SendIcon fontSize="small" />}</button>}</Lit>} /></div>
             <div className="tq-aui-hint">{hint || "Enter sends · Shift+Enter adds a line · paste, drop or attach a file"}</div></>}
           </div>
       </ThreadPrimitive.Root>

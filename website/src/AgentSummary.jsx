@@ -45,7 +45,7 @@ export const micInto = (put) => (t) => put((w) => (w.trim() ? `${w.trimEnd()} ${
 const Words = React.forwardRef(function Words({ words, ...p }, ref) {
   return <GrowBox ref={ref} {...p} value={useWordsOf(words)} onChange={(e) => words.set(e.target.value)} />;
 });
-const Lit = ({ words, off, children }) => children(useWordsOf(words, off));
+export const Lit = ({ words, off, children }) => children(useWordsOf(words, off));
 
 // ...a task's chat before its first agent, an item's Agent tab, the coding chat: words in a textarea, files through usePromptImages
 // (`chips`: what it goes with; `cannot`: why a file cannot go; `extra`: the box's own buttons; `emptyOk`: Send with nothing typed - the item alone

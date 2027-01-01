@@ -296,8 +296,14 @@ def _earlier(store) -> dict:
     for r in store._rows("SELECT CreatedAt, TargetId, ParamsJson FROM operation WHERE TargetKind=? AND TargetId>0 AND CreatedAt>=? ORDER BY CreatedAt, rowid", (metachat.of_seat(SHOWN) + '.past', f'{datetime.now():%Y-%m-%d}')):
         p = json.loads(r['ParamsJson'] or '{}'); d = p.get('d') or {}; came = (p.get('came') or {}).get('did')
         what = [{'approved': 'sent or approved by them', 'rejected': 'put down by them', 'superseded': 'written again'}.get(v['Status'], v['Status']) for i in d.get('rids') or () if (v := store.get_review(i))]
-        out[int(r['TargetId'])] = f"{r['CreatedAt'][11:16]} {d.get('what') or 'the task'}: {', '.join(what) or came or 'shown'}"
+        out[int(r['TargetId'])] = f"{r['CreatedAt'][11:16]} {d.get('what') or 'the task'}: {', '.join(what) or came or 'shown'}{_quiet_since(store, int(r['TargetId']), r['CreatedAt'])}"
     return out
+def _quiet_since(store, tid: int, at: str) -> str:
+    """...and that nothing came of it after that, where nothing did: after New chat four he had settled were walked through once more, a press each, "Nothing new for you" under one (the
+    eighteenth new user, 2027-01-01). A letter to him, his agent's words to him or a card that waits is something."""
+    new = store._one("""SELECT 1 x FROM message WHERE TaskId=? AND COALESCE(Direction,'')<>'out' AND SentAt>? UNION ALL SELECT 1 FROM comment WHERE TaskId=? AND ActorType='assistant_agent' AND CreatedAt>?
+        UNION ALL SELECT 1 FROM review WHERE TaskId=? AND Status='pending' LIMIT 1""", (tid, at, tid, at, tid))
+    return '' if new else '; nothing has come of it since'
 def _letter(store, tid) -> str:
     "Who wrote last on the task, and when: one he answered was still \"needs an answer by tomorrow\"."
     m = next(iter(store._rows("SELECT Direction, SentAt, RecipientsJson, FromName, FromEmail FROM message WHERE TaskId=? ORDER BY SentAt DESC, MessageId DESC LIMIT 1", (tid,))), None)
@@ -314,7 +320,7 @@ def _still_open(store, waits, mine) -> str:
     ts = [t for t in ts if t['TaskId'] not in on and not general.working(store, t['TaskId'])]
     def one(t):
         tid, back = t['TaskId'], checkback.of_task(t) or {}
-        return {k: v for k, v in {'ref': task_ref(tid), 'title': t['Title'], 'due': t['DueAt'], 'they_put_it_away_until': t['RemindAt'], 'last_letter': _letter(store, tid), 'its_agent': 'not working now',
+        return {k: v for k, v in {'ref': task_ref(tid), 'title': t['Title'], 'due': t['DueAt'], 'comes_back_to_their_list_at': t['RemindAt'], 'last_letter': _letter(store, tid), 'its_agent': 'not working now',
                                   'its_agent_looks_again': back.get('at'), 'its_agent_said_last': _agent_said(store, tid)[-300:]}.items() if v}
     if not ts: return ''
     more = f'\n...and {len(ts) - 30} more (tasks.list)' if len(ts) > 30 else ''

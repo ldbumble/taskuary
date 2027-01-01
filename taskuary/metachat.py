@@ -530,15 +530,15 @@ def gate(store, kind: str, p: dict, said: str = '') -> dict | None:
         # ...the answer to the question he wrote under is that question's, a file with it too: given to the task as words beside it, it was refused for the very question it answers
         # ...or, where he wrote it with something else before him, the question that waits on the task it names
         q = kind in ('agent.answer', 'answer_agent') and next((q for q in (metawalk.question(store, _params(op)['at']), metawalk.asks(store, int(on['tid']))) if q and q['tid'] == int(on['tid'])), None)
-        return _is_for(store, int(on['tid']), *([q['target']] if q else []), brief='' if q else str(p.get('text') or ''))
+        return _is_for(store, int(on['tid']), *([q['target']] if q else []), brief='' if q else _asked(p))
     if kind in ('regular_agent', 'coding_agent') and p.get('verb') and not p.get('new') and not on and not _handle(p):          # ...a decision that says no new job is the hand-off of what stands before him, as at his desk
-        if before and (store.get_task(before) or {}).get('Status') not in ('done', 'dropped', None): return _is_for(store, before, brief=str(p.get('text') or ''))
+        if before and (store.get_task(before) or {}).get('Status') not in ('done', 'dropped', None): return _is_for(store, before, brief=_asked(p))
         if p.get('new') is False: return _shown(store, kind, p, on, _params(op)['text'])          # ...it said this is no new job and nothing stands before him: none is made of his question
     # ...a task it named and that is not there is no new work; a letter to somebody no task is about is
     if (kind in STARTS or kind in WRITES and not (on or {}).get('tid') or kind == 'task.create_from_text' and str(p.get('kind') or 'general') not in ('task', 'todo')) and (not on or kind in WRITES) and (on or not _handle(p)) and _params(op)['text']:
-        return _is_for(store, 'new', 'coding' if kind == 'coding_agent' or p.get('kind') == 'coding' else 'general', str(p.get('title') or p.get('text') or ''), brief=str(p.get('text') or ''))
+        return _is_for(store, 'new', 'coding' if kind == 'coding_agent' or p.get('kind') == 'coding' else 'general', str(p.get('title') or p.get('text') or ''), brief=_asked(p))
     # ...work on a message no task has yet is work begun: shown the message instead, he was told to press Send to agent where there was none
-    if kind in STARTS and on and on.get('mid') and not on.get('tid'): return _is_for(store, 'new', 'coding' if kind == 'coding_agent' else 'general', str(p.get('title') or p.get('text') or ''), int(on['mid']), brief=str(p.get('text') or ''))
+    if kind in STARTS and on and on.get('mid') and not on.get('tid'): return _is_for(store, 'new', 'coding' if kind == 'coding_agent' else 'general', str(p.get('title') or p.get('text') or ''), int(on['mid']), brief=_asked(p))
     return _shown(store, kind, p, on, _params(op)['text'])
 
 
@@ -576,6 +576,10 @@ def done_beside(store, op, d: list, brief: str = ''):
     _beside(store, op, n, d, [], f'The job, as MetaChat put it to them after that line: {brief}' if brief else '')
 
 
+def _asked(p: dict) -> str:
+    """What its model asked of the agent, by whichever name that tool gives it: `agent.continue` calls it `note`, and read as `text` alone it was dropped - an agent stopped at one chapter
+    of sixteen heard only "good. send gail's one", and answered that (the eighteenth new user, 2027-01-01)."""
+    return str(next((p[k] for k in ('text', 'note', 'instructions') if p.get(k)), ''))
 def _handle(p: dict) -> str:
     on = next((str(p[k]) for k in ('on', 'ref', 'target', 'id', 'mid') if p.get(k)), '')
     return task_ref(int(on)) if on.isdigit() else on

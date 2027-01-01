@@ -1111,6 +1111,16 @@ def test_after_a_new_chat_what_it_says_of_a_thing_seen_before_is_still_said(w, m
     def ai(system, user, *x, **k): heard.append(user); return brings([r['row'] for r in shown(user) if r['title'] == 'Safety training'], 'You answered this earlier; I would close it.')
     monkeypatch.setattr(concierge, 'brain', lambda *x, **k: ai); go(c, 'begin'); assert 'I would close it' in on(c)['why']; go(c, 'fresh'); go(c, 'begin')
     assert 'in_an_earlier_chat_today' in heard[-1] and 'I would close it' in on(c)['why'], on(c)
+def test_a_thing_of_an_earlier_chat_says_whether_anything_came_of_it_since(w):
+    "Four he had settled were walked through once more after New chat, a press each (the eighteenth new user, 2027-01-01)."
+    s, c = w; tid = task(s, 'Safety training'); email(s, c, tid, 'gail@northwind.example', '09:00'); go(c, 'begin'); rid = on(c)['d']['rids'][0]
+    s._exec("UPDATE review SET Status='approved' WHERE ReviewId=?", (rid,)); go(c, 'fresh'); assert 'nothing has come of it since' in metawalk._earlier(s)[tid]
+    s.add_message({'TaskId': tid, 'Channel': 'email', 'ExternalId': 'late', 'Subject': 'Safety training', 'FromEmail': 'gail@northwind.example', 'BodyText': 'Another day?', 'SentAt': '2099-01-04 09:00:00', 'Direction': 'in'})
+    assert 'nothing has come' not in metawalk._earlier(s)[tid]
+def test_a_reminder_is_told_as_a_reminder(w):
+    "'You put this aside until Monday', of a thing he had asked only to be reminded to chase (the eighteenth new user, 2027-01-01)."
+    s, c = w; tid = task(s, 'Insurance'); s._exec("UPDATE task SET RemindAt='2099-01-04 09:00:00' WHERE TaskId=?", (tid,)); said = metawalk._still_open(s, [], [])
+    assert '2099-01-04 09:00:00' in said and 'put_it_away' not in said
 def test_what_clears_a_list_is_called_by_its_button(w):
     "'Press Clear below', over All read, next: three turns to a dead end (the fifteenth new user, 2026-12-31)."
     from taskuary import buttons

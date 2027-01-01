@@ -1117,6 +1117,13 @@ def test_what_his_words_stand_for_reaches_the_agent_beside_them_said_to_be_metac
     assert not s._rows("SELECT Body FROM event WHERE TaskId=? AND Kind='note'", (other,)), 'his own words again say nothing more'
 
 
+@pytest.mark.parametrize('kind, name', [('agent.tell', 'text'), ('agent.continue', 'note'), ('regular_agent', 'text')])
+def test_what_it_asks_of_an_agent_reaches_it_by_whatever_name_the_tool_gives_it(w, kind, name):
+    "An agent stopped at one chapter of sixteen was picked up with only 'good. send gail's one', and answered that: the tool's `note` was dropped (the eighteenth new user, 2027-01-01)."
+    s, c = w; tid = task(s, 'Handbook'); metachat.turn(s, 'l1', "good. send gail's one", llm=brain('On it.\nCALL: ' + json.dumps({'kind': kind, 'params': {'on': metachat.task_ref(tid), name: 'Write the other fifteen chapters.'}}), 'It goes on.'))
+    assert any('Write the other fifteen chapters.' in json.loads(r['Body'])['text'] for r in s._rows("SELECT Body FROM event WHERE TaskId=? AND Kind='note'", (tid,)))
+
+
 def test_his_answer_reaches_the_question_of_the_task_it_names_wherever_he_wrote_it(w):
     "Sam's address was given, and asked for again: the question was not what stood before him, and the way to answer it said to use the way to answer it."
     s, c = w; tid = task(s, 'The van'); question(s, c, tid, '09:00'); ai = brain(call(tid, 'the yearly one', tool='agent.answer'), 'Passed on.')

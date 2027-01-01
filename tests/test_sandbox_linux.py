@@ -385,6 +385,7 @@ def test_no_port_of_his_can_be_reached(him):
 def test_an_address_this_computer_gets_later_is_shut_too(him, monkeypatch):
     "A VPN, another Wi-Fi: its new address is no way in either - while a proxy of his at one of them is still a door. The proof alone may give this computer an address."
     if not PROOF: pytest.skip('adds an address to this computer: the proof does')
+    monkeypatch.setattr(socket, 'socket', next(c for c in socket.socket.__mro__ if c.__module__ == 'socket'))
     ip = lambda do, a: subprocess.run(['sudo', '-n', 'ip', 'addr', do, f'{a}/32', 'dev', 'lo'], check=do == 'add', timeout=20)
     def serve(at): s = socket.create_server(at); threading.Thread(target=lambda: [s.accept()[0].sendall(b'his') for _ in range(9)], daemon=True).start(); return s, s.getsockname()[1]
     ip('add', '10.77.0.9'); up = []

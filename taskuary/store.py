@@ -860,6 +860,9 @@ CREATE TABLE IF NOT EXISTS chatlog (Id INTEGER PRIMARY KEY, TaskId INTEGER NOT N
 CREATE INDEX IF NOT EXISTS idx_chatlog ON chatlog(TaskId, Id);
 -- ...and each row's name (chatlog._NAMED) without its body: what moved in a long chat is asked of this alone
 CREATE INDEX IF NOT EXISTS idx_chatlog_named ON chatlog(TaskId, Id, Rev, Key, Kind, State, Parent, Held, At);
+-- ...and each task's own turns by how they ended (problems.collect: which failed), a handful of rows - every row of every chat was read for them,
+-- on each look of the bell (838 a day at 0.6 s, 2026-12-31)
+CREATE INDEX IF NOT EXISTS idx_chatlog_ended ON chatlog(State, TaskId, Id) WHERE Kind='turn' AND Parent IS NULL;
 DROP INDEX IF EXISTS one_live_card;
 -- ...A CARD'S PLACE IS WRITTEN ONCE (one transcript, pass 3): its row never changes its place in the log or the turn it stands in
 CREATE TRIGGER IF NOT EXISTS chatlog_card_stays BEFORE UPDATE OF Id, Parent ON chatlog WHEN OLD.Kind='card' AND (NEW.Id != OLD.Id OR NEW.Parent IS NOT OLD.Parent)
@@ -1115,6 +1118,9 @@ INDEXES = (
     # Grouped on the address's own index it fetched every mail's whole row for a name and a date - seconds on a full mailbox, again after
     # each line of his, since a new message is what the kept list is read again for
     "CREATE INDEX IF NOT EXISTS idx_message_people ON message(LOWER(FromEmail), FromEmail, FromName, SentAt, Status) WHERE FromEmail LIKE '%@%' AND Status<>'context'",
+    # ...and every chat he can send to (store.chats: the report builder's and compose's list), in the order it is grouped by: the whole mailbox,
+    # each body with it, was read for a name and a date (2.4 s an ask, 2026-12-31)
+    "CREATE INDEX IF NOT EXISTS idx_message_chats ON message(Channel, ConversationId, SentAt, Direction, FromName) WHERE ConversationId IS NOT NULL AND IFNULL(Channel,'')<>'email'",
     f"CREATE INDEX IF NOT EXISTS idx_message_mail_id ON message({meta_expr('mid')})",
     f"CREATE INDEX IF NOT EXISTS idx_message_gm_thread ON message({meta_expr('gm_thread')})",
     # ...and a chat's sender by who they are (talked_with, for every chat sender of a task at each rail poll): an expression over every line

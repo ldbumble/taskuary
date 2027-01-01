@@ -169,6 +169,35 @@ class PeopleReadTests(unittest.TestCase):
         s.close()
 
 
+class KnownPlacesReadTests(unittest.TestCase):
+    def test_every_chat_he_can_send_to_is_read_from_the_index_alone(self):
+        """GET /api/send-targets, 2.4 s an ask (2026-12-31): the whole mailbox, every body with it, was read for each chat's name and date."""
+        def fill(s):
+            for i, (ch, conv, who, way) in enumerate([('teams', 'teams:19:a', 'Erin Blake', 'in'), ('teams', 'teams:19:a', 'Alex Doyle', 'out'),
+                                                      ('whatsapp', 'whatsapp:7', 'Ray Colton', 'in'), ('email', 'thread-1', 'Gail Moreno', 'in')]):
+                s.add_message({'ExternalId': f'c{i}', 'Channel': ch, 'ConversationId': conv, 'FromName': who, 'Direction': way, 'SentAt': f'2026-08-2{i} 10:00:00'})
+        got = []
+        s, seen = _traced(fill, lambda s: got.extend(s.chats(None)))
+        self.assertEqual([(r['Cid'], r['Name'], r['N']) for r in got], [('whatsapp:7', 'Ray Colton', 1), ('teams:19:a', 'Erin Blake', 2)])
+        self.assertEqual(_message_scans(s, seen), [])
+        s.close()
+
+    def test_the_bell_finds_the_turns_that_failed_by_index(self):
+        """GET /api/problems, 838 a day at 0.6 s (2026-12-31): each look read every row of every chat for the few turns that failed."""
+        from taskuary import chatlog, problems
+        def fill(s):
+            for n, state in enumerate(('failed', 'done')):
+                tid = s.create_task({'Title': f'task {n}', 'Kind': 'general', 'Status': 'open'}, 'test')
+                chatlog.put(s, tid, 'turn', f't:{n}', {'fail': 'the ledger did not answer'}, state=state)
+        got = []
+        s, seen = _traced(fill, lambda s: got.extend(problems.collect(s, all_of_them=True)))
+        self.assertIn('The AI failed on 1 task', [p['title'] for p in got])
+        asked = [q for q in seen if 'FROM chatlog' in q]
+        self.assertTrue(asked)
+        self.assertEqual([p for q in asked for p in _plan(s, q).split(' scan ')[1:]] + [q for q in asked if _plan(s, q).startswith('scan')], [])
+        s.close()
+
+
 class MailboxScanTests(unittest.TestCase):
     """A read that runs on every poll never reads the mailbox whole: the rail's rebuild after any write, and a task's read with a quoted
     sender in its chain. Asserted over every statement they ran, so a new one that scans is caught too."""

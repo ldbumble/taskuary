@@ -2,6 +2,20 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.64 - 2026-12-31
+
+- A mail that lands is counted on top of the openings before it
+- The bell and the chats to send to are read by index, never off every chat and mail
+- A look at a CLI's sign-in holds none of the threads the page reads by
+- A start's first census carries on from the last run's, and holds the writer for no whole pass
+- One write makes one row of the rail again, not two thousand
+- The rail's states and stamps are worked out once across a write
+- Keep the faster rail checks and caches correct
+- Words an agent at work was just given read as waiting, never "it is not certain"
+- MetaChat says when what he asked for under a card is ready, and his own finished task reads as his
+- MetaChat closes finished work it is asked to, and never draws a draft it would not send over its Send
+- What MetaChat says of a thing seen before is said after a new chat too
+
 ## 0.5.1.63 - 2026-12-31
 
 - The website offers the Mac app, and no download button is hidden behind a command

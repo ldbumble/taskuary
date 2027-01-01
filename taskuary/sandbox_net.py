@@ -39,12 +39,14 @@ def enter(user, net):
     for fd, kind in ((user, NEWUSER), (net, NEWNET)):
         if libc.setns(fd, kind): raise OSError(ctypes.get_errno(), 'the sandbox\'s network could not be entered')
 
-def door(user, net) -> tuple:
+def door(user, net, ready_writer) -> tuple:
     """A process inside the agent's network that hands this one what only it can: that network's lists of ports, and sockets of it. A socket stays in
     the network it was made in, so everything else is done out here. -> (its pid, the end to ask it on, the lists)"""
     ours, its = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
     if not (pid := os.fork()):
         try:
+            # Only slirp may hold the write end. Its exit has to wake the startup check.
+            os.close(ready_writer)
             ours.close(); quiet(2); enter(user, net)
             lists = [os.open(f, os.O_RDONLY) for f in LISTS if os.path.exists(f)]
             socket.send_fds(its, [b'.'], lists); quiet()
@@ -169,7 +171,7 @@ def main(slirp, *argv) -> int:
     helpers, err, ended = [], os.memfd_create('slirp'), os.pidfd_open(wall)
     try:
         net = os.open(f"/proc/{json.loads(said)['child-pid']}/ns/net", os.O_RDONLY); user = fcntl.ioctl(net, OWNER_NS)
-        pid, ask, lists = door(user, net); helpers.append(pid)
+        pid, ask, lists = door(user, net, is_up); helpers.append(pid)
         if not lists: raise OSError('the sandbox\'s network could not be entered')
         ports = Ports(ask, lists)
         with ports.there(False) as s:                           # ...bwrap gives the loopback its address and then puts it up: whoever did either before it would fail it

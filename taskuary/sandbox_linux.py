@@ -159,6 +159,7 @@ def why_not() -> str:
     except (OSError, subprocess.SubprocessError) as e: return f'bubblewrap could not start: {e}'
     if not r.returncode: _OK.append(1); return ''
     err = ' '.join((r.stderr or str(r.returncode)).split())[:200]
+    if err.startswith('the network of the sandbox could not be made:'): return err
     if _says('/proc/sys/kernel/apparmor_restrict_unprivileged_userns') == '1':
         return f'this system lets only programs it has a profile for build a sandbox, and bubblewrap has none yet ({err}): run `{APPARMOR}` in a terminal'
     if _says('/proc/sys/user/max_user_namespaces') == '0' or _says('/proc/sys/kernel/unprivileged_userns_clone') == '0':

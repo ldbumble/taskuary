@@ -402,6 +402,26 @@ def test_its_network_ends_with_it(him, how):
     else: os.kill(p.pid, 9)
     p.wait(10); assert until(lambda: not any(spawn._stamps(kids).values())), [Path(f'/proc/{k}/cmdline').read_bytes() for k, v in spawn._stamps(kids).items() if v]
 
+def test_network_door_releases_slirp_readiness_pipe(monkeypatch, tmp_path):
+    import select
+    from taskuary import sandbox_net
+
+    source = put(tmp_path / 'listeners')
+    monkeypatch.setattr(sandbox_net, 'LISTS', (str(source),))
+    monkeypatch.setattr(sandbox_net, 'enter', lambda *_: None)
+    ready, writer = os.pipe()
+    pid, ask, lists = sandbox_net.door(-1, -1, writer)
+    os.close(writer)
+    try:
+        assert lists
+        assert select.select([ready], [], [], 2)[0] == [ready]
+        assert os.read(ready, 1) == b''
+    finally:
+        ask.close()
+        for fd in (ready, *lists): os.close(fd)
+        os.waitpid(pid, 0)
+
+
 def test_linux_denies_default_and_configured_profile_locations(monkeypatch, tmp_path):
     home = tmp_path / 'home'
     monkeypatch.setenv('HOME', str(home))
@@ -433,6 +453,9 @@ def test_what_to_do_is_said_where_it_cannot_be_built(monkeypatch, tmp_path):
     says['/proc/sys/user/max_user_namespaces'] = '0'; assert 'are switched off on this system' in sl.why_not()
     says['/proc/sys/kernel/apparmor_restrict_unprivileged_userns'] = '1'; assert sl.APPARMOR in sl.why_not()
     assert 'sysctl' not in sl.APPARMOR and 'unconfined' not in sl.APPARMOR
+    why = 'the network of the sandbox could not be made: slirp4netns could not open /dev/net/tun'
+    monkeypatch.setattr(sl, '_run', lambda *a, **k: mock.Mock(returncode=125, stderr=why + '\n'))
+    assert sl.why_not() == why
 
 def test_a_start_before_bubblewrap_waits_and_a_closed_container_refuses(monkeypatch):
     monkeypatch.setattr(sl, 'why_not', lambda: 'bubblewrap is not installed: run `sudo apt install bubblewrap` in a terminal')

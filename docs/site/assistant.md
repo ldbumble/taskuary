@@ -61,6 +61,27 @@ separate Reject: the reply on it is edited or redrafted in place.
 
 Send to agent starts on the agent triage would pick; the other is one click away on the card.
 
+## Talk with MetaChat
+
+Press **Talk** in MetaChat's box and speak. What you say is your line in that chat, as if you had typed
+it, and the answer is spoken and written there. Cards come up in the chat as they always do. Start
+speaking at any time and it stops. Press **Stop talking** to end.
+
+Choose who hears and speaks under **Settings → Which AI does what → Talking with MetaChat**:
+
+- **OpenAI Realtime**, with the key on an OpenAI card.
+- **Google Gemini Live**, with the key on a Gemini card, or on the **Google Vertex AI** card under your own project.
+- **Deepgram Voice Agent**, with the key on the Deepgram card.
+- **Your own voice server**, by its address. Any server that speaks OpenAI Realtime's events works, for
+  example [Hugging Face speech-to-speech](https://github.com/huggingface/speech-to-speech) at
+  `ws://127.0.0.1:8765/v1/realtime`.
+
+None is chosen until you choose one. The provider charges for the time you talk, on your key. The key
+stays in Taskuary and is never sent to the page. The AI that answers is still MetaChat's own, on the
+**Taskuary** card of that page; the voice only listens and speaks. Your spoken words can do there what
+typed ones can, such as sending an email you were just shown, and nothing more. The rest waits for
+your press.
+
 ## Pictures, and your voice
 
 Paste a screenshot, drop an image, or use the paperclip - in **New**, in a task's chat box, and in **Continue**. It

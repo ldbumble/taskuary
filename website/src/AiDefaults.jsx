@@ -133,6 +133,37 @@ export const VoiceSlot = ({ voice, onSave, onGo }) => (
   </Box>
 );
 
+// WHO TALKS WITH HIM in MetaChat (livevoice.slot): a card he has the key on already, or a server of his own by its address. Nobody until he picks one: it is paid by the minute
+export const LiveVoiceSlot = ({ live, onSave, onGo }) => {
+  const own = "server:", [at, setAt] = useState(live.address); useEffect(() => setAt(live.address), [live.address]);
+  const box = (value, set, save, name, placeholder) => <input aria-label={name} value={value} placeholder={placeholder} onChange={(e) => set(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+    style={{ font: "inherit", fontSize: 12.5, height: 38, width: 300, maxWidth: "100%", boxSizing: "border-box", padding: "0 12px", borderRadius: 4, border: `1px solid ${BORDER}`, background: "transparent", color: "inherit" }} />;
+  const [model, setModel] = useState(live.model); useEffect(() => setModel(live.model), [live.model]);
+  return <Box data-tq-knob="live_voice_ai live_voice_model" data-tq-slot="live_voice_ai" sx={{ ...card, p: 2, mb: 1.5, bgcolor: "var(--tq-panel, #fff)" }}>
+    <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 0.25 }}>
+      <Box sx={{ width: 7, height: 7, borderRadius: "50%", bgcolor: ACCENT2, flexShrink: 0 }} />
+      <Typography sx={{ color: INK, fontWeight: 600, fontSize: 14 }}>Talking with MetaChat</Typography>
+    </Box>
+    <Typography variant="body2" sx={{ color: DIM, mb: 0.25 }}>Hears you and speaks MetaChat&rsquo;s answers when you press {label("talk")} there. What it says is still MetaChat&rsquo;s own AI, chosen above.</Typography>
+    <Typography variant="caption" sx={{ color: FAINT, display: "block", mb: 1.5 }}>Your voice goes to this provider while you talk, and it charges for that time on your key. A server of your own keeps it on your network.</Typography>
+    <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap", alignItems: "flex-start" }}>
+      <Box><Typography variant="caption" sx={head}>which voice</Typography>
+        <Select size="small" displayEmpty value={live.value} data-tq-slot-brain="live_voice_ai" onChange={(e) => onSave({ value: e.target.value })} sx={{ minWidth: 250, fontSize: 12.5, bgcolor: "var(--tq-panel, #fff)" }}>
+          <MenuItem value="" sx={{ fontSize: 12.5 }}>none chosen</MenuItem>
+          {live.options.map((o) => <MenuItem key={o.value} value={o.value} disabled={!o.ready} sx={{ fontSize: 12.5 }}>{o.label}{o.ready ? "" : " — no key saved"}</MenuItem>)}
+        </Select></Box>
+      {live.value === own && <Box><Typography variant="caption" sx={head}>its address</Typography>
+        {box(at, setAt, () => at !== live.address && onSave({ value: own + at }), "The server's address", "ws://127.0.0.1:8765/v1/realtime")}</Box>}
+      {live.value && <Box><Typography variant="caption" sx={head}>model</Typography>
+        {box(model, setModel, () => model !== live.model && onSave({ model }), "Its model", live.default_model || "its own default")}</Box>}
+    </Box>
+    <Box sx={{ mt: 1.5, pt: 1.25, borderTop: `1px solid ${BORDER}`, display: "flex", gap: 1, alignItems: "baseline", flexWrap: "wrap" }}>
+      <Typography variant="caption" sx={{ color: FAINT, fontWeight: 600 }}>Runs</Typography>
+      <Typography sx={{ fontSize: 12.5, color: INK, fontWeight: 600 }} data-tq-slot-runs="">{live.runs ? [live.runs, live.model || live.default_model].filter(Boolean).join(" · ") : "nothing yet"}</Typography>
+      <Typography component="button" type="button" variant="caption" onClick={() => onGo("connections")} sx={link}>Add an OpenAI, Gemini, Vertex AI or Deepgram card under Connections →</Typography>
+    </Box>
+  </Box>; };
+
 // a read that failed is tried again by itself - a server still starting, a slow first answer - and says why with a button meanwhile
 export const RETRY_MS = [1500, 4000, 10000];
 
@@ -183,6 +214,7 @@ export default function AiDefaults({ brains, onGo, onSlots = null }) {
         : <Slot key={s.key} slot={s} brains={brains} agents={state.agent_options || []}
           judgeOptions={state.judge_options || []} onSave={(patch) => save(s, patch)} onGo={onGo} />))}
       {state?.voice && <VoiceSlot voice={state.voice} onSave={saveVoice} onGo={onGo} />}
+      {state?.live_voice && <LiveVoiceSlot live={state.live_voice} onSave={(patch) => save({ key: "live_voice_ai" }, patch)} onGo={onGo} />}
     </Box>
   );
 }

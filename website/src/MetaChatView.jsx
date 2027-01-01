@@ -26,6 +26,7 @@ import { Md } from "./md.jsx";
 import { looksMd } from "./mdText.js";
 import { useNewest } from "./newest.js";
 import { latest } from "./singleFlight.js";
+import { TalkButton, TalkLine, useTalk } from "./LiveVoice.jsx";
 import { AssistantAi } from "./SwitchAi.jsx";
 import { usePromptImages } from "./promptImages.jsx";
 import PickList from "./PickList.jsx";
@@ -270,10 +271,11 @@ export default function MetaChatView({ onOpenTask, active = true }) {
   // ...said to the server beside his steps, and heard by the read its write brings
   const tell = useCallback((id, what, more) => api.post("/api/metachat/focus", { do: what, id, ...more }, { timeout: 0 }).then(() => true, () => false), []);
   const pics = usePromptImages(), files = useRef([]); files.current = pics.imgs.map(({ path, name, image }) => ({ path, name, image }));
+  const talking = useTalk(active && !away);          // ...out loud: what he says is a line here by the server's own hand (livevoice), and this page reads it as any other
   const holds = !!typed || pics.imgs.length > 0 || pics.busy;
-  // THE NEXT THING COMES BY ITSELF once his press is through with the one before it - never over words he is typing, and once a read, so a rail with nothing to bring is not asked again
+  // THE NEXT THING COMES BY ITSELF once his press is through with the one before it - never over words he is typing or saying, and once a read, so a rail with nothing to bring is not asked again
   // ONE CHANNEL AT A TIME: while he talks to it on his phone this page only shows what was said here, till he brings it back
-  const rest = active && !away && walk.on && walk.ready && !walk.his && typed !== null && !holds && !going && !step && !data.busy, comes = useAsked(useCallback(() => go1("on"), [go1]), rest);
+  const rest = active && !away && walk.on && walk.ready && !walk.his && typed !== null && !holds && talking.state !== "hearing" && !going && !step && !data.busy, comes = useAsked(useCallback(() => go1("on"), [go1]), rest);
   useEffect(() => { if (rest && tried.current !== data.rev) { tried.current = data.rev; comes(); } }, [rest, data?.rev, comes]);   // eslint-disable-line react-hooks/exhaustive-deps
   const settle = useCallback((id) => setSettled((s) => (s.has(id) ? s : new Set(s).add(id))), []);
   // POSTED UNDER ITS OWN NAME: the server holds one line of that name, so one with no answer is there once its row is read, and sent again is still the one. -> why it is not
@@ -317,7 +319,7 @@ export default function MetaChatView({ onOpenTask, active = true }) {
     <div className="tq-mt-chat" data-tq-meta-history="" {...(away ? {} : pics.drop)}>
     {/* ...the regular page's New chat, its icon and its word: this one is put away and he starts at the top - nothing is closed and nothing marked read */}
     {!!data && (talk.length > 0 || walk.on) && <Tooltip title="New chat"><span className="tq-mt-new"><IconButton size="small" aria-label="New chat" data-tq-meta-new="" disabled={!!away || !!going || !!step || !!data.busy} onClick={async () => { if (!await go1("fresh")) return; about.current.clear(); if (holds) began(stood.current = {}); }}><EditNoteIcon sx={{ fontSize: 19, color: DIM }} /></IconButton></span></Tooltip>}
-    <AssistantThread task={HERE} chat list={list} reloadList={go} start={start} drawRow={draw} onTyped={setTyped} picker={<AssistantAi />} attachmentsRef={files} pics={pics} onAttach={pics.add}
+    <AssistantThread task={HERE} chat list={list} reloadList={go} start={start} drawRow={draw} onTyped={setTyped} picker={<><TalkButton talk={talking} off={!!away} /><AssistantAi /></>} attachmentsRef={files} pics={pics} onAttach={pics.add}
       onClearAttachments={(paths) => (paths == null ? pics.clear() : [paths].flat().forEach(pics.remove))}
       off={!!away} placeholder={away ? `You are talking on ${away.label}` : table?.d?.kind === "question" ? "Answer, or say next to come back to it" : "Ask, or say what you want done"}
       reading={!steps && <Hello head={head} first={firstOf(waits)} more={(data?.on_you || waits.length) - firstOf(waits).length} old={late || missed} works={agents.work.length} begin={walks} />}
@@ -325,8 +327,9 @@ export default function MetaChatView({ onOpenTask, active = true }) {
         {under && <MovedPast on={!!away}><Standing r={table} near={talk.length - talk.indexOf(table) <= 3} move={{ ...moves(table), below: false }} onGo={back} /></MovedPast>}
         {walks && talk.length > 0 && <div className="tq-mt-start">{head.needs && !table && !away && !walk.his && <p className="tq-mt-words">{head.needs}</p>}{walks}</div>}
         {walk.on && !table && !walk.ready && !waits.length && !step && !missed && !late && <Typography data-tq-meta-end="" sx={{ fontSize: 13.5, color: DIM, mb: 3 }}>{walk.left ? "That is everything new. What you left open is still in your inbox." : "That is everything for now."}</Typography>}</>}
-      noAi={(missed || late || lag && rest || stuck) && <div className="tq-mt-end">
+      noAi={(missed || late || lag && rest || stuck || talking.on || talking.err) && <div className="tq-mt-end">
         {late && <span>{head.rest}</span>}{missed && <NotRead what={lost ? "What is waiting" : "Some of what is waiting"} onRetry={go} />}{lag && rest && <NotRead what="What comes next" onRetry={comes} />}
+        <TalkLine talk={talking} />
         {stuck && <Typography role="alert" data-tq-meta-stuck="" sx={{ fontSize: 12.5, color: ALERT_INK }}>{stuck}</Typography>}</div>} />
     </div>
     <Agents rows={agents.work} asks={agents.asks} done={agents.done} doneAll={data?.done_n} inbox={data?.inbox} onYou={data?.on_you} />

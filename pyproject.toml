@@ -32,7 +32,7 @@ dependencies = [
     "segno>=1.6",               # WhatsApp pairing QR drawn ON the card - pure Python, no Pillow
     "anthropic>=0.69",
     "tomli>=2; python_version<'3.11'",
-    "websockets>=12",                            # uvicorn's ws transport - the terminal streams over it
+    "websockets>=15",                            # the live voice's own road out too (livevoice: its asyncio client, and no proxy for this computer); uvicorn's ws transport - the terminal streams over it
     "pywinpty>=2; sys_platform=='win32'",        # ConPTY: the interactive agent terminal
     "tzdata; sys_platform=='win32'",             # Windows ships no IANA tz database: ZoneInfo(TZID) on an invite needs it
     "pyte>=0.8",                                 # a real VT emulator: how a session transcript is read

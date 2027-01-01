@@ -409,10 +409,10 @@ def _conn_models(t: str) -> list: return []
 
 def state(store, cfg) -> dict:
     """Every slot, plus the options each picker offers."""
-    from . import agents as hub_agents, voice
+    from . import agents as hub_agents, livevoice, voice
     agents = [a['Name'] for a in store.list_agents()]
     return {'slots': [resolve(store, cfg, s['key']) for s in SLOTS], 'agents': agents,
-            'judge_options': judge_options(store), 'voice': voice.slot(store),
+            'judge_options': judge_options(store), 'voice': voice.slot(store), 'live_voice': livevoice.slot(store),
             # the coding card's list: every connected CLI AND every active AI card, valued as resolve_brain answers
             'agent_options': hub_agents.coding_options(store)}
 
@@ -435,6 +435,8 @@ def judge_options(store) -> list:
 def apply(store, cfg, slot_key: str, value=None, model=None, effort=None, actor: str = 'owner', sensitive=None) -> dict:
     """Point a slot at a brain/agent and set the model it runs on, writing each half to the
     screen that owns it. `model`/`effort` of None mean "leave alone"; '' means "clear"."""
+    from . import livevoice
+    if slot_key == livevoice.CHOSEN: return livevoice.choose(store, value, model, actor)          # ...a voice is no brain: its own row, its own choices
     if slot_key not in SLOT: raise ValueError(f'unknown slot: {slot_key}')
     s = SLOT[slot_key]
     if value is not None:

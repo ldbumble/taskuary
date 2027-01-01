@@ -28,6 +28,7 @@ from . import shipped
 
 REFLECT_AT, EPISODE_AT, DAYS = 3, 10, 30   # corrections that start a reflection; or episodes, once a day; how far back an act is still looked for
 ACTS_AT = 2                                # the owner's own decisions a reflected line rests on before it is written at all
+HAVE_CHARS = 24_000                        # the lines learned so far that a reflection reads, to know one it sees again
 ASKS = 4                                   # model calls one reflection may spend, batches and unreadable answers together
 
 
@@ -311,10 +312,18 @@ def reflect(store, llm=None) -> bool:
     return True
 
 
+def _whole_lines(ls, cap: int) -> str:
+    "As many of `ls` as fit `cap`, none cut short."
+    out, n = [], 0
+    for l in ls:
+        if (n := n + len(l) + 1) > cap: break
+        out.append(l)
+    return '\n'.join(out)
 def _asked(store, batch) -> str:
     from . import episodes
     said = '\n'.join(f"- {r['Text']}" for r in memory.rows(store, memory.SAID))[:4000]
-    have = '\n'.join(f"[{r['Subject']}] {_lesson_line(r)}" for r in memory.rows(store, memory.INFERRED))[:6000]
+    # ...the newest first, and room for them all: cut at 6,000 oldest first, the newest 50 of 91 were never read, and one lesson was written six times over (2026-12-31)
+    have = _whole_lines([f"[{r['Subject']}] {_lesson_line(r)}" for r in reversed(memory.rows(store, memory.INFERRED))], HAVE_CHARS)
     return (f'(today: {_today()})\n\nWHAT THE OWNER SAID:\n{said or "(nothing)"}\n\nLEARNED SO FAR:\n{have or "(nothing)"}{_rejected(store)}\n\n'
             f'EPISODES:\n{episodes.text_of(batch)}')
 

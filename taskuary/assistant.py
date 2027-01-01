@@ -2251,9 +2251,15 @@ def _make_task(store, i: dict, a: dict, agent: bool, actor: str, start: bool = T
         summary = str(i.get('Text') or '').strip()
         body = str(m.get('BodyText') or '').strip()
         if body and body not in summary: summary += f'\n\nSource message: {body}'
+        # ...A JOB FOR ONE OF HIS GOALS IS ITS TEAM'S (the owner, 2027-01-01: "advisor should be what creates the swarms"): the swarm every other is, on the team
+        # the Advisor designed. With no subscription that can lead one, the task's one agent does it from the same brief
+        from . import swarm
+        led = swarm.lead(store) if agent and kind == 'general' and a.get('job') else None
         tid = store.create_task({'Title': str(a.get('title') or i.get('Text') or 'Advisor idea').strip()[:200], 'Summary': summary[:2000],
                                  'Kind': kind if agent else 'task', 'Source': 'assistant', 'SourceRef': f"assistant:idea:{i['IdeaId']}",
-                                 **({} if agent else {'Assignee': actor})}, actor)
+                                 **({} if agent else {'Assignee': actor})}, actor,
+                                **({'swarm': {'pick': led[0], 'skill': swarm.skill(a['job']['done'], team=a['job']['team'])}} if led else {}))
+        if led and led[1]: store.keep_picked(tid, *led)
         from .sessionrecord import NOTE_ACTOR
         if prior: store.add_comment(tid, NOTE_ACTOR, 'assistant_agent', f"Opened from an Advisor idea; the earlier task {task_ref(prior['TaskId'])} is done.")
         store.audit('task', tid, 'create_from_assistant_idea', actor, detail={'idea_id': i['IdeaId'], 'message_id': a.get('mid'),

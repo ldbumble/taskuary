@@ -88,3 +88,11 @@ test("the item is a task-shaped record: its prompt the chat's input line, its ru
   assert.deepEqual([line.kind, line.auto, line.text], ["line", "Automated · Headcount", "Count heads."]);
   assert.deepEqual([turn.kind, turn.state, turn.cards[0].review], ["turn", "done", "made:run"]);
 });
+
+test("a job for a goal says what done means and who is on the team", () => {
+  const card = { title: "Give every approval a rule", action: { type: "lookout", next_step: "Start with the oldest.", why: "It serves the goal.",
+    job: { done: "Every approval has a rule.", team: [{ name: "Builder", does: "writes them" }, { name: "Checker", does: "tries them" }], needs: ["Gmail"] } } };
+  const all = typed(ideaView(card), "text").map((e) => e.props);
+  assert.equal(all.find((p) => p.title === "Done means").text, "Every approval has a rule.");
+  assert.equal(all.find((p) => p.title === "Team").text, "- **Builder**: writes them\n- **Checker**: tries them\n\nNeeds Gmail");
+});

@@ -5586,6 +5586,11 @@ def _dispatch_one(tid: int, body: DispatchBody, background: BackgroundTasks) -> 
         had_session = general.session_for(tid) is not None
         # ...and Run another agent starts a NEW conversation: without it this resumed the stopped one and, nothing typed, sent nothing
         if body.fresh and not had_session: general.new_run(store, tid, ACTOR)
+        if body.pick and task.get('SwarmPick'):            # ...another lead for a team: only one that can lead (as _take_ai)
+            from . import swarm
+            try: body.pick, body.model = swarm.choose(general.brain_options(store), body.pick, body.model)
+            except ValueError as e: raise HTTPException(422, str(e))
+            store.lead_swarm(tid, body.pick)
         if body.pick: store.keep_picked(tid, body.pick, body.model)
         if card:                                    # ...a coding task on an AI card works in the checkout its CLI would have
             try: general.place_coding(store, tid)

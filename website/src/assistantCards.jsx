@@ -883,7 +883,8 @@ export function IdeaCard({ card, onOpenTask, onTimeline, onNavigate, onDone, tab
   // THE SUGGESTION IS THE MAIN LINE (the owner, 2026-11-05: "whose move is not useful. it's just suggestion which is the main line on
   // top"): what to do reads straight under the finding, no label; no Whose move row. Based on stays.
   const suggest = look ? a.next_step || a.suggest : a.suggest;
-  const rows = [["Pitch", look && a.pitch], ["Based on", (from || why) && <>{from}{from && why && ": "}{why}</>], ["Rests on", cites]];
+  const job = (look && a.job) || null;       // a job for one of his goals: what he will have, and the team the Advisor designed for it
+  const rows = [["Done means", job?.done], ["Team", job && job.team.map((t) => <div key={t.name}><b>{t.name}</b>: {t.does}</div>)], ["Needs", job?.needs?.join(", ")], ["Pitch", look && a.pitch], ["Based on", (from || why) && <>{from}{from && why && ": "}{why}</>], ["Rests on", cites]];
   const facts = rows.filter(([, v]) => v);
   const chip = card.lane === "asked" ? "on you" : "not on you";
   // ITS OWN MOVE, by kind - a press of its own, lit: on the table the task page's row carries it (taskMoves `made`), off it the card's Foot

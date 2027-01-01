@@ -1066,6 +1066,30 @@ def test_an_install_with_weeks_of_its_own_mail_reads_no_mailbox_again(monkeypatc
     assert 'LAST SIX MONTHS' not in lookout.window(s)[0]
 
 
+NIGHT = {'done': 'Every approval older than a week has a rule or an owner, each checked against the thread it came from', 'needs': ['Gmail'],
+       'team': [{'name': 'Builder', 'does': 'Writes the rule for each kind of approval'}, {'name': 'Checker', 'does': 'Runs each rule on last month without seeing how it was made'}]}
+
+
+def test_a_goals_job_starts_the_team_the_advisor_designed_and_the_next_one_builds_on_what_it_left(monkeypatch):
+    """An idea was one small fix for one agent. For a goal it is a night's job: its press starts that team as a swarm, and the goal stands - the next
+    look reads what the job left, and its next job is a new one though it rests on the same mail."""
+    from taskuary import assistant, general, ingest, memory, swarm
+    s, ids = world(); memory.mark(s, 'goal:', 'edit', 'Month end closes itself'); gid = f"goal{memory.goals(s)[0]['Id']}"; began = []
+    job = lambda title, **k: idea('pitch', title, [f"msg{ids['backlog'][0]}"]) | {'goal': gid, 'goal_quote': 'Month end closes itself', 'job': NIGHT} | k
+    monkeypatch.setattr(lookout, 'room_today', lambda store: 3); monkeypatch.setattr(swarm, 'lead', lambda store: ('cli:codex', 'strong'))
+    monkeypatch.setattr(ingest, '_spawn', lambda f, *a: began.append(a[1]))
+    out = lookout.tick(s, brain({'ideas': [job('Give every approval a rule'), job('No team on it', job={**NIGHT, 'team': NIGHT['team'][:1]})]}), force=True)
+    assert len(out['raised']) == 1 and out['held'] == ['No team on it'], 'a job nobody checks is no job'
+    assert 'waits for the owner' in lookout.driving(s)
+    made = assistant.act(s, out['raised'][0], 'agent'); t = s.get_task(made['taskId'])
+    assert began == [made['taskId']] and t['SwarmPick'] == 'cli:codex' and general.picked_on(s, made['taskId'], 'cli:codex') == 'strong'
+    assert NIGHT['done'] in t['SwarmSkill'] and 'Checker: Runs each rule on last month' in t['SwarmSkill'] and f"Done means: {NIGHT['done']}" in assistant.idea_material(s, made['taskId'])
+    s.add_comment(made['taskId'], 'agent', general.ASSISTANT_TYPE, 'Twelve of fourteen kinds have a rule. Two wait for a policy.'); s.update_task(made['taskId'], {'Status': 'done'}, 'owner')
+    assert f"task{made['taskId']}, closed. Its agent ended: Twelve of fourteen kinds have a rule" in lookout.window(s)[0]
+    again = lookout.tick(s, brain({'ideas': [job('Settle the two kinds with no policy')]}), force=True)
+    assert len(again['raised']) == 1 and s.get_idea(again['raised'][0])['Text'] == 'Settle the two kinds with no policy'
+
+
 def test_the_first_idea_serves_what_he_is_driving_and_says_which_goal_in_his_own_words(monkeypatch):
     from taskuary import general, memory
     s, ids = world(); said, words = [], ('Month end must close itself', 'Nobody stays up for the close again', 'I would rather be late than wrong')
@@ -1076,7 +1100,7 @@ def test_the_first_idea_serves_what_he_is_driving_and_says_which_goal_in_his_own
     gid = f"goal{memory.infer(s, text, memory.goal_subject('driving'), said, source=memory.GOALS, workstream='')['Id']}"
     user = lookout.window(s)[0]
     assert f'- {gid}: {text} In his words: "{words[2]}" / "{words[1]}"' in user and 'WHAT THE OWNER IS DRIVING' in lookout.prompt(s)
-    serve = lambda title, quote, g=gid: idea('pitch', title, [f"msg{ids['backlog'][0]}"]) | {'goal': g, 'goal_quote': quote}
+    serve = lambda title, quote, g=gid: idea('pitch', title, [f"msg{ids['backlog'][0]}"]) | {'goal': g, 'goal_quote': quote, 'job': NIGHT}
     llm = brain({'ideas': [idea('leverage', 'Gail can take the vendor master', [f"msg{ids['dup'][0]}"]), serve('Close the approvals backlog by rule', words[1]),
                            serve('A made-up goal', 'You are driving a month end'), serve('Not a goal', words[1], 'goal999')]})
     monkeypatch.setattr(lookout, 'room_today', lambda store: 1)

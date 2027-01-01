@@ -19,13 +19,23 @@ def choose(options, want='', model=''):
 
 
 
+def lead(store):
+    "(pick, model) of the subscription that leads a team nobody picked an AI for: the one hard work runs on where it can lead, else any that can. None with none."
+    from . import brainroute, general
+    opts, hard = general.brain_options(store), brainroute.by_level(store).get('hard') or {}
+    for want, model in ((hard.get('pick'), hard.get('model')), *((o['pick'], '') for o in opts)):
+        try: return choose(opts, want, model or '')
+        except ValueError: continue
+    return None
+
+
 def perspectives():
     from .skills import parse
     root = Path(__file__).with_name('swarm_skills')
     return [parse((root / key / 'SKILL.md').read_text(encoding='utf-8'), key) for key in ROLES]
 
 
-def skill(vision='', interview=False, roles=(), save=False):
+def skill(vision='', interview=False, roles=(), save=False, team=()):
     if set(roles) - set(ROLES): raise ValueError('Unknown swarm perspective.')
     selected = [p for p in perspectives() if not roles or p['name'] in roles]
     parts = ['---', 'name: task-swarm', 'description: Coordinate independent work for this task.', '---',
@@ -51,6 +61,8 @@ def skill(vision='', interview=False, roles=(), save=False):
               'Use the selected CLI native subagents for independent work. Use the same subscription and '
               'respect existing tool permissions and approval requirements. Never launch another CLI or use '
               'an API as a substitute. If delegation is unavailable, tell the owner and pause.',
+              # ...a team the Advisor designed with the job (lookout.team) is where its lead starts, never a cage
+              'Start from this team, and change it where the work shows a better one:\n' + '\n'.join(f"- {t['name']}: {t['does']}" for t in team) if team else
               'Cover every selected perspective, combining compatible roles.' if roles else
               'Choose only useful perspectives. Adapt them to the domain and skip irrelevant roles.',
               # ...said here or never done: Codex's own rules let its lead set a helper's model only where a skill asks for it, so all ran on the lead's (TQ-1760, 2027-01-01)
@@ -59,7 +71,7 @@ def skill(vision='', interview=False, roles=(), save=False):
               'Give each agent a concrete question and the evidence it needs. Keep reviewers independent of '
               'the proposed answer. Only the lead may take external actions. Assign each edit to one writer. '
               'Reconcile disagreements using evidence. Report actual checks, remaining gaps and which agents ran.']
-    return '\n'.join(parts + [p['body'] for p in selected])
+    return '\n'.join(parts + ([] if team else [p['body'] for p in selected]))
 
 
 def _call(argv, env, cwd, cancel, family):

@@ -92,7 +92,9 @@ const citedAs = (e) => { const name = plain(String(e.label || e.ref || "").trim(
 export function ideaView(card) {
   const a = card?.action || {}, look = a.type === "lookout", why = String(a.why || "").trim(), cites = look && Array.isArray(a.evidence) ? a.evidence : [];
   const lead = String((look ? a.next_step || a.suggest : a.suggest) || "").trim() || (a.type === "note" ? why : "");
-  return view("", [lead && lead !== card?.title && words(lead), look && why && words(why, "Why"), cites.length > 0 && words(cites.map(citedAs).join("\n"), "What it comes from"), look && a.pitch && words(a.pitch, "Pitch")]);
+  // ...and a job for one of his goals: what he will have in hand, and the team designed for it
+  const job = (look && a.job) || null, team = job && [...job.team.map((t) => `- **${plain(t.name)}**: ${plain(t.does)}`), ...(job.needs?.length ? [`\nNeeds ${plain(job.needs.join(", "))}`] : [])].join("\n");
+  return view("", [lead && lead !== card?.title && words(lead), job && words(plain(job.done), "Done means"), job && words(team, "Team"), look && why && words(why, "Why"), cites.length > 0 && words(cites.map(citedAs).join("\n"), "What it comes from"), look && a.pitch && words(a.pitch, "Pitch")]);
 }
 
 // THE PROMPT RIGHT, THE IDEA LEFT - ON ITS PAGE AND IN THE TASK IT BECOMES (the owner, 2026-12-23: "right side is input into advisor prompt and left side is

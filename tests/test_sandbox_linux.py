@@ -1,11 +1,12 @@
 """The Linux wall (taskuary/sandbox_linux.py): what it says where it cannot be built, and - wherever bubblewrap runs - a stand-in agent started
 through spawn.agent that cannot read the store, a key, a browser profile or a keyring, cannot get out of the wall, and can do everything else it
 does today. Skipped where bwrap cannot run, but never in the sandbox-proof workflow (SANDBOX_PROOF=1), where a wall that is not there fails."""
-import json, os, pwd, shlex, shutil, socket, subprocess, sys, tempfile, threading, time
+import json, os, shlex, shutil, socket, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 from unittest import mock
 import pytest
 if sys.platform != 'linux': pytest.skip('the Linux wall', allow_module_level=True)
+import pwd                              # ...after the skip: there is none on Windows
 from taskuary import config, sandbox, sandbox_linux as sl, sandboxsetup, spawn
 
 PROOF = os.environ.get('SANDBOX_PROOF') == '1'

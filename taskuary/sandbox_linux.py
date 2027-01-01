@@ -49,11 +49,13 @@ def on_disk(p) -> Path:
     "Where a path in /tmp that an agent names is on his disk: in the agents' own /tmp, but for a folder of his that was bound into it (argv)."
     from . import sandbox
     p = Path(p)
-    if sandbox.platform() != 'linux' or not p.is_absolute() or not _inside(q := os.path.normpath(p), '/tmp') or q == '/tmp': return p
-    mine, his, top = (t := sandbox.agent_home() / 'tmp') / q[5:], Path(q), os.path.realpath(t)
-    if not _inside(real := os.path.realpath(mine), top): return p           # ...a link an agent made there leads to none of his files
-    if mine.is_file(): return Path(real)
-    return p if his.exists() or his.parent != Path('/tmp') and his.parent.is_dir() or not mine.parent.is_dir() else mine
+    q = os.path.normpath(p)
+    if not q.startswith('/tmp/') or sandbox.platform() != 'linux': return p
+    top = os.path.realpath(sandbox.agent_home() / 'tmp'); mine = os.path.realpath(os.path.join(top, q[5:]))
+    if not mine.startswith(top + '/'): return p              # ...a link an agent made there leads to none of his files
+    if os.path.isfile(mine): return Path(mine)
+    above = os.path.dirname(q)
+    return p if os.path.exists(q) or above != '/tmp' and os.path.isdir(above) or not os.path.isdir(os.path.dirname(mine)) else Path(mine)
 
 def _way(p, folders, links, hid):
     """Every folder looked into on the way to `p`, every link followed on it (path -> what it says), and what must not be in the view: the place

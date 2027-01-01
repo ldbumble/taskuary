@@ -154,8 +154,9 @@ def test_his_words_answer_the_question_before_him_only_where_they_are_its_answer
     assert read(c)['walk']['focus'] is None, 'answered, it is history: nothing on the page waits on it'
 
 
-def test_words_for_an_agent_move_nothing(w):
+def test_words_for_an_agent_move_nothing(w, monkeypatch):
     s, c = w
+    monkeypatch.setattr('taskuary.general.GeneralSession._send_prompt', lambda *a, **k: None)       # ...with no AI here its turn failed at once, now and then before the look (macOS CI, 2027-01-01)
     a, b = task(s, 'Offsite agenda'), task(s, 'Venue'); email(s, c, a, 'gail@northwind.example', '09:00'); go(c, 'begin'); f = on(c)['id']
     assert not says(s, c, f'tell {metachat.task_ref(b)} to move on', True) and on(c)['id'] == f, 'whom it is for is said'
 

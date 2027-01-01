@@ -89,8 +89,9 @@ def asks(s, tid, rid, text, **kw): ws.record(s, tid, 'run1', 'input_needed', req
 def targets(s, tid): return {r['text']: r['target'] for r in ws.status(s, tid)['requests']}
 
 
-def test_an_answer_settles_the_one_question_it_names_and_an_ordinary_line_all_that_stand(w):
+def test_an_answer_settles_the_one_question_it_names_and_an_ordinary_line_all_that_stand(w, monkeypatch):
     s, c = w
+    monkeypatch.setattr('taskuary.general.GeneralSession._send_prompt', lambda *a, **k: None)       # ...with no AI here its turn failed at once, now and then before the look (macOS CI, 2027-01-01)
     tid = task(s, 'Renew the plan'); asks(s, tid, 'q1', 'Which plan?'); asks(s, tid, 'q2', 'Which card pays for it?'); t = targets(s, tid)
     say = lambda **kw: c.post(f'/api/tasks/{tid}/assistant/messages', json=kw).status_code
     assert say(text='Basic', target=t['Which plan?']) == 200 and targets(s, tid) == {'Which card pays for it?': t['Which card pays for it?']}

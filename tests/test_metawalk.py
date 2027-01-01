@@ -464,10 +464,11 @@ def settles(c, f, **word):
 def test_old_open_tasks_are_gone_through_together_and_one_word_of_his_closes_and_puts_away_only_what_he_was_shown(jobs, monkeypatch):
     s, c, t = jobs; s.set_task_checklist(t[2], ['Send the keys back'], 'owner'); heard = sweeps(monkeypatch, [1, 2, 3, 4], OLD); go(c, 'begin'); f = on(c)
     assert [(x['tid'], x['is'], x['until']) for x in f['sweep']] == [(t[1], 'over', ''), (t[2], 'over', ''), (t[3], 'later', '2027-03-01'), (t[4], 'wanted', '')] and f['why'].startswith('Nobody')
+    assert 'It has to-dos open' in next(x for x in f['sweep'] if x['tid'] == t[2])['why'], 'said before his press, which ticks them as Mark done does everywhere'
     assert 'Please see to job 3.' in heard[0] and 'it has to-dos open' in heard[0] and all(s.get_task(i)['Status'] == 'open' and not s.get_task(i)['RemindAt'] for i in t), 'advice closes nothing'
     word = {f't{x["tid"]}': {'is': x['is'], 'until': x['until']} for x in f['sweep']} | {f't{t[9]}': {'is': 'over'}}; assert settles(c, f, **word).status_code == 200
-    came = next(r for r in read(c)['talk'] if r['id'] == f['id'])['came']['each']; assert [came[str(t[n])]['did'] for n in (1, 2, 3, 4)] == ['closed', 'kept', 'later', 'kept'] and came[str(t[2])]['why'] == 'it has to-dos open'
-    assert [n for n in range(10) if s.get_task(t[n])['Status'] != 'open'] == [1] and s.get_task(t[3])['RemindAt'].startswith('2027-03-01'), 'the one he was not shown stays, whatever the page sent'
+    came = next(r for r in read(c)['talk'] if r['id'] == f['id'])['came']['each']; assert [came[str(t[n])]['did'] for n in (1, 2, 3, 4)] == ['closed', 'closed', 'later', 'kept']
+    assert [n for n in range(10) if s.get_task(t[n])['Status'] != 'open'] == [1, 2] and s.get_task(t[3])['RemindAt'].startswith('2027-03-01'), 'the one he was not shown stays, whatever the page sent'
     assert next(r for r in read(c)['talk'] if r['id'] == f['id'])['word'][str(t[3])] == {'is': 'later', 'until': '2027-03-01'} and str(t[9]) not in next(r for r in read(c)['talk'] if r['id'] == f['id'])['word']
     assert settles(c, f, **word).status_code == 409 and on(c)['item']['tid'] in t and len(heard) == 1, 'once, and the walk goes on'
     c.post('/api/metachat/focus', json={'do': 'reopen', 'id': f['id'], 'tid': t[1]}); assert s.get_task(t[1])['Status'] == 'open'
@@ -1127,6 +1128,19 @@ def test_tasks_to_close_come_up_with_what_it_says_of_them(w):
     def ai(system, user, *a, **k): heard.append(user); return call if len(heard) == 1 else 'Both are finished; one press closes them.\n' + call
     metachat.turn(s, 'l1', "close what's finished", llm=ai); assert on(c)['why'] == 'Both are finished; one press closes them.' and on(c)['old']['n'] == 2, on(c)
     metachat.turn(s, 'l2', 'close them', llm=lambda *a, **k: call); assert on(c)['old']['n'] == 2, 'never a dead end'
+def test_a_task_he_wants_gone_goes_at_one_press_under_its_words(w):
+    "'Press Not for me below': it was under More actions, 'highlighted' twice with nothing to see, and the task stood there still (the nineteenth new user, 2027-01-01)."
+    s, c = w
+    for n, (kind, p) in enumerate((('task.not_a_task', 'ref'), ('pipe.remove', 'keys'), ('button.light', 'ref'))):
+        tid = task(s, f'Expenses {n}'); ref = metachat.task_ref(tid); q = {'select': {'keys': [ref]}} if p == 'keys' else {'ref': ref, 'button': 'remove'}
+        metachat.turn(s, f'l{n}', 'bin the expenses thing', llm=lambda *a, **k: 'This takes it off your list; Gail is not told.\nCALL: ' + json.dumps({'kind': kind, 'params': q}))
+        f = on(c); assert f.get('old'), (kind, f); assert f['old']['named'] == [f'Expenses {n}'] and 'Gail is not told' in f['why'] and s.get_task(tid)['Status'] == 'open', 'his press does it, never his words'
+        go(c, 'clear_old', f['id']); assert not s.get_task(tid), kind
+def test_what_is_called_over_and_would_stay_open_is_not_offered_as_over(jobs, monkeypatch):
+    "'These three are ready to close' - and two could not be (the nineteenth new user, 2027-01-01)."
+    from taskuary import taskstate
+    s, c, t = jobs; real = taskstate.unfinished; monkeypatch.setattr(taskstate, 'unfinished', lambda st, tid: 'its agent has yet to start' if tid == t[2] else real(st, tid))
+    sweeps(monkeypatch, [1, 2, 3, 4], OLD); go(c, 'begin'); x = next(x for x in on(c)['sweep'] if x['tid'] == t[2]); assert x['is'] == 'wanted' and x['why'] == 'its agent has yet to start'
 def test_what_clears_a_list_is_called_by_its_button(w):
     "'Press Clear below', over All read, next: three turns to a dead end (the fifteenth new user, 2026-12-31)."
     from taskuary import buttons

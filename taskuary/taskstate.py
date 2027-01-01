@@ -171,6 +171,7 @@ def _standing(store, tid, key: str = None) -> dict:
     return out
 
 
+TODOS = 'it has to-dos open'
 def unfinished(store, tid) -> str:
     """WHAT KEEPS TASK `tid` FROM BEING OVER, in a few words, '' where nothing on record does: whose move it is (standing), else any state but one at rest, else
     what no state shows - a start in line, words of his not read yet, a to-do, a draft. The one answer to whether a task may be closed with nobody pressing Mark done."""
@@ -184,8 +185,8 @@ def unfinished(store, tid) -> str:
     if owed(now.t, k): return lanes.word('owed')
     if concierge._queued(store, tid): return 'its agent has yet to start'
     if general.waiting_lines(store, int(tid), shown=True) or store.waiting_notes(int(tid)): return 'its agent has yet to read what waits for it'
-    if ingest.open_todos(store, tid): return 'it has to-dos open'
-    return 'a draft is on it' if store._one("SELECT ReviewId FROM review WHERE TaskId=? AND Status IN ('pending','held')", (int(tid),)) else ''
+    if store._one("SELECT ReviewId FROM review WHERE TaskId=? AND Status IN ('pending','held')", (int(tid),)): return 'a draft is on it'
+    return TODOS if ingest.open_todos(store, tid) else ''
 
 
 def said(st: dict) -> str:

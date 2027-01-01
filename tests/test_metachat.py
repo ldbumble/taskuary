@@ -1108,6 +1108,24 @@ def test_what_an_agent_answered_him_in_its_own_chat_is_known_here(w):
     with mock.patch.object(metawalk, '_agent_said', lambda st, t: 'The letter overstated it. Nothing was sent.' if t == tid else ''): assert 'The letter overstated it. Nothing was sent.' in metawalk.hand(s)
 
 
+def test_a_job_that_is_half_of_his_line_has_its_own_half_to_do(w):
+    "Erin's handbook letter was written by both agents: the whole line was the to-do of each (the nineteenth new user, 2027-01-01)."
+    from taskuary import ingest
+    s, c = w; tid, line, got = task(s, 'Handbook'), 'well tell her then. and get the handbook to Erin', []
+    new = 'CALL: ' + json.dumps({'kind': 'regular_agent', 'params': {'new': True, 'title': 'Card reconciliation to Gail', 'text': 'Tell Gail she has it.'}})
+    def handoff(store, text, *a, **k): got.append((text, k)); return {'taskId': task(store, 'x')}
+    with mock.patch.object(concierge, 'handoff_task', handoff): metachat.turn(s, 'l1', line, llm=brain(new, call(tid, 'Get the handbook to Erin.'), 'Both are on it.')); metachat.turn(s, 'l2', 'tell her she has it', llm=brain(new, 'On it.'))
+    assert [(text, k['said'], k['todo']) for text, k in got] == [(line, line, 'Card reconciliation to Gail'), ('tell her she has it',) * 2 + ('',)], 'his words stay his'
+    made = concierge.setup_task(s, line, todo='Card reconciliation to Gail', agent_job=True, kind='general')['taskId']; assert [x['text'] for x in ingest.open_todos(s, made)] == ['Card reconciliation to Gail'] and s.get_task(made)['Goal'] == line
+
+
+def test_his_own_sentence_is_no_name_for_a_job(w):
+    s, c = w; mine, got = 'yikes. ok so what do I do about it, can you sort it', []; job = lambda **k: 'CALL: ' + json.dumps({'kind': 'regular_agent', 'params': {'new': True, 'text': mine, **k}})
+    def handoff(store, text, *a, **k): got.append(k.get('title')); return {'taskId': task(store, 'x')}
+    with mock.patch.object(concierge, 'handoff_task', handoff): metachat.turn(s, 'l1', mine, llm=brain(job(), job(title='Delivery insurance'), 'On it.'))
+    assert got == ['Delivery insurance']
+
+
 def test_what_his_words_stand_for_reaches_the_agent_beside_them_said_to_be_metachats(w):
     "'Do that then' reached the supplier's agent alone, three times: the price he had turned down came back each time."
     s, c = w; tid = task(s, 'Renewal terms'); metachat.turn(s, 'l1', 'do that then', llm=brain(call(tid, 'Ask for one year. No counteroffer, no promise to sign.'), 'It is being rewritten.'))

@@ -131,7 +131,7 @@ const Week = ({ w }) => { const top = Math.max(1, ...w.days.map((d) => d.tokens)
   </figure>; };
 // WHAT IT SAYS WITH NOTHING OF HIS INBOX UNDER IT: its words, and his week where it speaks of that
 // ...or what is old, counted: one press clears the very rows counted (metawalk.clear_old)
-const clears = (r) => (r.old.named ? `${label("close")} (${r.old.n})` : `Clear ${r.old.n}`);
+const clears = (r) => (r.old.named ? `${label(r.old.verb === "remove" ? "remove" : "close")} (${r.old.n})` : `Clear ${r.old.n}`);
 function Says({ r, focus, at, move, onClear }) { const { box, head } = useBrought(focus, at);
   return <Box ref={box} component="section" data-tq-meta-says="" aria-label="From your assistant" sx={{ minWidth: 0 }}><Words at={head} why={r.why} />{r.week && <Week w={r.week} />}
     {/* ...tasks he named: which ones, by name, over the one press that closes them */}

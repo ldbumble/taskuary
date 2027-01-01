@@ -2857,12 +2857,15 @@ def age_words(hours) -> str:
 def _counted(i: dict) -> list:
     "A row as it was counted: what it speaks for and says, since when, whose it is and the draft on it."
     return [i.get('mid'), sorted(map(str, i.get('member_ids') or ())), i.get('title'), i.get('summary'), i.get('since') or i.get('when'), i.get('lane'), i.get('kind'), i.get('rid')]
+def _stays(i: dict, verb: str) -> str:
+    "Why this row stays, where he names it and presses himself: that it waits on him keeps no thing from being put down by him."
+    return bulk_mod.refusal(i, 'close' if verb == 'remove' else verb)
 def old_items(store, hours, verb: str = 'close', sel: dict | None = None, pipe: list = None) -> dict:
     """What a clear of everything older than `hours` - or, with none, of what `sel` names - would do -> {tasks: closed, notices: marked read, stay: left alone, select: the very rows counted}."""
     age = {'older_than_hours': float(hours)} if hours else {}
     hits = select_items(store, {**(sel or {'everything': True}), **age}, pipe)
-    go = [i for i in hits if not bulk_mod.refusal(i, verb) and not (verb == 'clear' and lanes.on_you(i))]
-    left = [f"{i.get('title') or i['key']}: {bulk_mod.refusal(i, verb) or 'it waits on them'}" for i in hits if i not in go]
+    go = [i for i in hits if not _stays(i, verb) and not (verb == 'clear' and lanes.on_you(i))]
+    left = [f"{i.get('title') or i['key']}: {_stays(i, verb) or 'it waits on them'}" for i in hits if i not in go]
     opened = {i['tid'] for i in go if i.get('tid') and (store.get_task(i['tid']) or {}).get('Status') not in ('done', 'dropped', None)} if verb == 'close' else set()
     tasks = sum(i.get('tid') in opened for i in go)
     return {'tasks': tasks, 'notices': len(go) - tasks, 'stay': len(hits) - len(go), 'select': {'keys': [i['key'] for i in go], 'marks': {i['key']: _counted(i) for i in go}, **age}, 'titles': [i.get('title') or '' for i in go], 'left': left}
@@ -2949,6 +2952,12 @@ def close_selected(store, sel: dict, actor: str = 'owner') -> dict:
         except (ValueError, RuntimeError) as e: logger.warning(f"concierge: {i['key']} was not closed - {e}")
     return _receipt(sel, len(hits), {'done': len(done), 'stuck': len(hits) - len(done), 'titles': [i['title'] for i in done][:8], 'links': [bulk_mod.link(i) for i in done],
                                      'refused': [[bulk_mod.link(i), w] for i, w in refused]})
+
+
+def remove_selected(store, sel: dict, actor: str = 'owner') -> dict:
+    "Every item it names put down as not for him, by its own button's operation - this once: nothing is learned of it."
+    rows = [i for i in select_items(store, sel) if not _stays(i, 'remove')]; out = bulk_mod.act(store, 'remove', rows, actor)
+    return _receipt(sel, len(rows), {'done': len(out['done']), 'stuck': len(out['stuck']), 'titles': [i['title'] for i in out['done']][:8]})
 
 
 def clear_selected(store, sel: dict, actor: str = 'owner', keys: list | None = None) -> dict:
@@ -4360,7 +4369,7 @@ def his_words(kind: str, params: dict) -> dict:
 
 
 def setup_task(store, text: str, actor: str = 'owner', title: str = '', kind: str = SETUP_KIND,
-               agent_job: bool = False, repo: str = None, said: str = None, door: str = 'the Assistant chat', files=None, debate=None, swarm=None, made_=None) -> dict:
+               agent_job: bool = False, repo: str = None, said: str = None, door: str = 'the Assistant chat', files=None, debate=None, swarm=None, made_=None, todo: str = '') -> dict:
     """'Set up a report that...': a task with the owner's words in it, opened for the agent that can
     walk them through it. `kind` is 'general' for a walk-through and 'coding' for a hand-off the owner
     asked for (concierge's `coding_agent` verb), which is the only path that starts an agent in a checkout.
@@ -4400,7 +4409,8 @@ def setup_task(store, text: str, actor: str = 'owner', title: str = '', kind: st
     # triage creates from an incoming ask. With no checklist the card rendered Summary as a banner,
     # then rendered the identical own-message below it; there was no box and the ask appeared three
     # times. The initial ask is the first real item. It can be split or edited later like any list.
-    store.set_task_checklist(tid, [words], actor)
+    # ...`todo`: its own part, where his line asked for more: "tell her then. and get the handbook to Erin" stood as the to-do of both its agents, and Erin's letter was written twice
+    store.set_task_checklist(tid, [str(todo or '').strip() or words], actor)
     # The ask is the conversation's FIRST TURN, not a note filed beside it. As a plain human comment
     # the chat does not render it, so a walk showed an answer with no question above it and read as
     # a walk that had never started (the owner, 2026-09-14). A hand-off has no conversation to open
@@ -4688,7 +4698,7 @@ def no_brain() -> str:
 
 
 def handoff_task(store, text: str, kind: str = 'coding', actor: str = 'owner', title: str = None, dock_tid: int = None, repo: str = None,
-                 said: str = None, door: str = '', files=None, pick: str = None, model: str = None, debate=None, swarm=None, about: str = '', made_=None) -> dict:
+                 said: str = None, door: str = '', files=None, pick: str = None, model: str = None, debate=None, swarm=None, about: str = '', made_=None, todo: str = '') -> dict:
     """THE ONE START FROM THE OWNER'S WORDS (F1, the walks 2026-11-18): New's box (server /api/start), the Assistant's hand-off (the confirmed
     `task.create_from_text`), a phone's - each hands his words and files here, and the task is made and its agent started only then (PW-124).
     What the work is - a code fix, a routine, a report, research - is the agent's to do with its tools; nothing here picks a form. A start
@@ -4714,7 +4724,7 @@ def handoff_task(store, text: str, kind: str = 'coding', actor: str = 'owner', t
     # ...TITLED BY WHAT IT IS: the job as written (his words at New; the model's at the Assistant), never his sentence around it - 'Start a
     # new task "find a dentist ..."' was the title of the dentist task (walk 9, 44)
     made = setup_task(store, job if kind == 'general' else brief, actor, title=title or _handoff_title(store, tid, general.his_line(job)['text']), kind=kind, agent_job=kind == 'general',
-                      repo=repo, said=said, door=door or 'the Assistant chat', files=files, made_=made_, **({'swarm': swarm} if swarm else {}), **({'debate': debate} if debate else {}))
+                      repo=repo, said=said, door=door or 'the Assistant chat', files=files, made_=made_, todo=todo, **({'swarm': swarm} if swarm else {}), **({'debate': debate} if debate else {}))
     if kind == 'general':
         # ...AT WORK FROM THE MOMENT IT IS MADE (the bug hunt, 2026-11-12: New opened the task at once, and for the seconds its outputs were
         # read before the first turn it said "agent done" with Mark done lit, over an agent that had not begun): a start in flight, as

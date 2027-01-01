@@ -308,7 +308,7 @@ def _start(store, op, kind: str, title: str = '', mid: int = None, others: str =
     try:
         # ...stopped somewhere between making it and saying so: its own chat says whether its agent began, and where it does not, nobody claims either
         if tid := p.get('made'): why = '' if general.working(store, tid) or (t := chatlog._newest_turn(store, tid)) and (chatlog._kids(store, t) or json.loads(t['Body'] or '{}').get('text')) else 'cut'          # ...a turn put up for it and never taken over is no agent's
-        else: tid = concierge.handoff_task(store, p['text'], kind, 'owner', said=p['text'], files=p['files'] or None, dock_tid=_dock(store), about='\n'.join(filter(None, (metawalk.told(store, p['at']) if p['at'] else '', f'The message it is about: m{mid}' if mid else '', others))), made_=made,
+        else: tid = concierge.handoff_task(store, p['text'], kind, 'owner', said=p['text'], files=p['files'] or None, dock_tid=_dock(store), about='\n'.join(filter(None, (metawalk.told(store, p['at']) if p['at'] else '', f'The message it is about: m{mid}' if mid else '', others))), made_=made, todo=title if others.startswith('Their line asked for') else '',
                                         # ...called what its model calls the job: his sentence around it is no title. The words that go are his
                                         # ...and where it calls it nothing, by the mail it is about: "Blimey. i thought i signed that" was a task's name for the rest of the night (the fifteenth new user, 2026-12-31)
                                         **({'title': concierge._handoff_title(store, _dock(store), title)} if (title := title.strip() or str((store.get_message(mid) or {}).get('Subject') or '').strip() if mid else title.strip()) else {}))['taskId']
@@ -500,6 +500,10 @@ def gate(store, kind: str, p: dict, said: str = '') -> dict | None:
     # ...one thing comes up at a time: "press All read, next to clear the eight" was said over another card, whose row it had named (the sixteenth new user, 2026-12-31)
     if kind == 'next' and (rows := (_BRIEF.get() or {}).get('clears')) and buttons.label('next', 'batch') in said: p = {**p, 'rows': rows}
     if kind == 'next' and p.get('rows') and metawalk.named(p['rows'], said): return {'say': said, 'options': [], 'chips': [], 'decision': None}
+    # ...a task he wants gone comes up with the press that does it: told of a button under More actions, he was sent to one he could not see, twice (the nineteenth new user, 2027-01-01)
+    if kind in ('task.not_a_task', 'pipe.remove') or kind == 'button.light' and p.get('button') in ('remove', 'not_ours'):
+        keys = (p.get('select') or {}).get('keys') if isinstance(p.get('select'), dict) else [_handle(p)]
+        if isinstance(keys, list) and len(keys) == 1 and all(re.fullmatch(r'TQ-\d+', str(k)) for k in keys) and metawalk.offer_old(store, 'remove', {'keys': keys}, said or HIS_PRESS): return {'say': '', 'options': [], 'chips': [], 'decision': None}
     # ...several he wants gone are the list he goes through together, each his to press: what clears a set puts nothing down here by itself
     if kind in ('pipe.remove', 'pipe.clear') and (rows := metawalk.rows_of((p.get('select') or {}).get('keys') if isinstance(p.get('select'), dict) else None) or not (p.get('select') or {}).get('older_than_hours') and metawalk.rows_in(store, p.get('select'))):
         # ...and it hears that nothing went yet, once a line: told nothing, it said "Clearing all nine FYIs now" over a list that waited for a press, three times,
@@ -539,9 +543,9 @@ def gate(store, kind: str, p: dict, said: str = '') -> dict | None:
         if p.get('new') is False: return _shown(store, kind, p, on, _params(op)['text'])          # ...it said this is no new job and nothing stands before him: none is made of his question
     # ...a task it named and that is not there is no new work; a letter to somebody no task is about is
     if (kind in STARTS or kind in WRITES and not (on or {}).get('tid') or kind == 'task.create_from_text' and str(p.get('kind') or 'general') not in ('task', 'todo')) and (not on or kind in WRITES) and (on or not _handle(p)) and _params(op)['text']:
-        return _is_for(store, 'new', 'coding' if kind == 'coding_agent' or p.get('kind') == 'coding' else 'general', str(p.get('title') or p.get('text') or ''), brief=_asked(p))
+        return _is_for(store, 'new', 'coding' if kind == 'coding_agent' or p.get('kind') == 'coding' else 'general', _titled(p), brief=_asked(p))
     # ...work on a message no task has yet is work begun: shown the message instead, he was told to press Send to agent where there was none
-    if kind in STARTS and on and on.get('mid') and not on.get('tid'): return _is_for(store, 'new', 'coding' if kind == 'coding_agent' else 'general', str(p.get('title') or p.get('text') or ''), int(on['mid']), brief=_asked(p))
+    if kind in STARTS and on and on.get('mid') and not on.get('tid'): return _is_for(store, 'new', 'coding' if kind == 'coding_agent' else 'general', _titled(p), int(on['mid']), brief=_asked(p))
     return _shown(store, kind, p, on, _params(op)['text'])
 
 
@@ -579,6 +583,13 @@ def done_beside(store, op, d: list, brief: str = ''):
     _beside(store, op, n, d, [], f'The job, as MetaChat put it to them after that line: {brief}' if brief else '')
 
 
+def _titled(p: dict) -> str:
+    "What the job is called. His own sentence is no name for it: \"Yikes. ok so what do I do about it, can you sort it\" was the trucks without cover for the rest of the night (the nineteenth new user, 2027-01-01)."
+    from .concierge import CallMiss
+    if t := str(p.get('title') or '').strip(): return t
+    plain = lambda s: ' '.join(str(s or '').lower().split()); text = str(p.get('text') or '').strip()
+    if text and plain(text) == plain(_params(_OP.get()).get('text')) and len(text.split()) > 6: raise CallMiss('`title` is missing: a few words naming the job. Nothing was done')
+    return text
 def _asked(p: dict) -> str:
     """What its model asked of the agent, by whichever name that tool gives it: `agent.continue` calls it `note`, and read as `text` alone it was dropped - an agent stopped at one chapter
     of sixteen heard only "good. send gail's one", and answered that (the eighteenth new user, 2027-01-01)."""

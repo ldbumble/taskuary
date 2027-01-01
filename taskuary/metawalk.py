@@ -327,7 +327,7 @@ def _still_open(store, waits, mine) -> str:
     return 'STILL OPEN, ON NO ROW ABOVE - data too:\n' + '\n'.join('- ' + json.dumps(one(t), ensure_ascii=False, default=str) for t in ts[:30]) + more
 def _before_this_chat(store) -> str:
     """What he typed today in a chat he put away: New chat clears his screen, never what he told it - "I already have their number" was asked of him again (the tenth new user, 2026-12-31)."""
-    ls = store._rows("SELECT CreatedAt, json_extract(ParamsJson,'$.text') AS t FROM operation WHERE TargetKind=? AND CreatedAt>=? ORDER BY rowid DESC LIMIT 25", (metachat.of_seat(metachat.LINE) + '.past', f'{datetime.now():%Y-%m-%d}'))
+    ls = store._rows("SELECT CreatedAt, json_extract(ParamsJson,'$.text') AS t FROM operation WHERE TargetKind=? AND CreatedAt>=? ORDER BY rowid DESC LIMIT 100", (metachat.of_seat(metachat.LINE) + '.past', f'{datetime.now():%Y-%m-%d}'))
     said = [f"{str(x['CreatedAt'])[11:16]} {' '.join(str(x['t']).split())[:200]}" for x in reversed(ls) if x['t']]
     return 'WHAT THEY TYPED EARLIER TODAY, in a chat they put away since:\n' + '\n'.join(said) + '\n\n' if said else ''
 def _sees(store) -> str:
@@ -394,6 +394,8 @@ def _advise(store, rows, llm=None) -> list:
     by = {a['row']: a for a in got if isinstance(a, dict) and type(a.get('row')) is int}
     for n, x in enumerate(old, 1):
         a = by.get(n, {}); x.update({'is': a.get('is') if a.get('is') in ('over', 'later') else 'wanted', 'why': str(a.get('why') or '').strip()[:200], 'until': ''})
+        # ...never offered as over where his press would leave it open: "these three are ready to close", and two were not (the nineteenth new user, 2027-01-01)
+        if x['is'] == 'over' and (why := _held(store, x['tid'], x)): x.update({'why': f"{x['why'].rstrip('.')}. {why[:1].upper()}{why[1:]}".lstrip('. ')} if why == taskstate.TODOS else {'is': 'wanted', 'why': why})
         try: x['until'] = (remind.parse(a.get('until')) or '')[:10] if x['is'] == 'later' else ''
         except ValueError: pass          # ...a day that is none is his to pick
     return old
@@ -586,7 +588,7 @@ def clear_old(store, st, waits, fid: str, said=None):
     f = _row(store, st['focus'])
     if not f or f['id'] != fid or 'old' not in f or f.get('came'): raise LookupError('Those were gone through already.')
     from . import concierge
-    _pressed(store, said); out = (concierge.clear_selected if f['old']['verb'] == 'clear' else concierge.close_selected)(store, f['old']['select'])
+    _pressed(store, said); out = {'clear': concierge.clear_selected, 'remove': concierge.remove_selected}.get(f['old']['verb'], concierge.close_selected)(store, f['old']['select'])
     _came(store, fid, did='cleared', words=out['said']); funnel.invalidate()
 def _afresh(store, st, waits, f, why=''):
     "What stands on his table, at the foot of his conversation again, as it is now: where it stood is a line."
@@ -699,7 +701,7 @@ def _reads(store, what: str, llm=None, room: int = 900) -> dict:
     return _in_time(ask)
 # A DRAFT IT WOULD NOT SEND IS NEVER DRAWN OVER ITS SEND: "I'd clarify which day she means" stood over "yes, Tuesday works" and a green button, twice (the fourteenth
 # new user, 2026-12-31). It says so as it names the row, and the one road that writes a draft again is told to it there. Once a turn: the agent's second try is his to hear of
-UNFIT = 'nothing came up: you would not have that draft go as it is written. redraft (`on` its task, `text` what is wrong) has its agent write it again'
+UNFIT = 'nothing came up: you would not have that draft go as it is written. redraft (`on` its task, `text` what is wrong) has its agent write it again; one that should not go at all comes up for their Dismiss when you ask for it once more'
 def unfit(mine, does) -> bool:
     "Is a draft among the rows it names one it says may not go as written?"
     return does.get('as_written') is False and any(type(n) is int and 0 < n <= len(mine) and mine[n - 1][2] is None and 'on_its_card' in mine[n - 1][1] for n in does.get('rows') or ())
@@ -854,7 +856,8 @@ def _put_down(store, x, word) -> dict:
     if not _open(store, tid): return {'did': 'gone'}
     if _stands(store, tid) != x['stands']: return {'did': 'kept', 'why': 'it changed since you were shown it'}
     if how == 'over':
-        if why := _held(store, tid, x): return {'did': 'kept', 'why': why}
+        # ...a to-do still open was said on its row, and his Mark done ticks it, as it does everywhere
+        if (why := _held(store, tid, x)) and why != taskstate.TODOS: return {'did': 'kept', 'why': why}
         why = x['why'] if x['is'] == 'over' and x['why'] else 'you said it is over'
         concierge.close_task(store, tid, 'owner', note=f'Closed as you went through your open tasks: {why}'); return {'did': 'closed', 'why': why, 'keys': [x['key']]}
     if general.working(store, tid): return {'did': 'kept', 'why': 'its agent is working'}

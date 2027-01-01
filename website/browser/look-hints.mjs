@@ -8,7 +8,7 @@ const box = (sel, p = 8) => page.$eval(sel, (e, p) => { e.scrollIntoView({ block
 const view = (H, d = 2) => page.setViewport({ width: W, height: H, deviceScaleFactor: d }), away = async () => { await page.mouse.move(2, 2); await sleep(350); };
 const J = (x, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(x) }); let broke = false;
 const list = JSON.stringify([{ text: "Read the quote", done: true }, { text: "Ask for the dates", done: true }, { text: "Book it", done: false }]);
-await page.setRequestInterception(true); page.on("request", async (q) => { const u = q.url();
+await page.setRequestInterception(true); page.removeAllListeners("request"); page.on("request", async (q) => { const u = q.url();
   if (/\/api\/calendar\/upcoming/.test(u)) return q.respond(J({ events: [{ subject: "Budget review", start: new Date(Date.now() + 12 * 60000).toISOString(), end: new Date(Date.now() + 42 * 60000).toISOString() }] }));
   if (/\/api\/soul\/interview\/next/.test(u)) return q.respond(J({ question: { number: 3, q: "What should never go out without you reading it first?", why: "" } }));
   if (broke && q.method() !== "GET" && /\/api\//.test(u)) return q.respond(J({ detail: "The server could not write this just now." }, 500));

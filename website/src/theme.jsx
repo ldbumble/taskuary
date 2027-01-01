@@ -6,7 +6,7 @@ import { createTheme } from "@mui/material/styles";
 import { SvgIcon } from "@mui/material";
 import { WORD } from "./lanes.js";
 import { DARK, darkVariables } from "./appPalette.js";
-import { HINT } from "./touchHint.js";
+import { GAP, HINT } from "./touchHint.js";
 
 // Contrast is the design: near-black ink, secondary text you can actually read, and the
 // gray reserved for what is truly tertiary. The old DIM/FAINT washed the review panel's
@@ -271,7 +271,7 @@ export const createAppTheme = (mode = "light") => createTheme({
     // ...ONE HINT: a plain element's `title` is said in this same bubble after the same short rest (touchHint.js), never in the browser's own box
     MuiTooltip: { defaultProps: { disableTouchListener: true, enterDelay: 300, enterNextDelay: 60,
       slotProps: { popper: { modifiers: [{ name: "preventOverflow", options: { altAxis: true, tether: false, padding: 8 } }] } } },
-      styleOverrides: { tooltip: HINT } },
+      styleOverrides: { tooltip: { ...HINT, ...Object.fromEntries([["bottom", "Top"], ["top", "Bottom"], ["left", "Right"], ["right", "Left"]].map(([side, m]) => [`.MuiTooltip-popper[data-popper-placement*="${side}"] &`, { [`margin${m}`]: GAP }])) } } },
     MuiDialog: {
       styleOverrides: {
         // ...its edge is its own: 4px of padding kept a head's rule and a foot's band from reaching the side (the search box, 2026-12-25)

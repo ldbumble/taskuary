@@ -9,7 +9,7 @@
 // FROM THE KEYBOARD it shows only where Tab has just landed - never on a focus the page moved by itself
 export const HOLD_MS = 500, SLOP = 10, SHOW_MS = 1800;
 // a mouse's: how long it rests first (the Tooltip's own, theme.jsx), how long once a hint has just been up beside it, and the gap under the control
-export const REST_MS = 350, NEXT_MS = 80, NEAR_MS = 500, GAP = 14;
+export const REST_MS = 350, NEXT_MS = 80, NEAR_MS = 500, GAP = 8;
 export const HINT = { backgroundColor: "var(--tq-text, #262521)", color: "var(--tq-canvas, #f6f4f1)", fontSize: 11.5, fontWeight: 500, lineHeight: 1.45, borderRadius: 6, padding: "6px 10px",
   maxWidth: 300, overflowWrap: "anywhere" };
 const NOT = "input, textarea, select, [contenteditable=''], [contenteditable='true'], .xterm";

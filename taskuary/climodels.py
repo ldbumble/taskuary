@@ -39,6 +39,9 @@ STATIC = {'claude': [{'id': m, 'label': m, 'desc': '', 'efforts': [], 'default_e
           'kimi': [{'id': m, 'label': m, 'desc': 'Provisioned by Kimi /login',
                     'efforts': [], 'default_effort': ''} for m in (
                         'kimi-code/kimi-for-coding', 'kimi-code/k3', 'kimi-code/kimi-for-coding-highspeed')],
+          # Grok Build 1.0.46's own list, as its session/new offers it
+          'grok': [{'id': 'grok-4.6', 'label': 'Grok 4.6', 'desc': '', 'efforts': ['low', 'medium', 'high', 'xhigh'], 'default_effort': 'high'},
+                   {'id': 'grok-4.5', 'label': 'Grok 4.5', 'desc': '', 'efforts': ['low', 'medium', 'high'], 'default_effort': 'high'}],
           # Cursor's available set is plan-dependent. These are the CLI's documented portable
           # choices; `auto` remains valid as its account-aware router when a named model is not.
           'cursor-agent': [{'id': m, 'label': m, 'desc': '', 'efforts': [], 'default_effort': ''}
@@ -305,6 +308,7 @@ def effort_args(cli: str, effort: str) -> list:
     if not effort: return []
     if cli == 'codex': return ['-c', f'model_reasoning_effort={effort}']
     if cli == 'claude': return ['--effort', effort]
+    if cli == 'grok': return ['--reasoning-effort', effort]
     return []
 
 

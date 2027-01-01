@@ -82,6 +82,7 @@ SEED_ARGV = {
     'opencode': lambda s: ['--prompt', s],
     'copilot': lambda s: ['--interactive', s],
     'devin': lambda s: ['--', s],
+    'grok': lambda s: [s],
 }
 
 PROMPT_ON_RESUME = ('codex',)       # CLIs whose resume takes the first prompt after the id, as their fresh start does (open_session)

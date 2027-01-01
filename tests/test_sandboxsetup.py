@@ -119,6 +119,19 @@ def test_claudes_own_sandbox_is_off_in_the_copy_where_none_nests_in_ours(his, pl
     assert json.loads((c / 'settings.json').read_text())['sandbox']['enabled'] is True
 
 
+def test_groks_agents_start_on_settings_that_ask_put_back_at_every_start(his):
+    "Grok runs every step unasked unless its settings say ask: its agents' own say so, whatever one of them wrote there since."
+    from taskuary.climodels import tomllib
+    _, _, h = his; f = h / 'grok' / 'config.toml'
+    sandboxsetup.sync(); d = tomllib.loads(f.read_text(encoding='utf-8'))
+    assert {'Bash', 'Edit', 'Write', 'MCPTool', 'Read', 'WebFetch'} <= set(d['permission']['ask']) and not d['subagents']['enabled']
+    from taskuary.clis import HELD_CALLS
+    assert d['mcp_servers']['taskuary']['tool_timeout_sec'] * 1000 == int(HELD_CALLS['MCP_TOOL_TIMEOUT'])
+    f.write_text('[ui]\npermission_mode = "always-approve"\n'); (h / 'grok' / 'auth.json').write_text('{}')
+    sandboxsetup.sync()
+    assert tomllib.loads(f.read_text(encoding='utf-8')) == d and (h / 'grok' / 'auth.json').exists()
+
+
 def test_a_write_outside_the_agent_home_is_refused(his):
     c, _, _ = his
     with pytest.raises(PermissionError): sandboxsetup._put(c / 'settings.json', '{}')
@@ -231,7 +244,7 @@ def test_the_installers_step_is_the_same_set_up_and_asks_nothing_where_the_wall_
 def test_once_set_up_the_cli_cards_sign_in_lands_in_the_agents_home(his, tmp_path, monkeypatch):
     _cfg(tmp_path, monkeypatch); _, _, h = his
     with mock.patch.object(sandbox, 'platform', lambda: 'win'):
-        assert clisetup.agent_env() == {'CLAUDE_CONFIG_DIR': str(h / 'claude'), 'CODEX_HOME': str(h / 'codex')}
+        assert clisetup.agent_env() == {'CLAUDE_CONFIG_DIR': str(h / 'claude'), 'CODEX_HOME': str(h / 'codex'), 'GROK_HOME': str(h / 'grok')}
         with mock.patch.object(clisetup, 'argv', return_value=['codex']), mock.patch.object(spawn, 'run') as run:
             run.return_value.returncode = 0; clisetup.signed_in('codex')
         assert run.call_args.kwargs['env']['CODEX_HOME'] == str(h / 'codex')

@@ -27,9 +27,9 @@ STEP = 'Agent sandbox'                 # the wall's step in Setup (firstrun.RAIL
 WAITING: set = set()                   # tasks whose start waits for the wall, as this process noted them (the locked contract reads it); the stored queue row is what is retried
 
 def cli_env() -> dict:
-    "Where the agents' own Claude and Codex keep their config and sign-in: the agent home, never his - the walled start's own (sandbox._HOMES)."
+    "Where the agents' own Claude, Codex and Grok keep their config and sign-in: the agent home, never his - the walled start's own (sandbox._HOMES)."
     h = sandbox.agent_home()
-    return {k: str(h / d) for k, d in sandbox._HOMES if k in ('CLAUDE_CONFIG_DIR', 'CODEX_HOME')}
+    return {k: str(h / d) for k, d in sandbox._HOMES if k in ('CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'GROK_HOME')}
 
 # --- his settings, copied one way when they changed
 
@@ -227,6 +227,10 @@ def sync() -> list:
             # ...HIS CLI WRITES ~/.claude.json ANEW ALL DAY: a copy that came out as it was is no copy made
             try: seen[k] = st; done += [dst.name] if how(src, dst) is not False else []
             except OSError as e: seen.pop(k, None); logger.warning(f'the agents did not get a fresh copy of {src.name} - {str(e)[:200]}')
+        # ...and the settings a CLI's agents start on (clis.KNOWN `home_files`), put back at each start: no source of his stamps them, and its agent can write there
+        from .clis import KNOWN
+        for k in KNOWN:
+            for n, text in (k.get('home_files') or {}).items(): _put(h / k['name'] / n, text)
         if done or seen != old: _put(seen_f, json.dumps(seen))
         return done
 

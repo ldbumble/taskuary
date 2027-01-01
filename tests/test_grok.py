@@ -1,0 +1,94 @@
+"""xAI's Grok Build as a CLI agent. Its calls below are the shapes grok 1.0.46 sent over ACP, run against a stand-in model (2026-12-31).
+
+Nothing here starts grok: what it sends is fed to Taskuary's own reader, and the gate answers.
+"""
+import os
+from unittest import mock
+
+import pytest
+
+from taskuary import acp, agents, cliinstall, climodels, clis, clisetup, conversation, floor, gate, terminal
+
+
+def call(tool, kind='other', title='', **raw):
+    return {'toolCallId': 'c1', 'kind': kind, 'title': title, 'rawInput': raw, '_meta': {'x.ai/tool': {'version': 1, 'name': tool, 'kind': kind}}}
+
+
+def asked(tc):
+    "The toolCall the permission rule is handed for a request grok sends."
+    c, seen = object.__new__(acp.ACPClient), []
+    c.permit = lambda p: seen.append(p['toolCall']) or acp.pick(p['options'], True)
+    c.carry, c._send = [], lambda m: seen.append(m)
+    c._asked({'id': 1, 'method': 'session/request_permission', 'params': {'toolCall': tc, 'options': [{'optionId': 'once', 'kind': 'allow_once'}]}})
+    assert seen[-1]['result']['outcome']['optionId'] == 'once'
+    return seen[0]
+
+
+def test_it_is_started_over_acp_so_that_it_asks():
+    with mock.patch.object(agents, '_resolve_cmd', return_value=['grok']):
+        l = agents.acp_launch({**clis.row('grok'), 'model': 'grok-4.5@low'})
+    assert l['cmd'] == ['grok', 'agent', '--no-leader', 'stdio'] and l['meta'] == {'yoloMode': False}
+    assert l['gears']                                                      # ...its model is the session's option
+    assert not any('approve' in str(a) for a in [*l['cmd'], *clis.preset_args('grok')])
+
+
+def test_our_own_tool_called_through_its_use_tool_is_ours():
+    tc = asked(call('use_tool', title='taskuary__my_task', variant='UseTool', tool_name='taskuary__my_task', tool_input={'a': 1}))
+    t = gate.tool_of(tc)
+    assert (t['server'], t['tool']) == ('taskuary', 'my_task') and gate.tool_call(tc, {'cli': 'grok'})[0] == gate.ALLOWED
+    other = asked(call('use_tool', title='notes__post', variant='UseTool', tool_name='notes__post', tool_input={'text': 'hi'}))
+    assert gate.tool_call(other, {'cli': 'grok'})[0] == gate.REFUSED       # ...an outside server's, with no task to put a card on
+
+
+def test_the_chat_names_a_tool_by_itself():
+    "The call as its update says it: the row is my_task's with its arguments, never `use_tool`."
+    got, c = [], object.__new__(acp.ACPClient)
+    c.helpers, c.on_update = None, got.append
+    c._notified({'method': 'session/update', 'params': {'sessionId': 's', 'update': {'sessionUpdate': 'tool_call', **call('use_tool', title='use_tool',
+                 tool_name='taskuary__my_task', tool_input={'a': 1})}}})
+    assert conversation._served(got[0]) == ('mcp__taskuary__my_task', {'a': 1})
+
+
+def test_its_command_is_judged_in_the_shell_it_runs():
+    t = gate.tool_of(asked(call('run_terminal_command', 'execute', 'Execute `git push`', variant='Bash', command='git push', is_background=False)))
+    assert (t['command'], t['shell']) == ('git push', 'PowerShell' if os.name == 'nt' else 'Bash')
+    assert gate.tool_of(asked(call('monitor', title='Start monitor: d', variant='Monitor', command='git push')))['command'] == 'git push'
+
+
+@pytest.mark.parametrize('tool,kind,raw', [('read_file', 'read', {'target_file': 'a/notes.txt'}), ('list_dir', 'other', {'target_directory': 'a/notes.txt'}),
+                                           ('write', 'edit', {'file_path': 'a/notes.txt', 'content': 'x'})])
+def test_every_file_step_is_judged_on_the_path_it_names(tmp_path, tool, kind, raw):
+    "A listing came as kind `other` with its folder under a name no gate read - allowed unread."
+    tc = asked(call(tool, kind, 'x', **raw)); cwd = str(tmp_path)
+    assert [os.path.normpath(str(p)) for p in gate._paths(tc, cwd)] == [os.path.normpath(str(tmp_path / 'a' / 'notes.txt'))]
+    assert gate._writes(tc) is (tool == 'write')
+
+
+def test_another_clis_update_is_left_as_it_came():
+    for u in ({'sessionUpdate': 'agent_message_chunk', 'content': {'type': 'text', 'text': 'hi'}},
+              {'toolCallId': 'x', 'kind': 'execute', 'rawInput': {'server': 'taskuary', 'tool': 'show', 'arguments': {}}},
+              {'toolCallId': 'x', 'rawInput': {'command': 'ls'}, '_meta': {'claudeCode': {'toolName': 'Bash'}}}):
+        assert acp.plain_call(u) is u
+
+
+def test_signed_out_is_said_as_a_sign_in_and_signing_in_shows_a_code():
+    for said in ('Authentication required - no auth method id provided', 'Error: Not signed in. To authenticate without a browser, run:'):
+        assert agents._SIGNED_OUT.search(said)
+    assert clisetup.LOGIN['grok'] == ['login', '--device-auth'] and 'grok' in clisetup.SETUP
+    assert floor.signin('~/.grok/auth.json') and not floor.signin('~/.grok/bin/grok.exe')
+
+
+@pytest.mark.parametrize('system,url', [('Windows', 'install.ps1'), ('Darwin', 'install.sh'), ('Linux', 'install.sh')])
+def test_it_installs_by_its_own_script_and_is_found_where_that_puts_it(tmp_path, system, url):
+    roads = cliinstall.plan('grok', has_npm=False, system=system)
+    assert len(roads) == 1 and f'https://x.ai/cli/{url}' in roads[0]['cmd'][-1]
+    exe = tmp_path / '.grok' / 'bin' / 'grok.exe'; exe.parent.mkdir(parents=True); exe.write_bytes(b'')
+    with mock.patch.object(cliinstall, 'WINDOWS', True), mock.patch.object(clis, 'which', return_value=''), mock.patch('pathlib.Path.home', return_value=tmp_path):
+        assert cliinstall.find('grok') == str(exe)
+
+
+def test_its_models_and_its_own_terminal():
+    assert climodels.catalog('grok')['choices'] == ['grok-4.6', 'grok-4.5'] and climodels.effort_args('grok', 'low') == ['--reasoning-effort', 'low']
+    p = clis.row('grok'); sid = '5f0c3c1e-0000-4000-8000-000000000001'
+    assert terminal.interactive_args(p['args']) == [] and terminal.seed_argv(p, 'Fix it') == ['Fix it']
+    assert agents.resume_argv(p, sid) == ['--resume', sid] and agents.assign_argv(p, sid) == ['--session-id', sid]

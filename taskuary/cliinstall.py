@@ -118,11 +118,16 @@ RECIPES = {
         {'how': 'script', 'os': 'posix', 'timeout': 300,
          'cmd': ['bash', '-lc', 'curl -fsSL https://cli.devin.ai/install.sh | bash']},
     ],
+    'grok': [
+        {'how': 'script', 'os': 'nt', 'cmd': ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass',
+            '-Command', powershell_installer('https://x.ai/cli/install.ps1')]},
+        {'how': 'script', 'os': 'posix', 'cmd': ['bash', '-lc', 'curl -fsSL https://x.ai/cli/install.sh | bash']},
+    ],
 }
 
 # what to look for once an installer says it is done - the bin name, not the profile's nickname
 BINARY = {'claude': 'claude', 'codex': 'codex', 'gemini': 'gemini', 'copilot': 'copilot', 'cursor': 'cursor-agent',
-          'muse': 'muse', 'devin': 'devin', 'qwen': 'qwen', 'opencode': 'opencode', 'kimi': 'kimi'}
+          'muse': 'muse', 'devin': 'devin', 'qwen': 'qwen', 'opencode': 'opencode', 'kimi': 'kimi', 'grok': 'grok'}
 CMD2NAME = {v: k for k, v in BINARY.items()}       # cursor-agent -> cursor: the bin is not the recipe
 
 # A FILE ON DISK IS NOT A CLI THAT STARTS. codex, claude, gemini and copilot ship on npm as a small
@@ -199,6 +204,7 @@ UPDATES = {
     'qwen': [{'how': 'self', 'args': ['update']}],
     'opencode': [{'how': 'self', 'args': ['upgrade']}],
     'kimi': [{'how': 'self', 'args': ['upgrade']}],
+    'grok': [{'how': 'self', 'args': ['update']}],
     'copilot': [{'how': 'npm', 'pkg': '@github/copilot@latest'}],
 }
 
@@ -422,7 +428,7 @@ def find(name: str) -> str:
     if found and not store_app(found): return found
     home = Path.home()
     roots = [bin_dir(), home / '.local' / 'bin', home / 'bin',
-             home / '.opencode' / 'bin', home / '.kimi-code' / 'bin']
+             home / '.opencode' / 'bin', home / '.kimi-code' / 'bin', home / '.grok' / 'bin']
     # devin's own scheme: %LOCALAPPDATA%\devin\cli\bin on Windows, which its installer puts on the
     # USER path - a path this long-running process will not see until it is restarted, so looking
     # there is the difference between "installed" and "the installer said yes and left nothing"

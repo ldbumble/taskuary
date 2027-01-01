@@ -141,6 +141,7 @@ class ACPClient:
     helpers = None                       # the helpers its session started (acphelpers.Helpers)
     carry = ()                           # the words of a no whose answer ended the turn (SAID): what its turn goes on with
 
+    thinks = False      # its thoughts are its reasoning, as ACP says - never words to him (agents: every tool but the one whose adapter says `notes`)
     def __init__(self, cmd, args=None, cwd=None, env=None, timeout=1200, on_update=None, permit=None, task=None):
         self.timeout, self.on_update, self.session_id, self.permit = timeout, on_update, None, permit
         # ...a reply goes to ITS caller by id: a steer (steer) waits beside the turn's own session/prompt, and one shared queue handed
@@ -421,7 +422,9 @@ class ACPClient:
             if kind in ('agent_message_chunk', 'tool_call', 'plan'): tail.clear()
             if kind in ('tool_call', 'plan'): called[0] = True
             if kind in ('tool_call', 'tool_call_update'): steps.setdefault(u.get('toolCallId'), {}).update({k: u[k] for k in ('title', 'rawInput') if u.get(k)})
-            if kind == 'agent_thought_chunk': note.append(_text_of(u.get('content')))
+            # ...REASONING IS NOT WORDS (the owner, 2027-01-01, of Grok's "The user is asking how...": "why is this line there?"): it moves the working line, no row
+            if kind == 'agent_thought_chunk' and self.thinks: u = {**u, '_meta': {**(u.get('_meta') or {}), 'reasoning': True}}
+            elif kind == 'agent_thought_chunk': note.append(_text_of(u.get('content')))
             elif kind in ('tool_call', 'plan'): note.clear()
             # a message resumed after a tool call is a new paragraph: copilot and devin both stream
             # "Hello!" / tool_call / "What would you like..." and the result read "Hello!What would you"

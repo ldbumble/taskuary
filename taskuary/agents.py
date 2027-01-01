@@ -1661,7 +1661,7 @@ def acp_launch(profile: dict) -> dict:
     # ...NO CONNECTOR IS STARTED AHEAD THROUGH NPX WHILE TASKUARY'S OWN COPY IS ON ITS WAY (`ahead`; the real loop, 2026-12-09: a first Claude
     # start waited 30-70 s on its connector beside two more downloads of the same package - the copy being kept, and a connector started ahead
     # that no task ever took: once the copy lands the next start runs IT, a different launch, and the npx one was left running for good)
-    return {'cmd': cmd, 'env': env, 'mode': mode, 'must': theirs or bare, 'meta': meta, 'adapter': ad['pkg'], 'system': system, 'unnamed_own': bool(ad.get('unnamed_own')),
+    return {'cmd': cmd, 'env': env, 'mode': mode, 'must': theirs or bare, 'meta': meta, 'adapter': ad['pkg'], 'system': system, 'unnamed_own': bool(ad.get('unnamed_own')), 'notes': bool(ad.get('notes')),
             'rename': ad.get('rename', ''), 'dirs': dirs, 'card': profile.get('card'), 'mcp': not ad.get('own_mcp'),
             'ahead': bool(own) or not acpadapter.fetching(ad), 'session_env': tuple(ad.get('session_env') or ()), 'joins': bool(ad.get('joins')), 'gears': True}
 
@@ -1867,6 +1867,7 @@ def _acp_open(name: str, launch: dict, cwd, env: dict, resume, timeout, trace, f
         raise FileNotFoundError(denied_msg(name, launch['cmd'][0], e)) from e
     at['spawn'] = time.time()
     if undo: client.after.append(undo)
+    client.thinks = not launch.get('notes')                        # ...a thought is a thought, but for Claude's, whose notes to him come as one (conversation.spoken)
     client.unnamed_own = bool(launch.get('unnamed_own'))           # ...its adapter's own lines, told from the model's (acp.prompt)
     client.joins = bool(launch.get('joins'))                       # ...and a prompt mid-turn joins that turn (acp.steer)
     if spare and launch.get('ahead', True): _acp_ready(launch['cmd'], base, timeout)              # ...the next task's, started now

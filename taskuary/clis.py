@@ -151,7 +151,7 @@ KNOWN = [
 #           CODEX_CONFIG cannot say so either (docs/acp-transport.md) - the missing sandbox is what makes it ask. What the sandbox cannot do - launch a browser - it asks Taskuary
 #           for (`taskuary --browser`, browserview.ask_open).
 # The @zed-industries packages were renamed to these; their claude adapter (0.16.2) failed session/new on Claude Code 2.1.318.
-ADAPTERS = {'claude': {'pkg': '@agentclientprotocol/claude-agent-acp@0.101.0', 'bin': 'claude-agent-acp',
+ADAPTERS = {'claude': {'notes': True, 'pkg': '@agentclientprotocol/claude-agent-acp@0.101.0', 'bin': 'claude-agent-acp',
                        # `reviewer`: the session mode in which the CLI's own reviewer answers and what it will not decide is asked of the
                        # client - a stranger's task's mode (AUTO's `--permission-mode auto`, the protocol's way). An adapter with none runs
                        # no stranger's task over ACP (agents._acp_road)

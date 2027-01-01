@@ -378,6 +378,23 @@ class TheAdaptersOwnLinesTests(unittest.TestCase):
                            ([think('It is live.'), _chunk('Press Ctrl+F5.', 'm2')], 'Press Ctrl+F5.')):
             self.assertEqual(_stub_turn([think('Which page?'), _chunk('Looking.', 'm1'), call, *last]).prompt('q'), ('end_turn', want))
 
+    def test_a_tool_that_speaks_acp_itself_thinks_to_itself(self):
+        """The owner, 2027-01-01, of Grok's "The user is asking how...": "why is this line there?" Its reasoning came as thoughts, as ACP has it, and was
+        drawn as words to him. Only an adapter sends words that way: from the tool itself a thought is no row of his chat and no answer."""
+        from taskuary import chatlog
+        from taskuary.store import MemoryStore
+        s = MemoryStore(); tid = s.create_task({'Title': 'Compare', 'Kind': 'general', 'Status': 'open'}, 'owner')
+        think = {'sessionUpdate': 'agent_thought_chunk', 'content': {'type': 'text', 'text': 'The user is asking how it works.'}}
+        c = _stub_turn([think, _chunk('I will read the guide.', 'm1'), {**think}]); c.thinks = True
+        c.on_update = lambda u: chatlog.feed(s, tid, 'sid1', 'acp', u, keep=True)
+        self.assertEqual(c.prompt('q')[1], 'I will read the guide.')
+        said = [r['Body'] for r in s._rows("SELECT Body FROM chatlog WHERE TaskId=? AND Kind='step'", (tid,))]
+        self.assertTrue(said and not any('The user is asking' in b for b in said), said)
+        import runpy
+        from taskuary import clis
+        real = runpy.run_path(clis.__file__, run_name='taskuary.clis')['ADAPTERS']          # ...the suite empties the live table, so no test starts a real tool
+        self.assertEqual([k for k, a in real.items() if a.get('notes')], ['claude'], 'only Claude writes him notes there (his own chats, 2027-01-01)')
+
     def test_a_turn_that_only_failed_raises_and_reads_as_one_plain_line(self):
         from taskuary import say
         c = _stub_turn([_chunk(RAW_400)])

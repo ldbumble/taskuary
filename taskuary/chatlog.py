@@ -1115,6 +1115,7 @@ def _upsert(store, tid: int, sid: str, f: dict, u: dict) -> None:
     from .acp import _text_of
     from .acphelpers import parent_of
     kind, now, chunky = u.get('sessionUpdate'), time.time(), False
+    if (u.get('_meta') or {}).get('reasoning'): return  # ...what it thinks is the working line's (acp.prompt `thinks`)
     if kind in _MSG and parent_of(u): return            # ...a helper's words are its report's, never a line of the lead's (acphelpers)
     if kind in ('tool_call', 'tool_call_update'):
         if not (ref := str(u.get('toolCallId') or '')): return

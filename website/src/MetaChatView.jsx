@@ -246,9 +246,10 @@ const Hello = ({ head, first, more, old, works, begin }) => <div className="tq-m
 const Passed = ({ d, why, onShow }) => <>{why && <div className="tq-mt-words">{looksMd(why) ? <Md text={why} /> : why}</div>}<p className="tq-mt-words tq-mt-past" data-tq-meta-down={d.id}>{d.title} still waits for you. <Box component="button" type="button" data-tq-meta-show={d.id} onClick={() => onShow(d.kind === "question" ? label("answer_agent") : "Look")} sx={{ ...link, fontSize: "inherit" }}>{d.kind === "question" ? label("answer_agent") : "Look"}</Box></p></>;
 
 // WHAT STANDS BEFORE HIM STAYS WHERE IT WAS BROUGHT UP while he asks and is answered under it (rule 10: nothing in a chat moves): under the newest words, one line back to it and its way on
-const Standing = ({ r, move, onGo }) => <div data-tq-meta-standing={r.id}>
-  {(r.d || r.sweep) && <p className="tq-mt-words tq-mt-past">{titleOf(r)} still {r.d ? "waits" : "wait"} for you. <Box component="button" type="button" data-tq-meta-back="" onClick={onGo} sx={{ ...link, fontSize: "inherit" }}>Go to it</Box></p>}
-  {r.d?.kind !== "question" && <Moves r={{}} move={move} done={r.item?.kind === "agent"} />}</div>;
+// ...`near`: it stands right over this one answer, in plain sight - three new users read "still waits for you. Go to it" under the very thing as nagging (2026-12-31)
+const Standing = ({ r, move, near, onGo }) => <div data-tq-meta-standing={r.id}>
+  {(r.d || r.sweep) && !near && <p className="tq-mt-words tq-mt-past">{titleOf(r)} still {r.d ? "waits" : "wait"} for you. <Box component="button" type="button" data-tq-meta-back="" onClick={onGo} sx={{ ...link, fontSize: "inherit" }}>Go to it</Box></p>}
+  {r.d?.kind !== "question" && <Moves r={{}} move={move} next={r.news?.length ? "batch" : undefined} done={r.item?.kind === "agent"} />}</div>;
 
 const HERE = { TaskId: "metachat" };          // the one chat's name for this conversation: what is typed and not sent, and where he scrolled to, are kept by it
 export default function MetaChatView({ onOpenTask, active = true }) {
@@ -317,7 +318,7 @@ export default function MetaChatView({ onOpenTask, active = true }) {
       off={!!away} placeholder={away ? `You are talking on ${away.label}` : table?.d?.kind === "question" ? "Answer, or say next to come back to it" : "Ask, or say what you want done"}
       reading={!steps && <Hello head={head} first={firstOf(waits)} more={(data?.on_you || waits.length) - firstOf(waits).length} old={late || missed} works={agents.work.length} begin={walks} />}
       cards={<>
-        {under && <MovedPast on={!!away}><Standing r={table} move={{ ...moves(table), below: false }} onGo={back} /></MovedPast>}
+        {under && <MovedPast on={!!away}><Standing r={table} near={talk.length - talk.indexOf(table) <= 3} move={{ ...moves(table), below: false }} onGo={back} /></MovedPast>}
         {walks && talk.length > 0 && <div className="tq-mt-start">{head.needs && !table && !away && !walk.his && <p className="tq-mt-words">{head.needs}</p>}{walks}</div>}
         {walk.on && !table && !walk.ready && !waits.length && !step && !missed && !late && <Typography data-tq-meta-end="" sx={{ fontSize: 13.5, color: DIM, mb: 3 }}>{walk.left ? "That is everything new. What you left open is still in your inbox." : "That is everything for now."}</Typography>}</>}
       noAi={(missed || late || lag && rest || stuck) && <div className="tq-mt-end">

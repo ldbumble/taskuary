@@ -806,13 +806,15 @@ def test_a_coding_turn_a_restart_cut_says_so_under_his_line_and_the_line_that_wa
     """The recorded restart, 2026-11-11 (a coding task over ACP): his lines stood in the chat as heard with nothing under them - no turn, no
     word that it was cut, nothing at work. As a chat's: the cut turn stays where it was cut and says so, the line that waited by the box
     stays there, and the session comes back for it without him typing again."""
-    from taskuary import conversation, taskstate
+    from taskuary import conversation, taskstate, turnend
     s, tid, repo = world
     monkeypatch.setenv('FAKE_ACP_HANG', '1')
     t = open_(s, tid, repo, seed=''); assert until(lambda: t.client and not t.busy)
     general.take_line(s, tid, 'Comment the totals function.', line_id='l-one')
     assert until(lambda: t.in_turn and any(u.get('sessionUpdate') == 'agent_message_chunk' for u in codingchat.acp_updates(tid, t.sid)))
     general.take_line(s, tid, 'And mention rounding.', line_id='l-two')                     # ...mid-turn, to an adapter that does not steer: by the box
+    # ...and there before the restart: a hand-over still under way goes with the process, which here lives on and put its turn under the cut (macOS CI, 2026-12-31)
+    assert until(lambda: not turnend.handing(s, tid))
     _restart(s, tid, t)
     got = conversation.items(s, tid); shape = [(x['kind'], x.get('id', '')[:5], x.get('text') or '') for x in got['items']]
     assert [k for k, *_ in shape] == ['line', 'turn', 'note'] and shape[2][2] == general.CUT_ON.strip('_'), shape

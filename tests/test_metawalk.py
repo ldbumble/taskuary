@@ -1104,6 +1104,18 @@ def test_what_he_settled_in_a_chat_put_away_today_is_known_as_settled(w, monkeyp
     s.cx.execute("UPDATE review SET Status='rejected' WHERE ReviewId=?", (r,)); s.cx.commit(); go(c, 'fresh')
     assert 'put down by them' in metawalk._earlier(s)[tid]; rows = metawalk._has(s, metawalk.state(s), metawalk._waits(s), metawalk.railwalk._rows(s), True)[0]
     assert any('put down by them' in str(f.get('in_an_earlier_chat_today')) for _, f, x in rows if x and x.get('tid') == tid), rows
+def test_after_a_new_chat_what_it_says_of_a_thing_seen_before_is_still_said(w, monkeypatch):
+    "Each thing came up bare, in the plain order: the note that it was settled earlier read as a change since the coordinator looked, and its words were dropped (the fifteenth new user, 2026-12-31)."
+    s, c = w; tid = task(s, 'Safety training'); mail(s, 'Safety training', 'm1', tid, '2026-12-31 08:00:00', body='Is Tuesday good?'); walkworld.reconcile(s); heard = []
+    def ai(system, user, *x, **k): heard.append(user); return brings([r['row'] for r in shown(user) if r['title'] == 'Safety training'], 'You answered this earlier; I would close it.')
+    monkeypatch.setattr(concierge, 'brain', lambda *x, **k: ai); go(c, 'begin'); assert 'I would close it' in on(c)['why']; go(c, 'fresh'); go(c, 'begin')
+    assert 'in_an_earlier_chat_today' in heard[-1] and 'I would close it' in on(c)['why'], on(c)
+def test_what_clears_a_list_is_called_by_its_button(w):
+    "'Press Clear below', over All read, next: three turns to a dead end (the fifteenth new user, 2026-12-31)."
+    from taskuary import buttons
+    s, c = w; [notice(s, t, t) for t in ('The lift is fixed', 'New parking plan')]; walkworld.reconcile(s); heard = []
+    def ai(system, user, *a, **k): heard.append(user); return 'Clearing.\nCALL: {"kind": "pipe.clear", "params": {"select": {"kind": "fyi"}}}' if len(heard) == 1 else 'They go at your press.'
+    metachat.turn(s, 'l1', 'clear the noise', llm=ai); assert buttons.label('next', 'batch') in heard[1]
 def test_it_knows_whether_mail_that_came_would_be_known_here(w):
     s, c = w; assert 'MAILBOXES READ: none is connected' in metawalk._table(s, [], [])
     cid = s.save_connector({'Type': 'imap', 'Name': 'Mail', 'Active': 1}, 't'); s.save_source({'Name': 'Mail', 'Channel': 'email', 'Address': 'alex@northwind.example', 'ConnectorId': cid}, 't')

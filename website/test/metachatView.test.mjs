@@ -68,14 +68,16 @@ const mount = async () => {
 const $ = (el, s) => el.querySelector(s), ids = (el) => [...el.querySelectorAll("[data-tq-meta-decision]")].map((e) => e.getAttribute("data-tq-meta-decision"));
 const fire = (e, type) => e.dispatchEvent(new window.MouseEvent(type, { bubbles: true }));
 
-test("asked about something else, what waits stays where it stands: one line under the answer leads back to it, its way on there and nowhere twice", { timeout: 60000 }, async (t) => {
+test("asked about something else, what waits stays where it stands: right over the one answer it is in plain sight, and once the talk has gone on a line under the answer leads back to it, its way on there and nowhere twice", { timeout: 60000 }, async (t) => {
   for (const kind of ["approval", "question"]) {
     fresh(); world.decisions = [{ ...d(1, "Offsite agenda"), kind }]; world.queue = [{ d: world.decisions[0], why: "Gail needs it today." }]; const page = (await mount())(() => {}), { el } = page;
     try {
       fire(await until(() => $(el, "[data-tq-meta-begin]")), "click"); await until(() => $(el, '[data-tq-meta-decision="rv1"]')); assert.ok(!$(el, "[data-tq-meta-standing]"), "the newest thing needs no way back to it");
       world.shown = [...world.shown, { id: "q1", role: "user", text: "What is left?", at: "2026-12-30 09:00:00" }, { id: "a1", role: "assistant", for: "q1", text: "Only this.", at: "2026-12-30 09:00:02" }]; push("task-changed", { task_id: 1 });
-      const line = await until(() => $(el, "[data-tq-meta-standing]")); assert.deepEqual(ids(el), ["rv1"], "drawn once"); assert.match(line.textContent, /^Offsite agenda still waits for you\. Go to it/);
-      const answer = [...el.querySelectorAll("[data-tq-item]")].find((e) => /Only this\./.test(e.textContent)); assert.ok(answer.compareDocumentPosition(line) & window.Node.DOCUMENT_POSITION_FOLLOWING, "under the answer");
+      await until(() => $(el, "[data-tq-meta-standing]")); assert.ok(!$(el, "[data-tq-meta-back]"), "no line on a thing he is looking at"); assert.equal(el.querySelectorAll("[data-tq-meta-move]").length, kind === "question" ? 0 : 1);
+      world.shown = [...world.shown, { id: "q2", role: "user", text: "And Omar?", at: "2026-12-30 09:01:00" }, { id: "a2", role: "assistant", for: "q2", text: "He is fine.", at: "2026-12-30 09:01:02" }]; push("task-changed", { task_id: 1 });
+      const line = (await until(() => $(el, "[data-tq-meta-back]"))).closest("[data-tq-meta-standing]"); assert.deepEqual(ids(el), ["rv1"], "drawn once"); assert.match(line.textContent, /^Offsite agenda still waits for you\. Go to it/);
+      const answer = [...el.querySelectorAll("[data-tq-item]")].find((e) => /He is fine\./.test(e.textContent)); assert.ok(answer.compareDocumentPosition(line) & window.Node.DOCUMENT_POSITION_FOLLOWING, "under the answer");
       assert.equal(el.querySelectorAll("[data-tq-meta-move]").length, kind === "question" ? 0 : 1); fire($(line, "[data-tq-meta-back]"), "click"); assert.ok($(el, '[data-tq-meta-decision="rv1"]').contains(document.activeElement), "and it goes there");
     } finally { page.close(); }
   }

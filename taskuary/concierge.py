@@ -2858,12 +2858,13 @@ def _counted(i: dict) -> list:
     "A row as it was counted: what it speaks for and says, since when, whose it is and the draft on it."
     return [i.get('mid'), sorted(map(str, i.get('member_ids') or ())), i.get('title'), i.get('summary'), i.get('since') or i.get('when'), i.get('lane'), i.get('kind'), i.get('rid')]
 def old_items(store, hours, verb: str = 'close', sel: dict | None = None, pipe: list = None) -> dict:
-    """What a clear of everything older than `hours` would do -> {tasks: closed, notices: marked read, stay: left alone, select: the very rows counted}."""
-    hits = select_items(store, {**(sel or {'everything': True}), 'older_than_hours': float(hours)}, pipe)
+    """What a clear of everything older than `hours` - or, with none, of what `sel` names - would do -> {tasks: closed, notices: marked read, stay: left alone, select: the very rows counted}."""
+    age = {'older_than_hours': float(hours)} if hours else {}
+    hits = select_items(store, {**(sel or {'everything': True}), **age}, pipe)
     go = [i for i in hits if not bulk_mod.refusal(i, verb) and not (verb == 'clear' and lanes.on_you(i))]
     opened = {i['tid'] for i in go if i.get('tid') and (store.get_task(i['tid']) or {}).get('Status') not in ('done', 'dropped', None)} if verb == 'close' else set()
     tasks = sum(i.get('tid') in opened for i in go)
-    return {'tasks': tasks, 'notices': len(go) - tasks, 'stay': len(hits) - len(go), 'select': {'keys': [i['key'] for i in go], 'marks': {i['key']: _counted(i) for i in go}, 'older_than_hours': float(hours)}}
+    return {'tasks': tasks, 'notices': len(go) - tasks, 'stay': len(hits) - len(go), 'select': {'keys': [i['key'] for i in go], 'marks': {i['key']: _counted(i) for i in go}, **age}, 'titles': [i.get('title') or '' for i in go]}
 
 
 def cleared_words(o: dict) -> str:

@@ -142,10 +142,10 @@
   details p{padding:0 0 25px;max-width:75ch}
   .dl{margin-top:28px}
   .dl .card{border-top:1px solid var(--bd);padding:25px 0;display:grid;grid-template-columns:1fr 1.2fr;gap:7px 36px}
-  .dl .os,.dl h3,.dl p{grid-column:1}
-  .dl h3{margin:0}
-  .dl .btn,.code{grid-column:2;grid-row:1 / 4;align-self:center;justify-self:start}
-  .dl .note,.dl .ver{grid-column:2;color:var(--faint);font-size:14px}
+  .dl h3{margin:7px 0}
+  .dl .go{display:grid;gap:12px;align-content:center;justify-items:start}
+  .dl .go p{margin:0}
+  .dl .note,.dl .ver{color:var(--faint);font-size:14px}
   .code{width:100%;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;padding:18px 68px 18px 18px;background:var(--panel2);border-radius:8px;font:13px/1.7 var(--mono);position:relative}
   .code .cp{position:absolute;right:10px;top:10px;padding:6px 10px;font-size:13px;background:var(--panel)}
   .code .c{color:var(--faint)}
@@ -176,8 +176,7 @@
     .logos span{font-size:16px}
     .integrations{padding:32px 0}
     .dl .card{display:block}
-    .dl .card>*+*{margin-top:10px}
-    .dl .btn{margin:14px 0 0}
+    .dl .go{margin-top:14px}
   }
   @media(max-width:560px){
     .opening,main,nav,footer{width:calc(100% - 32px)}
@@ -387,50 +386,71 @@
     </div>
     <div class="dl">
       <div class="card">
+        <div>
         <div class="os">Windows 10 / 11</div>
         <h3>The installer</h3>
         <p>Installs for you alone, with no Python. At the end, Windows asks once for permission to set up the agent sandbox.</p>
+        </div>
+        <div class="go">
         <a class="btn primary" href="https://github.com/ldbumble/taskuary/releases/latest/download/TaskuarySetup.exe">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
           Download Taskuary for Windows</a>
         <div class="ver" id="exever">latest release: checking GitHub…</div>
         <div class="note">Straight from the latest GitHub release — <a href="https://github.com/ldbumble/taskuary/releases/latest">release notes and checksums</a>.</div>
+        </div>
       </div>
       <div class="card">
+        <div>
         <div class="os">macOS</div>
-        <h3>Mac installer script</h3>
-        <p>Requires Python 3.10 or newer. Includes the inbox, reports and agent support.</p>
-        <a class="btn primary" href="/install-taskuary.sh" download="Taskuary-macOS.sh">Download Taskuary for macOS</a>
-        <p>In Terminal, run</p>
-        <div class="code"><button type="button" class="cp" onclick="copyCode(this)">copy</button>bash ~/Downloads/Taskuary-macOS.sh</div>
+        <h3>The app</h3>
+        <p>Open the download and drag Taskuary to Applications. No Python.</p>
+        </div>
+        <div class="go">
+        <a class="btn primary" href="https://github.com/ldbumble/taskuary/releases/latest/download/Taskuary-Mac-Apple.dmg">Download for Apple chip Macs</a>
+        <a class="btn primary" href="https://github.com/ldbumble/taskuary/releases/latest/download/Taskuary-Mac-Intel.dmg">Download for Intel Macs</a>
+        <div class="note">Not sure which? Apple menu, About This Mac: it says Chip (Apple) or Processor (Intel).</div>
+        <div class="note">The first time, macOS says it can’t check the app. Close that message, open System Settings → Privacy &amp; Security, and press Open Anyway.</div>
+        </div>
       </div>
       <div class="card">
+        <div>
         <div class="os">Linux</div>
         <h3>Linux installer script</h3>
         <p>Requires Python 3.10 or newer with venv. Includes the inbox and reports. Agents are unavailable on Linux.</p>
+        </div>
+        <div class="go">
         <a class="btn primary" href="/install-taskuary.sh" download="Taskuary-Linux.sh">Download Taskuary for Linux</a>
         <p>In a terminal, run</p>
         <div class="code"><button type="button" class="cp" onclick="copyCode(this)">copy</button>bash ~/Downloads/Taskuary-Linux.sh</div>
+        </div>
       </div>
       <div class="card">
+        <div>
         <div class="os">macOS · Linux · Windows</div>
         <h3>pip</h3>
         <p>Python 3.10 or newer. Agents run on Windows and macOS. On Linux you get the inbox and reports.</p>
+        </div>
+        <div class="go">
         <div class="code"><button type="button" class="cp" onclick="copyCode(this)">copy</button>pip install taskuary
 taskuary
 <span class="c"># or a desktop window:</span>
 pip install "taskuary[desktop]"</div>
+        </div>
       </div>
       <div class="card">
+        <div>
         <div class="os">Any box</div>
         <h3>Docker</h3>
         <p>For a home server. Gives you the inbox and reports. Agents don’t run in Docker yet.</p>
+        </div>
+        <div class="go">
         <div class="code"><button type="button" class="cp" onclick="copyCode(this)">copy</button>git clone https://github.com/ldbumble/taskuary
 cd taskuary
 docker compose up -d</div>
         <p>Wait for Taskuary to start, then request a sign-in link.</p>
         <div class="code"><button type="button" class="cp" onclick="copyCode(this)">copy</button>docker compose exec taskuary taskuary --link</div>
         <p>If the app is still starting, wait a few seconds and run the link command again. By default the link uses <code>127.0.0.1:7787</code>. Open it in a browser on the Docker host within two minutes. It works once.</p>
+        </div>
       </div>
     </div>
   </div>

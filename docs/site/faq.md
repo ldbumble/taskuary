@@ -77,6 +77,8 @@ Yes. Taskuary is an app on your own machine, not a service you sign up for. It k
 in a SQLite file under `~/.taskuary/` and serves its interface at `http://127.0.0.1:7787`, for you
 only. There is no Taskuary account and no Taskuary server: nothing you connect passes through us.
 
+On a Mac, download the app for an [Apple chip](https://github.com/ldbumble/taskuary/releases/latest/download/Taskuary-Mac-Apple.dmg) or an [Intel processor](https://github.com/ldbumble/taskuary/releases/latest/download/Taskuary-Mac-Intel.dmg), open it and drag Taskuary to Applications. The first time, macOS says it can't check the app: close that message, open System Settings, then Privacy & Security, and press Open Anyway.
+
 On Windows, [download Taskuary for Windows](https://github.com/ldbumble/taskuary/releases/latest/download/TaskuarySetup.exe) - the installer - and run it.
 Anywhere with Python 3.10+, it is `pip install taskuary`. Docker works too. From there, **Set up
 Taskuary** walks four steps: who you are, one AI, one work source, and a first read. See

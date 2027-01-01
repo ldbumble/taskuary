@@ -297,6 +297,27 @@ class ALeftOverBrowserIsClosedTests(unittest.TestCase):
         self.assertEqual(browserview._listed(), {})
 
 
+    def test_a_task_keeps_its_own_chrome_and_another_task_never_gets_it(self):
+        """The owner, 2026-12-31: signed in to Google by hand, Taskuary restarted, and the task's next browser was signed out - a fresh profile with
+        a copy of cookies the site had changed since. The profile itself is put away and is that task's next browser."""
+        import sqlite3
+        from types import SimpleNamespace as NS
+        root = self.dir / 'browser-profiles'
+        with mock.patch.object(browserview, '_profile', side_effect=lambda sid: root / f'tq-{sid}'), mock.patch.object(browserview, 'port_file', side_effect=lambda s: self.dir / f'{s}.port'), \
+             mock.patch.dict(terminal.SESSIONS, {'run-a': NS(task_id=7), 'run-b': NS(task_id=8), 'run-c': NS(task_id=7)}, clear=True), mock.patch.object(browserview, '_live_cookies', return_value=[]):
+            s = MemoryStore(); browserview.seed('run-a', s); f = root / 'tq-run-a' / 'Default' / 'Network' / 'Cookies'; f.parent.mkdir(parents=True)
+            with __import__('contextlib').closing(sqlite3.connect(f)) as c: c.execute('CREATE TABLE cookies (host_key)'); c.execute("INSERT INTO cookies VALUES ('.portal.example')"); c.commit()
+            far = 4e9; browserview._own_state('run-a').parent.mkdir(parents=True, exist_ok=True)
+            browserview._own_state('run-a').write_text(json.dumps({'cookies': [{'name': 'passing', 'domain': 'portal.example', 'path': '/', 'expires': -1}, {'name': 'behind', 'domain': 'portal.example', 'path': '/', 'expires': far}]}))
+            browserview.listed('run-a', True)
+            with mock.patch.object(browserview, 'program', return_value=''): browserview.close_orphans()          # ...Taskuary died, and the next one clears up
+            browserview.seed('run-b', s); self.assertFalse((root / 'tq-run-b' / 'Default').exists(), "another task's browser is its own")
+            browserview.seed('run-c', s); self.assertTrue((root / 'tq-run-c' / 'Default' / 'Network' / 'Cookies').exists())
+            self.assertEqual([c['name'] for c in json.loads(browserview._own_state('run-c').read_text())['cookies']], ['passing'], 'only what Chrome drops as it quits is given back: a copy never overwrites its own')
+            browserview._forget_profile('run-c'); self.assertTrue((root / 'task-7').is_dir())
+            browserview.forget_site('other.example'); self.assertTrue((root / 'task-7').is_dir())
+            browserview.forget_site('portal.example'); self.assertFalse((root / 'task-7').exists(), 'a sign-in he removed leaves no Chrome signed in')
+
     def test_closed_sessions_do_not_accumulate_login_headers(self):
         import json, time
         sessions = self.dir / 'sessions'; sessions.mkdir()

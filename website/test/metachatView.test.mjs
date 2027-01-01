@@ -416,7 +416,7 @@ test("old open tasks stand together with the advice on each: his to change, one 
   set($(row(2), "input"), "2027-03-01"); await until(() => !go().disabled); set($(row(3), "select"), "over"); await until(() => $(row(3), "select").value === "over");
   world.came = { did: "swept", each: { 1: { did: "closed", why: "Erin has it." }, 2: { did: "later", until: "Mon Mar 1" }, 3: { did: "kept", why: "it has to-dos open" } } }; fire(go(), "click");
   await until(() => $(el, '[data-tq-meta-item="msg:11"]')); assert.deepEqual(world.steps.filter(([x]) => !["word", "on"].includes(x)).at(-1), ["settle", "s0", { word: { 1: { is: "over", until: "" }, 2: { is: "later", until: "2027-03-01" }, 3: { is: "over", until: "" } } }]);
-  assert.match(row(1).textContent, /Closed: Erin has it\./); assert.match(row(2).textContent, /Back Mon Mar 1\./); assert.match(row(3).textContent, /Stays open: it has to-dos open\./); assert.ok(go().disabled); assert.deepEqual([...list.querySelectorAll("select")].map((x) => [x.value, x.disabled]), [["over", true], ["later", true], ["over", true]], "what he chose stands there, greyed");
+  assert.match(row(1).textContent, /Closed: Erin has it\./); assert.match(row(2).textContent, /Back Mon Mar 1\./); assert.match(row(3).textContent, /Left open: it has to-dos open\./); assert.ok(go().disabled); assert.deepEqual([...list.querySelectorAll("select")].map((x) => [x.value, x.disabled]), [["over", true], ["later", true], ["over", true]], "what he chose stands there, greyed");
   fire($(row(1), "[data-tq-meta-reopen]"), "click"); await until(() => world.steps.at(-1)[0] === "reopen"); assert.deepEqual(world.steps.at(-1), ["reopen", "s0", { tid: 1 }]); assert.equal(list.querySelectorAll("[data-tq-meta-reopen]").length, 1);
 });
 

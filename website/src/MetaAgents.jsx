@@ -56,6 +56,6 @@ export function Agents({ rows, asks = [], done, doneAll, inbox, onYou = 0 }) {
       <Part kind="work" word="Working now" rows={rows} most={4} draw={(x, i) => <Lane key={x.tid} x={x} i={i} />} />
     </div>
     <section className="tq-mt-last"><h2>Done in the last 24 hours</h2><Day done={done} /><p aria-hidden><span>24h ago</span><span>now</span></p></section>
-    {holds.length > 0 && <ul aria-label="In your inbox" className="tq-mt-tally" data-tq-meta-inbox="">{holds.map(([k, s]) => <li key={k} data-tq-meta-count={k} data-none={s.n ? undefined : ""}><svg viewBox="-12 -12 24 24" width="17" height="17"><Pic d={SHAPE[k] || SHAPE.fyi} size={24} /></svg><b>{s.n}</b><span>{s.word}</span></li>)}</ul>}
+    {holds.length > 0 && <ul aria-label="In your inbox" className="tq-mt-tally" data-tq-meta-inbox="">{holds.map(([k, s]) => <li key={k} data-tq-meta-count={k} data-none={s.n ? undefined : ""}><svg viewBox="-12 -12 24 24" width="17" height="17"><Pic d={SHAPE[k] || SHAPE.fyi} size={24} /></svg><b>{s.n}</b><span>{s.n === 1 ? s.word.replace(/s$/, "") : s.word}</span></li>)}</ul>}
   </aside>;
 }

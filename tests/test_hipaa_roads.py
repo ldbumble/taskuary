@@ -408,7 +408,7 @@ class SmokeTool(unittest.TestCase):
         from pathlib import Path
         spec = importlib.util.spec_from_file_location('hipaa_smoke', Path(__file__).resolve().parents[1] / 'tools' / 'hipaa_smoke.py')
         mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
-        s = MemoryStore(); card(s, FLASH); lines = []
+        s = MemoryStore(); card(s, FLASH); lines = []; from taskuary import llm; llm._OPENED.clear()          # ...each model's first call: no opening of a test before it
         with Gateway(answer, **kw): rows = mod.run(s, say=lines.append)
         return rows, '\n'.join(lines)
 

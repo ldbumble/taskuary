@@ -1070,6 +1070,17 @@ def test_what_is_old_is_counted_first_and_one_press_clears_the_very_rows_counted
     assert r['came']['did'] == 'cleared' and r['came']['words'] == 'Cleared 3 items. Search still finds them.'
     left = str(funnel.pile(s)); assert 'Came after the count' in left and 'Lift note' not in left
     assert c.post('/api/metachat/focus', json={'do': 'clear_old', 'id': f['id']}).status_code == 409, 'once'
+def test_several_he_asks_closed_are_named_and_go_at_one_press(jobs):
+    "'Close off the insurance stuff': refused without a reason, then four tasks to be closed one by one (the twelfth new user, 2026-12-31)."
+    s, c, t = jobs; go(c, 'begin'); refs = [metachat.task_ref(t[n]) for n in (1, 2, 4)]; titles = {s.get_task(t[n])['Title'] for n in (1, 2, 4)}
+    metachat.turn(s, 'l1', 'close those three', llm=lambda *a, **k: 'These three are settled.\nCALL: ' + json.dumps({'kind': 'pipe.close', 'params': {'select': {'keys': refs}}}))
+    f = on(c); assert set(f['old']['named']) == titles and f['old']['n'] == 3 and f['why'] == 'These three are settled.' and all(s.get_task(i)['Status'] == 'open' for i in t), f
+    go(c, 'clear_old', f['id'], said='Mark done (3)'); assert [s.get_task(t[n])['Status'] for n in (1, 2, 4)] == ['done'] * 3 and s.get_task(t[5])['Status'] == 'open'
+def test_it_knows_whether_mail_that_came_would_be_known_here(w):
+    s, c = w; assert 'MAILBOXES READ: none is connected' in metawalk._table(s, [], [])
+    cid = s.save_connector({'Type': 'imap', 'Name': 'Mail', 'Active': 1}, 't'); s.save_source({'Name': 'Mail', 'Channel': 'email', 'Address': 'alex@northwind.example', 'ConnectorId': cid}, 't')
+    assert 'alex@northwind.example (not read since' in metawalk._sees(s)
+    s._exec('UPDATE connector SET LastSyncAt=?, LastError=NULL WHERE ConnectorId=?', (time.strftime('%Y-%m-%d %H:%M:%S'), cid)); assert metawalk._sees(s) == 'alex@northwind.example'
 def test_what_changed_since_the_count_stays_and_the_receipt_says_so(w):
     s, c = w; notice(s, 'Lift note', 'old1'); notice(s, 'Badge note', 'old2'); walkworld.reconcile(s); old_asked(s, c); f = on(c); assert f['old']['n'] == 2
     f0 = Factory(s); f0.actor = 'triage'          # ...a second mail on it, itself old: its age says nothing of the change
@@ -1098,6 +1109,14 @@ def test_what_it_said_of_two_things_is_not_said_once_one_of_them_is_settled(w):
     s, c = w; a, b = task(s, 'Offsite'), task(s, 'Venue'); r1 = email(s, c, a, 'erin@northwind.example', '09:00'); r2 = email(s, c, b, 'gail@northwind.example', '10:00')
     def ai(system, user, *x, **k): s.decide_review(r2, 'rejected', None, 'owner'); return brings([y['row'] for y in sorted(shown(user), key=lambda y: 'Offsite' not in y['title']) if 'waits_for_their_press' in y], 'Erin and Gail both wait.')
     metawalk.begin(s, ai); assert on(c)['d']['rids'] == [r1] and 'both wait' not in str(read(c)['talk'])
+def test_what_it_said_stays_where_a_thing_it_only_told_of_moved_as_he_read_it(w, monkeypatch):
+    """The eleventh new user, 2026-12-31: a new chat opened with a good summary, its sent task's agent wrote its last line meanwhile, and the summary was replaced by the raw email."""
+    s, c = w; a = task(s, 'Offsite'); r = email(s, c, a, 'erin@northwind.example', '09:00'); notice(s, 'The lift is fixed', 'n1'); walkworld.reconcile(s); real, moved = metawalk._facts, []
+    monkeypatch.setattr(metawalk, '_facts', lambda st, x: {**real(st, x), **({'its_agent_said_last': 'Sent.'} if moved else {})})
+    def ai(system, user, *x, **k):
+        rows = shown(user); moved.append(1)
+        return brings([next(y['row'] for y in rows if 'waits_for_their_press' in y), next(y['row'] for y in rows if y['title'] == 'The lift is fixed')], 'Erin waits on the offsite, and the lift works again.')
+    metawalk.begin(s, ai); talk = read(c)['talk']; assert on(c)['d']['rids'] == [r] and 'and the lift works again' in str(talk), talk
 def test_his_week_said_with_something_else_is_there_with_it(w):
     s, c = w; a = task(s, 'Offsite'); r = email(s, c, a, 'erin@northwind.example', '09:00'); walkworld.reconcile(s)
     def ai(system, user, *x, **k): rows = shown(user); return brings([next(y['row'] for y in rows if y.get('section') == 'Their own week'), next(y['row'] for y in rows if 'waits_for_their_press' in y)], 'A quiet week. Erin waits on one letter.')
@@ -1113,6 +1132,7 @@ def test_with_no_model_what_was_written_is_said_without_the_records_own_stamp(w,
     s, c = w; over(monkeypatch); monkeypatch.setattr(metawalk, '_agent_said', lambda *a: ''); a = task(s, 'Offsite'); email(s, c, a, 'erin@northwind.example', '09:00'); s.update_task(a, {'Summary': ''}, 'owner')
     monkeypatch.setattr(metawalk, '_asks_him', lambda *x: {'what_was_written_to_them': 'Erin Blake, 2026-12-30 09:45:06: Which room?'})
     d = metawalk._waits(s)[0]; assert metawalk._background(s, d) == 'Erin Blake wrote: Which room?'
+    monkeypatch.setattr(metawalk, '_asks_him', lambda *x: {'what_was_written_to_them': 'Which room?', 'its_reason': 'agent wrote this reply in its session - approve to send - only to the sender'}); assert metawalk._background(s, d) == 'Which room?'
 def test_back_again_is_one_further_back_and_never_another_question_of_that_task(w, monkeypatch):
     s, c = w; ts = [task(s, n) for n in ('Offsite', 'Venue', 'Badges')]; rs = [email(s, c, t, 'erin@northwind.example', f'0{n}:00') for n, t in enumerate(ts, 7)]; over(monkeypatch); seen = []
     go(c, 'begin')

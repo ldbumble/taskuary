@@ -97,7 +97,7 @@ test("what is said and what was brought up stand in the order they came, one dec
 });
 
 test("what his moving on did is said once, with why", () => {
-  assert.deepEqual([{ did: "closed", why: "Erin says it works." }, { did: "kept", why: "it has to-dos open" }, { did: "gone" }, { did: "read", undone: true }].map((came) => cameOf({ came })), ["Closed: Erin says it works.", "Stays open: it has to-dos open.", "", "It is back."]);
+  assert.deepEqual([{ did: "closed", why: "Erin says it works." }, { did: "kept", why: "it has to-dos open" }, { did: "gone" }, { did: "read", undone: true }].map((came) => cameOf({ came })), ["Closed: Erin says it works.", "Left open: it has to-dos open.", "", "It is back."]);
   assert.equal(cameOf({}), "");
 });
 

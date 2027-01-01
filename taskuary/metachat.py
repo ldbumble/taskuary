@@ -477,6 +477,7 @@ def gate(store, kind: str, p: dict, said: str = '') -> dict | None:
     nothing, goes back to the model as a miss (concierge.CallMiss): it is the one who talks with him, and says what is so or asks for the right thing."""
     from . import concierge, metawalk
     if MAY.get(kind) == SHOW: return None
+    if kind == 'next' and metawalk.unfit((metawalk.HAND.get() or [()])[0], p) and ('next', 'told') not in _MET.get(): _MET.get().add(('next', 'told')); raise concierge.CallMiss(metawalk.UNFIT)
     if kind == 'next' and p.get('rows') and metawalk.named(p['rows'], said): return {'say': said, 'options': [], 'chips': [], 'decision': None}
     # ...several he wants gone are the list he goes through together, each his to press: what clears a set puts nothing down here by itself
     if kind in ('pipe.remove', 'pipe.clear') and (rows := metawalk.rows_of((p.get('select') or {}).get('keys') if isinstance(p.get('select'), dict) else None) or not (p.get('select') or {}).get('older_than_hours') and metawalk.rows_in(store, p.get('select'))):

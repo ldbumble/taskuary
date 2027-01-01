@@ -17,6 +17,7 @@ import api from "./api.js";
 import { fyiHead, gistFor, sortedSays, teamsDisplay } from "./fyiRow.js";
 import { dangerLine } from "./strangerLine.js";
 import { runOperation } from "./taskOps.js";
+import { pressWord } from "./pressResult.js";
 import { ChannelIcon, LinkedText, TaskuaryMark, channelColor, cleanText, fmtDateTime, fmtTime12 } from "./ui.jsx";
 import { openAppLink } from "./appLinks.js";
 import { CardErr, failOf } from "./failure.jsx";
@@ -346,13 +347,14 @@ export function Clamp({ children, what = "the whole message" }) {
 function useClose(card, onDone) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [went, setWent] = useState(false);          // ...a card that stays where it stands (MetaChat's) says so on its button: it read "Closing…" for good (2026-12-31)
   const run = async () => {
     setBusy(true); setErr("");
     // onDone takes the button's label: the folded card wears it as its badge (the owner, 2026-10-22: "we don't need that text ever")
-    try { await runOperation(api, "task.complete", card.tid); onDone?.(btn("close")); }
+    try { await runOperation(api, "task.complete", card.tid); setWent(true); onDone?.(btn("close")); }
     catch (e) { setErr(failOf(e)); setBusy(false); }
   };
-  return { run, busy, err };
+  return { run, busy, err, word: went ? pressWord("done") : busy ? "Closing…" : btn("close") };
 }
 
 // the card's foot: what the verb does, the verb and Next, the link out, and the Also line. `covers`
@@ -381,7 +383,7 @@ export function Foot({ verb, then, where, covers = [], close, onDone, more, prom
   // a reply still unsent behind the card is dismissed by closing - the button says so (the owner, 2026-09-24)
   const unsent = !!(close?.draft || close?.reply_pending);
   const words = [...also, ...(close?.tid && !also.some((a) => a.verb === "close")
-    ? [{ verb: "close", label: shut.busy ? "Closing…" : btn("close"),
+    ? [{ verb: "close", label: shut.word,
          title: unsent ? `${btnHint("close")} - the drafted reply is not sent; it stays on the task` : btnHint("close"),
          onClick: shut.run, disabled: shut.busy }] : []),
     ...((close?.tid || taskId) && openTask ? TASK_ACTS.map(([act, label, title]) => ({ verb: `task:${act}`, label, title, onClick: () => openTask(close?.tid || taskId, { act }) })) : [])];
@@ -1099,7 +1101,7 @@ export function MessageCard({ card, onDone, onOpenTask, onTimeline, onSurface, o
         fallback={card.channel === "own" ? card.preview : card.title} />} err={err}>
       {reported ? (
         <YourMove title={btn("close")}
-          go={<Button size="small" variant="contained" disableElevation disabled={shut.busy || !!busy} onClick={shut.run} sx={moveSx} title={btnHint("close")}>{shut.busy ? "Closing…" : btn("close")}</Button>}>
+          go={<Button size="small" variant="contained" disableElevation disabled={shut.busy || !!busy} onClick={shut.run} sx={moveSx} title={btnHint("close")}>{shut.word}</Button>}>
           <CardErr err={shut.err} />
         </YourMove>
       ) : verb ? (

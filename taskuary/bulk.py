@@ -16,7 +16,7 @@ from .buttons import label as L
 from .store import task_ref
 
 AGENT_LANES = ('blocked', 'working', 'queued')
-DRAFT_KINDS = ('review', 'not_sent', 'unsendable', 'wrapup')
+DRAFT_KINDS = ('review', 'not_sent', 'unsendable')          # ...never `wrapup`: its reply went out and its work is finished. "Close everything that's finished" left out each one (2026-12-31)
 SHOWN = 40                # rows a receipt lists one by one; past it, how many more
 VERBS = {'pipe.remove': 'remove', 'pipe.block': 'block', 'pipe.mine': 'mine'}
 

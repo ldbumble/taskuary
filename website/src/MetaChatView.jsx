@@ -177,8 +177,8 @@ function Sweep({ r, focus, at, move, onWord, onSettle, onReopen, onOpenTask }) {
   const last = () => (Object.keys(mine).length ? (sent.current = sent.current.then(save)) : sent.current);
   const settle = async () => { setGoes(true); await last(); await onSettle(r, word); setGoes(false); };
   const off = !is || move.busy || goes, field = { font: "inherit", fontSize: 12.5, minHeight: 28, padding: "2px 8px", boxSizing: "border-box", borderRadius: 8, border: "1px solid var(--tq-border, #d8d1c5)", background: "transparent", color: "inherit" };
-  return <Box ref={box} component="section" data-tq-meta-sweep="" aria-label="Open for a while" sx={{ minWidth: 0 }}>
-    <Words at={head} title={`${r.sweep.length} tasks have been open for a while.`} why={r.why} />
+  return <Box ref={box} component="section" data-tq-meta-sweep="" aria-label="Open tasks" sx={{ minWidth: 0 }}>
+    <Words at={head} title={`${r.sweep.length} open tasks. What should happen to each?`} why={r.why} />
     {r.sweep.map((x) => { const w = word[x.tid], came = r.came?.each?.[x.tid] || r.came;
       return <Box key={x.tid} data-tq-meta-old={x.tid} sx={{ py: 0.75, borderTop: "1px solid var(--tq-border, #e4ddd1)", display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center" }}>
         <Box sx={{ flex: "1 1 260px", minWidth: 0 }}>
@@ -198,7 +198,7 @@ function Item({ r, active: shows, focus, at, move, onDid, onReopen, onOpenTask }
     <Words whose at={head} title={made ? c.who : c.title} why={r.why} />
     {r.note === "new" && <Typography data-tq-meta-note="" sx={{ fontSize: 12.5, color: DIM, mb: 0.75 }}>Something new came since you were shown this. Nothing was closed.</Typography>}
     {/* ...given to its agent, or gone past: its own buttons are history, as on any card the chat moved past */}
-    {near ? <MovedPast on={["handed", "kept"].includes(r.came?.did)}><Whole c={c} turn={r.turn} active={shows} onDone={() => onDid(r)} onOpenTask={onOpenTask} /></MovedPast> : <Box sx={{ minHeight: 60 }} />}
+    {near ? <MovedPast on={["handed", "kept", "gone"].includes(r.came?.did)}><Whole c={c} turn={r.turn} active={shows} onDone={() => onDid(r)} onOpenTask={onOpenTask} /></MovedPast> : <Box sx={{ minHeight: 60 }} />}
     <Moves r={r} move={move} done={c.kind === "agent"} />
     <Came r={r} onReopen={onReopen} />
   </Box>;
@@ -298,7 +298,7 @@ export default function MetaChatView({ onOpenTask, active = true }) {
   // ...greyed where it stands while he talks elsewhere, as a card moved past is: one place acts at a time, and nothing here is hidden
   const draw = (x) => (x.earlier ? row(x) : <MovedPast on={!!away}>{row(x)}</MovedPast>), row = (x) => (x.earlier ? <Box component="button" type="button" data-tq-meta-earlier="" onClick={earlier} sx={{ ...link, fontSize: 12.5, justifySelf: "center" }}>Show earlier</Box>
         : x.under ? <Under r={x.under} busy={!!going} onPress={press} />
-        : x.again ? <>{x.again.why && <p className="tq-mt-words">{x.again.why}</p>}<p className="tq-mt-words tq-mt-past" data-tq-meta-up-again={x.again.d?.id || x.again.id}>{titleOf(x.again)} came up again further down.</p></>
+        : x.again ? <>{x.again.why && <Words why={x.again.why} />}<p className="tq-mt-words tq-mt-past" data-tq-meta-up-again={x.again.d?.id || x.again.id}>{titleOf(x.again)} came up again further down.</p></>
         : x.shown.news && !x.shown.news.length ? <Says r={x.shown} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onClear={(r) => go1("clear_old", r.id, { said: clears(r) })} />
         : x.shown.news ? <News r={x.shown} active={active} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onReopen={(r) => go1("reopen", r.id)} onOpenTask={onOpenTask} />
         : x.shown.sweep ? <Sweep r={x.shown} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onWord={(r, word) => tell(r.id, "word", { word }).then(async (ok) => ok && (await go(), true))} onSettle={(r, word) => go1("settle", r.id, { word, said: choicesSaid(r, word) })} onReopen={(r, tid) => go1("reopen", r.id, { tid })} onOpenTask={onOpenTask} />

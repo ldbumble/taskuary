@@ -1076,6 +1076,34 @@ def test_several_he_asks_closed_are_named_and_go_at_one_press(jobs):
     metachat.turn(s, 'l1', 'close those three', llm=lambda *a, **k: 'These three are settled.\nCALL: ' + json.dumps({'kind': 'pipe.close', 'params': {'select': {'keys': refs}}}))
     f = on(c); assert set(f['old']['named']) == titles and f['old']['n'] == 3 and f['why'] == 'These three are settled.' and all(s.get_task(i)['Status'] == 'open' for i in t), f
     go(c, 'clear_old', f['id'], said='Mark done (3)'); assert [s.get_task(t[n])['Status'] for n in (1, 2, 4)] == ['done'] * 3 and s.get_task(t[5])['Status'] == 'open'
+def test_named_tasks_one_press_cannot_all_close_are_not_promised_closed(jobs, monkeypatch):
+    "'One press below will close' four, over Mark done (1): finished work read as an unsent draft, and nobody was told what was left out (the fourteenth new user, 2026-12-31)."
+    from taskuary import bulk
+    assert bulk.refusal({'kind': 'wrapup', 'lane': 'yours', 'tid': 4}, 'close') == '' and bulk.refusal({'kind': 'wrapup', 'lane': 'yours', 'tid': 4, 'rid': 9}, 'close'), 'finished goes; one with a draft on it does not'
+    s, c, t = jobs; email(s, c, t[1], 'gail@northwind.example', '09:00'); walkworld.reconcile(s); refs = [metachat.task_ref(t[n]) for n in (1, 2, 4)]; heard = []
+    def ai(system, user, *a, **k):
+        heard.append(user); keys = refs if len(heard) == 1 else refs[1:]
+        return f"These {len(keys)} go.\nCALL: " + json.dumps({'kind': 'pipe.close', 'params': {'select': {'keys': keys}}})
+    metachat.turn(s, 'l1', 'close those three', llm=ai); f = on(c)
+    assert 'would close only 2' in heard[1] and 'Floor job 1' in heard[1] and f['old']['n'] == 2 and f['why'] == 'These 2 go.', (heard[1:], f)
+@pytest.mark.parametrize('typed', [False, True], ids=['pressed', 'typed'])
+def test_a_draft_it_would_not_send_is_not_drawn_over_its_send(w, monkeypatch, typed):
+    "'I'd clarify which day she means' over 'yes, Tuesday works' and a green Send, twice (the fourteenth new user, 2026-12-31)."
+    s, c = w; tid = task(s, 'Safety training'); r = email(s, c, tid, 'erin@northwind.example', '09:00'); heard = []
+    def ai(system, user, *x, **k):
+        heard.append(user); row = [z['row'] for z in shown(user) if 'waits_for_their_press' in z]
+        return ("The day is wrong.\nCALL: " + json.dumps({'kind': 'next', 'params': {'rows': row, 'as_written': False}})) if len(heard) == 1 else 'Its agent has to write that one again.'
+    monkeypatch.setattr(concierge, 'brain', lambda *x, **k: ai)
+    metachat.turn(s, 'l1', 'what is next?', llm=ai) if typed else go(c, 'begin')
+    assert metawalk.UNFIT in heard[1] and 'd' not in (on(c) or {}) and s.get_review(r)['Status'] == 'pending', read(c)['talk']
+    assert not metawalk.unfit([('a', {'title': 'x'}, {'key': 'a'})], {'rows': [1], 'as_written': False}), 'a row with no draft on it has nothing to hold back'
+def test_what_he_settled_in_a_chat_put_away_today_is_known_as_settled(w, monkeypatch):
+    "New chat, and the booking he had put down and the letter he had sent came up as new (the fourteenth new user, 2026-12-31)."
+    s, c = w; tid = task(s, 'Safety training'); mail(s, 'Safety training', 'm1', tid, '2026-12-31 08:00:00', body='Is Tuesday good?'); r = email(s, c, tid, 'erin@northwind.example', '09:00'); walkworld.reconcile(s)
+    over(monkeypatch); go(c, 'begin'); assert on(c)['d']['rids'] == [r]; assert not metawalk._earlier(s)
+    s.cx.execute("UPDATE review SET Status='rejected' WHERE ReviewId=?", (r,)); s.cx.commit(); go(c, 'fresh')
+    assert 'put down by them' in metawalk._earlier(s)[tid]; rows = metawalk._has(s, metawalk.state(s), metawalk._waits(s), metawalk.railwalk._rows(s), True)[0]
+    assert any('put down by them' in str(f.get('in_an_earlier_chat_today')) for _, f, x in rows if x and x.get('tid') == tid), rows
 def test_it_knows_whether_mail_that_came_would_be_known_here(w):
     s, c = w; assert 'MAILBOXES READ: none is connected' in metawalk._table(s, [], [])
     cid = s.save_connector({'Type': 'imap', 'Name': 'Mail', 'Active': 1}, 't'); s.save_source({'Name': 'Mail', 'Channel': 'email', 'Address': 'alex@northwind.example', 'ConnectorId': cid}, 't')

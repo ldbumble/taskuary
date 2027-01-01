@@ -226,13 +226,16 @@ def _two_profiles(s):
     s._exec("UPDATE message SET SourceName=CASE WHEN MessageId % 2 THEN 'alex@northwind.example' ELSE 'shop@harbor.example' END WHERE Channel='email'")
 
 
-def _traced(s, monkeypatch) -> list:
-    "Every statement run from here on, on any of the store's connections."
-    reads, connect = [], sqlite3.connect
+def _traced(s, monkeypatch, here: bool = False) -> list:
+    """Every statement run from here on, on any of the store's connections. `here`: only those this thread runs - a read-ahead the test before
+    left going reads the next test's store too (server.store), and was counted as this call's (macOS CI 2026-12-31: a chat's thread, read off
+    the walk's line, counted as the letter reading its thread)."""
+    reads, connect, me = [], sqlite3.connect, threading.get_ident()
+    add = (lambda q: threading.get_ident() == me and reads.append(q)) if here else reads.append
     for cx in (s.cx, s._rail_cx, *s._readers):
-        if cx is not None: cx.set_trace_callback(reads.append)
+        if cx is not None: cx.set_trace_callback(add)
     def counted(*a, **k):
-        cx = connect(*a, **k); cx.set_trace_callback(reads.append); return cx
+        cx = connect(*a, **k); cx.set_trace_callback(add); return cx
     monkeypatch.setattr(sqlite3, 'connect', counted)
     return reads
 
@@ -272,7 +275,7 @@ def test_a_waiting_letter_asks_the_wall_without_reading_its_thread(restarted, mo
     rid = s.add_review({'TaskId': tid, 'Status': 'pending', 'Kind': 'draft', 'Reason': 'a new letter', 'DraftText': 'The figures, as promised.',
                         'Deliver': json.dumps({'channel': 'email', 'to': ['erin@vendor.example'], 'subject': 'Figures'})})
     rv = s.get_review(rid)
-    reads = _traced(s, monkeypatch)
+    reads = _traced(s, monkeypatch, here=True)
     assert outbound.no_from(s, rv) is None and outbound.leaves_from(s, rv) == 'alex@northwind.example'
     reads.clear()
     assert outbound.no_from(s, rv) is None

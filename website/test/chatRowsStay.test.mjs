@@ -243,7 +243,8 @@ test("an older turn without its steps yet is its room, found by its line's name,
     chat.draw(part, { late: null });
     const rooms = [...chat.conv.querySelectorAll("[data-tq-unread]")];
     assert.deepEqual(rooms.map((r) => r.getAttribute("data-tq-item")), ["t:1", "t:3", "t:5", "t:7", "t:9"]);
-    assert.ok(rooms.every((r) => r.hasAttribute("data-tq-late") && !r.textContent), "its room alone, whoever asks for it drawn");
+    assert.ok(rooms.every((r) => r.hasAttribute("data-tq-late") && r.getAttribute("aria-busy") === "true" && r.textContent === "Loading earlier history…"),
+      "a turn reached during a slow history read says what is happening");
     assert.equal(chat.conv.querySelector('[data-tq-chat-line="comment-5"]'), row("t:5"));
     chat.draw(items, { late: null });
     assert.match(row("t:5").textContent, /Erin's answer 5 went/); assert.equal(chat.conv.querySelectorAll("[data-tq-late]").length, 0);

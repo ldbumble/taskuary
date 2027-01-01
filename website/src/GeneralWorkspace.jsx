@@ -697,7 +697,10 @@ export function Conversation({ items: list, drawCard = null, next = null, landin
     // once), and a card's own row is marked as one from its room on (data-tq-row-cards: chatStream.openRow never opens a chat on it)
     // ...and its line's own name, so a search that lands on it finds its room at once (searchHits.lineOf) and it is drawn there
     if (x.unread || (late?.has(String(x.id)) && i >= (runs?.at || 0) && !standsNow(x) && x.id !== askAt)) return <div key={x.id} className="tq-aui-message" data-tq-item={x.id} data-tq-late=""
-      data-tq-unread={x.unread ? "" : undefined} data-tq-chat-line={x.kind === "turn" ? x.answer || x.id : x.kind === "line" ? x.id : undefined} data-tq-row-cards={x.kind === "card" ? "" : undefined} />;
+      data-tq-unread={x.unread ? "" : undefined} data-tq-chat-line={x.kind === "turn" ? x.answer || x.id : x.kind === "line" ? x.id : undefined}
+      data-tq-row-cards={x.kind === "card" ? "" : undefined} aria-busy={x.unread ? true : undefined}>
+      {!!x.unread && <span className="tq-aui-note">Loading earlier history…</span>}
+    </div>;
     if (x.kind === "own") return <div key={x.id} className="tq-aui-message tq-aui-own" data-tq-item={x.id}>{drawRow?.(x)}</div>;          // ...a thing the chat's own page draws (MetaChat)
     const prev = i === runs?.at ? null : items[i - 1];       // ...a run's first row starts its own chat, never under the last run's
     // ...ONE HEAD A TURN, BY ITS STORED ROWS (turnHeads): a row it went on in draws none of its own, and the head above says it works and since when
@@ -821,7 +824,11 @@ export function AssistantThread({ task, onAsked, onStop, picker = null, attachme
   // ...`fresh`: rows were drawn and the chat has not been placed round them yet (until the next frame's own work): his scroll in that beat
   // first puts what he was reading where it belongs (the placing effect below), instead of reading a new row off a page half settled
   const afterRows = useRef(null);
-  const fresh = useRef(false), draw = useCallback((f) => { fresh.current = true; requestAnimationFrame(() => { fresh.current = false; }); flushSync(f); }, []);
+  const fresh = useRef(false), draw = useCallback((f, sync = true) => {
+    fresh.current = true;
+    requestAnimationFrame(() => { fresh.current = false; });
+    if (sync) flushSync(f); else f();
+  }, []);
   const near = useCallback((now = false) => { const ids = lateNear(viewport.current, inner.current), go = () => setLate((l) => drawn(l, ids));
     if (ids.length) { if (now) draw(go); else go(); } }, [draw]);
   // ...a row at a time for as long as the moment lasts (whenIdle's `left`), each drawn whole before the next: never a beat he could feel
@@ -1027,11 +1034,11 @@ export function AssistantThread({ task, onAsked, onStop, picker = null, attachme
       else if (v && sign && !signed.current && pressed) v.scrollTop = signAt(v);
       signed.current = sign; };
     bare(pin); queueMicrotask(() => { bare(pin); bare(reveal); }); });
-  // ...the older turns' steps are here: those near the view are drawn in this same commit, before it is painted
-  React.useLayoutEffect(() => { if (list && !waits) near(); }, [waits]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // Hold the scroll anchor before paint as the nearby history replaces its placeholders.
+  React.useLayoutEffect(() => { if (list && !waits) draw(near, false); }, [waits]);   // eslint-disable-line react-hooks/exhaustive-deps
   // ...EACH ROW'S HEIGHT KEPT FOR ITS NEXT OPEN (keepRows): a row far off screen is not laid out, and stands at the height it last had
   React.useLayoutEffect(() => keepRows(inner.current, task.TaskId));
-  React.useLayoutEffect(() => { if (fresh.current) afterRows.current?.(); }, [late]);
+  React.useLayoutEffect(() => { if (fresh.current) afterRows.current?.(); }, [late, waits]);
   // WORDS ANOTHER DOOR HANDS THIS CHAT (`prompt`: an answer picked on the question's card): his next line, once
   const prompted = useRef(null);
   useEffect(() => {

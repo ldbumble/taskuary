@@ -233,9 +233,10 @@ def must():
     if (why := why_not(fresh=True)): raise WallError(why)
 
 def _below(p):
-    "macOS and Linux: the group of agent process `p`, just started, below the app - never by a preexec_fn, which can deadlock a threaded app, and never our own group."
+    "macOS and Linux: agent process `p`, just started, below the app with its group - alone where its group is ours (a Mac's), and what it starts inherits it. Never by a preexec_fn, which can deadlock a threaded app."
     try:
-        if (g := os.getpgid(p.pid)) != os.getpgrp(): os.setpriority(os.PRIO_PGRP, g, 10)
+        g = os.getpgid(p.pid)
+        os.setpriority(*((os.PRIO_PGRP, g) if g != os.getpgrp() else (os.PRIO_PROCESS, p.pid)), 10)
     except (OSError, AttributeError, TypeError): pass           # ...over already
 
 def popen(argv, task=None, **kw):

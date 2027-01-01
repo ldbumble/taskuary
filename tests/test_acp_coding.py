@@ -838,6 +838,26 @@ def test_a_coding_turn_a_restart_cut_says_so_under_his_line_and_the_line_that_wa
     assert notes == [general.CUT_ON.strip('_'), general.CUT.strip('_')] and general.CARRY_ON in notes[-1], notes
 
 
+def test_a_restart_while_a_start_still_reads_its_repository_says_the_turn_was_cut(world, monkeypatch):
+    """Marked in progress only after the git read, a task whose agent was already at work was left open by a restart in between: nothing said its turn was cut, or how he
+    carries on (macOS CI, 2027-01-01)."""
+    from taskuary import conversation, landing
+    s, tid, repo = world; go = threading.Event(); read = []; s.update_task(tid, {'Status': 'open'}, 'owner')
+    monkeypatch.setenv('FAKE_ACP_HANG', '1')
+    def slow(*a, **k): read.append(s.get_task(tid)['Status']); go.wait(20)
+    monkeypatch.setattr(landing, 'mark_start', slow)
+    why = []
+    def start():
+        try: terminal.start_on_task(s, tid, 'coding', None, 'Comment the totals function.', cwd=str(repo))
+        except BaseException as e: why.append(repr(e))
+    w = threading.Thread(target=start, daemon=True); w.start()
+    try:
+        assert until(lambda: read or why) and read == ['in_progress'], why
+        t = terminal.session_for(tid); assert until(lambda: t.in_turn and (s.last_worker_event(tid) or {}).get('Kind') == 'working')
+        _restart(s, tid, t); assert [x['text'] for x in conversation.items(s, tid)['items'] if x['kind'] == 'note'] == [general.CUT.strip('_')]
+    finally: go.set(); w.join(20)
+
+
 def test_a_conversation_the_cli_no_longer_has_starts_afresh_with_the_task_never_its_error(world, monkeypatch):
     """The owner's coding task, 2026-11-16: after a restart cut a turn short, his next line drew only "No conversation found with session ID:
     ..." - the CLI's own resume error - and the turn never ran. A conversation the agent no longer has opens fresh, told the task and where it

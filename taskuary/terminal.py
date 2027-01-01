@@ -2470,6 +2470,9 @@ def start_on_task(store, tid: int, agent: str = '', model: str = None, instructi
             store.add_comment(tid, 'router', 'agent',
                               f'{candidate} was unavailable before the session opened; trying {chain[i + 1]}.')
     if not term: raise last_error or RuntimeError('no coding agent could start')
+    # ...AT WORK FROM THE MOMENT ITS AGENT IS: start-up repairs only what is in progress, and marked after the git read below a restart in between left the task open, its turn cut
+    # and nothing saying so (macOS CI, 2027-01-01)
+    if t.get('Status') != 'in_progress': store.update_task(tid, {'Status': 'in_progress'}, actor)
     remaining = chain[1:]
     if remaining:
         def replace(dead, reason):
@@ -2495,7 +2498,6 @@ def start_on_task(store, tid: int, agent: str = '', model: str = None, instructi
         store.add_comment(tid, actor, 'human', f'Session opened in {repo} - {why}.')
     store.add_comment(tid, actor, 'human' if actor == 'owner' else 'agent',
                       f'{chosen} started on this task in a live session ({term.cwd}).')
-    if t.get('Status') != 'in_progress': store.update_task(tid, {'Status': 'in_progress'}, actor)
     # A task started from the Board or the Tasks tab has no message behind it, so it had no
     # Timeline row - and an agent could work it for forty minutes while the page that is
     # supposed to be the record of the day said nothing. Stamped at the session's own start.

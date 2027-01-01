@@ -184,15 +184,15 @@ def test_next_and_back_answer_the_move_alone_while_an_agent_writes(his_size, mon
             for cx in (s.cx, s._rail_cx, *s._readers):
                 if cx is not None: cx.set_trace_callback(None)
             put = int(t) if str(t := (got.get('item') or {}).get('tid') or '').isdigit() else None
-            ran.append((how, len(keys), len(resolved), put in tails, 'open' in got, len(reads)))
+            ran.append((how, len(keys), len(resolved), put in tails, 'open' in got or got.get('unread') == put, len(reads)))
             at = (got.get('item') or {}).get('key') or at
     finally:
         stop.set(); th.join()
     rows = len(railwalk.line(railwalk._known(s)))
     # ...a key a row at most where the press's own read took rows off the line (its line sorted once), never the rail's keys again to look
-    # above and below it; nothing on disk; no wake-up of the chat of the task it put up; no open in the answer; and the statements in bound
+    # above and below it; nothing on disk; no wake-up of the chat of the task it put up; its open kept or named, never built; and the statements in bound
     assert all(n <= rows + 20 for _, n, *_ in ran), f'order keys made per press over a line of {rows}: {ran}'
     assert not any(w for *_, w, _, _ in ran), f'a press woke the chat of the task it put up: {ran}'
-    assert all(o for _, _, _, _, o, _ in ran), f'the task\'s open rode in every press - never a request queued behind media: {ran}'
+    assert all(o for _, _, _, _, o, _ in ran), f'every press carried the task\'s open, or named it to be read: {ran}'
     assert all(n < NEXT for *_, n in ran), f'statements per press over {NEXT}: {ran}'
     assert [h for h, *_ in ran].count('back') == 3

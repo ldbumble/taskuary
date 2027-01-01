@@ -20,7 +20,7 @@ import { availablePickerChannels, channelsForCategory, filterPanel } from "./fee
 import { splitTimelineMeetings } from "./timelineMeetings.js";
 import { onLive } from "./live.js";
 import { feedHeaders, feedOk, takeFeed } from "./feedLoad.js";
-import { ALERT_INK, PILL_COLORS, PANEL, PANEL2, BORDER, DIM, FAINT, INK, ACCENT, breathe, label as smallLabel } from "./theme.jsx";
+import { LIFT_EDGE, ALERT_INK, PILL_COLORS, PANEL, PANEL2, BORDER, DIM, FAINT, INK, ACCENT, breathe, label as smallLabel } from "./theme.jsx";
 import SyncIcon from "@mui/icons-material/Sync";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import { SIDE_NAV } from "./sideNav.js";
@@ -102,14 +102,17 @@ function FilterButton({ cat, pick, channels, srcByChannel, srcQ, setSrcQ, onChan
           justifyContent: "center", gap: 0.5, px: narrowed ? 1 : 0, borderRadius: "7px",
           border: `1px solid ${narrowed ? BORDER : "transparent"}`, bgcolor: narrowed ? PANEL2 : "transparent",
           cursor: "pointer", fontFamily: "inherit", fontSize: 12, fontWeight: 600, color: narrowed ? INK : DIM,
-          "&:hover": { borderColor: BORDER, bgcolor: PANEL2 } }}>
+          "&:hover": { borderColor: BORDER, bgcolor: PANEL2 },
+          // ...open, it is the tab of its own panel: one edge round both, nothing between them (the owner, 2027-01-01: "looks detached")
+          ...(el ? { "&, &:hover": { borderColor: LIFT_EDGE, borderBottomColor: "transparent", borderRadius: "10px 10px 0 0", bgcolor: PANEL, color: INK } } : {}) }}>
         <FilterAltIcon sx={{ fontSize: 16, flexShrink: 0 }} />
         {narrowed && <Box component="span" sx={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</Box>}
       </Box>
-      <Popover open={!!el} anchorEl={el} onClose={close}
+      <Popover open={!!el} anchorEl={el} onClose={close} marginThreshold={0}
         anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
         transformOrigin={{ vertical: "top", horizontal: "right" }}
-        slotProps={{ paper: { sx: { width: 320, maxHeight: 560, p: 1.25 } } }}>
+        slotProps={{ paper: { sx: { width: 320, maxHeight: 560, p: 1.25, borderTop: 0, borderTopRightRadius: 0, bgcolor: PANEL,
+          backgroundImage: `linear-gradient(to left, transparent ${(el?.offsetWidth || 32) - 1}px, ${LIFT_EDGE} 0)`, backgroundSize: "100% 1px", backgroundRepeat: "no-repeat" } } }}>
         <Typography sx={{ ...smallLabel, mb: 0.75 }}>Kind</Typography>
         <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.6, mb: 1.25 }}>
           {CATEGORIES.map((o) => (

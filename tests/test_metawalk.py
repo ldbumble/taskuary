@@ -1230,7 +1230,7 @@ def test_what_changed_since_the_count_stays_and_the_receipt_says_so(w):
 def test_next_on_the_count_clears_nothing_and_nothing_that_old_is_said(w):
     s, c = w; notice(s, 'Lift note', 'old1'); walkworld.reconcile(s); old_asked(s, c); f = on(c); go(c, 'move', f['id'])
     assert 'Lift note' in str(funnel.pile(s)) and next(r for r in read(c)['talk'] if r['id'] == f['id'])['came']['did'] != 'cleared'
-    old_asked(s, c, 'o2', 24 * 9000); assert 'Nothing that old can go.' in str(read(c)['talk'])
+    old_asked(s, c, 'o2', 24 * 9000); assert 'Nothing on your list that old can be cleared.' in str(read(c)['talk'])
 def test_what_only_informs_him_is_told_as_it_is_when_he_comes_back_to_it(day, monkeypatch):
     s, src, c = day; tid = src['D1']['tid']; over(monkeypatch); go(c, 'begin'); has = lambda f: [x for x in f.get('news') or () if x['tid'] == tid]
     for _ in range(40):

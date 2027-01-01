@@ -60,7 +60,7 @@ export default function MemoryLines() {
                   {(from || l.kept || l.profile) && <Typography sx={{ fontSize: 11, color: FAINT, mt: 0.2 }}>{[l.profile, from, l.kept && !l.own ? "in use" : ""].filter(Boolean).join(" · ")}</Typography>}
                   {said?.key === l.key && <Typography variant="caption" role="alert" sx={{ color: ROLES.you.ink, display: "block", mt: 0.3 }}>{said.msg}</Typography>}
                 </Box>
-                <MarkRow marks={l.empty ? ["write"] : [...(l.goal ? ["edit"] : []), ...marksFor(l)]} busy={busy === l.key} onMark={(how) => mark(l.key, how === "write" ? "edit" : how)} />
+                {edit?.key !== l.key && <MarkRow marks={l.empty ? ["write"] : [...(l.goal ? ["edit"] : []), ...marksFor(l)]} busy={busy === l.key} onMark={(how) => mark(l.key, how === "write" ? "edit" : how)} />}
               </Box>
             );
           })}

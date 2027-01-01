@@ -38,8 +38,8 @@ def _walk(verb, **body): r = c.post(f'/api/walk/{verb}', headers=OWNER, json={'f
 @pytest.mark.parametrize('verb', ['next', 'back'])
 def test_a_walk_move_is_one_commit_and_carries_its_open(desk, monkeypatch, verb):
     """Next and Back: the read of the row left, its badge, the line in the chat and the walk's place land in ONE commit (store.one_write), and the
-    task the move put on the table rides in the answer (`open`): asked beside the move, it queued in the browser behind the media of the task
-    left (the owner, 2026-12-14: "Takes 10 seconds after clicking next")."""
+    task the move put on the table rides in the answer where it is kept (`open`), else is named (`unread`): asked beside the move, it queued in the
+    browser behind the media of the task left (the owner, 2026-12-14: "Takes 10 seconds after clicking next")."""
     s, tid, *_ = desk
     at = _walk('start')
     for _ in range(3): at = _walk('next', from_key=at['item']['key'])       # ...mid-rail, on tasks: a row above and a row below
@@ -51,7 +51,8 @@ def test_a_walk_move_is_one_commit_and_carries_its_open(desk, monkeypatch, verb)
     # is the page's own again, beside it (2026-12-14). What is left is the move's own reads of the row it presents (docs/plans/gap-speed.md)
     assert n < BOUND[verb], f'{verb} ran {n} statements'
     if (t := got['item'].get('tid')):
-        assert got['open']['task']['task']['TaskId'] == int(t) and isinstance(got['open']['conversation']['items'], list), 'the open rode in the answer'
+        # ...its open rides where it is kept; one nobody has read is named, never built inside the press (2027-01-01: 5.7 s of a 6.2 s Next)
+        assert got.get('unread') == int(t) or got['open']['task']['task']['TaskId'] == int(t), 'the answer carries the open, or names it to be read'
 
 
 def test_a_poll_that_moved_nothing_reads_its_name_alone(desk, monkeypatch):

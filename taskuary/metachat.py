@@ -554,7 +554,7 @@ def gate(store, kind: str, p: dict, said: str = '') -> dict | None:
             met.add('bare'); raise concierge.CallMiss('your words to them are missing: they would see the titles and a button, and no answer to what they asked. Nothing came up')
         if metawalk.offer_old(store, kind.split('.')[1], sel, said): return {'say': '', 'options': [], 'chips': [], 'decision': None}
         if not sel.get('older_than_hours'): raise concierge.CallMiss('none of those can be closed by a press: an agent is at work on each, a card of it waits for them, or it is not on their list. Nothing was done')
-        return _says(store, 'Nothing that old can go.')
+        return _says(store, 'Nothing on your list that old can be cleared.')
     on, op = _named(store, kind, p), _OP.get()
     # ...an answer that names no task is to the question he wrote under: its tool says so
     if kind in ('agent.answer', 'answer_agent') and not on and not _handle(p) and (q := metawalk.question(store, _params(op)['at'])): return _is_for(store, q['tid'], q['target'])

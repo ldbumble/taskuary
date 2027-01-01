@@ -51,7 +51,7 @@ class MoveTimes(unittest.TestCase):
             self.assertEqual(r.status_code, 200, r.text)
             self.assertEqual(c.post('/api/walk/next', json={'was': {'press': 'Payworth terms'}}).status_code, 422, 'only an id, never words')
         line = said.having('/api/walk/open')[0]
-        for w in ('press=p1abc', 'tid=1', 'open=fresh', 'move ', 'opening ', 'reads ', 'transcript ', 'lock wait'): self.assertIn(w, line)
+        for w in ('press=p1abc', 'tid=1', 'open=unread', 'move ', 'reads ', 'lock wait'): self.assertIn(w, line)
         self.assertNotIn('Payworth', line)
         self.assertIn('press=p0, how=next, queued=3', said.having('a move on the page')[0])
 

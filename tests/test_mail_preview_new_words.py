@@ -5,6 +5,7 @@ with the banner its mail system stamps over every outside mail, and a reply's vi
 The shape: three outside senders' mail all open with the same stamped paragraph; one of them replies on top of a quoted chain with a signature
 under the reply. The card reads the reply's first line, and its subject rides beside it."""
 import unittest
+from unittest import mock
 
 from taskuary import general
 from taskuary.store import MemoryStore
@@ -67,6 +68,22 @@ class MailPreviewTests(unittest.TestCase):
         r = self.row(s, tid)
         self.assertEqual((r['subject'], r['words']), ('', 'is the van booked?'))
 
+
+    def test_an_arrival_is_counted_on_top_of_the_openings_before_it(self):
+        # every chat read after any mail landed looked each of its long lead lines up in all 3000 openings again (2026-12-31)
+        s, tid = MemoryStore(), None
+        for n in range(40): mail(s, tid, f'Person {n}', f'p{n}@vendor.example', f'Note number {n} about something else.')
+        looked, heads = [], general._heads
+        class Seen(list):
+            def __iter__(self): return (looked.append(1) or x for x in list.__iter__(self))
+        with mock.patch.object(general, '_heads', lambda *a: Seen(heads(*a))):
+            self.assertFalse(general._stamped(s, BANNER)); self.assertGreaterEqual(len(looked), 40)
+            counted = []
+            for who in ('ray', 'omar', 'gail'):
+                looked.clear(); mail(s, tid, who, f'{who}@vendor.example', f'{BANNER}\n\nFrom {who}.')
+                counted.append((general._stamped(s, BANNER), len(looked)))
+        self.assertEqual([c for c, _ in counted], [False, False, True])         # ...three senders make it the mail system's
+        self.assertLessEqual(max(n for _, n in counted), 2, counted)
 
     def test_the_bodies_are_read_once_an_arrival_whatever_the_number_of_lead_lines(self):
         # the replay on his data, 2026-12-09: a task's open counted each long lead line in the newest 3000 bodies with a scan of its own,

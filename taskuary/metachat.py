@@ -136,7 +136,8 @@ def snapshot(store, since: float = 0) -> dict:
         return {'decisions': waits, 'working': sorted((_at_work(store, i, tasks[i]) for i, st in status.items()
                                                        if (st or {}).get('working') and i not in on and tasks[i].get('SourceRef') != general.DOCK_TAG), key=lambda a: (a['since'], a['tid'])),
                 'done': done, 'done_n': n,
-                'inbox': _counts(rail), 'on_you': lanes.census(funnel.one_state(store, pile)['items'])['on_you'], 'talk': said, 'since': start, 'earlier': earlier, 'walk': metawalk.seen(store, waits, rail), 'busy': any(r.get('state') == 'running' for r in said),
+                'inbox': _counts([r for r in rail if r.get('tid') not in {d['tid'] for d in done}]),          # ...what is done is counted as done beside it, once
+                 'on_you': lanes.census(funnel.one_state(store, pile)['items'])['on_you'], 'talk': said, 'since': start, 'earlier': earlier, 'walk': metawalk.seen(store, waits, rail), 'busy': any(r.get('state') == 'running' for r in said),
                 'unread': bool(card.UNREAD.get()), 'old': bool(pile.get('stood'))}
 
 
@@ -254,6 +255,7 @@ def _read(store, op, llm, cancel=None):
         for i, d in enumerate(deeds[1:], 2): _beside(store, op, i, d, said, _beside_his_words(store, deeds, d))
         if deeds: _do(store, op, deeds[0], said, _beside_his_words(store, deeds, deeds[0]))
         else: _move(store, op, 'done', said=[c for c in said if c])
+        if any(c for c in said): metawalk.answered(store)
         if quiet and any(d[0] == 'new' for d in deeds): metawalk.go_on(store, p['at'], llm)          # ...it said nothing of it: the conversation goes on all the same
     except Exception as e:
         logger.warning(f'metachat: a line was not answered - {e}')
@@ -397,7 +399,7 @@ def _is_for(store, *whom, brief: str = '') -> Done:
     if whom[0] != 'new' and len(whom) == 1: _goes_through(store, int(whom[0]))
     on.append(list(whom))
     if (b := _BRIEF.get()) is not None and brief.strip(): b[json.dumps(list(whom))] = brief.strip()[:4000]
-    if whom[0] == 'new' and len(whom[2]) > 90: on.pop(); from .concierge import CallMiss; raise CallMiss('`title` is missing: a few words naming the job. Nothing was done')
+    if whom[0] == 'new' and len(whom[2]) > 60: on.pop(); from .concierge import CallMiss; raise CallMiss('`title` is missing: a few words naming the job. Nothing was done')
     if whom[0] == 'new': return Done(f'a new task is begun with their words, an agent of its own on it' + (f': "{whom[2][:120]}"' if whom[2] else ''))
     return Done(f"""their words, as they typed them, go to {'the question asked by ' if len(whom) > 1 else ''}the agent of {task_ref(whom[0])} "{(store.get_task(whom[0]) or {}).get('Title') or ''}"; what waits there for their press is set aside for what it writes next""")
 def _goes_through(store, tid: int):
@@ -486,8 +488,11 @@ def gate(store, kind: str, p: dict, said: str = '') -> dict | None:
                                      f'{json.dumps({"kind": "next", "params": {"rows": rows}})}')
         if metawalk.named(rows, said): return {'say': said, 'options': [], 'chips': [], 'decision': None}
     # ...what is old goes together, counted first: the count comes up with its one press
-    if kind in ('pipe.close', 'pipe.clear') and isinstance(sel := p.get('select'), dict) and sel.get('older_than_hours') and not sel.get('keys'):
-        return {'say': '', 'options': [], 'chips': [], 'decision': None} if metawalk.offer_old(store, kind.split('.')[1], sel) else _says(store, 'Nothing that old can go.')
+    # ...and so do several he names: told one press a task, four finished ones were to be closed one by one (the twelfth new user, 2026-12-31)
+    if kind in ('pipe.close', 'pipe.clear') and isinstance(sel := p.get('select'), dict) and (sel.get('older_than_hours') and not sel.get('keys') or kind == 'pipe.close'):
+        if metawalk.offer_old(store, kind.split('.')[1], sel, said): return {'say': '', 'options': [], 'chips': [], 'decision': None}
+        if not sel.get('older_than_hours'): raise concierge.CallMiss('none of those can be closed by a press: an agent is at work on each, a card of it waits for them, or it is not on their list. Nothing was done')
+        return _says(store, 'Nothing that old can go.')
     on, op = _named(store, kind, p), _OP.get()
     # ...an answer that names no task is to the question he wrote under: its tool says so
     if kind in ('agent.answer', 'answer_agent') and not on and not _handle(p) and (q := metawalk.question(store, _params(op)['at'])): return _is_for(store, q['tid'], q['target'])
@@ -608,7 +613,7 @@ def _shown(store, kind: str, p: dict, on: dict | None, typed: str) -> dict:
     elif about in ('memory', 'person') or kind == 'remember': to = places.href('memory'), 'Memory'
     elif kind == 'agents.stop': to = '#board', 'the Board'
     if kind == 'next': return linked(store, *to, '', '') if to else _says(store, 'Nothing else is waiting.')
-    if to and on and on.get('tid'): to = *to, _aloud(store, int(on['tid'])) + _at_their_word(store, int(on['tid']))
+    if to and on and on.get('tid'): to = *to, _aloud(store, int(on['tid'])) + _at_their_word(store, int(on['tid'])) + ('. Several go together at one press: pipe.close, `select` with `keys`, their refs' if kind == 'task.complete' else '')
     raise HisPress(*to) if to else concierge.CallMiss('it names nothing that is here. Nothing was done')
 
 

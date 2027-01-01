@@ -1620,7 +1620,8 @@ def _brought(store, r: dict) -> str:
         do = [('Do that', {'t': 'meta_settle', 'id': r['id'], 'word': {str(x['tid']): {'is': x.get('is') or 'wanted', 'until': x.get('until') or ''} for x in many}})] if r.get('sweep') else []
         return turn_text({'say': '\n'.join(x for x in (why, '', *lines) if x is not None).strip(), 'item': None}, store=store, extra=do + _on_from_here(store))
     if (o := r.get('old')) and not r.get('came'):
-        return turn_text({'say': why, 'item': None}, store=store, extra=[(f"Clear {o['n']}", {'t': 'meta_clear', 'id': r['id']})] + _on_from_here(store))
+        why = '\n'.join([why, *(f'· {t}' for t in o.get('named') or ())])
+        return turn_text({'say': why, 'item': None}, store=store, extra=[(f"{buttons.label('close') + ' (' + str(o['n']) + ')' if o.get('named') else 'Clear ' + str(o['n'])}", {'t': 'meta_clear', 'id': r['id']})] + _on_from_here(store))
     if r.get('week'): why = _week_said(r)
     # ...the decision it spoke of, never another that waits on the same task
     key = (f"review:{r['d']['rids'][0]}" if r['d'].get('rids') else f"task:{r['d']['tid']}") if r.get('d') else (r.get('item') or (many[0] if many else {})).get('key')

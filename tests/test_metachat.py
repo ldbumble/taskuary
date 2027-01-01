@@ -823,6 +823,16 @@ def test_a_card_an_agent_he_set_going_here_holds_at_is_brought_to_him_once(w, mo
     ran = []; monkeypatch.setattr(workflows, '_spawn', lambda f: ran.append(f)); turnend.holds(s, tid); turnend.holds(s, task(s, 'Nothing of his here')); assert len(ran) == 1
 
 
+def test_an_agent_that_is_ready_is_told_of_over_a_list_he_talked_past(w, monkeypatch):
+    "The all-clear he had asked for stood ready under a list of old tasks he had not taken up, and nobody said so (the twelfth new user, 2026-12-31)."
+    from taskuary import metawalk
+    s, c = w; tid = task(s, 'All clear to Erin'); olds = [task(s, n) for n in ('Renew the plan', 'Order badges')]; monkeypatch.setattr('taskuary.general.GeneralSession._send_prompt', lambda *a, **k: None); monkeypatch.setattr('taskuary.general.working', lambda st, t, *a, **k: int(t) == tid)
+    listed = lambda: metawalk._add(s, {'sweep': [{'key': f'task:{t}', 'tid': t, 'title': 'x', 'is': 'wanted', 'stands': metawalk._stands(s, t)} for t in olds], 'marks': {}, 'sort': '', 'why': ''})
+    def stands(): st = metawalk.state(s); st.update(on=True, focus=listed()); metawalk._save(s, st)
+    stands(); metachat.turn(s, 'l1', 'tell erin', llm=brain(call(tid, 'x'))); email(s, c, tid, 'erin@northwind.example', '09:00')
+    assert metawalk.standing(s) and metawalk.returned(s, tid, lambda *a, **k: 'Her email is ready.')
+
+
 def test_an_agent_that_is_back_never_swaps_what_he_is_reading_and_his_next_is_of_that(w, monkeypatch):
     "The sales report gave way to the handbook as he read, his Next fell on the handbook, and the report came round again, twice (the eleventh new user, 2026-12-31)."
     from taskuary import metawalk
@@ -1052,6 +1062,23 @@ def test_asking_where_a_ready_letter_is_does_not_throw_it_away(w):
 def test_a_merge_is_told_as_done_never_as_live(w):
     from taskuary import ledger
     assert ledger.SAY['act']({'detail': {'what': 'Merge pull request #42'}, 'Value': '', 'At': '05:04'}).startswith('done: ')
+
+
+def test_after_an_answer_the_next_word_is_his_and_nothing_else_comes_up_over_it(w):
+    "'Shall I get the handbook going?' stood over another letter and its Send: his yes sent the letter (the eleventh new user, 2026-12-31)."
+    from taskuary import metawalk
+    s, c = w; a = task(s, 'Floor handbook'); b = task(s, 'Badges'); email(s, c, b, 'gail@northwind.example', '09:00')
+    metawalk._start(s); assert read(c)['walk']['ready'] and 'his' not in read(c)['walk'], 'before he said a thing, the next may come by itself'
+    metachat.turn(s, 'l1', 'what is the handbook thing', llm=lambda *x, **k: 'Erin wants 16 chapters. Shall I get it going?')
+    assert read(c)['walk']['his'] is True and read(c)['walk']['focus'] is None
+    with mock.patch.object(metawalk, '_choose', return_value={}): c.post('/api/metachat/focus', json={'do': 'on', 'said': 'Next', 'line_id': 'n1'})
+    got = read(c)['walk']; assert got['focus'] and 'his' not in got, 'his Next goes on from there'
+
+
+def test_the_side_counts_a_finished_task_once(w):
+    s, c = w; done = {'tid': (t := task(s, 'Card check'))}
+    with mock.patch.object(metachat, '_finished', return_value=([done], 1)), mock.patch.object(funnel, 'pile', return_value={'items': [{'key': f'task:{t}', 'tid': t, 'lane': 'forgotten', 'kind': 'task'}, {'key': 'task:99', 'tid': 99, 'lane': 'forgotten', 'kind': 'task'}]}):
+        assert sum(x['n'] for x in read(c)['inbox'].values()) == 1
 
 
 def test_each_agent_is_told_which_of_two_things_is_its_own(w):

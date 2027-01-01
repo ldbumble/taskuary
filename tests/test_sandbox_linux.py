@@ -269,6 +269,21 @@ def test_a_real_cli_starts_in_it_and_asks_for_its_sign_in(him, monkeypatch, cli,
     said = spawn.agent([exe, *start], **kw).communicate(timeout=90)[0]; print(said)
     assert signs_in in said, said
 
+def test_linux_denies_default_and_configured_profile_locations(monkeypatch, tmp_path):
+    home = tmp_path / 'home'
+    monkeypatch.setenv('HOME', str(home))
+    monkeypatch.setenv('XDG_CONFIG_HOME', str(tmp_path / 'config'))
+    monkeypatch.setenv('XDG_DATA_HOME', str(tmp_path / 'data'))
+    monkeypatch.setenv('CHROME_CONFIG_HOME', str(tmp_path / 'chrome'))
+    monkeypatch.setenv('CHROME_USER_DATA_DIR', str(tmp_path / 'profile'))
+    protected = {home / '.config/google-chrome-canary', home / '.local/share/keyrings', tmp_path / 'config/gh',
+                 tmp_path / 'config/chromium', tmp_path / 'data/keyrings', tmp_path / 'chrome/google-chrome-for-testing',
+                 tmp_path / 'profile'}
+    assert protected <= set(map(Path, sandbox.denied()))
+    monkeypatch.setenv('XDG_CONFIG_HOME', 'relative')
+    assert not any(path.startswith('relative/') for path in sandbox.denied())
+
+
 def test_what_to_do_is_said_where_it_cannot_be_built(monkeypatch, tmp_path):
     "His own system's fix, in one line: the package, the one profile Ubuntu 24.04 asks for - never a protection switched off."
     monkeypatch.setattr(sl, '_OK', []); says = {}

@@ -25,6 +25,9 @@ NOT_YET = "the wall agents run in is not set up on this computer yet"
 NO_WALL = "agents don't run here: the sandbox Taskuary runs every agent in can't be built in this container or on this system"
 
 # his secrets outside floor._CREDS: what a walled agent never reads, written once here (home-relative; a missing one is skipped)
+_CHROMIUM_PROFILES = ('google-chrome', 'google-chrome-beta', 'google-chrome-unstable', 'google-chrome-canary',
+                      'google-chrome-for-testing', 'chromium')
+
 SECRET_PLACES = {
     'darwin': ('Library/Keychains', 'Library/Cookies', 'Library/Mail', 'Library/Messages', 'Library/Safari',
                'Library/Application Support/Google/Chrome', 'Library/Application Support/Microsoft Edge',
@@ -33,7 +36,7 @@ SECRET_PLACES = {
               'AppData/Local/BraveSoftware', 'AppData/Local/Microsoft/Outlook', 'AppData/Roaming/Microsoft/Credentials',
               'AppData/Local/Microsoft/Credentials', 'AppData/Roaming/Microsoft/Protect'),
     'linux': ('.local/share/keyrings', '.local/share/kwalletd', '.password-store', '.gnupg', '.pki', '.Xauthority',
-              '.config/google-chrome', '.config/google-chrome-beta', '.config/google-chrome-unstable', '.config/chromium', '.config/microsoft-edge',
+              *(f'.config/{name}' for name in _CHROMIUM_PROFILES), '.config/microsoft-edge',
               '.config/BraveSoftware', '.config/vivaldi', '.config/opera', '.mozilla', '.config/mozilla', '.librewolf', '.zen',
               'snap/chromium', 'snap/firefox', 'snap/brave', 'snap/thunderbird', '.var/app/com.google.Chrome', '.var/app/org.chromium.Chromium',
               '.var/app/com.microsoft.Edge', '.var/app/com.brave.Browser', '.var/app/org.mozilla.firefox', '.var/app/org.mozilla.Thunderbird',
@@ -86,12 +89,29 @@ def nests() -> bool:
     so Codex's own bwrap stops at "Creating new namespace failed"."""
     return not (on() and platform() in ('mac', 'linux'))
 
+def _linux_private_locations(places):
+    """The protected paths under an alternate configuration or application data directory."""
+    for name, prefix in (('XDG_CONFIG_HOME', '.config/'), ('XDG_DATA_HOME', '.local/share/')):
+        root = os.environ.get(name, '')
+        if os.path.isabs(root):
+            yield from (os.path.join(root, path.removeprefix(prefix)) for path in places if path.startswith(prefix))
+    config_root = os.environ.get('CHROME_CONFIG_HOME', '')
+    if os.path.isabs(config_root):
+        yield from (os.path.join(config_root, name) for name in _CHROMIUM_PROFILES)
+    profile_root = os.environ.get('CHROME_USER_DATA_DIR', '')
+    if os.path.isabs(profile_root):
+        yield profile_root
+
+
 def denied() -> list:
     "Every place a walled agent may not read or write, as absolute paths (existing or not - a place made later is walled too)."
     from . import config
     from .floor import _CREDS
     h = Path.home()
-    return list(dict.fromkeys([str(config.home()), *(str(h / c) for c in _CREDS), *(str(h / c) for c in SECRET_PLACES.get(sys.platform, ()))]))
+    places = (*_CREDS, *SECRET_PLACES.get(sys.platform, ()))
+    default = (str(h / path) for path in places)
+    extra = _linux_private_locations(places) if sys.platform == 'linux' else ()
+    return list(dict.fromkeys((str(config.home()), *default, *extra)))
 
 def back() -> list:
     "[(path, writable)] inside the denied places that a walled agent still reaches - and the runtimes its CLIs run on (runtimes)."

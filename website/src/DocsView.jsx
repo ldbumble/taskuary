@@ -119,7 +119,7 @@ function HowItWorks() {
 // THE METER above the words (the owner, 2026-11-02: "the max amount of characters that go into the instructions, with a
 // bar/percentage showing if you are over. Make it cool, small"). One quiet line and a hairline bar: sage while there is room,
 // brass from 85%, oxblood past the limit with what really happens to the rest - the server's words (doclimits.py), not a guess.
-const TONE = { ok: ACCENT2, near: PALETTE.brass, over: PALETTE.oxblood };
+const TONE = { ok: `var(--tq-success, ${ACCENT2})`, near: `var(--tq-warning, ${PALETTE.brass})`, over: `var(--tq-danger, ${PALETTE.oxblood})` };   // ...lighter at night: the oxblood words were lost on a dark page
 export function DocMeter({ text, limit }) {
   const m = meter(text, limit);
   if (!m) return null;

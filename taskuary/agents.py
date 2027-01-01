@@ -2278,6 +2278,8 @@ def run_cli(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
     # GEMINI'S -p TAKES A VALUE now (0.62: "Not enough arguments following: p") and appends it to stdin, so an empty one keeps the
     # prompt on stdin; DEVIN's print mode reads no stdin ("needs a prompt") and takes a file. Both read as "needs you to sign in"
     # on a real first run (2026-10-15).
+    # ...a connection saved before Copilot's -p wanted a value (clis.KNOWN): the bare one goes, the prompt is piped
+    if family == 'copilot' and '-p' in cmd and (cmd.index('-p') == len(cmd) - 1 or str(cmd[cmd.index('-p') + 1]).startswith('-')): cmd.remove('-p')
     if family == 'gemini' and '-p' in cmd and (cmd.index('-p') == len(cmd) - 1 or str(cmd[cmd.index('-p') + 1]).startswith('-')):
         cmd.insert(cmd.index('-p') + 1, '')
     prompt_file = None

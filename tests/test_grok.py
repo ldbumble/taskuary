@@ -116,3 +116,23 @@ def test_a_card_says_which_account_it_is_signed_in_to(tmp_path):
         with mock.patch.object(clisetup.Path, 'read_text', shut), mock.patch.object(spawn, 'agent', lambda *a, **k: Cat()):
             assert clisetup.keep_account(s, 'grok') == 'erin@northwind.example'
     assert clisetup.accounts(s) == {'codex': 'alex@northwind.example', 'grok': 'erin@northwind.example'} and 'sk-made-up' not in s.get_setting(clisetup.ACCOUNTS)
+
+
+def test_every_card_starts_its_tool_as_its_current_version_takes_it():
+    """The owner, 2027-01-01: "check all cli tools work. if we have card it has to work". Copilot's -p wants its prompt as a value now (a bare one stops
+    the run), Cursor refuses a new folder headless without --trust, and each tool's own AI is let through the guard on what agents send."""
+    from taskuary import outgoing
+    by = {k['name']: k for k in clis.KNOWN}
+    assert '-p' not in by['copilot']['args'] and '--trust' in by['cursor']['args']
+    for h in ('api.anthropic.com', 'chatgpt.com', 'api2.cursor.sh', 'api.githubcopilot.com', 'server.codeium.com', 'api.meta.ai', 'api.kimi.com', 'dashscope.aliyuncs.com', 'opencode.ai'):
+        assert outgoing._within(h, outgoing.AI), h
+    assert not outgoing._within('files.aliyuncs.com', outgoing.AI), 'a cloud\'s file store is nobody\'s AI'
+
+
+def test_a_sign_in_only_through_taskuary_shows_its_own_models(tmp_path):
+    "Claude's and Codex's lists were read from his terminal's home alone: signed in only for the agents, he was shown the built-in list."
+    import json
+    from taskuary import sandbox
+    (tmp_path / 'codex').mkdir(); (tmp_path / 'codex' / 'models_cache.json').write_text(json.dumps({'models': [{'slug': 'gpt-new', 'display_name': 'GPT New'}]}))
+    with mock.patch.object(sandbox, 'own_home', lambda c: True), mock.patch.object(sandbox, 'agent_home', lambda: tmp_path), mock.patch.dict(os.environ, {'CODEX_HOME': str(tmp_path / 'his')}):
+        assert [m['id'] for m in climodels.codex_models()] == ['gpt-new']

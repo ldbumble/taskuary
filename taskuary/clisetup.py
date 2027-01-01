@@ -29,7 +29,7 @@ SETUP = frozenset({'claude', 'codex', 'gemini', 'qwen', 'opencode', 'kimi', 'cop
 
 # ...except the sign-in itself, where the CLI has a command for exactly that: plain Codex led with its own "Update available"
 # menu and the sign-in came somewhere after it (the owner, 2026-10-15). Gemini has none, so it opens plain.
-LOGIN = {'codex': ['login'], 'claude': ['auth', 'login'], 'copilot': ['login'],
+LOGIN = {'codex': ['login'], 'claude': ['auth', 'login'], 'copilot': ['login', '--device-code'],
          'devin': ['auth', 'login'], 'opencode': ['auth', 'login'], 'kimi': ['login'], 'cursor': ['login'],
          # ...a link and a code to confirm there: its other way waits on a browser it opens itself, which the wall keeps off his screen
          'grok': ['login', '--device-auth']}
@@ -90,6 +90,8 @@ def sign_out(name: str) -> bool:
 
 # WHICH ACCOUNT A CARD IS ON (the owner, 2027-01-01: "If i click on connected card how do i see any info about it. waht account it's connect to"): asked of the
 # tool, or read from its own sign-in file - the address alone is kept, never a token
+SAYS = {'claude': ['auth', 'status'], 'devin': ['auth', 'status'], 'cursor': ['about', '--format', 'json']}
+SIGNED = {'codex': ('CODEX_HOME', '.codex'), 'grok': ('GROK_HOME', '.grok')}
 ACCOUNTS, _MAIL = 'cli_accounts', re.compile(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)+')
 
 
@@ -108,9 +110,8 @@ def account(name: str) -> str:
     import subprocess
     from . import spawn
     env = {**os.environ, **agent_env()}
-    if name == 'claude': return _mail(spawn.run(argv(name) + STATUS[name], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=30, env=env).stdout)
-    at = {'codex': ('CODEX_HOME', '.codex'), 'grok': ('GROK_HOME', '.grok')}.get(name)
-    if not at: return ''
+    if name in SAYS: return _mail(spawn.run(argv(name) + SAYS[name], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=30, env=env).stdout)
+    if not (at := SIGNED.get(name)): return ''
     f = Path(env.get(at[0]) or Path.home() / at[1]) / 'auth.json'
     try: return _mail(f.read_text(encoding='utf-8'))
     except FileNotFoundError: return ''
@@ -136,7 +137,7 @@ def keep_account(store, name: str) -> str:
 def refresh_accounts(store) -> None:
     from . import cli_connections, config
     for c in (config.load().get('cli_connections') or {}).values():
-        if (k := cli_connections.cli_key(c.get('cmd'))) in LOGOUT: keep_account(store, k)
+        if (k := cli_connections.cli_key(c.get('cmd'))) in {*SAYS, *SIGNED}: keep_account(store, k)
 
 
 def own_sign_in(name: str) -> bool:

@@ -205,6 +205,8 @@ UPDATES = {
     'opencode': [{'how': 'self', 'args': ['upgrade']}],
     'kimi': [{'how': 'self', 'args': ['upgrade']}],
     'grok': [{'how': 'self', 'args': ['update']}],
+    'devin': [{'how': 'self', 'args': ['update']}],
+    'cursor': [{'how': 'self', 'args': ['update']}],
     'copilot': [{'how': 'npm', 'pkg': '@github/copilot@latest'}],
 }
 

@@ -98,8 +98,7 @@ def grok_models() -> list:
     """What Grok keeps of the models its account has (models_cache.json in its home), its own words and efforts: a model one account has and another
     does not is on no built-in list (the owner, 2027-01-01: "i only seer grok 4.6 in the drop down"). Read off disk in the home its agents sign
     in to: `grok models` run as him was refused the agents' sign-in, and the built-in list stood in for an account that had 4.7."""
-    from . import sandbox
-    home = sandbox.agent_home() / 'grok' if sandbox.own_home('grok') else Path(os.environ.get('GROK_HOME') or Path.home() / '.grok')
+    home = _homes('grok', Path(os.environ.get('GROK_HOME') or Path.home() / '.grok'))[0]
     try: kept = json.loads((home / 'models_cache.json').read_text(encoding='utf-8'))['models']
     except (OSError, ValueError, KeyError, TypeError): return []
     out = []
@@ -176,6 +175,12 @@ def _parsed(path: Path, parse):
     return copy.deepcopy(hit[1])
 
 
+def _homes(cli: str, his: Path) -> list:
+    "Where this CLI keeps its lists: the agents' own home first, whose sign-in it is there, then his terminal's - one signed in only through Taskuary has no other."
+    from . import sandbox
+    return [*([sandbox.agent_home() / cli] if sandbox.own_home(cli) else []), his]
+
+
 def claude_home() -> Path: return Path(os.getenv('CLAUDE_CONFIG_DIR') or Path.home() / '.claude')
 
 
@@ -210,7 +215,7 @@ def claude_models() -> list:
     only from settings.json - and every Assistant turn ran on sonnet's default HIGH (2026-09-25).
     """
     best, models = -1.0, []
-    for p in sorted(claude_home().glob('cache/model-catalog/*.json')):
+    for p in [p for h in _homes('claude', claude_home()) for p in sorted(h.glob('cache/model-catalog/*.json'))]:
         when, found = _parsed(p, _claude_catalog) or (0.0, [])
         if found and when >= best: best, models = when, found
     seen = {m['id'] for m in models}
@@ -232,7 +237,7 @@ def _codex_cache(p: Path) -> list:
 
 def codex_models() -> list:
     """The /model list, as Codex cached it: visible models by priority, each with its reasoning levels."""
-    return _parsed(codex_home() / 'models_cache.json', _codex_cache) or []
+    return next((got for h in _homes('codex', codex_home()) if (got := _parsed(h / 'models_cache.json', _codex_cache))), [])
 
 
 def _codex_cfg(p: Path) -> dict:

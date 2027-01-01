@@ -65,6 +65,7 @@ KNOWN = [
     # and finds it): ~/.gemini/tmp/<sha256 of the project root>/chats, and ~/.cursor/chats/**/<id>.
     # Read from their documentation, not from a machine that ran them - see sessionfiles.
     {'name': 'gemini', 'cmd': 'gemini', 'label': 'Gemini CLI',
+     'description': 'For Gemini Code Assist Standard or Enterprise, or a paid API key. Google no longer serves personal accounts here.',
      'args': ['-p', '--yolo'], 'resume_args': ['--resume'], 'acp': ['--acp'],
      # ...its MCP servers start only in a folder it trusts, and a task's own folder is one it was never asked about (gemini 0.62)
      'acp_env': {'GEMINI_CLI_TRUST_WORKSPACE': 'true'}},
@@ -87,13 +88,15 @@ KNOWN = [
      # (its published reference, kimi.com/code/docs .../reference/kimi-acp - read 2026-12-06, not run here: no kimi on this machine)
      'resume_args': ['--session'], 'acp': ['acp'], 'acp_model_arg': ''},
     {'name': 'cursor', 'cmd': 'cursor-agent', 'label': 'Cursor CLI',
-     'args': ['-p', '--force', '--output-format', 'text'], 'resume_args': ['--resume={id}'],
+     # --trust: headless, it refuses a folder nobody trusted ("Workspace Trust Required"), and a task's own folder is always new
+     'args': ['-p', '--force', '--trust', '--output-format', 'text'], 'resume_args': ['--resume={id}'],
      'acp': ['acp']},
     # --resume takes an OPTIONAL value, so the id has to be JOINED to it ({id}); its own help says
     # `copilot --resume=<session-id>`. It also takes --session-id=<uuid> for a NEW session, which is
     # how a pane names its conversation up front rather than learning it later (agents.ASSIGN_ARGS).
     {'name': 'copilot', 'cmd': 'copilot', 'label': 'GitHub Copilot CLI',
-     'args': ['-p', '--allow-all-tools'], 'resume_args': ['--resume={id}'], 'acp': ['--acp']},
+     # NO -p: it takes the prompt as its value now and refuses without one (run here, 1.0.121); a piped prompt needs no flag
+     'args': ['--allow-all-tools'], 'resume_args': ['--resume={id}'], 'acp': ['--acp']},
     # Meta's agent, on Muse Spark. `exec` is its headless verb (codex's shape, not claude's -p) and
     # --yolo is the approval bypass without which a headless run parks on a prompt forever. Its
     # --json emits Meta's own JSONL event schema, which nothing here parses, so it stays off and

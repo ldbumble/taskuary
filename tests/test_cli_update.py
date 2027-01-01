@@ -22,7 +22,7 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(cliinstall.update_plan('gemini', has_npm=False), [])
 
     def test_nothing_is_updatable_that_taskuary_has_no_updater_for(self):
-        self.assertEqual(cliinstall.update_plan('cursor'), [])
+        self.assertEqual(cliinstall.update_plan('muse'), [])
         self.assertEqual(cliinstall.update_plan('rm -rf /'), [])
 
 

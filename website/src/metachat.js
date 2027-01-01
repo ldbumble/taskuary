@@ -106,7 +106,7 @@ export const heard = (items, words, step) => { const at = words && (words.line =
 // ...what he settled, as the line his press lands as: "Approve" under two tasks kept open was read as a yes to something, and he was asked to what
 export const choicesSaid = (r, word) => [["over", label("close")], ["later", label("defer")], ["wanted", "Keep open"]].map(([is, says]) => [says, r.sweep.filter((x) => word[x.tid]?.is === is).map((x) => x.title)])
   .filter(([, t]) => t.length).map(([says, t]) => `${says}: ${t.join(", ")}`).join(". ");
-export const titleOf = (r) => r.d?.title || r.item?.title || (r.sweep ? `${r.sweep.length} tasks open for a while` : `${r.news?.length || 0} things to know`);
+export const titleOf = (r) => r.d?.title || r.item?.title || (r.sweep ? `${r.sweep.length} open tasks` : `${r.news?.length || 0} things to know`);
 // WHAT HIS MOVING ON DID to a thing shown (metawalk._leave), said once under it
 export const cameOf = (r) => { const { did, why = "", undone } = r.came || {}; if (undone) return "It is back.";
   return { later: `Back ${r.came?.until}.`, closed: why ? `Closed: ${why}` : "Marked done.", unread: "Still unread.", below: "It comes again below.", read: r.news && did === "read" && r.came.keys.length < r.news.length ? `${r.came.keys.length} of ${r.news.length} marked read.` : "Marked read.", kept: why ? `Left open: ${why}.` : "Left open.", handed: "With its agent now.", cleared: r.came?.words, new: "Something new came, so it is below as it is now." }[did] || ""; };

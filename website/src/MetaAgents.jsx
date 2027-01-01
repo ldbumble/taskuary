@@ -47,7 +47,7 @@ function Day({ done }) {
 
 export function Agents({ rows, asks = [], done, doneAll, inbox, onYou = 0 }) {
   const need = Math.max(onYou, asks.length);          // ...the number every surface says: a reply he owes is in it, with no card of its own
-  const kinds = [["work", rows.length, "working"], ["asks", need, "need you"], ["done", Math.max(doneAll || 0, done.length), "done"]], holds = Object.entries(inbox || {});
+  const kinds = [["work", rows.length, "working"], ["asks", need, "need you"], ["done", Math.max(doneAll || 0, done.length), "agents done"]], holds = Object.entries(inbox || {});
   return <aside className="tq-mt-agents" data-tq-meta-now={rows.length} aria-label="All your agents">
     <Sky rows={rows} asks={asks} done={done} />
     <ul className="tq-mt-key">{kinds.map(([k, n, w]) => <li key={k} data-kind={k} data-none={n ? undefined : ""}><i aria-hidden /><b>{n}</b> {w}</li>)}</ul>

@@ -177,8 +177,8 @@ function Sweep({ r, focus, at, move, onWord, onSettle, onReopen, onOpenTask }) {
   const last = () => (Object.keys(mine).length ? (sent.current = sent.current.then(save)) : sent.current);
   const settle = async () => { setGoes(true); await last(); await onSettle(r, word); setGoes(false); };
   const off = !is || move.busy || goes, field = { font: "inherit", fontSize: 12.5, minHeight: 28, padding: "2px 8px", boxSizing: "border-box", borderRadius: 8, border: "1px solid var(--tq-border, #d8d1c5)", background: "transparent", color: "inherit" };
-  return <Box ref={box} component="section" data-tq-meta-sweep="" aria-label="Open for a while" sx={{ minWidth: 0 }}>
-    <Words at={head} title={`${r.sweep.length} tasks have been open for a while.`} why={r.why} />
+  return <Box ref={box} component="section" data-tq-meta-sweep="" aria-label="Open tasks" sx={{ minWidth: 0 }}>
+    <Words at={head} title={`${r.sweep.length} open tasks. What should happen to each?`} why={r.why} />
     {r.sweep.map((x) => { const w = word[x.tid], came = r.came?.each?.[x.tid] || r.came;
       return <Box key={x.tid} data-tq-meta-old={x.tid} sx={{ py: 0.75, borderTop: "1px solid var(--tq-border, #e4ddd1)", display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center" }}>
         <Box sx={{ flex: "1 1 260px", minWidth: 0 }}>
@@ -198,7 +198,7 @@ function Item({ r, active: shows, focus, at, move, onDid, onReopen, onOpenTask }
     <Words whose at={head} title={made ? c.who : c.title} why={r.why} />
     {r.note === "new" && <Typography data-tq-meta-note="" sx={{ fontSize: 12.5, color: DIM, mb: 0.75 }}>Something new came since you were shown this. Nothing was closed.</Typography>}
     {/* ...given to its agent, or gone past: its own buttons are history, as on any card the chat moved past */}
-    {near ? <MovedPast on={["handed", "kept"].includes(r.came?.did)}><Whole c={c} turn={r.turn} active={shows} onDone={() => onDid(r)} onOpenTask={onOpenTask} /></MovedPast> : <Box sx={{ minHeight: 60 }} />}
+    {near ? <MovedPast on={["handed", "kept", "gone"].includes(r.came?.did)}><Whole c={c} turn={r.turn} active={shows} onDone={() => onDid(r)} onOpenTask={onOpenTask} /></MovedPast> : <Box sx={{ minHeight: 60 }} />}
     <Moves r={r} move={move} done={c.kind === "agent"} />
     <Came r={r} onReopen={onReopen} />
   </Box>;
@@ -246,9 +246,10 @@ const Hello = ({ head, first, more, old, works, begin }) => <div className="tq-m
 const Passed = ({ d, why, onShow }) => <>{why && <div className="tq-mt-words">{looksMd(why) ? <Md text={why} /> : why}</div>}<p className="tq-mt-words tq-mt-past" data-tq-meta-down={d.id}>{d.title} still waits for you. <Box component="button" type="button" data-tq-meta-show={d.id} onClick={() => onShow(d.kind === "question" ? label("answer_agent") : "Look")} sx={{ ...link, fontSize: "inherit" }}>{d.kind === "question" ? label("answer_agent") : "Look"}</Box></p></>;
 
 // WHAT STANDS BEFORE HIM STAYS WHERE IT WAS BROUGHT UP while he asks and is answered under it (rule 10: nothing in a chat moves): under the newest words, one line back to it and its way on
-const Standing = ({ r, move, onGo }) => <div data-tq-meta-standing={r.id}>
-  {(r.d || r.sweep) && <p className="tq-mt-words tq-mt-past">{titleOf(r)} still {r.d ? "waits" : "wait"} for you. <Box component="button" type="button" data-tq-meta-back="" onClick={onGo} sx={{ ...link, fontSize: "inherit" }}>Go to it</Box></p>}
-  {r.d?.kind !== "question" && <Moves r={{}} move={move} done={r.item?.kind === "agent"} />}</div>;
+// ...`near`: it stands right over this one answer, in plain sight - three new users read "still waits for you. Go to it" under the very thing as nagging (2026-12-31)
+const Standing = ({ r, move, near, onGo }) => <div data-tq-meta-standing={r.id}>
+  {(r.d || r.sweep) && !near && <p className="tq-mt-words tq-mt-past">{titleOf(r)} still {r.d ? "waits" : "wait"} for you. <Box component="button" type="button" data-tq-meta-back="" onClick={onGo} sx={{ ...link, fontSize: "inherit" }}>Go to it</Box></p>}
+  {r.d?.kind !== "question" && <Moves r={{}} move={move} next={r.news?.length ? "batch" : undefined} done={r.item?.kind === "agent"} />}</div>;
 
 const HERE = { TaskId: "metachat" };          // the one chat's name for this conversation: what is typed and not sent, and where he scrolled to, are kept by it
 export default function MetaChatView({ onOpenTask, active = true }) {
@@ -298,7 +299,7 @@ export default function MetaChatView({ onOpenTask, active = true }) {
   // ...greyed where it stands while he talks elsewhere, as a card moved past is: one place acts at a time, and nothing here is hidden
   const draw = (x) => (x.earlier ? row(x) : <MovedPast on={!!away}>{row(x)}</MovedPast>), row = (x) => (x.earlier ? <Box component="button" type="button" data-tq-meta-earlier="" onClick={earlier} sx={{ ...link, fontSize: 12.5, justifySelf: "center" }}>Show earlier</Box>
         : x.under ? <Under r={x.under} busy={!!going} onPress={press} />
-        : x.again ? <>{x.again.why && <p className="tq-mt-words">{x.again.why}</p>}<p className="tq-mt-words tq-mt-past" data-tq-meta-up-again={x.again.d?.id || x.again.id}>{titleOf(x.again)} came up again further down.</p></>
+        : x.again ? <>{x.again.why && <Words why={x.again.why} />}<p className="tq-mt-words tq-mt-past" data-tq-meta-up-again={x.again.d?.id || x.again.id}>{titleOf(x.again)} came up again further down.</p></>
         : x.shown.news && !x.shown.news.length ? <Says r={x.shown} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onClear={(r) => go1("clear_old", r.id, { said: clears(r) })} />
         : x.shown.news ? <News r={x.shown} active={active} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onReopen={(r) => go1("reopen", r.id)} onOpenTask={onOpenTask} />
         : x.shown.sweep ? <Sweep r={x.shown} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onWord={(r, word) => tell(r.id, "word", { word }).then(async (ok) => ok && (await go(), true))} onSettle={(r, word) => go1("settle", r.id, { word, said: choicesSaid(r, word) })} onReopen={(r, tid) => go1("reopen", r.id, { tid })} onOpenTask={onOpenTask} />
@@ -317,7 +318,7 @@ export default function MetaChatView({ onOpenTask, active = true }) {
       off={!!away} placeholder={away ? `You are talking on ${away.label}` : table?.d?.kind === "question" ? "Answer, or say next to come back to it" : "Ask, or say what you want done"}
       reading={!steps && <Hello head={head} first={firstOf(waits)} more={(data?.on_you || waits.length) - firstOf(waits).length} old={late || missed} works={agents.work.length} begin={walks} />}
       cards={<>
-        {under && <MovedPast on={!!away}><Standing r={table} move={{ ...moves(table), below: false }} onGo={back} /></MovedPast>}
+        {under && <MovedPast on={!!away}><Standing r={table} near={talk.length - talk.indexOf(table) <= 3} move={{ ...moves(table), below: false }} onGo={back} /></MovedPast>}
         {walks && talk.length > 0 && <div className="tq-mt-start">{head.needs && !table && !away && !walk.his && <p className="tq-mt-words">{head.needs}</p>}{walks}</div>}
         {walk.on && !table && !walk.ready && !waits.length && !step && !missed && !late && <Typography data-tq-meta-end="" sx={{ fontSize: 13.5, color: DIM, mb: 3 }}>{walk.left ? "That is everything new. What you left open is still in your inbox." : "That is everything for now."}</Typography>}</>}
       noAi={(missed || late || lag && rest || stuck) && <div className="tq-mt-end">

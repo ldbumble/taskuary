@@ -723,7 +723,7 @@ def parse_decision(text: str) -> tuple[str, dict | None]:
     # the decision is about ANOTHER item, named (PW-121) - in `ref` too, as HOW YOU ACT says a task the owner names goes: a live "mark it
     # done" called close with ref TQ-0004 and the ref was thrown away (2026-11-02)
     if (on := str(p.get('on') or p.get('ref') or '').strip()): d['on'] = on
-    if verb == 'next' and isinstance(p.get('rows'), list): d['rows'] = p['rows']          # ...rows of what the coordinator was shown (metawalk.hand)
+    if verb == 'next' and isinstance(p.get('rows'), list): d['rows'] = p['rows']; d['as_written'] = p.get('as_written')          # ...rows of what the coordinator was shown (metawalk.hand)
     if (n := str(p.get('new')).lower()) in ('true', 'false'): d['new'] = n == 'true'  # a job of its own, not the item's hand-off - and "no" is kept as said (metachat.gate)
     if verb in ('next', 'remember') and str(p.get('section') or '').strip(): d['section'] = str(p['section']).strip()[:40]   # a rail heading (rail_section); a memory's place
     return text[:m.start()].strip(), d
@@ -2862,9 +2862,10 @@ def old_items(store, hours, verb: str = 'close', sel: dict | None = None, pipe: 
     age = {'older_than_hours': float(hours)} if hours else {}
     hits = select_items(store, {**(sel or {'everything': True}), **age}, pipe)
     go = [i for i in hits if not bulk_mod.refusal(i, verb) and not (verb == 'clear' and lanes.on_you(i))]
+    left = [f"{i.get('title') or i['key']}: {bulk_mod.refusal(i, verb) or 'it waits on them'}" for i in hits if i not in go]
     opened = {i['tid'] for i in go if i.get('tid') and (store.get_task(i['tid']) or {}).get('Status') not in ('done', 'dropped', None)} if verb == 'close' else set()
     tasks = sum(i.get('tid') in opened for i in go)
-    return {'tasks': tasks, 'notices': len(go) - tasks, 'stay': len(hits) - len(go), 'select': {'keys': [i['key'] for i in go], 'marks': {i['key']: _counted(i) for i in go}, **age}, 'titles': [i.get('title') or '' for i in go]}
+    return {'tasks': tasks, 'notices': len(go) - tasks, 'stay': len(hits) - len(go), 'select': {'keys': [i['key'] for i in go], 'marks': {i['key']: _counted(i) for i in go}, **age}, 'titles': [i.get('title') or '' for i in go], 'left': left}
 
 
 def cleared_words(o: dict) -> str:

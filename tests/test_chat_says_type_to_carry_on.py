@@ -38,6 +38,7 @@ class TypeToCarryOn(unittest.TestCase):
              mock.patch.object(general, 'start_session', side_effect=RuntimeError('the CLI is signed out')):
             wake()
             self.assertTrue(until(lambda: (self.s.get_dispatch(self.chat) or {}).get('State') == 'failed', 5))
+        self.assertTrue(until(lambda: self.s.list_comments(self.chat), 5))          # ...written a beat after the state (a slow Mac, 2027-01-01)
         said = self.s.list_comments(self.chat)[-1]['Body']
         self.assertIn('the CLI is signed out', said); self.assertIn('Start', said); self.assertNotIn('Continue', said)
 

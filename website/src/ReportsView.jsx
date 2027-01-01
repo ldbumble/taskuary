@@ -1475,7 +1475,7 @@ function ReportWizard({ sourceId, sources, types, connectors, reload, onBack, on
               {workflow
                 ? "Give the AI agent a saved skill or a plain-English job that writes data. It runs with write access on this routine's schedule and puts its result on your work rail."
                 : isAssistant
-                ? "Point it at the systems it should read on every check — write the query here, or reuse a data view you already saved. This report reads only those sources; the general Advisor and Morning digest are separate."
+                ? "Point it at the systems it should read on every check — write the query here, or reuse a data view you already saved. This report reads only those sources; the general Factory and Morning digest are separate."
                 : "Sources at the top feed one prompt at the bottom. Add as many as you want — the same connection twice with different queries is fine, and every source's rows reach the summary together."}
             </Typography>
             <TextField required label="title — the headline each run shows" value={cfg.title || ""} sx={{ bgcolor: "var(--tq-panel, #fff)", maxWidth: 720, mb: 2 }}
@@ -1491,7 +1491,7 @@ function ReportWizard({ sourceId, sources, types, connectors, reload, onBack, on
                     form. Describe what the Advisor should keep an eye on and the composer adds
                     the cards for it: only systems that are actually connected, field names read off
                     the real schema, and a question back rather than a guessed filter. */}
-                <SourceComposer hint="Describe what the Advisor should keep an eye on"
+                <SourceComposer hint="Describe what the Factory should keep an eye on"
                   placeholder={"AP bills from Intacct due in the next 30 days, and the cash balance by entity."
                     + NL + "Anything unpaid over 10k, this week's failed sign-ins, and yesterday's census by site."}
                   onSources={(list, prompt) => {

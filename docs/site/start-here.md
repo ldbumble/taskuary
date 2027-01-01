@@ -108,7 +108,7 @@ After that, connect a coding CLI if you want code written, or add a report for n
 by hand. **Settings → How mail is sorted** lets you use different models for different jobs. Reports
 and the Hub can wait until you have a workflow that needs them.
 
-Two reports exist from the start: the **End of day checkup** and the **Advisor**, which looks for
+Two reports exist from the start: the **End of day checkup** and the **Factory**, which looks for
 useful follow-ups and patterns in your work. You can review or remove either in Reports. The
 Morning digest is available as an optional report.
 
@@ -236,5 +236,5 @@ else.
 
 - [How it works](how-it-works) — one message from arrival to approval.
 - [Connections](connections) — what Taskuary may read, and what it may do with it.
-- [Reports and the Advisor](reports) — before you build your first report.
+- [Reports and the Factory](reports) — before you build your first report.
 - The live API reference is at `/api/docs` while Taskuary is running.

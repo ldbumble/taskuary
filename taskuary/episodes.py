@@ -164,7 +164,7 @@ def build(store, since: str) -> list:
         from .workstreams import is_personal          # ...nothing under a personal workstream, an idea or a promise either (2026-11-01)
         for i in store._rows("SELECT * FROM idea WHERE DecidedBy='owner' AND Status IN ('dismissed','taken','accepted') AND DecidedAt>=?", (since,)):
             if is_personal(store, src=f"idea{i['IdeaId']}"): continue
-            out.append((f"idea{i['IdeaId']}", i['DecidedAt'], '', f"Advisor idea \"{' '.join(str(i.get('Text') or '').split())[:90]}\" · you: "
+            out.append((f"idea{i['IdeaId']}", i['DecidedAt'], '', f"Factory idea \"{' '.join(str(i.get('Text') or '').split())[:90]}\" · you: "
                         + ('dismissed it' if i['Status'] == 'dismissed' else 'took it up') + (f" (raised {i['SaidCount']} times)" if int(i.get('SaidCount') or 0) > 1 else '')))
         # ...and the promises kept ON A SCHEDULE, said once as what they are (slice 5, 2026-10-25): one person, one weekday, three weeks
         # or more - the shape a line is written from ("You send Gail Moreno the headcount sheet every Monday"). One

@@ -6,7 +6,7 @@ import { afterConfirm, afterExecute } from "../src/proposalCard.js";
 import { arrivalHand } from "../src/itemHand.js";
 import { withMine } from "../src/chatStream.js";
 
-test("an Advisor idea sent to an agent opens its task - never a settle that walks on to the next item", () => {
+test("a Factory idea sent to an agent opens its task - never a settle that walks on to the next item", () => {
   const p = { id: "op1", kind: "idea.act", target: 3, version: 1, params: { verb: "agent", instructions: "what does this mean for the close?", kind: "general" },
     settles: true, key: "processing:pi_idea", label: "Send to agent" };
   const out = afterExecute(p, { status: "done", outcome: { ideaId: 3, verb: "agent", taskId: 41, ref: "TQ-0041", dispatch: "assistant", started: true } });

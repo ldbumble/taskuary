@@ -35,7 +35,7 @@ ONE_SHOT = ('triage', 'draft', 'summary', 'memory', 'rank', 'judge', 'report')
 NORMAL = ('advisor',)
 # ...of which these may be asked again of a strong model (a report may research with tools, so it is not one of them)
 ESCALATES = ('triage', 'draft', 'summary', 'judge', 'advisor', 'rank', 'memory')
-JOB_WORDS = {'triage': 'triage', 'draft': 'a redraft', 'summary': 'a summary', 'advisor': 'the Advisor', 'memory': 'memory',
+JOB_WORDS = {'triage': 'triage', 'draft': 'a redraft', 'summary': 'a summary', 'advisor': 'the Factory', 'memory': 'memory',
              'rank': 'ranking', 'assistant': ASSISTANT, 'general': 'general work', 'coding': 'coding',
              'quick_work': 'quick general work', 'judge': 'a judgement', 'report': 'a report'}
 
@@ -870,7 +870,7 @@ def cap_left(store) -> bool:
 
 
 # ── what Settings shows: the mode line, the rules as sentences, the cap line, the recent routes ───────────────────────────────
-PLURAL = {'triage': 'triage', 'draft': 'redrafts', 'summary': 'summaries', 'advisor': 'the Advisor', 'memory': 'memory', 'rank': 'ranking',
+PLURAL = {'triage': 'triage', 'draft': 'redrafts', 'summary': 'summaries', 'advisor': 'the Factory', 'memory': 'memory', 'rank': 'ranking',
           'assistant': ASSISTANT, 'general': 'general work', 'coding': 'coding', 'quick_work': 'quick general work', 'judge': 'judgements', 'report': 'reports'}
 USE_WORDS = {'light': 'the quick model', 'standard': "the card's own model", 'strong': 'the strong model'}
 

@@ -72,7 +72,7 @@ def test_nothing_else_is_filled_the_agent_suggests_it(s):
             assert (rulebook.recommended(s, item(tid), every) or {}).get('verb') == want, line
     for gone in ('OVER', 'MOVES', 'pressable', 'landing_asks', 'AGENT_VERBS'): assert not hasattr(rulebook, gone), gone
     assert rulebook.recommended(s, None) is None and rulebook.recommended(None, {'key': 'task:9', 'tid': 9}) is None, 'never raises'
-    assert rulebook.recommended(s, {'key': 'idea:1', 'kind': 'idea'}) is None, "an Advisor idea's row fills nothing"
+    assert rulebook.recommended(s, {'key': 'idea:1', 'kind': 'idea'}) is None, "a Factory idea's row fills nothing"
 
 
 def late_wait(s, d=7):

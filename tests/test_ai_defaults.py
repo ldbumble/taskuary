@@ -355,5 +355,5 @@ def test_settings_name_the_advisor_on_the_card_whose_ai_runs_it():
     AI, the Task agents card. The card that names it is the one the route takes."""
     from taskuary import brainroute
     assert 'advisor' in brainroute.NORMAL and 'advisor' not in brainroute.ONE_SHOT
-    assert 'Advisor' not in aidefaults.SLOT['triage_ai']['desc']
-    assert 'Advisor' in aidefaults.SLOT['assistant_ai']['desc']
+    assert 'Factory' not in aidefaults.SLOT['triage_ai']['desc']
+    assert 'Factory' in aidefaults.SLOT['assistant_ai']['desc']

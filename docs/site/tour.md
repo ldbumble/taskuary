@@ -111,7 +111,7 @@ coding agent: you merge it, 8 of 8". A learned line never acts on its own; it ch
 first. It also keeps a page per person it deals with, compiled from the same ledger: how fast they
 answer, whether a chase is needed, who on copy moves them - and a thread gone quiet past that
 person's own day is *slipped*, on your rail under Tasks, with Chase, Let it go, They answered elsewhere
-and Remind me under it. See [The Advisor](https://taskuary.com/docs/advisor).
+and Remind me under it. See [The Factory](https://taskuary.com/docs/advisor).
 
 ![LEARNED.md open in the document editor, with evidence-backed preferences, hypotheses still being tested, and proposed rules awaiting the owner.](https://raw.githubusercontent.com/ldbumble/taskuary/master/docs/readme/11-learned-memory.png?v=chat)
 

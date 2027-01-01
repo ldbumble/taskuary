@@ -21,7 +21,7 @@ const g = {
 test("the four subjects in order, each saying who reads it, then Watching and Proposed - what he promised is owed, not memory", () => {
   const gs = groupLines(g);
   assert.deepEqual(gs.map((s) => s.slug), ["people", "care", "work", "bring", "watching", "proposed"]);
-  assert.equal(gs[0].reads, "read by triage (priority only) · drafts · the Advisor · Taskuary · agents");
+  assert.equal(gs[0].reads, "read by triage (priority only) · drafts · the Factory · Taskuary · agents");
   assert.deepEqual(gs[1].lines.map((l) => l.key), ["close"]);
   assert.deepEqual(gs[4].lines.map((l) => l.key), ["fri"]);
   assert.ok(gs.every((s) => !/rides into every prompt/.test(s.reads)), "no reader is said to read what it does not");

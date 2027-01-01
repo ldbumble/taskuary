@@ -328,7 +328,7 @@ def through(c):
 def test_a_whole_day_comes_up_a_thing_at_a_time_each_once_and_what_he_read_can_be_brought_back(day, monkeypatch):
     s, src, c = day; monkeypatch.setattr(concierge, 'brain', lambda *a, **k: None); go(c, 'begin'); seen = through(c); ks = [k for f in seen for k in keys(f)]
     rv = seen[0]['d']['id']; assert ks.count(rv) == 2 and len(ks) == len(set(ks)) + 1 and len(seen) < 60, 'the card he passed came back, once'
-    batch = next(f for f in seen if 'news' in f); assert [k for k, _ in itertools.groupby(x['under'] for x in batch['news'])] == ['Finished', 'Reports', 'Advisor', 'FYI'], batch
+    batch = next(f for f in seen if 'news' in f); assert [k for k, _ in itertools.groupby(x['under'] for x in batch['news'])] == ['Finished', 'Reports', 'Factory', 'FYI'], batch
     came = {r['id']: r['came']['did'] for r in read(c)['talk'] if r['role'] == 'shown'}; assert set(came.values()) <= {'waits', 'read', 'kept'} and came[batch['id']] == 'read'
     assert s.get_task(src['T1']['tid'])['Status'] == 'open'
     walkworld.reconcile(s); left = walkworld.rows(s); assert not any(walkworld.matches(r, src[x]) for r in left for x in ('F1', 'R1', 'I1', 'D1')) and any(walkworld.matches(r, src['T4']) for r in left)

@@ -347,12 +347,12 @@ def test_the_pass_runs_on_the_advisors_own_clock_never_inside_a_report_run(monke
     monkeypatch.setattr(wsboot, 'tick', lambda store, *a, **k: ran.append('wsboot'))
     monkeypatch.setattr(lookout, 'CLOCK', True)
     src = assistant.source(s)
-    assert src and src.get('Active'), 'the seeded Advisor report is on'
+    assert src and src.get('Active'), 'the seeded Factory report is on'
     assistant.clock(s)
     assert ran == ['wsboot', 'lookout']
     s.save_source({**{k: v for k, v in src.items() if k != 'cfg'}, 'Active': 0}, 'owner')
     ran.clear(); assistant.clock(s)
-    assert ran == [], 'the Advisor switched off: neither pass'
+    assert ran == [], 'the Factory switched off: neither pass'
 
 
 def test_the_server_clock_runs_it_off_the_reports_lock_at_most_every_fifteen_minutes(monkeypatch):
@@ -405,8 +405,8 @@ def test_asking_the_assistant_starts_a_pass_now_and_says_how_many_ideas_it_raise
                            idea('pitch', 'Approvers clear 90 invoices a day', [f"msg{ids['backlog'][0]}"])]})
     now, later = asked(s, monkeypatch, llm)
     assert now.startswith('Started a pass for ideas for your job'), now
-    assert later == 'The pass for ideas for your job raised 1 idea, 1 held back - its evidence did not hold or it was said before - under Advisor.', later
-    assert [r['Key'] for r in lookout.open_ideas(s)] == ['idea:lookout-vendor-billing-sent-invoice-4471-twice'], 'an ordinary Advisor idea row'
+    assert later == 'The pass for ideas for your job raised 1 idea, 1 held back - its evidence did not hold or it was said before - under Factory.', later
+    assert [r['Key'] for r in lookout.open_ideas(s)] == ['idea:lookout-vendor-billing-sent-invoice-4471-twice'], 'an ordinary Factory idea row'
 
 
 def test_an_asked_pass_still_keeps_max_open_waiting_at_most_and_needs_an_ai(monkeypatch):
@@ -414,7 +414,7 @@ def test_an_asked_pass_still_keeps_max_open_waiting_at_most_and_needs_an_ai(monk
     for n in range(lookout.MAX_OPEN): s.upsert_idea({'key': f'{lookout.KEY}old-{n}', 'kind': 'money', 'text': f'Old {n}', 'action': {'type': 'lookout'}}, ago(days=1))
     never = brain()                                                         # any call would fail: nothing may be asked
     now, later = asked(s, monkeypatch, never)
-    assert now.startswith(f'Nothing started: {lookout.MAX_OPEN} ideas for your job already wait under Advisor') and later is None and not never.seen
+    assert now.startswith(f'Nothing started: {lookout.MAX_OPEN} ideas for your job already wait under Factory') and later is None and not never.seen
     s2, _ = world()
     now, later = asked(s2, monkeypatch, None)
     assert now.startswith('Nothing started: no AI is connected') and later is None and not s2.get_setting(lookout.TRIED_KEY)
@@ -794,7 +794,7 @@ def test_the_advisor_post_carries_what_the_look_raised_once_and_no_idea_of_its_o
     out = assistant.run(s, llm=post, force=True)
     assert [l['key'] for l in out['lines']] == ['idea:erin-column', s.get_idea(raised[0])['Key']], "its own idea dropped; the look's carried"
     assert s.get_idea(raised[0])['MessageId'] == out['message_id'] and 'What it comes to: $380 once' in s.get_message(out['message_id'])['BodyText'] \
-        and '= 380' not in s.get_message(out['message_id'])['BodyText'], 'the Advisor says the result, not its formula'
+        and '= 380' not in s.get_message(out['message_id'])['BodyText'], 'the Factory says the result, not its formula'
     again = assistant.run(s, llm=post, force=True)
     assert s.get_idea(raised[0])['Key'] not in [l['key'] for l in again.get('lines') or []], 'carried once'
 
@@ -929,7 +929,7 @@ def test_an_idea_the_advisor_opened_itself_is_never_told_to_its_agent_as_taken_u
                          'SourceRef': f"assistant:idea:{i['IdeaId']}"}, 'assistant')
     s.set_idea_action(i['IdeaId'], {'tid': tid})
     m = assistant.idea_material(s, tid)
-    assert 'opened by the Advisor itself' in m and 'taken up by the owner' not in m, m
+    assert 'opened by the Factory itself' in m and 'taken up by the owner' not in m, m
     s.set_idea_action(i['IdeaId'], {'tid': tid, 'took': 'agent'})
     assert 'taken up by the owner' in assistant.idea_material(s, tid)
 

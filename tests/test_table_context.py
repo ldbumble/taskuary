@@ -65,7 +65,7 @@ class EveryRoundCarriesTheTable(unittest.TestCase):
 class NoTargetMeansTheTable(unittest.TestCase):
     def _report(self):
         s = T.store()
-        for title in ('Advisor', 'Nightly AR aging'):
+        for title in ('Factory', 'Nightly AR aging'):
             s.save_source({'Channel': 'report', 'Address': title, 'Owner': 'o', 'Active': 1,
                            'ConfigJson': json.dumps({'type': 'agent', 'title': title})}, 'o')
         sid = s.save_source({'Channel': 'report', 'Address': 'Payroll sync check', 'Owner': 'o', 'Active': 1,
@@ -88,7 +88,7 @@ class NoTargetMeansTheTable(unittest.TestCase):
 
     def test_a_named_report_still_wins_over_the_table(self):
         s, sid, item = self._report()
-        llm, _ = scripted(call('report.rerun', title='Advisor'))
+        llm, _ = scripted(call('report.rerun', title='Factory'))
         out = ask(s, 'rerun the advisor', item['key'], llm)
         self.assertTrue(out['open'].startswith('#report=') and out['open'] != f'#report={sid}', out.get('open'))     # its own page, not the table's
 

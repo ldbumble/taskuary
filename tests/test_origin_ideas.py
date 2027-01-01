@@ -32,8 +32,8 @@ def _task(s, i):
 def _triaged(s, i):
     "The triage road's shape: the idea's own line on a task Taskuary opened for it (assistant.triage_ideas)."
     t = s.create_task({'Title': i['Text'], 'Kind': 'task', 'Source': 'assistant', 'SourceRef': f"assistant:idea:{i['IdeaId']}"}, 'assistant')
-    s.add_message({'TaskId': t, 'Channel': 'assistant', 'ExternalId': f"idea:{i['IdeaId']}", 'FromName': 'Advisor', 'SourceName': 'Advisor',
-                   'Subject': f"Advisor idea: {i['Text']}", 'BodyText': i['Text'], 'Status': 'routed'})
+    s.add_message({'TaskId': t, 'Channel': 'assistant', 'ExternalId': f"idea:{i['IdeaId']}", 'FromName': 'Factory', 'SourceName': 'Factory',
+                   'Subject': f"Factory idea: {i['Text']}", 'BodyText': i['Text'], 'Status': 'routed'})
     return t
 
 
@@ -133,7 +133,7 @@ def test_an_idea_line_joining_a_colleague_s_task_lowers_it_only_when_it_cites_a_
     for why, want in (('Erin again (mid {e})', 'trusted'), ('mid {x}', 'stranger')):
         e, x = _mail(s, 'erin@northwind.example'), _mail(s, 'someone@vendor.example')
         i = _idea(s, why=why.format(e=e, x=x))
-        s.add_message({'TaskId': t, 'Channel': 'assistant', 'ExternalId': f"idea:{i['IdeaId']}", 'FromName': 'Advisor', 'BodyText': 'i', 'Status': 'routed'})
+        s.add_message({'TaskId': t, 'Channel': 'assistant', 'ExternalId': f"idea:{i['IdeaId']}", 'FromName': 'Factory', 'BodyText': 'i', 'Status': 'routed'})
         assert origin.of_task(s, t)[0] == want
 
 def test_a_held_idea_task_whose_citations_are_trusted_is_no_longer_held():

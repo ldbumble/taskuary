@@ -192,7 +192,7 @@ Only you raise a task: **Trust** on its card, which also starts its agent. A tas
 trust runs no agent at all until then; what follows is for a stranger's task with nobody to trust,
 such as one Taskuary built from a stranger's words.
 
-A task Taskuary wrote itself, from an Advisor idea, is as trusted as the least trusted thing it was built
+A task Taskuary wrote itself, from a Factory idea, is as trusted as the least trusted thing it was built
 from. Taskuary reads the messages and tasks the idea names: if every one is yours, a trusted sender's,
 or a report from your own systems that came in as mail from them, the task is trusted. If one is a
 stranger's, so is the task. A summary that mixes everyone's mail, like the morning digest, counts only
@@ -202,7 +202,7 @@ stranger's.
 A report is as trusted as what it read. Each of its sources has a **my own system** switch. It starts on
 for your databases and your books (Intacct, QuickBooks and the like) and off for everything else: news,
 web pages, social timelines, any REST address. A report whose every source is switched on is trusted,
-and so are the tasks it opens and an Advisor idea that names it. One source switched off makes it a
+and so are the tasks it opens and a Factory idea that names it. One source switched off makes it a
 stranger's. Each run records which sources it read, and a report written before it kept that record is
 a stranger's. Turning a switch off counts for that report's earlier runs too. A report is never more
 than trusted: it is still Taskuary's summary, not your own words. Taskuary's own tables, like the

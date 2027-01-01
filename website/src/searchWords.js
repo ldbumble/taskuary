@@ -57,7 +57,7 @@ export const added = (text, ...ws) => { const have = new Set(parts(text).map((p)
 const KIND = [word("is", "task", "Tasks", { icon: "task", first: true }), word("is", "email", "Email", { icon: "email", first: true, also: ["mail"] }), word("is", "chat", "Chats", { icon: "chat", first: true, also: ["messages"] }),
   word("is", "report", "Reports", { icon: "report", first: true, also: ["dashboards", "routines"] }), word("is", "skill", "Skills", { icon: "skill", first: true }), word("is", "hub", "Hub", { icon: "hub", also: ["knowledge"] }),
   word("is", "connection", "Connections", { icon: "connector", also: ["connectors"] }), word("is", "setting", "Settings", { icon: "setting", first: true }), word("is", "page", "Pages", { icon: "page" }),
-  word("is", "advisor", "Advisor", { icon: "advisor", also: ["ideas"] }), word("is", "person", "People", { icon: "person" }), word("is", "source", "Sources", { icon: "source" })];
+  word("is", "advisor", "Factory", { icon: "advisor", also: ["ideas"] }), word("is", "person", "People", { icon: "person" }), word("is", "source", "Sources", { icon: "source" })];
 const CODE = [word("is", "pr", "Pull requests", { icon: "pr", also: ["pr"] }), word("is", "issue", "Issues", { icon: "issue" })];
 const STANDS = [word("is", "open", "Open", { icon: "open", first: true, also: ["in progress"] }), word("is", "closed", "Closed", { icon: "closed", first: true, also: ["done", "finished"] })];
 const DAY = [word("when", "today", "Today", { icon: "day", first: true }), word("when", "yesterday", "Yesterday", { icon: "day" }), word("when", "week", "Past 7 days", { icon: "day", also: ["week"] }),

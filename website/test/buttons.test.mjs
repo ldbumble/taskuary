@@ -46,14 +46,14 @@ test("a removed verb is never drawn: an old word lands on the verb it became, Pr
 
 // THE ADVISOR FILLS THE REAL BUTTON: its verb (advisor.py) is not the task page's id - close/done, defer/remind -
 // and matching only ids drew a second button beside the real one. buttons.json's `row` lists are the map.
-test("the Advisor's verb finds the task page's own button for the same act, by buttons.json's row ids", () => {
+test("the Factory's verb finds the task page's own button for the same act, by buttons.json's row ids", () => {
   const list = [v("reply", "decide", { tone: "p" }), v("redraft", "decide"), v("continue", "agent"), v("start-agent", "agent"),
     v("done", "more"), v("remind", "more"), v("close-note", "more"), v("nat", "more"), v("hand", "more"), v("reshape", "more"), v("next", "next")];
   for (const [verb, id] of [["close", "done"], ["defer", "remind"], ["regular_agent", "start-agent"], ["redraft", "redraft"],
     ["reply", "reply"], ["continue", "continue"], ["close_note", "close-note"], ["remove", "nat"], ["forward", "hand"], ["split", "reshape"]]) {
     const pick = { verb, label: label(verb) };
     assert.equal(advisedIn(list, pick)?.id, id, `${verb} -> ${id}`);
-    assert.equal(advisedAny(list, pick)?.id, id, `${verb}: found, so the Advisor adds no button of its own`);
+    assert.equal(advisedAny(list, pick)?.id, id, `${verb}: found, so the Factory adds no button of its own`);
     const r = rowOf({ ref: "", list }, pick), all = [...r.decide, ...r.agent, ...r.more];   // filled where it stands, More included
     assert.equal(all.filter((x) => x.tone === "p").map((x) => x.id).join(), id, `${verb}: the real button is the filled one`);
     assert.ok(!all.some((x) => String(x.id).startsWith("advice:")));

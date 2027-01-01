@@ -445,7 +445,7 @@ class TheMailboxReadTests(unittest.TestCase):
             text = lookout.read(s, {'tool': 'mailbox', 'name': 'ray@vendor.example', 'q': None, 'sent': True, 'days': 60, 'id': None}, seen, {})
         self.assertTrue(got and got[0]['who'] == 'ray@vendor.example')
         self.assertIn('Weekly numbers 4', text); self.assertIn('Weekly numbers', seen['mailbox'])
-        self.assertFalse(hasattr(mailboxread, 'search'), "the Advisor's own search is gone: one read")
+        self.assertFalse(hasattr(mailboxread, 'search'), "the Factory's own search is gone: one read")
 
     def test_a_sign_in_to_a_mailbox_taskuary_reads_is_refused_with_the_fact_and_a_service_with_no_read_is_not(self):
         from taskuary import browsergate

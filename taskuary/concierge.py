@@ -2032,7 +2032,7 @@ def _canvas_table(store, item: dict, d: dict) -> list:
         ask = ''
     ask = ask or str(item.get('summary') or item.get('preview') or item.get('why') or '').strip()
     if ask: lines.append(f"  ask: {_cut(' '.join(ask.split()), 200)}")
-    by = "the task's own recommended move" if d.get('by') == 'agent' else "the Advisor's pick"
+    by = "the task's own recommended move" if d.get('by') == 'agent' else "the Factory's pick"
     if d.get('verb'):
         lines.append(f"  lit: {d['verb']} \"{d.get('label') or buttons.label(d['verb'])}\" - {by}" + (f": {_cut(d['line'], 120)}" if d.get('line') else ''))
     rv = store.get_review(item['rid']) if item.get('rid') else waiting_row(store, t['TaskId']) if t else None
@@ -4480,7 +4480,7 @@ def _fyi_card(item: dict, batch: list, gists: dict) -> tuple:
     return batch, say, card
 
 
-KIND_WORDS = {'report': 'a report', 'idea': 'an Advisor idea', 'meeting': 'a meeting', 'fyi': 'an FYI', 'agentdone': "an agent's result"}
+KIND_WORDS = {'report': 'a report', 'idea': 'a Factory idea', 'meeting': 'a meeting', 'fyi': 'an FYI', 'agentdone': "an agent's result"}
 
 
 def removed_task(store, key: str) -> bool:

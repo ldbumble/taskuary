@@ -277,7 +277,7 @@ class ParkedOnItsOwnQuestion(unittest.TestCase):
 
     def after(self):
         [ev] = [e for e in ws.events(self.s, self.tid) if e['Kind'] == 'answered']
-        self.assertNotEqual(ev.get('Source'), 'owner', 'the owner said nothing: the Advisor reads an owner answer as their own words')
+        self.assertNotEqual(ev.get('Source'), 'owner', 'the owner said nothing: the Factory reads an owner answer as their own words')
         self.assertEqual(self.s.waiting_notes(self.tid), [])
         said = [c for c in self.s.list_comments(self.tid, internal=True) if c.get('ActorType') == general.USER_TYPE and c.get('Actor') != general.BRIEF_ACTOR]
         self.assertEqual(said, [], 'nothing filed as typed by the owner')

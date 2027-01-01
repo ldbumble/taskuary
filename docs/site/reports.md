@@ -1,4 +1,4 @@
-Reports are how Taskuary reads the systems you work in. The Advisor is a report with a different
+Reports are how Taskuary reads the systems you work in. The Factory is a report with a different
 job: instead of filing what it read, it decides whether any of it is worth your attention. They
 share one builder, which is why they share one page here.
 
@@ -64,7 +64,7 @@ describe what you want instead, in three places:
 |---|---|
 | **Describe the report you want**, top of Reports | A whole report — type, query, prompt and schedule — dropped into the builder |
 | **let AI fill this in**, on any source card | That one card, in the type it is already set to |
-| **Describe what the Advisor should keep an eye on** | Every source the ask needs, plus the instruction to judge them by |
+| **Describe what the Factory should keep an eye on** | Every source the ask needs, plus the instruction to judge them by |
 
 Four things keep this from being a wish machine:
 
@@ -188,22 +188,22 @@ Run now while it runs is told so.
 produced today's run, opening the app at 09:00 does not produce a second one.
 :::
 
-## The Advisor
+## The Factory
 
-The Advisor is a report of type `assistant`. It runs on its own schedule and when the app
+The Factory is a report of type `assistant`. It runs on its own schedule and when the app
 opens, and it posts an idea on the rail **only** when it finds something worth saying: an unanswered
 reply, context for an upcoming meeting, a task gone quiet, a pattern across incoming work, or
 something in the systems it watches that does not look right. Each suggestion names its evidence
 and carries the same words everywhere it shows up - the Assistant chat, the work rail
 and your phone. What it reads, its two clocks and the outcome ledger it learns from are on
-[The Advisor](advisor); this section is the report that runs it.
+[The Factory](advisor); this section is the report that runs it.
 
 | Word | What it does to the idea |
 |---|---|
 | **Make a task** | A task on your own list; no agent starts. If triage already opened one for it, that task is the answer - never a second. |
 | **Send to agent** | An agent takes it - a coding or a non-coding one, as its kind says. |
 | **Remind me** | Put away until the day you pick; it comes back that morning. |
-| **Not for me** | Put down: the Advisor does not raise it again, reworded or not - only something new on that thread brings a follow-up back. |
+| **Not for me** | Put down: the Factory does not raise it again, reworded or not - only something new on that thread brings a follow-up back. |
 | **Next** | Move on; the idea stays as it is. |
 
 Marking the row done on the rail puts the idea down as handled. An idea never reopens a task that
@@ -212,28 +212,28 @@ is already done - new work it notices becomes a new task, carrying what it saw.
 Its pipeline is itself, so its Pipeline step looks different from every other report:
 
 - **Systems and data views to check** — source cards owned by this check alone. Anything a report
-  can read belongs here, and no saved report needs to stand behind it: the Advisor pulls each
+  can read belongs here, and no saved report needs to stand behind it: the Factory pulls each
   one silently and files no intermediate report.
 - **…and pull these saved data views too** — existing reports it should also read. A report can
   stay switched off as a standalone schedule and still be pulled here.
-- **What should the Advisor surface?** — one instruction over all of the above plus its own
+- **What should the Factory surface?** — one instruction over all of the above plus its own
   view of your work.
 
 Every post records what it reviewed and leaves a note for its next check, so it does not research
-the same silence twice or repeat a suggestion you have seen or put down. Each Advisor report keeps
+the same silence twice or repeat a suggestion you have seen or put down. Each Factory report keeps
 its own ideas: one report's open idea never silences another's.
 
 Four things shape it:
 
 - `COUNSEL.md` in About you → Docs — how it speaks, and how readily it takes a position.
-- The **Advisor** report — what it watches, its schedule, its model.
-- **Settings → Advisor** — thresholds such as how long a reply or task must be quiet.
+- The **Factory** report — what it watches, its schedule, its model.
+- **Settings → Factory** — thresholds such as how long a reply or task must be quiet.
 - **The outcome ledger** — what came of what Taskuary did: a reply that got more rounds, a close
   that reopened, a promise delivered late, your own next move after an agent stopped. Resolved
   once a day from the store's own facts; reflection reads it as evidence. See
   [Three brains, one voice](how-it-works#three-brains-one-voice).
 
-Delete the Advisor report to switch it off. Its **Preview** shows exactly what a run would hand
+Delete the Factory report to switch it off. Its **Preview** shows exactly what a run would hand
 the model, which is the fastest way to find out whether a watched source returns what you think
 it does.
 
@@ -242,7 +242,7 @@ morning card daily. Deleting that report turns the brief off.
 
 ### Ideas it raises
 
-Beyond what it watches, the Advisor looks at the shape of your own work and occasionally raises
+Beyond what it watches, the Factory looks at the shape of your own work and occasionally raises
 an **idea**: a system your mail keeps naming that nothing here reads, for instance - at most one
 such system per run, and never one it has raised before. The app's own health (a report failing
 run after run, a connection erroring) is raised the same way, and counts toward the post's

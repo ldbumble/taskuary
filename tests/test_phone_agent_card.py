@@ -23,7 +23,7 @@ class PhoneAgentCardTests(unittest.TestCase):
         story = ra.story_block(self.s, self.item)
         self.assertIn('158 events came in today', story)
         self.assertIn('asks: **Where do the run results get reported?**', story)
-        self.assertNotIn('Advisor', story)                                   # the owner asked for it on the phone
+        self.assertNotIn('Factory', story)                                   # the owner asked for it on the phone
         move = ra.move_block(self.s, self.item)
         self.assertNotIn('Where do the run results get reported?', move)       # under You: only what to do about it
 

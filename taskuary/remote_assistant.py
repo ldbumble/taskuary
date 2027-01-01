@@ -1004,7 +1004,7 @@ def who_of(i: dict, store=None) -> str:
 
 
 # the count's noun, said right for one: "1 task", "1 report" - never "1 tasks" (F15)
-_ONE = {'task': ('task', 'tasks'), 'reports': ('report', 'reports'), 'ideas': ('Advisor idea', 'Advisor ideas')}
+_ONE = {'task': ('task', 'tasks'), 'reports': ('report', 'reports'), 'ideas': ('Factory idea', 'Factory ideas')}
 
 
 def who_wants_what(items: list, store=None) -> str:
@@ -2897,7 +2897,7 @@ def _sentences(text: str) -> list:
 # match assistantCards.jsx Story / YourMove, so the two surfaces say the same card.
 STORY_KINDS = {'review', 'action', 'agent', 'agentdone', 'todo', 'message', 'asked', 'fyi', 'wrapup', 'task'}
 _CHANNEL_WORDS = {'email': 'Email', 'github': 'GitHub', 'whatsapp': 'WhatsApp', 'teams': 'Teams', 'slack': 'Slack', 'telegram': 'Telegram',
-                  'sms': 'Text', 'discord': 'Discord', 'google_chat': 'Google Chat', 'assistant': 'Advisor', 'gitlab': 'GitLab'}
+                  'sms': 'Text', 'discord': 'Discord', 'google_chat': 'Google Chat', 'assistant': 'Factory', 'gitlab': 'GitLab'}
 _VIA = {'whatsapp': 'on WhatsApp', 'teams': 'in Teams', 'slack': 'in Slack', 'telegram': 'on Telegram', 'sms': 'by text',
         'github': 'on GitHub', 'discord': 'on Discord', 'google_chat': 'in Google Chat'}
 RULE = '──────────'
@@ -3124,7 +3124,7 @@ def story_block(store, item: dict | None, draft: str = '', say: str = '', full: 
     # the asker - the TASK where the card's `who` is not the asker (an agent-finished card carries the agent there)
     agent_is_who = kind == 'agent' and str(it.get('who') or '').strip().lower() in {str(it.get(k) or '').strip().lower() for k in ('agent', 'working')} - {''}
     if _advisor(store, it):
-        lines.append(' · '.join(x for x in (f'{DOT_TASK} **Advisor** raised', 'an idea', age) if x))
+        lines.append(' · '.join(x for x in (f'{DOT_TASK} **Factory** raised', 'an idea', age) if x))
     elif kind in ('agentdone', 'wrapup') or agent_is_who:
         # the PERSON who asked, when the work has one - "🔵 The task · just now" said nothing the header had not (F6)
         who = asker(store, it)

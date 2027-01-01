@@ -156,7 +156,7 @@ def test_today_separates_plan_value_from_metered_api_and_reported_cost():
     with patch('taskuary.aiusage.price_of', return_value=[3, 15, 0.3]):
         d = since.live(s, NOW)
     assert d['spend'] == {'Tasks': 0.25, 'Triage': 3.42}
-    assert d['plan_equivalent'] == {'Tasks': 6.84, 'Advisor': 3.42}
+    assert d['plan_equivalent'] == {'Tasks': 6.84, 'Factory': 3.42}
     assert d['estimated'] and d['unknown'] == d['plan_unknown'] == 0
 
 

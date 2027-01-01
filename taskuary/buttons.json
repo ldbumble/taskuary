@@ -1,5 +1,5 @@
 {
-  "_": "THE ONE LIST OF BUTTONS (the owner, 2026-10-17: 'make a complete list of buttons and remove the other ones', 'centralize it - if it's in one code place it's easy to update it later'). Every button the owner can press has ONE name, here, read by the server (taskuary/buttons.py), the page (website/src/buttons.js), the phone, the Advisor and the assistant's tools. A sentence may name a button only by a label on this list, and only when the item shows it. `row` lists the task page's own ids for the same act. `states` are the other words the same button shows while it works or before there is anything to act on.",
+  "_": "THE ONE LIST OF BUTTONS (the owner, 2026-10-17: 'make a complete list of buttons and remove the other ones', 'centralize it - if it's in one code place it's easy to update it later'). Every button the owner can press has ONE name, here, read by the server (taskuary/buttons.py), the page (website/src/buttons.js), the phone, the Factory and the assistant's tools. A sentence may name a button only by a label on this list, and only when the item shows it. `row` lists the task page's own ids for the same act. `states` are the other words the same button shows while it works or before there is anything to act on.",
   "verbs": {
     "reply":           {"label": "Reply", "hint": "Asks the task's agent to write back to whoever asked - its card waits for your Send", "row": ["reply"], "states": {"none": "Draft reply"},
                         "state_hints": {"own": "Opens your own reply to them here - To and Subject filled in, your words, your Send; no agent, no task"}},
@@ -16,7 +16,7 @@
     "not_ours_sender": {"label": "Ignore this sender", "hint": "Mail like this from them is filed for you from now on", "row": []},
     "block_sender":    {"label": "Block this sender", "hint": "A rule in Settings - their mail never comes in", "row": []},
     "unsubscribe":     {"label": "Unsubscribe", "hint": "Leaves this mailing list - at once where the list takes a one-click unsubscribe, else its own page or mail opens for you to finish", "row": []},
-    "not_ours_kind":  {"label": "No more ideas like this", "hint": "The Advisor stops raising this kind of idea", "row": []},
+    "not_ours_kind":  {"label": "No more ideas like this", "hint": "The Factory stops raising this kind of idea", "row": []},
     "mine":            {"label": "Make it a task", "hint": "A task on your own list - no agent starts", "row": []},
     "regular_agent":   {"label": "Send to agent", "hint": "Hand the work to an agent - the answer comes back here, and the card lets you change which agent", "row": ["start-agent", "send-general"]},
     "coding_agent":    {"label": "Send to coding agent", "hint": "Hand a change to code or a system to the coding agent", "row": [], "needs": "coding"},

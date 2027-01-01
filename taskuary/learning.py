@@ -75,9 +75,9 @@ WORDS = {'not_ours': "Not ours - the owner said it is other people's work: no ta
          'road_task': "The owner's own task - real work, not an agent's",
          'routing': 'The owner corrected how a task was routed', 'judged': 'The owner corrected how a task was judged',
          'priority': 'The owner changed how urgent it is', 'watch': "Watch it - someone else's to handle; the owner keeps it in sight",
-         'idea_task': 'Took up an Advisor idea - made it a task', 'idea_agent': 'Took up an Advisor idea - sent it to an agent',
-         'idea_dismiss': 'Turned down an Advisor idea',
-         'idea_dismiss_kind': 'Turned down an Advisor idea - and no more ideas like it',
+         'idea_task': 'Took up a Factory idea - made it a task', 'idea_agent': 'Took up a Factory idea - sent it to an agent',
+         'idea_dismiss': 'Turned down a Factory idea',
+         'idea_dismiss_kind': 'Turned down a Factory idea - and no more ideas like it',
          'card_edited': 'Changed the words of a card written in his voice before it went', 'card_rejected': 'Turned down a card written in his voice'}
 FOR_GOOD = memory.FOR_GOOD
 TEACH_SYSTEM = shipped.prompt('learning-teach')

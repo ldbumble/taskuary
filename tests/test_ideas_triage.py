@@ -357,7 +357,7 @@ class AdvisorBriefTests(unittest.TestCase):
         s = MemoryStore()
         rep = s.add_message({'Channel': 'report', 'Subject': 'Automation ideas', 'FromName': 'Automation ideas', 'SentAt': '2026-09-23 08:00:00',
                              'BodyText': 'Unknown sender bucket: 14 messages in 30 days, 4 became tasks.\n--- raw data ---\n{"x": 1}', 'Status': 'feed'})
-        post = s.add_message({'Channel': 'assistant', 'Subject': 'Advisor idea', 'FromName': 'Advisor', 'SentAt': '2026-09-23 09:00:00',
+        post = s.add_message({'Channel': 'assistant', 'Subject': 'Factory idea', 'FromName': 'Factory', 'SentAt': '2026-09-23 09:00:00',
                               'BodyText': 'I would add a classifier prompt for the unknown sender bucket.', 'Status': 'feed'})
         s._exec("INSERT INTO idea (Key, Kind, Text, ActionJson, Status, MessageId) VALUES (?,?,?,?,?,?)",
                 ('k1', 'idea', 'add a classifier prompt', json.dumps({'mid': rep, 'type': 'task'}), 'open', post))

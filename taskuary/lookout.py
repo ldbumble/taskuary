@@ -215,7 +215,7 @@ def why_not(store, look: bool = False) -> str:
     new_day = not last or (last[:10] < now[:10] and (_now().hour >= (NIGHT_H if builds else MORNING_H) or last <= _ago(days=1)) if every <= 1 else last <= _ago(days=every))
     if not new_day:
         moved = stamp(store) > int(store.get_setting(STAMP_KEY) or 0)
-        if not look: return f'ran at {last[:16]} - the day\'s pass is done; the next Advisor look runs it again when something new arrived'
+        if not look: return f'ran at {last[:16]} - the day\'s pass is done; the next Factory look runs it again when something new arrived'
         if not moved: return f'ran at {last[:16]} and nothing new has arrived since'
     return '' if builds and new_day else full(store)
 def full(store) -> str:
@@ -1407,15 +1407,15 @@ def start(store, said) -> tuple:
     """(started, the line said at once). Started, the pass runs on a thread of its own and `said(line)` is handed what it raised."""
     from .words import name
     from . import demo
-    if demo.enabled(): return False, "Nothing started: the demo world runs no Advisor passes - in your own Taskuary this starts one."
+    if demo.enabled(): return False, "Nothing started: the demo world runs no Factory passes - in your own Taskuary this starts one."
     from . import memory
     n, builds = len(waiting(store)), bool(memory.goals(store))       # ...a job for a goal needs no room
     if n >= MAX_OPEN and not builds:
-        return False, (f"Nothing started: {n} ideas for your job already wait under Advisor, and it keeps at most {MAX_OPEN} at once. "
+        return False, (f"Nothing started: {n} ideas for your job already wait under Factory, and it keeps at most {MAX_OPEN} at once. "
                        "Answer one of them and ask again.")
     if (k := raised_today(store)) >= PER_DAY and not builds:
         return False, f"Nothing started: {k} ideas for your job were raised today, and it raises at most {PER_DAY} a day - the next pass is tomorrow."
-    if _BUSY.locked(): return False, 'Nothing started: a pass for ideas for your job is already running - what it raises lands under Advisor.'
+    if _BUSY.locked(): return False, 'Nothing started: a pass for ideas for your job is already running - what it raises lands under Factory.'
     llm = brain(store)
     if llm is None: return False, f"Nothing started: no AI is connected. Connect one under {name('ai')} and ask again."
     def go():
@@ -1434,4 +1434,4 @@ def outcome(out: dict, answered: bool) -> str:
     k, h = len(out.get('raised') or []), len(out.get('held') or [])
     held_ = f", {h} held back - its evidence did not hold or it was said before" if h else ''
     if not k: return f"The pass for ideas for your job raised nothing{held_} - nothing cleared the bar today."
-    return f"The pass for ideas for your job raised {k} idea{'s' if k > 1 else ''}{held_} - under Advisor."
+    return f"The pass for ideas for your job raised {k} idea{'s' if k > 1 else ''}{held_} - under Factory."

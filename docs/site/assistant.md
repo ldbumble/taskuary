@@ -12,7 +12,7 @@ and whatever part of the app is in use opens inside it.
 | Top of the sidebar | **New** (a task, a report or a routine), then **Reports**, **Connections**, **Hub** and **Settings** |
 | Under the buttons | **Search** (or **/** anywhere, or Ctrl+K), then the **filter** - the row's one control, saying what the rail is narrowed to (*All items*, *Email*, one mailbox) - then the day's count and **Sync now** |
 | Search | One box for the whole app: tasks, mail, chats, people, pull requests and issues, reports, skills, Hub posts, connections, settings and pages, open or closed. **/** opens it on every page. Settings, Connections, Hub and Reports (skills too) also have a box of their own, which narrows that page as you type. Type plain words, or a filter - it offers **Today**, **Open**, **Closed**, **Email** and the rest as you type, and **Tab** takes one: `is:open from:erin when:week`. **Enter** opens the result where it lives: a task on the canvas, a message in full, a setting on its page |
-| The rail | **Tasks** (every open task; a ring spins round the icon of one an agent is working), **For later**, **Reports**, **Advisor**, **FYI** - click a heading to walk that section |
+| The rail | **Tasks** (every open task; a ring spins round the icon of one an agent is working), **For later**, **Reports**, **Factory**, **FYI** - click a heading to walk that section |
 | The canvas | The item on the table: a task opens as its full task view - Came from and Agent, the agent's one chat - with **Next** under it |
 | The top bar | **Chat** - the rail and the item you are on - and **Game**, the same items as a line of people at your desk; in Developer mode also **Board**, every agent and its session, full screen |
 
@@ -31,7 +31,7 @@ phone the task view is the screen, and **Expand** takes the session full screen 
 | **Next** | every card | The row directly below on the rail comes up. A report, an idea or an FYI is read and leaves the rail; an open task stays under Tasks, in its place. **Back** is what was on the screen just before this, step by step, and reads nothing. **Walk me through my tasks** starts at the top | at once |
 | **Mark done** | a draft reply, a finished agent, a task | The one close: the task is done, an unsent draft is retired, a live agent is stopped, and it leaves your rail | at once |
 | **Send** | a draft reply, one of a task's emails, a question for the sender | Sends it, and only that: the task stays open - on the table with its receipt, Mark done or Next - until you **Mark done** | you confirm |
-| **Send and close** | a draft reply on a task (in its chat) | Sends it, then closes the task - kept open, and said why, while an agent works on it or anything else on it waits on you. "Send it" brings up **Send**; "send it and close it" brings up **Send and close**. When the Advisor says to send a draft in a task's chat, it lights **Send and close**; on the phone it is the first choice under the draft, then **Send** | you confirm |
+| **Send and close** | a draft reply on a task (in its chat) | Sends it, then closes the task - kept open, and said why, while an agent works on it or anything else on it waits on you. "Send it" brings up **Send**; "send it and close it" brings up **Send and close**. When the Factory says to send a draft in a task's chat, it lights **Send and close**; on the phone it is the first choice under the draft, then **Send** | you confirm |
 | **Approve and close** | a task's close-out with your reply (in its chat) | What **Approve** does, then the task closes - kept open while an agent works on it. The card puts it first; **Approve** folds into its **▾** when the line is tight | you confirm |
 | **Approve** | an agent's proposal, a task's close-out (a pull request to merge, an issue to close) | Runs only that action - on GitHub merges the pull request or closes the issue and posts the reply as its comment. The task stays open until you **Mark done** | you confirm |
 | **Reply** | a person's ask, a finished agent with no draft | Writes a draft reply. Nothing is sent | at once |
@@ -124,7 +124,7 @@ These have no button. Say them on your phone.
 | "yes, go ahead" to a waiting agent | Your answer goes to the agent | at once |
 | "tell the agent to use the main branch" to an agent at work | Your next prompt, as **Tell the agent** takes it: typed in when it stops at its prompt, never mid-step | at once |
 | "run it again" on a report | **Run it again** lit on the report | you press it |
-| "remember that…", "I don't care about X any more" | Kept at once as a line in your memory (LEARNED.md), where triage, reports, the Advisor and agents read it | at once |
+| "remember that…", "I don't care about X any more" | Kept at once as a line in your memory (LEARNED.md), where triage, reports, the Factory and agents read it | at once |
 | "set up a report that…" | The report's page opens and the Assistant builds it there from your words | at once |
 | "turn off sign every email" (over Settings) | The setting's group opens and its switch is turned off - a step in the chat | at once |
 | "what's waiting on me?" | Looked up and answered — tasks, reports, mail, calendar, settings | at once |

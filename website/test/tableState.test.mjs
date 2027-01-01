@@ -9,7 +9,7 @@ const src = readFileSync(new URL("../src/AssistantView.jsx", import.meta.url), "
 
 // NO "THINKING..." (the owner, 2026-10-23): the server answers at once with the Advisor's one decision - a lit verb, silent or with its
 // fact - and the page keeps every answer it reads for the key it asked about
-test("the Advisor's decision is read whole, silent or not, and nothing is ever a spinner", () => {
+test("the Factory's decision is read whole, silent or not, and nothing is ever a spinner", () => {
   assert.deepEqual(adviceRead({ pending: true }, "task:7"), { advice: null }, "an old server's pending is no spinner");
   assert.equal(adviceRead({ verb: "reply", line: "" }, "task:7").advice.verb, "reply", "an obvious move: lit, said by nothing");
   assert.equal(adviceRead({ verb: "chase", line: "Ray Colton: 4 days, no answer." }, "task:7").advice.for, "task:7");

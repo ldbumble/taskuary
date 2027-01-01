@@ -40,7 +40,7 @@ export const citeHref = (ref) => { const m = /^(msg|task)(\d+)$/.exec(String(ref
 // ...and a look's idea by the person and the thread it is about (`on`, the newest message it cites - lookout._about): "Draft a reply on the
 // existing thread" named neither (the owner, 2026-11-25); an attachment opens as its message (`link`)
 export function ideaSource(card) {
-  const a = card?.action || {}, mid = a.mid || card?.mid, who = a.who || (card?.who !== "Advisor" ? card?.who : "");
+  const a = card?.action || {}, mid = a.mid || card?.mid, who = a.who || (/^(factory|advisor)$/i.test(card?.who || "") ? "" : card?.who);
   const cites = (a.type === "lookout" && Array.isArray(a.evidence) ? a.evidence : []).map((e) => ({ label: e?.label || e?.ref, ...(e?.quote ? { quote: e.quote } : {}), href: citeHref(e?.link || e?.ref) })).filter((e) => e.href);
   const links = [...(mid ? [{ label: who ? `${who}'s message` : "the message", href: `#msg=${mid}` }] : []), ...cites,
     ...(a.tid || card?.tid ? [{ label: "its task", href: `#task=${a.tid || card.tid}` }] : [])];
@@ -100,7 +100,7 @@ export function ideaView(card) {
 // THE PROMPT RIGHT, THE IDEA LEFT - ON ITS PAGE AND IN THE TASK IT BECOMES (the owner, 2026-12-23: "right side is input into advisor prompt and left side is
 // result"; 2026-12-22: "When you type on advisor idea the card from the advisor disappears"): the item an idea's task opens on (conversation.idea_card)
 // read as its page's own two rows. A row kept before the idea rode on it has its words alone, its title first
-export const ideaHead = (kind) => `Automated · Advisor · ${ideaWord(kind)}`;
+export const ideaHead = (kind) => `Automated · Factory · ${ideaWord(kind)}`;
 const IDEAS = new WeakMap();      // ...one reading a row: the same rows while it is the same, so nothing is drawn again
 export const isIdeaRow = (x) => x?.kind === "arrival" && (!!x.idea || (x.channel === "assistant" && /^s:/.test(String(x.id || ""))));
 // A REPORT'S OR A DASHBOARD'S RUN THE SAME (the owner, 2026-12-23: "check that all inputs are right side and left side is result"): what asked for it

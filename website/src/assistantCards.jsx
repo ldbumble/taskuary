@@ -182,7 +182,7 @@ function Lead({ text, who }) {
 // muted ink; the one decision is YourMove, framed, its main button inside. Presentation only: every road the cards
 // take is their own, unchanged.
 const CHANNEL_WORD = { email: "Email", github: "GitHub", whatsapp: "WhatsApp", teams: "Teams", slack: "Slack", telegram: "Telegram",
-  sms: "Text", discord: "Discord", google_chat: "Google Chat", assistant: "Advisor", own: "New task" };
+  sms: "Text", discord: "Discord", google_chat: "Google Chat", assistant: "Factory", own: "New task" };
 export const channelWord = (ch) => CHANNEL_WORD[String(ch || "").toLowerCase()] || (ch ? String(ch)[0].toUpperCase() + String(ch).slice(1) : "");
 // work the owner started has nobody behind it: its "sender" is the owner ("owner" from CreatedBy, "You" from ownwork)
 export const isOwn = (card) => card?.channel === "own" || ["owner", "you", "me"].includes(String(card?.who || "").trim().toLowerCase());
@@ -240,7 +240,7 @@ export function Story({ card, asker = true, agent = "auto", state, did, name, ex
   const subject = subjectLine(src);
   const showSubject = subject && !said.toLowerCase().includes(subject.replace(/^(PR |Issue )?#\d+(\s·)?\s*/, "").toLowerCase());
   const rest = his ? String(doc.task.Summary || "").trim() : restOf(doc?.task?.Summary);
-  const who = advisor ? "Advisor" : own ? "You" : by === null ? "The task" : personName(by || card?.who || "Someone") || "Someone";
+  const who = advisor ? "Factory" : own ? "You" : by === null ? "The task" : personName(by || card?.who || "Someone") || "Someone";
   // ...an FYI's age said once (the owner, 2026-10-28): its card's header already says "3d ago" over "wrote · Email · 3d ago"
   const fyi = ["fyi", "report"].includes(card?.lane) || card?.kind === "fyi";
   const from = [advisor ? "an idea" : own ? (!his && card?.mid && card?.channel !== "own" ? channelWord(card.channel) : kindLabel("task")) : channelWord(card?.channel),
@@ -457,7 +457,7 @@ function AdvisorWhy({ mid }) {
     return () => { live = false; };
   }, [mid]);
   if (!why) return null;
-  return <div className="tq-card-excerpt"><b>Why the Advisor raised it:</b> {why}</div>;
+  return <div className="tq-card-excerpt"><b>Why the Factory raised it:</b> {why}</div>;
 }
 
 // the whole text, unfolded under the card on request - a report as markdown, a mail as it was written
@@ -874,7 +874,7 @@ export function IdeaCard({ card, onOpenTask, onTimeline, onNavigate, onDone, tab
   // the Advisor's own parts, and the evidence links to the mail it came from instead of sitting in a raw box
   // ...named for WHOSE mail it is - the person who asked (the action's own `who`), never the idea's speaker: an aged ask read
   // "Advisor's message", and opened as a row panel instead of that person's mail (2026-10-20). onTimeline puts that mail's card up.
-  const mid = a.mid || card.mid, why = a.why || card.why, who = a.who || (card.who !== "Advisor" ? card.who : "");
+  const mid = a.mid || card.mid, why = a.why || card.why, who = a.who || (/^(factory|advisor)$/i.test(card.who || "") ? "" : card.who);
   const from = mid ? <a className="tq-card-link" href={`#msg=${mid}`} onClick={(e) => { e.preventDefault(); onTimeline?.(mid); }}>{who ? `${who}'s message` : "the message"} ↗</a>
     : a.source?.label ? <span>{a.source.label}</span> : null;
   // LOOKING OUT FOR YOU (lookout.py; the owner, 2026-11-02): its next step and the pitch for the boss stand apart, and each message or task
@@ -899,7 +899,7 @@ export function IdeaCard({ card, onOpenTask, onTimeline, onNavigate, onDone, tab
   // ON THE TABLE, A TASK IN THE ONE PAGE (useMade; the owner, 2026-11-23: "Right now the Advisor comes in the Came from tab but should be in the
   // Agent tab since it's generated"): the prompt its look was sent as the input line, what it noticed and what to do as the turn - and what it
   // rests on, each mail and task it cites, its Came from (madeTask.ideaSource)
-  const made = useMade(on, card, { kind: "idea", label: look ? `Advisor · ${ideaWord(card.idea_kind)}` : "Advisor", title: card.title,
+  const made = useMade(on, card, { kind: "idea", label: look ? `Factory · ${ideaWord(card.idea_kind)}` : "Factory", title: card.title,
     input: { head: ideaHead(card.idea_kind), text: card.asked || "" }, source: ideaSource(card), own: own ? [own] : [], said: suggest || card.title,
     aside: <><SourceMark item={card} size={13} />{card.when && ago(card.when)}{card.workstream && <WorkstreamLabel slug={card.workstream} sx={{ ml: 0.75 }} />}</>,
     turn: <><ViewSpec spec={ideaView(card)} /><CardErr err={err} /></> });

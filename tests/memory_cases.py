@@ -36,7 +36,7 @@ TRAITS = [
     ('gail_monday', 'promises', 'You send Gail Moreno the headcount sheet every Monday'),
     ('paula_short', 'people', 'Replies to Paula Vance are kept to a few formal lines'),
     ('monthend_care', 'care', 'Month-end close comes first in the last working days of a month'),
-    ('newsletter_ideas', 'bring', 'Advisor ideas about unsubscribing from newsletters are dismissed'),
+    ('newsletter_ideas', 'bring', 'Factory ideas about unsubscribing from newsletters are dismissed'),
 ]
 
 

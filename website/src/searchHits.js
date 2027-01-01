@@ -12,7 +12,7 @@ export const KINDS = {
   chat:    { label: "Chat",    group: "Chats" },
   pr:      { label: "PR",      group: "Code" },
   issue:   { label: "Issue",   group: "Code" },
-  advisor: { label: "Advisor", group: "Advisor" },
+  advisor: { label: "Factory", group: "Factory" },
   report:  { label: "Report",  group: "Reports" },
   ticket:  { label: "Ticket",  group: "Other" },
   note:    { label: "Note",    group: "Other" },
@@ -27,7 +27,7 @@ export const KINDS = {
 };
 const low = (s) => String(s || "").toLowerCase();
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-export const GROUPS = ["Tasks", "People", "Email", "Chats", "Code", "Advisor", "Reports", "Skills", "Hub", "Pages", "Connections", "Settings", "Sources", "Other"];
+export const GROUPS = ["Tasks", "People", "Email", "Chats", "Code", "Factory", "Reports", "Skills", "Hub", "Pages", "Connections", "Settings", "Sources", "Other"];
 // THE PAGE HE IS ON BREAKS THE TIE (the owner, 2026-12-25: "one unified search that you can find it directly from there too"): of two groups whose
 // names answer as well, the ones that page is made of stand first
 export function groupsHere(hash) {

@@ -11,14 +11,14 @@ import { ROW_HOLD_MS, heldOff, heldRow, rowDrawable, rowReady, sameRow } from ".
 
 const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
 
-test("the row is whole when the item's verbs are up, the walk move is over and the Advisor's read after the last press is in", () => {
+test("the row is whole when the item's verbs are up, the walk move is over and the Factory's read after the last press is in", () => {
   const list = [{ id: "next" }, { id: "reply", at: "b" }];
   assert.equal(rowReady({}), true, "nothing on the table, nothing left: nothing to wait for");
   assert.equal(rowReady({ leaving: "a" }), false, "a press leaving an item with nothing up yet waits");
   assert.equal(rowReady({ key: "a", leaving: "a", read: { key: "a" }, list: [{ id: "x", at: "a" }] }), false, "the item being left is not the new one");
   assert.equal(rowReady({ key: "b", read: { key: "b" }, list }), true);
   assert.equal(rowReady({ key: "b", read: { key: "b" }, list, moving: true }), false, "the walk move's answer still decides what is lit");
-  assert.equal(rowReady({ key: "b", read: { key: "a" }, list }), false, "the Advisor's read is the last item's");
+  assert.equal(rowReady({ key: "b", read: { key: "a" }, list }), false, "the Factory's read is the last item's");
   assert.equal(rowReady({ key: "b", read: { key: "b", round: 1 }, list, round: 2 }), false, "a read made before the last press");
   assert.equal(rowReady({ key: "b", read: { key: "b", round: 2 }, list, round: 2 }), true);
   assert.equal(rowReady({ key: "b", read: { key: "b" }, list: [{ id: "next" }, { id: "send", at: "a" }] }), false, "another item's verbs are not this one's row");

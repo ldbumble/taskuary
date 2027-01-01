@@ -172,7 +172,7 @@ DATASETS = {'tasks': (_tasks, 'task_id, ref, title, kind, status, state (open|cl
 # how what came in became done; what is waiting on him; and what the AI cost (2026-11-24: "spend is cost, not tokens" - aiusage.cost).
 # Nothing is said twice, and a tile that served no story went (who writes most, open work by kind, the four per-day charts the one replaced).
 _own = lambda key, label, dataset, date: {'key': key, 'label': label, 'type': 'taskuary_data', 'dataset': dataset, 'days': 90, 'date': date}
-_WHO = ['Triage', 'Advisor', 'Tasks', 'Assistant', 'Other']
+_WHO = ['Triage', 'Factory', 'Tasks', 'Assistant', 'Other']
 _yours = {'waits_on': 'you'}
 GLANCE = {'type': 'dashboard', 'title': 'Taskuary at a glance', 'daily_at': '07:00',
           'sources': [_own('mail', 'What came in', 'mail', 'day'), _own('flow', 'How far it got', 'flow', 'day'),

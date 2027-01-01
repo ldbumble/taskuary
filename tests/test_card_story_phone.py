@@ -10,13 +10,13 @@ def rail(key): return {'key': key, 'word': lanes.word(key)}     # the State the 
 
 def _task(s, **fields):
     return s.create_task({'Title': 'Investigate the export failures', 'Kind': 'coding', 'Status': 'open',
-                          'Summary': 'The Advisor wants the owner to investigate the export failures.', **fields}, 'assistant')
+                          'Summary': 'The Factory wants the owner to investigate the export failures.', **fields}, 'assistant')
 
 
 def test_a_task_the_advisor_made_is_the_advisors_ask_never_yours():
     s = MemoryStore(); tid = _task(s, Source='assistant', SourceRef='assistant:idea:7')
     text = ra.story_block(s, {'kind': 'todo', 'lane': 'queued', 'tid': tid, 'ref': 'TQ-0001', 'who': 'owner', 'channel': 'own'})
-    assert '🔵 **Advisor** raised · an idea' in text
+    assert '🔵 **Factory** raised · an idea' in text
     assert '**You**' not in text.split('\n')[1]
 
 

@@ -272,7 +272,7 @@ TOOLS = {
                     _S({'task': _STR, 'note': _STR, 'files': {'type': 'array', 'items': _STR}}, ('task', 'note')), ('POST', '/api/agent/note-peers')),
     # ...and WHAT IT NOTICED BEYOND ITS TASK goes to the Advisor (lookout.note_lead, the design review 2026-11-23): a pointer the Advisor's
     # next run reads for itself before it raises anything - never evidence, never a line on the rail by itself
-    'note_lead': ('own', "Hand the Advisor something you noticed beyond this task that may matter to the owner's job - money left on the "
+    'note_lead': ('own', "Hand the Factory something you noticed beyond this task that may matter to the owner's job - money left on the "
                          "table, a pain that keeps coming back, something slipping, two things nobody has joined up. `text`: what, where and "
                          "why it may matter, in a sentence or two; `refs`: the message or task ids it rests on (msg12, task7). The Advisor "
                          "looks into it on its next run and raises it only if the evidence holds. Nothing is shown to the owner by this call.",

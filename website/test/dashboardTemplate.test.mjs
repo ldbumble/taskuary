@@ -49,17 +49,17 @@ test("drawn, the spend tiles show the slider, the switchable legend, the pie's s
   const { html, view } = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString("base64")}`);
   const day = (n) => daysAgo(n, NOW);
   const rows = [
-    { day: day(0), who: "Triage", kind: "one call", task_id: null, tokens: 3000 }, { day: day(1), who: "Advisor", kind: "one call", task_id: null, tokens: 1000 },
+    { day: day(0), who: "Triage", kind: "one call", task_id: null, tokens: 3000 }, { day: day(1), who: "Factory", kind: "one call", task_id: null, tokens: 1000 },
     { day: day(1), who: "Tasks", kind: "agent run", task_id: 4, tokens: 60000 }, { day: day(3), who: "Tasks", kind: "agent run", task_id: 4, tokens: 20000 },
     { day: day(2), who: "Tasks", kind: "agent run", task_id: 9, tokens: 40000 }, { day: day(2), who: "Assistant", kind: "one call", task_id: null, tokens: 16000 }];
   const spec = { title: "t", filters: { range: 7 }, sources: [{ key: "ai", date: "day" }], components: [
     { kind: "stacked", title: "Per day", source: "ai", x: "day", series: "who", agg: "sum", y: "tokens" },
-    { kind: "pie", title: "By who", source: "ai", x: "who", agg: "sum", y: "tokens", order: ["Triage", "Advisor", "Tasks", "Assistant"] },
+    { kind: "pie", title: "By who", source: "ai", x: "who", agg: "sum", y: "tokens", order: ["Triage", "Factory", "Tasks", "Assistant"] },
     { kind: "stat", title: "Tokens per task", source: "ai", agg: "sum", y: "tokens", per: "task_id", where: { kind: "agent run" } }] };
   const got = html(spec, { sources: { ai: { rows, columns: Object.keys(rows[0]) } } }, NOW);
   assert.match(got, /<input type="range" min="1" max="90" step="1" aria-label="Days back" style="--p:[\d.]+%" value="7"\/>/);
   assert.match(got, /Last 7 days/);
-  for (const s of ["Triage", "Advisor", "Tasks", "Assistant"]) assert.match(got, new RegExp(`<button type="button" aria-pressed="true"[^>]*><i [^>]*></i>${s}</button>`));
+  for (const s of ["Triage", "Factory", "Tasks", "Assistant"]) assert.match(got, new RegExp(`<button type="button" aria-pressed="true"[^>]*><i [^>]*></i>${s}</button>`));
   assert.match(got, /class="mid"><b style="font-size:20px">140\.0K<\/b>/, "the pie's whole in its middle");
   assert.match(got, /<span title="Tasks">Tasks<\/span><b>120\.0K<\/b><em>86%<\/em>/);
   assert.match(got, /<div class="tq-dash-value">60\.0K/, "80K and 40K over two tasks");
@@ -144,7 +144,7 @@ test("drawn, the story's strip says the week, one chart holds every day with its
     tasks: { rows: [{ arrived: day(0), kind: "general", state: "open" }] } } };
   const trendC = { kind: "trend", title: "Day by day", w: 4, metrics: [
     { label: "Came in", source: "mail", agg: "count", splits: [["channel", "channel"]] },
-    { label: "AI spend", source: "ai", agg: "sum", y: "cost", unit: "$", splits: [["who", "who"], ["model", "model"]], order: ["Triage", "Advisor", "Tasks", "Assistant", "Other"] }] };
+    { label: "AI spend", source: "ai", agg: "sum", y: "cost", unit: "$", splits: [["who", "who"], ["model", "model"]], order: ["Triage", "Factory", "Tasks", "Assistant", "Other"] }] };
   const spec = { title: "t", filters: { range: 7 }, sources: [{ key: "mail", date: "day" }, { key: "ai", date: "day" }, { key: "tasks", date: "arrived" }], components: [
     { kind: "kpis", title: "This week", w: 4, items: [{ title: "Came in", source: "mail", agg: "count" }, { title: "AI spend", source: "ai", agg: "sum", y: "cost", unit: "$" }] },
     trendC, { kind: "bar", title: "Open work by kind", source: "tasks", x: "kind", w: 2 }] };

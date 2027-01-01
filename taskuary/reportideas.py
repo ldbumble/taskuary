@@ -60,7 +60,7 @@ def _owners(store, tid) -> bool:
 
 def _idea(key, text, why, report) -> dict:
     return {'key': key, 'kind': 'report', 'sig': SIG, 'block': 'health', 'text': text,
-            'action': {'type': 'report', 'report': {'kind': 'bug', 'screen': 'Advisor', **report}, 'why': why}}
+            'action': {'type': 'report', 'report': {'kind': 'bug', 'screen': 'Factory', **report}, 'why': why}}
 
 
 def agent_failures(store, now: datetime) -> list:

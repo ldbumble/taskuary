@@ -10,7 +10,7 @@ import { BORDER, DIM, FAINT, INK, card, mono } from "./theme.jsx";
 import { levelDefault, levelLines, levelModel, nowRows, sharedWhy } from "./aiCards.js";
 import ModelPick from "./ModelPick.jsx";
 
-const JOB = { triage: "sorting new mail", draft: "redrafts", summary: "summaries", advisor: "the Advisor", memory: "memory", rank: "ranking",
+const JOB = { triage: "sorting new mail", draft: "redrafts", summary: "summaries", advisor: "the Factory", memory: "memory", rank: "ranking",
   general: "task agents", coding: "coding", judge: "where reports go" };
 const USE = { light: "the quick model", standard: "the card's own model", strong: "the strong model" };
 // triage's three judgements, in the words a person uses for them

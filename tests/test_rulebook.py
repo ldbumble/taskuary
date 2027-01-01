@@ -307,7 +307,7 @@ def test_a_dashboard_is_named_so_and_share_is_on_its_row_for_the_model_to_see(s)
     assert 'dashboard' in buttons.label('report_off', 'dashboard').lower() and 'dashboard' not in buttons.label('report_off').lower()
     assert 'dashboard' in buttons.hint('report_off', 'dashboard')
     assert 'share_result' not in [b['verb'] for b in concierge.row_buttons(s, {**rep, 'bad': True})], 'a failed run has nothing to share'
-    assert 'share_result' in [v['verb'] for v in rulebook.offered(s, dash)], 'the Advisor sees the row has Share'
+    assert 'share_result' in [v['verb'] for v in rulebook.offered(s, dash)], 'the Factory sees the row has Share'
     assert rulebook.facts(s, dash, _verbs(*have)) == {'state': 'dashboard', 'line': ''}
     assert rulebook.facts(s, rep, _verbs(*have))['state'] == 'report_ok'
     assert 'share_result' not in [c['verb'] for c in concierge.chips_for(s, dash)], "the phone's chips have no Share menu"

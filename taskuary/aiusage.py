@@ -97,9 +97,9 @@ def for_message(store, rids, mid) -> None:
         except Exception as e: logger.debug(f'aiusage: route {rid} not given its message - {e}')
 # WHO THE AI WORKED FOR (the owner, 2026-11-24: "spend per day ... per triage/advisor/tasks/assistant"): every row lands on one of these,
 # by its asker when it named one (CALLERS) and else by the job its brain was built for - stored facts, the same answer every run
-WHO = ('Triage', 'Advisor', 'Tasks', 'Assistant', 'Other')
-_WHO_ASKER = {'triage': 'Triage', 'rank': 'Triage', 'sent': 'Triage', 'advisor': 'Advisor', 'reports': 'Other', 'memory': 'Other', 'skills': 'Tasks'}
-_WHO_JOB = {'triage': 'Triage', 'rank': 'Triage', 'judge': 'Triage', 'advisor': 'Advisor', 'assistant': 'Assistant',
+WHO = ('Triage', 'Factory', 'Tasks', 'Assistant', 'Other')
+_WHO_ASKER = {'triage': 'Triage', 'rank': 'Triage', 'sent': 'Triage', 'advisor': 'Factory', 'reports': 'Other', 'memory': 'Other', 'skills': 'Tasks'}
+_WHO_JOB = {'triage': 'Triage', 'rank': 'Triage', 'judge': 'Triage', 'advisor': 'Factory', 'assistant': 'Assistant',
             'general': 'Tasks', 'coding': 'Tasks', 'quick_work': 'Tasks', 'draft': 'Tasks', 'summary': 'Tasks'}
 
 

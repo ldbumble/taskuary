@@ -81,7 +81,7 @@ def gather(store, days: int = 30) -> str:
     if len(out) == 1: out.append('  (nothing repeated 3+ times)')
     hot = [f'  {who}: {n} drafts sent unchanged' for who, n in sorted(approved.items(), key=lambda x: -x[1]) if n >= 3]
     if hot: out += ['DRAFTS YOU ALWAYS APPROVE UNTOUCHED (skill candidates - the Send stays yours):'] + hot
-    if covered: out.append(f'  ({len(covered)} more senders left out: your rules already skip or ignore them, or the Advisor asks you about a rule for them)')
+    if covered: out.append(f'  ({len(covered)} more senders left out: your rules already skip or ignore them, or the Factory asks you about a rule for them)')
     out.append('EXISTING POLICIES (already automated - never propose these again):')
     out += [f"  [{p['Action']}] {p['Kind']}: {str(p.get('Pattern') or '')[:60]}" for p in pols] or ['  (none)']
     settings = store.get_settings()

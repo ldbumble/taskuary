@@ -60,7 +60,7 @@ PURPOSE = {
     'agent.stop':               "stop the agent working on a task now - the x on its running turn: the one on the table, or the task `ref` names. On the desk it stops at once and typing to it carries it on; on a phone it is the yes-or-no that ends its session. Several at once is agents.stop",
     'report.rerun':             'run that report again',
     # THE JOB-IDEAS PASS, NOW (the owner, 2026-11-03: "how do I trigger it now"): the daily pass, started at once off the chat's thread
-    'advisor.ideas':            ("the Advisor's pass for ideas for the owner's job, run now instead of waiting for its day - \"look for ideas for "
+    'advisor.ideas':            ("the Factory's pass for ideas for the owner's job, run now instead of waiting for its day - \"look for ideas for "
                                  'my job now", "run the advisor ideas". It starts at once and says here how many ideas it raised, under Advisor. '
                                  'With two of its ideas already waiting, or no AI connected, nothing starts and the line says why'),
     # THE ASSISTANT EDITS THE MEMORY (slice 7, approved by the owner 2026-10-25): "Gail moved to Ops" is a fact about how the owner works,
@@ -389,7 +389,7 @@ _DECIDE = {
     'not_ours':        'file it, just this once - the put-down when no scope was said ("ignore it"); its card then asks how far: from now on, or as a rule',
     'not_ours_sender': 'file mail like this from this sender from now on - their mail still arrives and stays readable, and another kind from them is still judged',
     'block_sender':    'an exclusion rule in Settings: the sender never reaches triage again',
-    'not_ours_kind':   "an Advisor idea only: put it down AND no more ideas like it - the Advisor's next run reads that",
+    'not_ours_kind':   "a Factory idea only: put it down AND no more ideas like it - the Factory's next run reads that",
     'close':           'the task behind the item is finished',
     # PUT DOWN IS NOT READ (the real-CLI walk, 2026-10-20): "mark the FYI read" over one FYI chose Next - "it needs nothing, so Next clears it".
     # Next marks nothing; words that mark read or clear name a set, and that is pipe.clear
@@ -409,7 +409,7 @@ _DECIDE = {
     'confirm':         "the owner's yes to the card already waiting",
     'cancel':          "the owner's no to it",
     # the slipped card's answers (spec 2026-10-12, build step 4): each is an outcome the ledger keeps
-    'let_go':          'let the quiet item go - the step somebody owed is dropped, or the follow-up is put down; three on one person and the Advisor stops raising them',
+    'let_go':          'let the quiet item go - the step somebody owed is dropped, or the follow-up is put down; three on one person and the Factory stops raising them',
     # the calendar's answers (calwrite.py): each DRAFTS for the owner's Send - nothing reaches a calendar before it
     'accept_invite':   "accept the invite waiting on the owner - drafted for their Send",
     'decline_invite':  "decline the invite waiting on the owner - drafted for their Send",

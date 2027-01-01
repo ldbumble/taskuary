@@ -16,8 +16,8 @@ fresh build produces, so the site and the source cannot drift apart.
 | [Tasks and agents](https://taskuary.com/docs/tasks-and-agents) | A task, the agent work on it and the reply to the sender are three separate lives |
 | [Assistant buttons](https://taskuary.com/docs/assistant) | Every button under an Assistant card, the one question two of them ask, Remind me, and the words that work typed |
 | [What the Assistant sees](https://taskuary.com/docs/assistant-tools) | Every tool the Assistant has: the summary it gets on every turn, and each tool in detail |
-| [Reports and the Advisor](https://taskuary.com/docs/reports) | Reading the systems you work in on a schedule, and the report whose job is to judge |
-| [The Advisor](https://taskuary.com/docs/advisor) | What goes into the brain that says what should happen next, its two clocks, and the outcome ledger |
+| [Reports and the Factory](https://taskuary.com/docs/reports) | Reading the systems you work in on a schedule, and the report whose job is to judge |
+| [The Factory](https://taskuary.com/docs/advisor) | What goes into the brain that says what should happen next, its two clocks, and the outcome ledger |
 | [On your phone](https://taskuary.com/docs/phone) | The same assistant over WhatsApp or Telegram, and what it may do there |
 | [Settings reference](https://taskuary.com/docs/settings) | Every setting — generated from `taskuary/settings_schema.json` |
 | [When something is wrong](https://taskuary.com/docs/troubleshooting) | What to check, in the order worth checking it |

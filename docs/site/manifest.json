@@ -54,13 +54,13 @@
     {
       "slug": "reports",
       "file": "reports.md",
-      "title": "Reports and the Advisor",
-      "desc": "Build reports and scheduled routines from the systems you already use. See how the Advisor combines evidence and flags what may need your attention."
+      "title": "Reports and the Factory",
+      "desc": "Build reports and scheduled routines from the systems you already use. See how the Factory combines evidence and flags what may need your attention."
     },
     {
       "slug": "advisor",
       "file": "advisor.md",
-      "title": "The Advisor",
+      "title": "The Factory",
       "desc": "What goes into the brain that says what should happen next, its two clocks, and the outcome ledger that teaches it what worked."
     },
     {

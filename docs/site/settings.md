@@ -55,10 +55,10 @@ Nothing writes into this table by itself. **Not for me** teaches a verdict in yo
 There is one memory: `LEARNED.md`, read as sentences on **About you → Memory**. Every fact you tell the Assistant ("remember
 that…", "I don't care about the legacy export any more") goes in at once as your own line, under
 the section it is about. A verdict you give — **Not for me**, **Not for the agent**, a
-kind or a road you corrected, an Advisor idea taken up or turned down — goes in when it teaches
+kind or a road you corrected, a Factory idea taken up or turned down — goes in when it teaches
 something about you, as one line saying what kind of work it is and why; a verdict that repeats what
 is already there adds nothing, and one that sharpens an older line replaces it. A line about one
-sender, domain or topic ends with `(about: …)`. Triage, report routing, the Advisor, agents
+sender, domain or topic ends with `(about: …)`. Triage, report routing, the Factory, agents
 and the Assistant each read the sections that help them; edit a line, or press **Forget**, to
 change what they read.
 

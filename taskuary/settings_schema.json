@@ -46,7 +46,7 @@
     "Sharing",
     "Assistant",
     "Assistant on your phone",
-    "Advisor",
+    "Factory",
     "Agents",
     "Coding agent",
     "Agent permissions",
@@ -77,7 +77,7 @@
       {"knob": "kb_semantic", "label": "Semantic search"},
       {"knob": "chat_keep_days", "label": "Keeps past chats", "say": "{n} days", "one": "1 day"}
     ],
-    "Advisor": [
+    "Factory": [
       {"knob": "assistant_followup_hours", "label": "Follows up after", "say": "{n} hours", "one": "1 hour"},
       {"knob": "assistant_cold_days", "label": "Gone quiet after", "say": "{n} days", "one": "1 day"},
       {"knob": "assistant_producers", "label": "Looks for", "all": "everything", "none": "nothing", "some": "{n} of {of} things"}
@@ -259,38 +259,38 @@
       "type": "text",
       "desc": "The model task agents run on, picked from their AI's own list. Blank = that AI's own default."
     },
-    "factory_starts": {"group": "Advisor", "label": "Build ahead by itself", "type": "switch", "desc": "Each night it picks a goal from what you are driving (Settings, About you, Memory), designs a job for it and starts the team. Off: the job waits on a card for your press."},
-    "factory_publish": {"group": "Advisor", "label": "May merge and publish", "type": "switch", "desc": "Whether the teams it starts may merge, push to a live branch or publish a release without you. Off: each of those waits for your press. Emails, messages and payments always wait."},
+    "factory_starts": {"group": "Factory", "label": "Build ahead by itself", "type": "switch", "desc": "Each night it picks a goal from what you are driving (Settings, About you, Memory), designs a job for it and starts the team. Off: the job waits on a card for your press."},
+    "factory_publish": {"group": "Factory", "label": "May merge and publish", "type": "switch", "desc": "Whether the teams it starts may merge, push to a live branch or publish a release without you. Off: each of those waits for your press. Emails, messages and payments always wait."},
     "assistant_max_lines": {
-      "group": "Advisor",
+      "group": "Factory",
       "label": "Lines per post, at most",
       "type": "number",
-      "desc": "The Advisor checks in every 30 minutes and on startup (the 'Advisor' report under Reports — edit its prompt for what it watches for, change the cadence, delete it to turn it off) and posts only when it has something to say. How it speaks - its voice, how bold it is, what it takes a position on - is written in COUNSEL.md under Settings → Docs. This caps how much one post says. 5 by default.",
-      "help": "One AI call per post, and none when there is nothing new. Every line has a key and a state, so it never says the same thing twice. Talk back under a suggestion to correct it or ask a follow-up; the answer and your correction stay with the idea and inform later checks. 'Follow up' drafts the chase in your voice onto the task — nothing is sent by itself; 'Make it a task' starts the agent. Voice: COUNSEL.md (Settings → Docs); what to watch for: the report's prompt. Without an AI connector the facts still post, in the hub's own words. 'Run now' on the Advisor's row under Reports posts regardless of the schedule."
+      "desc": "The Factory checks in every 30 minutes and on startup (the 'Factory' report under Reports — edit its prompt for what it watches for, change the cadence, delete it to turn it off) and posts only when it has something to say. How it speaks - its voice, how bold it is, what it takes a position on - is written in COUNSEL.md under Settings → Docs. This caps how much one post says. 5 by default.",
+      "help": "One AI call per post, and none when there is nothing new. Every line has a key and a state, so it never says the same thing twice. Talk back under a suggestion to correct it or ask a follow-up; the answer and your correction stay with the idea and inform later checks. 'Follow up' drafts the chase in your voice onto the task — nothing is sent by itself; 'Make it a task' starts the agent. Voice: COUNSEL.md (Settings → Docs); what to watch for: the report's prompt. Without an AI connector the facts still post, in the hub's own words. 'Run now' on the Factory's row under Reports posts regardless of the schedule."
     },
     "assistant_followup_hours": {
-      "group": "Advisor",
+      "group": "Factory",
       "label": "Silence before a follow-up",
       "type": "number",
       "desc": "Hours after your last reply on a thread — one that asked for or promised something — before 'no answer yet, follow up?' appears. 24 by default.",
       "help": "Only your own last word counts, and only when it asked or promised something ('could you send', 'by Friday', a question mark). A plain thanks that goes unanswered is not a follow-up. The chase itself is drafted only when you click."
     },
     "assistant_cold_days": {
-      "group": "Advisor",
+      "group": "Factory",
       "label": "Quiet days before a task has 'gone cold'",
       "type": "number",
       "desc": "Open work with no comment, message or run for this many days gets a line. 3 by default.",
       "help": "A task with a live agent on it is never cold. One with a draft waiting on the task is named as waiting on you."
     },
     "slipped_default_days": {
-      "group": "Advisor",
+      "group": "Factory",
       "label": "Days of silence before a thread has slipped",
       "type": "number",
       "desc": "A thread you wrote on, or a step somebody owes, is 'slipped' - first on your rail, with Chase, Let it go, They answered elsewhere and Remind me - once it has been quiet this many days. For a person the outcome ledger has seen answer three times, their own usual day is used instead. 5 by default.",
       "help": "Someone whose auto-reply says they are away never slips. The day is read from the ledger, never from the mail."
     },
     "assistant_producers": {
-      "group": "Advisor",
+      "group": "Factory",
       "label": "What it looks for",
       "type": "channels",
       "options": [

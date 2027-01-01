@@ -754,7 +754,7 @@ def lookup(store, who: str = '', target: str = '') -> str:
 
 
 # ── the Memory page ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-SECTIONS = [{'slug': 'driving', 'title': 'What you are driving', 'reads': 'from what you tell your agents - the Advisor picks its first idea from it; Edit puts it in your words'},
+SECTIONS = [{'slug': 'driving', 'title': 'What you are driving', 'reads': 'from what you tell your agents - the Factory picks its first idea from it; Edit puts it in your words'},
             {'slug': 'said', 'title': 'What you said', 'reads': 'in your words - read by triage, every task it bears on, drafts and the Assistant'},
             {'slug': 'facts', 'title': 'Facts', 'reads': 'from your org chart, your sent mail and your rules - change them there'},
             {'slug': 'confirmed', 'title': 'Learned from what you did', 'reads': 'your own actions bore these out - read like what you said'}]

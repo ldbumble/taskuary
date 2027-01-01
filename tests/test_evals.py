@@ -411,7 +411,7 @@ def test_a_replay_begins_on_the_arrival_that_made_its_task_not_the_oldest_line_o
     now, conv = t_.time(), 'teams:northwind-erin'
     msg = lambda mid, ch, body, frm: cx.execute('INSERT INTO message VALUES (?,1,?,?,?,?,?,?,?,?,?,?,?)',
                                                 (mid, f'{ch}:{mid}', ch, '', body, frm, '', conv, frm, '', 'in', None))
-    msg(10, 'teams', 'https://portal.northwind.example/guide', 'Erin Blake'); msg(11, 'assistant', 'Today is the day you proposed to talk with Erin.', 'Advisor')
+    msg(10, 'teams', 'https://portal.northwind.example/guide', 'Erin Blake'); msg(11, 'assistant', 'Today is the day you proposed to talk with Erin.', 'Factory')
     msg(12, 'teams', 'can we talk at two?', 'Erin Blake')
     cx.execute("INSERT INTO task VALUES (1, 'Talk with Erin')")
     cx.executemany('INSERT INTO route VALUES (?,?,1,?)', [(1, 11, 'create'), (2, 12, 'attach')])

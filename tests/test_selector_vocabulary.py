@@ -113,7 +113,7 @@ class AnIdeaIsNotAnFyiTests(unittest.TestCase):
         # they ride the fyi lane, but the rail shows them under ADVISOR
         from unittest import mock
         pipe = [dict(key='msg:1', kind='fyi', lane='fyi', category='feed', who='Trainly', title='Course catalogue update'),
-                dict(key='idea:1', kind='idea', lane='fyi', category='', who='Advisor', title='Payworth renewal idea')]
+                dict(key='idea:1', kind='idea', lane='fyi', category='', who='Factory', title='Payworth renewal idea')]
         with mock.patch.object(concierge, '_pipe', return_value=pipe):
             for sel in ({'kind': 'fyi'}, {'lane': 'fyi'}): self.assertEqual([i['key'] for i in concierge.select_items(None, sel)], ['msg:1'])
             self.assertEqual([i['key'] for i in concierge.select_items(None, {'kind': 'idea'})], ['idea:1'])

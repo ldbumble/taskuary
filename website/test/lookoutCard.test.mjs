@@ -8,7 +8,7 @@ import { ideaWord } from "../src/lanes.js";
 import { canvasRequestFromHash } from "../src/canvasLinks.js";
 import { citeHref, ideaSource } from "../src/madeTask.js";
 
-test("each family has its own word, never just 'advisor idea', and sits in the Advisor's ideas", () => {
+test("each family has its own word, never just 'advisor idea', and sits in the Factory's ideas", () => {
   const words = { credit: "credit", pitch: "pain → fix", money: "money left on the table", early_warning: "early warning", leverage: "leverage" };
   for (const [k, w] of Object.entries(words)) { assert.equal(ideaWord(k), w); assert.equal(vocab.idea_kinds[k].section, "ideas"); }
 });

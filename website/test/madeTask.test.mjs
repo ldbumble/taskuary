@@ -34,11 +34,11 @@ test("a brief reads as its roll-ups side by side, each group of items, and its c
   assert.match(mail.props.text, /Gail Moreno\*\* · audit list · _meeting_/);
   assert.ok(typed(spec, "text").some((t) => t.props.text === "A calm day."));
   assert.equal(owns({ content_type: "image/svg+xml" }), false, "no chart drawn, so no picture is the chart's");
-  const words = reportView("Three things worth your time today.\n\n- **Payworth charged twice**", "Advisor").spec;
+  const words = reportView("Three things worth your time today.\n\n- **Payworth charged twice**", "Factory").spec;
   assert.deepEqual(typed(words, "text").map((t) => t.props.text), ["Three things worth your time today.\n\n- **Payworth charged twice**"]);
 });
 
-test("an Advisor's idea is what it noticed and what to do; what it rests on is its Came from - each a link into the app", () => {
+test("a Factory's idea is what it noticed and what to do; what it rests on is its Came from - each a link into the app", () => {
   const card = { title: "Payworth charged the October run twice", action: { type: "lookout", next_step: "Ask Payworth to refund the second charge.",
     pitch: "Caught a duplicate charge before close.", mid: 9, who: "Erin Blake", why: "the same amount twice", evidence: [{ ref: "msg9", label: "the invoice" }, { ref: "task7", label: "the close" }] } };
   const spec = ideaView(card), [lead, why, from, pitch] = typed(spec, "text");

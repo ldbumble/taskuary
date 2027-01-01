@@ -87,7 +87,7 @@ try {
       const { reportTable, reportBody, report, idea, card, grid, page: made, frames } = readings.at(-1);
       assert.deepEqual([grid, made], [card, card], "A grid an agent draws and a page it built are a card's width too");
       assert.ok(frames.length >= 8 && Math.max(...frames) <= card, `Nothing but a saved dashboard is wider than a card: ${frames}`);
-      assert.deepEqual([report, idea], [card, card], "A report and an Advisor idea are a card's width; only a dashboard is wider");
+      assert.deepEqual([report, idea], [card, card], "A report and a Factory idea are a card's width; only a dashboard is wider");
       assert.equal(reportTable, reportBody, "A nested table fills the report's content area");
     }
     const send = ".tq-tk [data-tq-press=send]";

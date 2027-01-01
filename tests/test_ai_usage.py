@@ -593,7 +593,7 @@ def test_every_call_lands_on_who_it_was_for_by_its_asker_else_its_job():
     assert [aiusage.who(j, c) for j, c in (('triage', 'triage.classify'), ('triage', 'reports.judge'), ('judge', 'sent.judge'), ('advisor', None),
                                            ('general', 'advisor.idea'), ('assistant', ''), ('coding', None), ('draft', 'draft.reply'),
                                            ('memory', 'memory.learn'), (None, None))] == \
-        ['Triage', 'Other', 'Triage', 'Advisor', 'Advisor', 'Assistant', 'Tasks', 'Tasks', 'Other', 'Triage']
+        ['Triage', 'Other', 'Triage', 'Factory', 'Factory', 'Assistant', 'Tasks', 'Tasks', 'Other', 'Triage']
 
 
 def test_the_built_in_dashboard_says_the_weeks_spend_per_day_for_whom_per_task_and_what_got_done():
@@ -604,7 +604,7 @@ def test_the_built_in_dashboard_says_the_weeks_spend_per_day_for_whom_per_task_a
     assert not dashboards.problems(spec, data)
     # a tile, or one number of a strip or one measure of the day-by-day chart, by its title
     panel = lambda title: dashboards._panel(spec, data, next(x for c in spec['components'] for x in [c, *dashboards.parts(c)] if x.get('title') == title), 7)
-    assert panel('AI tokens by activity')[1:] == ['Triage: 6,000', 'Advisor: 5,000', 'Tasks: 101.5K', 'Assistant: 10.0K', 'Other: 1,000']
+    assert panel('AI tokens by activity')[1:] == ['Triage: 6,000', 'Factory: 5,000', 'Tasks: 101.5K', 'Assistant: 10.0K', 'Other: 1,000']
     spend = next(x for x in panel('Day by day') if x.startswith('- API estimate: '))[len('- API estimate: '):]
     days = dict(x.rsplit(' ', 1) for x in spend.split(', '))
     assert len(days) == 7 and days[day(3)[:10]] == '$0.21' and days[day(1)[:10]] == '$2.31'

@@ -1257,7 +1257,7 @@ def system_checks(store, source_ids=None, inline=None) -> str:
     ids = saved if source_ids is None else _ids(source_ids)
     subs = own if inline is None else _inline(inline)
     if not ids and not subs:
-        return '(none selected - add a data source, or choose saved data views, on Reports -> Advisor)'
+        return '(none selected - add a data source, or choose saved data views, on Reports -> Factory)'
     from . import reports
     found = {s['SourceId']: s for s in store.list_sources(active_only=False) if s.get('Channel') == 'report'}
     jobs = []                                     # (title, cfg to render, or a note to print instead)
@@ -1267,7 +1267,7 @@ def system_checks(store, source_ids=None, inline=None) -> str:
         try: cfg_ = json.loads(src.get('ConfigJson') or '{}')
         except ValueError: cfg_ = {}
         title = str(cfg_.get('title') or src.get('Address') or f'report {sid}')
-        if cfg_.get('type') == 'assistant': jobs.append((title, None, 'Skipped: an Advisor cannot watch itself.'))
+        if cfg_.get('type') == 'assistant': jobs.append((title, None, 'Skipped: a Factory cannot watch itself.'))
         else: jobs.append((title, cfg_, None))
     for i, sub in enumerate(subs, 1):
         jobs.append((str(sub.get('label') or sub.get('title') or '').strip() or f"{sub.get('type')} #{i}", sub, None))
@@ -1619,13 +1619,13 @@ def _idea_message(store, i: dict, a: dict, report_title=None) -> tuple:
     active = bool(task and task.get('Status') in ('open', 'in_progress', 'waiting'))
     working = bool(active and any(r.get('Status') == 'running' for r in store.list_runs(tid)))
     stamp = i.get('LastSaid') or i.get('FirstSeen') or datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-    who = report_title or 'Advisor'
+    who = report_title or 'Factory'
     # one arrival per idea: the stamp in the id made every re-say a fresh message, and a fresh task once the first closed
     # ...its body is the idea's own words and nothing else: whose move, the suggestion and the why are triage's to read in idea_context.
     # Written into the body they were stored on the task's message and drawn on Came from as if someone had sent "whose move: the
     # owner the Advisor's suggestion: ..." (2026-10-28)
     msg = {'external_id': f"idea:{i['IdeaId']}", 'channel': CHANNEL, 'from_name': who, 'source_name': who,
-           'conversation_id': str(i.get('Key') or f"idea:{i['IdeaId']}"), 'subject': f"Advisor idea: {_cut(i.get('Text'), 100)}",
+           'conversation_id': str(i.get('Key') or f"idea:{i['IdeaId']}"), 'subject': f"Factory idea: {_cut(i.get('Text'), 100)}",
            'sent_at': stamp, 'body': str(i.get('Text') or ''),
            'idea_context': {'report': report_title, 'kind': i.get('Kind'),
                             **{k: a[k] for k in ('whose', 'suggest', 'why') if a.get(k)},
@@ -1655,9 +1655,9 @@ def raised_by(store, t: dict, messages=()) -> dict | None:
     i = store.get_idea(int(iid)) if iid.isdigit() else None
     line = next((m for m in lines if m['ExternalId'] == f'idea:{iid}'), lines[0] if lines else None)
     # ...an older line carries the format text in its body: the idea's own words come off the idea, else before it
-    text = (i or {}).get('Text') or re.split(r'\n\s*\n?(?:whose move|the Advisor\'s suggestion|why):', str((line or {}).get('BodyText') or ''))[0]
+    text = (i or {}).get('Text') or re.split(r'\n\s*\n?(?:whose move|the (?:Factory|Advisor)\'s suggestion|why):', str((line or {}).get('BodyText') or ''))[0]
     text = ' '.join(str(text or '').split())
-    return {'by': str((line or {}).get('FromName') or 'Advisor'), 'text': text} if text and (i or line) else None
+    return {'by': str((line or {}).get('FromName') or 'Factory'), 'text': text} if text and (i or line) else None
 
 
 IDEA_TRIES, RETRY_IDEAS = 'idea_triage_tries', 3
@@ -1942,7 +1942,7 @@ def _run(store, llm, instruction, watch_source_ids, watch_sources, systems_only=
     if systems_only and not (_ids(watch_source_ids) or _inline(watch_sources)):
         why = ('this report reads nothing: no Taskuary block is ticked and no data source is chosen '
                '- tick a block, or choose a source, on the report')
-        logger.warning(f"assistant: {report_title or 'Advisor'} ran and read nothing - {why}")
+        logger.warning(f"assistant: {report_title or 'Factory'} ran and read nothing - {why}")
         return {'ran': True, 'said': 0, 'reads_nothing': True, 'summary': why, 'inputs': '',
                 'reviewed': {'notes': '', 'scope': 'nothing', 'systems': 0, 'why': why}}
     state = {i['Key']: i for i in store.list_ideas()}
@@ -1968,7 +1968,7 @@ def _run(store, llm, instruction, watch_source_ids, watch_sources, systems_only=
     # "posts nothing when nothing is new" posted nothing, and paid for the call. No new candidate and an unmoved mark: no call - but Run now
     mark = read_mark(store)
     if used and not asked and not cands and not configured and store.get_setting(mark_key(report_id)) == mark:
-        logger.info(f"assistant: {report_title or 'Advisor'} - nothing moved since its last look, no model call"); used, look = False, 'nothing changed'
+        logger.info(f"assistant: {report_title or 'Factory'} - nothing moved since its last look, no model call"); used, look = False, 'nothing changed'
     # A SYSTEM WORTH CONNECTING is no candidate: the model reads the `connectors` block in think() and raises it itself,
     # or not (connect_line). No model, no line - there is nothing to judge it with, and no word match stands in.
     if used:
@@ -2082,7 +2082,7 @@ def _run(store, llm, instruction, watch_source_ids, watch_sources, systems_only=
         # chose "every run", in which case the check still says it ran, in one line, with what it
         # read behind it. A setting that promises every run and then shows nothing is a lie.
         if not always_post: return {'ran': True, 'said': 0, 'reviewed': rv, 'inputs': read}
-        who = (report_title or 'Advisor') if own_post else 'Advisor'
+        who = (report_title or 'Factory') if own_post else 'Factory'
         me = f'assistant:{report_id}' if own_post else 'assistant'
         mid = store.add_message({'TaskId': None, 'ExternalId': f'{me}:{stamp}', 'ConversationId': me, 'Channel': CHANNEL,
                                  'SourceName': who, 'Subject': f'{who} - nothing to report', 'FromName': who,
@@ -2114,7 +2114,7 @@ def _run(store, llm, instruction, watch_source_ids, watch_sources, systems_only=
     head = posted[0]['Text'] if len(posted[0]['Text']) <= 90 else posted[0]['Text'][:90].rsplit(' ', 1)[0] + '…'
     subj = head + (f' (+{len(posted) - 1} more)' if len(posted) > 1 else '')
     identity = f'assistant:{report_id}' if own_post else 'assistant'
-    name = (report_title or 'Advisor') if own_post else 'Advisor'
+    name = (report_title or 'Factory') if own_post else 'Factory'
     mid = store.add_message({'TaskId': None, 'ExternalId': f'{identity}:{stamp}', 'ConversationId': identity, 'Channel': CHANNEL,
                              'SourceName': name, 'Subject': subj, 'FromName': name, 'SentAt': stamp,
                              'BodyText': body, 'Status': 'feed'})
@@ -2219,9 +2219,9 @@ def idea_material(store, tid: int) -> str:
         except ValueError: a = {}
         # ...WHO TOOK IT UP, AS IT HAPPENED (his live task, 2026-12-05: an idea the Advisor's own triage opened was told to its agent as his):
         # his press stamps `took` (_make_task); one the Advisor opened from what it read has none
-        x = f"ADVISOR IDEA, {'started by the factory for a goal of the owner - they have not seen it yet' if a.get('by') else 'taken up by the owner' if a.get('took') else 'opened by the Advisor itself - the owner has not asked for it'}: "             f"{str(a.get('title') or i.get('Text') or '').strip()}"
+        x = f"FACTORY IDEA, {'started by the factory for a goal of the owner - they have not seen it yet' if a.get('by') else 'taken up by the owner' if a.get('took') else 'opened by the Factory itself - the owner has not asked for it'}: "             f"{str(a.get('title') or i.get('Text') or '').strip()}"
         if a.get('title') and i.get('Text') and i['Text'] != a['title']: x += f"\n{str(i['Text']).strip()}"
-        if a.get('why'): x += f"\nWhy the Advisor raised it: {a['why']}"
+        if a.get('why'): x += f"\nWhy the Factory raised it: {a['why']}"
         if a.get('suggest'): x += f"\nIts suggestion: {a['suggest']}"
         if a.get('type') == 'lookout':
             from . import lookout
@@ -2257,13 +2257,13 @@ def _make_task(store, i: dict, a: dict, agent: bool, actor: str, start: bool = T
         # the Advisor designed. With no subscription that can lead one, the task's one agent does it from the same brief
         from . import swarm
         led = swarm.lead(store) if agent and kind == 'general' and a.get('job') else None
-        tid = store.create_task({'Title': str(a.get('title') or i.get('Text') or 'Advisor idea').strip()[:200], 'Summary': summary[:2000],
+        tid = store.create_task({'Title': str(a.get('title') or i.get('Text') or 'Factory idea').strip()[:200], 'Summary': summary[:2000],
                                  'Kind': kind if agent else 'task', 'Source': 'assistant', 'SourceRef': f"assistant:idea:{i['IdeaId']}",
                                  **({} if agent else {'Assignee': actor})}, actor,
                                 **({'swarm': {'pick': led[0], 'skill': swarm.skill(a['job']['done'], team=a['job']['team'])}} if led else {}))
         if led and led[1]: store.keep_picked(tid, *led)
         from .sessionrecord import NOTE_ACTOR
-        if prior: store.add_comment(tid, NOTE_ACTOR, 'assistant_agent', f"Opened from an Advisor idea; the earlier task {task_ref(prior['TaskId'])} is done.")
+        if prior: store.add_comment(tid, NOTE_ACTOR, 'assistant_agent', f"Opened from a Factory idea; the earlier task {task_ref(prior['TaskId'])} is done.")
         store.audit('task', tid, 'create_from_assistant_idea', actor, detail={'idea_id': i['IdeaId'], 'message_id': a.get('mid'),
                                                                               'related_task_id': (prior or {}).get('TaskId')})
     if not t: attach_sources(store, i, tid)               # ...and the follow-up its evidence cites that no task holds yet
@@ -2275,7 +2275,7 @@ def _make_task(store, i: dict, a: dict, agent: bool, actor: str, start: bool = T
         # to an idea they had already taken up - words about the idea, not for them). HOW THE TURN ENDS IS THE AGENT'S (the owner, 2026-11-23:
         # "a turn does not have to end in a card if that's not required"): an answer, a card for a step that needs his yes, a reminder - its call.
         # What the idea says is the task's material (idea_material), read on every turn, never said again here
-        brief = ("The owner took up this Advisor idea and handed it to you: do the job it points at - they already chose it, so it is "
+        brief = ("The owner took up this Factory idea and handed it to you: do the job it points at - they already chose it, so it is "
                  "not a proposal to judge.")
         if a.get('by'): brief = 'The factory started this job for a goal of the owner while they are away: they have not seen it. Do the job.'
         # the SAME start as any task of its kind: the slot cap, the queue and the retry budget (A18, 2026-09-25)

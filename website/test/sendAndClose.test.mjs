@@ -18,7 +18,7 @@ test("the one list names both sends, and each hover says exactly what it does", 
   assert.equal(typeOf({ id: "41:send_close" }), "reply", "it sits with the reply's moves");
 });
 
-test("the Advisor's or the Assistant's pick lights its own send - Send never lights Send and close, nor the other way round", () => {
+test("the Factory's or the Assistant's pick lights its own send - Send never lights Send and close, nor the other way round", () => {
   const list = [{ id: "41:send_close", label: "Send and close", group: "decide", tone: "p", card: true },
     { id: "41:approve", label: "Send", group: "decide", tone: "s", card: true }, { id: "done", label: "Mark done", group: "more" }];
   assert.equal(advisedIn(list, { verb: "send_close", label: "Send and close" })?.id, "41:send_close");

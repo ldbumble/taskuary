@@ -31,7 +31,7 @@ class AgentFailures(unittest.TestCase):
         (i,) = reportideas.ideas(self.s, NOW)
         self.assertEqual((i['kind'], i['sig'], i['action']['type']), ('report', 'once', 'report'))
         r = i['action']['report']
-        self.assertEqual((r['kind'], r['screen']), ('bug', 'Advisor'))
+        self.assertEqual((r['kind'], r['screen']), ('bug', 'Factory'))
         self.assertIn('3 times this week', i['text']); self.assertNotIn('alexd', i['text'])     # numbers read as one; the user's folder out
         self.assertIn("Taskuary's", i['action']['why'])
 

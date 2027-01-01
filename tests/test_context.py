@@ -284,7 +284,7 @@ class SameRunTests(unittest.TestCase):
         s = MemoryStore()
         first = s.create_task({'Title': 'Investigate ledger sync auth failures', 'Kind': 'coding'}, 't')
         s.add_message({'TaskId': first, 'ExternalId': 'i1', 'ConversationId': 'report:9:idea:ledger', 'Channel': 'assistant',
-                       'Subject': 'Advisor idea', 'BodyText': 'Ledger Sync runId 4400917 failed with HTTP 401.', 'Status': 'routed'})
+                       'Subject': 'Factory idea', 'BodyText': 'Ledger Sync runId 4400917 failed with HTTP 401.', 'Status': 'routed'})
         for n in range(3):                                     # the report's own older tasks, which used to take every seat
             t = s.create_task({'Title': f'Ledger sync timeout {n}', 'Kind': 'coding'}, 't')
             s.add_message({'TaskId': t, 'ExternalId': f'r{n}', 'ConversationId': 'report:4', 'Channel': 'report',

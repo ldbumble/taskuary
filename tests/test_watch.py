@@ -253,7 +253,7 @@ class AStrangersThreadWatchedTests(unittest.TestCase):
         self.assertEqual(line, f'Watching: {self.WHY} - back when the thread moves, or on {back} if it stays quiet')
         st = taskstate.status(self.s, self.s.get_task(self.t))
         self.assertEqual((st['key'], st['word'], st['hint']), ('watching', 'watching', line), "the header's chip")
-        self.assertTrue(taskstate.said(taskstate.standing(self.s, self.t)).startswith(line), 'what the brief, the Advisor and the Assistant read')
+        self.assertTrue(taskstate.said(taskstate.standing(self.s, self.t)).startswith(line), 'what the brief, the Factory and the Assistant read')
         self.s.reconcile_processing_membership(fixed_now=ago(0)); funnel.invalidate()
         with mock.patch('taskuary.terminal.live_sessions', return_value=[]):
             [i] = [i for i in funnel.one_state(self.s, processing_unread.build(self.s, live_state=[]))['items'] if i.get('tid') == self.t]

@@ -147,7 +147,7 @@ test("a legend entry pressed takes its series out of every column, the rest keep
 });
 
 test("a pie's slices are shares of the whole, a nought or a negative no slice; the slider's days are whole, one to ninety", () => {
-  const got = slices([{ key: "Triage", value: 30 }, { key: "Tasks", value: 90 }, { key: "Advisor", value: 0 }, { key: "Bad", value: -4 }]);
+  const got = slices([{ key: "Triage", value: 30 }, { key: "Tasks", value: 90 }, { key: "Factory", value: 0 }, { key: "Bad", value: -4 }]);
   assert.equal(got.total, 120);
   assert.deepEqual(got.slices.map((g) => [g.key, g.share]), [["Triage", 0.25], ["Tasks", 0.75]]);
   assert.deepEqual([clampDays("14"), clampDays(0), clampDays(400), clampDays(6.6), clampDays("x")], [14, 1, 90, 7, 1]);

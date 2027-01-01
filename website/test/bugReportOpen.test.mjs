@@ -58,9 +58,9 @@ test("a wish stands alone: their words and kind, none of the page's failure, rou
   assert.deepEqual(r, { ...snap, screen: "Assistant", error: "", stack: "", route: "", at: "", actions: [], kind: "feature", trying: "see the rail by date", happened: "a sort by date" });
 });
 
-test("a bug the Assistant was asked for reads beside the last failure; the Advisor's stands alone", () => {
+test("a bug the Assistant was asked for reads beside the last failure; the Factory's stands alone", () => {
   const asked = draftRequest(snap, { kind: "bug", trying: "export", happened: "nothing happened", screen: "Assistant", withLast: true });
   assert.equal(asked.error, snap.error); assert.equal(asked.route, snap.route); assert.equal(asked.happened, "nothing happened");
-  const counted = draftRequest(snap, { kind: "bug", trying: "run an agent", happened: "failed 3 times", message: "TypeError: x", screen: "Advisor", route: "agent claude" });
-  assert.deepEqual([counted.error, counted.stack, counted.route, counted.screen, counted.kind], ["TypeError: x", "", "agent claude", "Advisor", "bug"]);
+  const counted = draftRequest(snap, { kind: "bug", trying: "run an agent", happened: "failed 3 times", message: "TypeError: x", screen: "Factory", route: "agent claude" });
+  assert.deepEqual([counted.error, counted.stack, counted.route, counted.screen, counted.kind], ["TypeError: x", "", "agent claude", "Factory", "bug"]);
 });

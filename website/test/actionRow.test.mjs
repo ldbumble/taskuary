@@ -23,7 +23,7 @@ test("no advice: a decision waiting is outlined, Next is outlined beside it - no
     { verb: "approve", label: "Send" })), ["approve"]);
 });
 
-test("nothing to decide: Mark done leads the bar, outlined until the Advisor picks it", () => {
+test("nothing to decide: Mark done leads the bar, outlined until the Factory picks it", () => {
   const list = [v("done", "more"), v("nat", "more"), v("next", "next")];
   const r = rowOf({ ref: "", list });
   assert.deepEqual(filled(r), []);

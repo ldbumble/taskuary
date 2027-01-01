@@ -5,7 +5,7 @@ import { dailyUsage, todaySpend, tokenSummary, hasTokens, dollars } from "../src
 test("API and plan prices remain separate", () => {
   const result = todaySpend({
     spend: { Triage: 2.392481, Tasks: 0.00527, Other: 0.076132 },
-    plan_equivalent: { Tasks: 5.635405, Other: 0.206915, Triage: 0.007752, Advisor: 0.635333 },
+    plan_equivalent: { Tasks: 5.635405, Other: 0.206915, Triage: 0.007752, Factory: 0.635333 },
     unknown: 3, plan_unknown: 8, estimated: true,
   });
   const { api, plan } = result;
@@ -46,13 +46,13 @@ test("subscription and API token totals include unpriced work and count shared m
       { basis: "local", model: "b", input: 2, output: 0 },
       { basis: "plan", model: "c", input: 0, output: 0, missing: 1 },
     ],
-    tokens_by_activity: { plan: { Tasks: 105 }, api: { Triage: 11 }, local: { Advisor: 2 } },
+    tokens_by_activity: { plan: { Tasks: 105 }, api: { Triage: 11 }, local: { Factory: 2 } },
   });
   assert.equal(result.total, 118);
   assert.equal(result.modelCount, 2);
   assert.equal(result.counts.missing, 1);
   assert.deepEqual(result.groups.map(g => [g.basis, g.tokens, g.parts[0]]),
-    [["plan", 105, ["Tasks", 105]], ["api", 11, ["Triage", 11]], ["local", 2, ["Advisor", 2]]]);
+    [["plan", 105, ["Tasks", 105]], ["api", 11, ["Triage", 11]], ["local", 2, ["Factory", 2]]]);
   assert.deepEqual(dailyUsage().groups, []);
 });
 

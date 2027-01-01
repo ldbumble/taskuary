@@ -235,7 +235,7 @@ class PostTests(unittest.TestCase):
         out = assistant.run(s, llm=llm, force=True)
         self.assertEqual(out['said'], 2)
         row = s.get_message(out['message_id'])
-        self.assertEqual((row['Channel'], row['FromName'], row['Status']), ('assistant', 'Advisor', 'feed'))
+        self.assertEqual((row['Channel'], row['FromName'], row['Status']), ('assistant', 'Factory', 'feed'))
         ideas = json.loads(row['Brief'])['ideas']
         self.assertEqual([i['kind'] for i in ideas], ['promise', 'idea'])
         self.assertEqual(ideas[0]['action']['type'], 'message')            # the candidate keeps its buttons
@@ -289,7 +289,7 @@ class PostTests(unittest.TestCase):
         editable instruction. Deleting it (or switching it off) turns the post off - except for 'ask now'."""
         s = self._seed()
         src = assistant.source(s)
-        self.assertEqual((src['Address'], src['cfg']['type'], src['cfg']['cron'], src['Active']), ('Advisor', 'assistant', assistant.TWICE_A_DAY, 1))
+        self.assertEqual((src['Address'], src['cfg']['type'], src['cfg']['cron'], src['Active']), ('Factory', 'assistant', assistant.TWICE_A_DAY, 1))
         self.assertEqual(src['cfg']['ai_prompt'], assistant.PROMPT)
         seen = []
         def llm(system, user, **k): seen.append(system); return '{"say": []}'
@@ -551,14 +551,14 @@ class ButtonTests(unittest.TestCase):
         from taskuary.store import SQLiteStore
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:        # Windows holds the sqlite file past close
             path = os.path.join(d, 'h.db'); s = SQLiteStore(path)
-            adv = next(r for r in s.list_sources(active_only=False) if r['Address'] == 'Advisor')
+            adv = next(r for r in s.list_sources(active_only=False) if r['Address'] == 'Factory')
             for text in ('the prompt as it shipped last week', 'the prompt as the owner rewrote it'):
                 c = json.loads(adv['ConfigJson']) | {'ai_prompt': text}
                 s._exec('UPDATE source SET ConfigJson=? WHERE SourceId=?', (json.dumps(c), adv['SourceId'])); s.close()
                 shipped = (hashlib.sha256(b'the prompt as it shipped last week').hexdigest(),)
                 with mock.patch.object(assistant, 'OLD_PROMPT_SHA', shipped):
                     s = SQLiteStore(path)
-                got = json.loads(next(r for r in s.list_sources(active_only=False) if r['Address'] == 'Advisor')['ConfigJson'])['ai_prompt']
+                got = json.loads(next(r for r in s.list_sources(active_only=False) if r['Address'] == 'Factory')['ConfigJson'])['ai_prompt']
                 self.assertEqual(got, assistant.PROMPT if 'shipped' in text else text)
             s.close()
         self.assertNotIn(hashlib.sha256(assistant.PROMPT.encode()).hexdigest(), assistant.OLD_PROMPT_SHA)

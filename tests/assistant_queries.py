@@ -372,7 +372,7 @@ POWERS = [
     Q('help', 'what changed in the last update', None, [c('docs.search', query='what changed'), 'The help pages ship with the app now.'], 'read:docs.search', freq=3),
     Q('help', 'how does Watch it work?', None, [c('docs.search', query='watch it'), 'The task stays open under Watching, still walked, until the thread moves.'],
       'read:docs.search', freq=2),
-    Q('help', 'what is the Advisor?', None, [c('docs.search', query='advisor'), 'It raises ideas on its own rows under Advisor - it lights no button.'], 'read:docs.search', freq=2),
+    Q('help', 'what is the Factory?', None, [c('docs.search', query='advisor'), 'It raises ideas on its own rows under Factory - it lights no button.'], 'read:docs.search', freq=2),
     # ── work that is an agent's, never done in the chat (the owner, 2026-11-01: "probably should have put agent on it") ──
     Q('agentwork', 'make me an image of the AP ageing as a bar chart', None,
       c('task.create_from_text', kind='general', text='a bar chart image of the AP ageing report', title='AP ageing chart'), 'did:task.create_from_text', freq=3),
@@ -494,7 +494,7 @@ AREA_RAIL = [
       note='Back is the walk bar\'s press beside Next - it was refused "has no Back button"'),
     Q('rail', 'walk me through the reports', None, c('next', section='Reports'), 'card', freq=3, note="the heading's own press (railwalk.section)"),
     Q('rail', 'start me on the fyi', 'todo', c('next', section='FYI'), 'card', freq=3),
-    Q('rail', 'go through the advisor ideas', None, c('next', section='Advisor'), 'words', freq=2, note='none in the demo world: said so'),
+    Q('rail', 'go through the advisor ideas', None, c('next', section='Factory'), 'words', freq=2, note='none in the demo world: said so'),
     Q('rail', 'all read on the fyi please', 'fyi', c('pipe.clear', select={'kind': 'fyi'}), 'cleared', freq=4),
     Q('rail', 'mark the reports read', 'report', c('pipe.clear', select={'category': 'report'}), 'cleared', freq=4),
     Q('rail', 'how many fyis do I have', None, [c('pipe.list'), 'Four FYI wait.'], 'read:pipe.list', freq=3),

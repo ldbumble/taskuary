@@ -19,7 +19,7 @@ export const sentence = (t) => {
 
 // what a line was learned FROM, in the owner's words - by the kind of evidence most of it is (learnedgraph._resolve)
 const FROM = { verdict: "your verdicts", review: "your reviews", task: "what you did on tasks", message: "mail you answered",
-  deferred: "tasks you put off", promise: "your sent mail", idea: "the Advisor's ideas", outcome: "how things turned out", press: "your presses", said: "what you told your agents" };
+  deferred: "tasks you put off", promise: "your sent mail", idea: "the Factory's ideas", outcome: "how things turned out", press: "your presses", said: "what you told your agents" };
 export const fromWhere = (evs = []) => {
   const n = {};
   for (const e of evs) { const w = FROM[e?.kind]; if (w) n[w] = (n[w] || 0) + 1; }

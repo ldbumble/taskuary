@@ -318,7 +318,7 @@ class AdvisorTaskWearsTheAdvisorMarkTests(unittest.TestCase):
         tid = s.create_task({'Title': 'Investigate the export failures', 'Kind': 'coding', 'Status': 'open',
                              'Source': 'assistant', 'SourceRef': 'assistant:idea:9'}, 'assistant')
         s.add_message({'TaskId': tid, 'ExternalId': 'assistant:9', 'ConversationId': 'report:140:idea:x', 'Channel': 'assistant',
-                       'SourceName': 'Backend monitor', 'Subject': 'Advisor idea: investigate the export', 'FromName': 'Backend monitor',
+                       'SourceName': 'Backend monitor', 'Subject': 'Factory idea: investigate the export', 'FromName': 'Backend monitor',
                        'SentAt': ago(3), 'BodyText': '.', 'Status': 'routed'})
         s.add_message({'TaskId': tid, 'ExternalId': 'report:4:x', 'ConversationId': 'report:4', 'Channel': 'report',
                        'SourceName': 'Process Error Check', 'Subject': 'Process Error Check - errors found', 'FromName': 'Process Error Check',

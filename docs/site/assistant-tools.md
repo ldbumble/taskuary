@@ -99,7 +99,7 @@ The "Block this sender" button: an exclusion rule in Settings: the sender never 
 
 ### `not_ours_kind`
 
-The "No more ideas like this" button: an Advisor idea only: put it down AND no more ideas like it - the Advisor's next run reads that.
+The "No more ideas like this" button: a Factory idea only: put it down AND no more ideas like it - the Factory's next run reads that.
 
 <p class="runs">Brings up its button for you to press.</p>
 
@@ -113,7 +113,7 @@ The "Mark done" button: the task behind the item is finished.
 
 The "Next" button: move on to the next thing - this one is put down, still theirs, marked nothing (pipe.clear marks read) - "walk me through the reports" starts at that section's first row, as a click on its heading does.
 
-- `section` - a rail heading (Tasks, Watching, For later, Reports, Advisor, FYI)
+- `section` - a rail heading (Tasks, Watching, For later, Reports, Factory, FYI)
 
 <p class="runs">At once.</p>
 
@@ -175,7 +175,7 @@ The owner's no to it.
 
 ### `let_go`
 
-The "Let it go" button: let the quiet item go - the step somebody owed is dropped, or the follow-up is put down; three on one person and the Advisor stops raising them.
+The "Let it go" button: let the quiet item go - the step somebody owed is dropped, or the follow-up is put down; three on one person and the Factory stops raising them.
 
 <p class="runs">Brings up its button for you to press.</p>
 
@@ -684,7 +684,7 @@ Remove a report or workflow.
 
 ### `advisor.ideas`
 
-The Advisor's pass for ideas for the owner's job, run now instead of waiting for its day - "look for ideas for my job now", "run the advisor ideas". It starts at once and says here how many ideas it raised, under Advisor. With two of its ideas already waiting, or no AI connected, nothing starts and the line says why.
+The Factory's pass for ideas for the owner's job, run now instead of waiting for its day - "look for ideas for my job now", "run the advisor ideas". It starts at once and says here how many ideas it raised, under Factory. With two of its ideas already waiting, or no AI connected, nothing starts and the line says why.
 
 <p class="runs">Runs at once and says what it changed.</p>
 

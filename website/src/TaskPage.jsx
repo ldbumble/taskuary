@@ -1760,7 +1760,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                         {/* WHO RAISED IT, when Taskuary did: one quiet line - the Advisor's sentence - over the mail it was about (2026-10-28) */}
                         {detail?.raised?.text && <Typography variant="body2" data-tq-raised="" title={detail.raised.text}
                           sx={{ color: DIM, mt: 0.4, fontSize: 12.5, overflowWrap: "anywhere" }}>
-                          Raised by {/^advisor$/i.test(detail.raised.by || "") ? "the Advisor" : detail.raised.by}: {askLine(detail.raised.text).line}</Typography>}
+                          Raised by {/^(factory|advisor)$/i.test(detail.raised.by || "") ? "the Factory" : detail.raised.by}: {askLine(detail.raised.text).line}</Typography>}
                         {detail?.repeats?.line && <Typography variant="body2" sx={{ color: DIM, mt: 0.4, fontSize: 12.5, overflowWrap: "anywhere" }}>{detail.repeats.line}</Typography>}
                         {/* WHOSE WORDS: a stranger's task runs in its CLI's auto mode (origin.py) - said once, quietly, with the reason on
                             hover and the one owner action that changes it, a link. Nothing for the owner's or trusted work. */}

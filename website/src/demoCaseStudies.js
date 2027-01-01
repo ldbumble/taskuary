@@ -259,7 +259,7 @@ export function installCaseStudies(state, assistant, at, emailFirst = false) {
       next: "Save each difficult prompt with the relevant source excerpts and expected outcome. Rerun both after changing the model or instructions, and compare which material claims still need human correction.",
       evidence: [{ ref: `task${items[0].tid}`, label: "2026 agent forecast and two-week pilot plan" }],
     },
-  ].map(({ next, evidence, ...idea }) => ({ ...idea, kind: "idea", lane: "forgotten", order_band: 4, who: "Advisor",
+  ].map(({ next, evidence, ...idea }) => ({ ...idea, kind: "idea", lane: "forgotten", order_band: 4, who: "Factory",
     channel: "assistant", when: at, action: { type: "lookout", next_step: next, pitch: idea.why, evidence,
       research: evidence.map(({ ref, label }) => ({ ref, text: label })) } }));
   assistant.pile.items = [...items, ...ideas];

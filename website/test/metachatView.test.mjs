@@ -342,7 +342,7 @@ test("nothing is read by standing on his screen: his press on it reads it, and i
 test("more than his screen holds is folded, the longest first and no more than that", { timeout: 60000 }, async (t) => {
   fresh(); world.decisions = []; world.status = {}; world.talk = null; world.rev += 1; const say = (key, under) => ({ key, kind: "fyi", under, mid: 11, who: "Paula Vance", title: key }), P = window.HTMLElement.prototype, was = Object.getOwnPropertyDescriptor(P, "offsetHeight");
   Object.defineProperty(P, "offsetHeight", { configurable: true, get() { return 25 * this.querySelectorAll("[data-tq-meta-line-of]").length; } }); Object.defineProperty(P, "clientHeight", { configurable: true, get: () => 100 }); t.after(() => { Object.defineProperty(P, "offsetHeight", was); delete P.clientHeight; });
-  world.shown = [{ id: "n1", role: "shown", news: [say("a", "Reports"), say("b", "Reports"), ...[1, 2, 3, 4, 5].map((n) => say(`f${n}`, "FYI")), say("c", "Advisor")] }];
+  world.shown = [{ id: "n1", role: "shown", news: [say("a", "Reports"), say("b", "Reports"), ...[1, 2, 3, 4, 5].map((n) => say(`f${n}`, "FYI")), say("c", "Factory")] }];
   const page = (await mount())(() => {}), { el } = page; t.after(() => { page.close(); fresh(); }); await until(() => $(el, "[data-tq-meta-news]")); assert.deepEqual([...el.querySelectorAll("[data-tq-meta-line-of]")].map((x) => x.getAttribute("data-tq-meta-line-of")), ["a", "b", "c"]);
   // ...and his Next is no word on the lines he never opened: they are named to the server, until he opens them
   world.walk = { on: true, focus: "n1" }; push("task-changed"); fire(await until(() => $(el, "[data-tq-meta-move]")), "click"); await until(() => world.steps.length);

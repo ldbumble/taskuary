@@ -7355,7 +7355,7 @@ def agent_note_lead(body: AgentLeadBody, request: Request):
     try: out = lookout.note_lead(store, body.task_id, body.text, body.refs)
     except ValueError as e: raise HTTPException(422, str(e))
     store.audit('task', body.task_id, 'agent_noted_lead', 'agent', 'agent', {'text': body.text[:400]})
-    return out | {'next': 'carry on with the task - the Advisor looks into it on its next run'}
+    return out | {'next': 'carry on with the task - the Factory looks into it on its next run'}
 
 @app.get('/api/advisor/lookout')
 def advisor_lookout_runs():
@@ -12748,7 +12748,7 @@ def advisor_pass(now: float = None) -> bool:
                     learning.drive(store)        # ...what he is driving, its own once a day: behind a reflection that had run it was never read
             except Exception as e: logger.warning(f'reflection failed: {e}')
             assistant.clock(store)
-        except Exception as e: logger.warning(f"the Advisor's own pass failed: {e}")
+        except Exception as e: logger.warning(f"the Factory's own pass failed: {e}")
         finally: _ADVISOR_BUSY.release()
     threading.Thread(target=go, daemon=True, name='advisor-clock').start()
     return True
@@ -12763,7 +12763,7 @@ def reports_forever():
         try: report_pass()
         except Exception as e: logger.warning(f'scheduled report pass failed: {e}')   # a bad pass must not end the loop
         try: advisor_pass()
-        except Exception as e: logger.warning(f"the Advisor's clock failed: {e}")
+        except Exception as e: logger.warning(f"the Factory's clock failed: {e}")
 
 
 @app.post('/api/reports/due')
@@ -13668,7 +13668,7 @@ def assistant_blocks(source_id: int = None, blocks: str = None, taskuary: str = 
         if not src: raise HTTPException(404, f'no source {source_id}')
         try: cfg = json.loads(src.get('ConfigJson') or '{}')
         except ValueError: cfg = {}
-        if cfg.get('type') != 'assistant': raise HTTPException(404, f"source {source_id} is a {cfg.get('type') or 'rest'} report, not an Advisor")
+        if cfg.get('type') != 'assistant': raise HTTPException(404, f"source {source_id} is a {cfg.get('type') or 'rest'} report, not a Factory")
     if blocks is not None:
         # the unsaved choice wins over the saved one. A malformed string is the owner's editor
         # mid-keystroke, not an attack: price the saved report rather than 400 at them.

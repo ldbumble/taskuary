@@ -51,7 +51,7 @@ test("the page's stage keeps every open task's main view and lit tab", () => {
 });
 
 // ...the one change (2026-10-26): a CLOSED task is `done` and opens on how it closed - a removed task nobody worked opened on its ask
-test("a closed task is done, opens on how it closed, and has no Advisor section", () => {
+test("a closed task is done, opens on how it closed, and has no Factory section", () => {
   for (const focus of ["agent", "reply", "list", "source"]) {
     const stage = stageOf({ focus, drafted: true, closed: true });
     assert.equal(stage, "done");

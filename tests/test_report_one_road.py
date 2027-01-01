@@ -241,7 +241,7 @@ def test_the_demo_runs_no_reports_on_a_clock(monkeypatch):
 def test_an_advisor_whose_model_fails_is_a_failed_run():
     """R2: it posted the facts alone, read as a success and moved the clock (the owner, 2026-09-28: "same error")."""
     s = MemoryStore()
-    src = _report(s, {'type': 'assistant'}, 'Advisor')
+    src = _report(s, {'type': 'assistant'}, 'Factory')
     with mock.patch('taskuary.assistant.run', return_value={'ran': True, 'said': 0, 'failed': True, 'error': 'the model pass failed: 529'}):
         out = reports.run_report_source(s, src, None)
     assert out['failed'] and reports.run_failed(out['subject'])

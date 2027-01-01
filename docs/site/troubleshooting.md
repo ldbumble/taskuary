@@ -206,9 +206,9 @@ kinds of AI and connections are on, and the log lines around the error. You can 
 
 It goes to a public page: read it before you submit.
 
-### The Advisor can suggest one
+### The Factory can suggest one
 
-When Taskuary itself keeps failing the same way, the Advisor raises one line with a **Report this?**
+When Taskuary itself keeps failing the same way, the Factory raises one line with a **Report this?**
 move that opens the same popup:
 
 - agent runs ending with the same error three times or more this week, on at least two tasks (twice

@@ -4,7 +4,7 @@
 // what still waits: Watching and Proposed. Pure, so node --test reads it.
 export const MARKS = { write: "Write it", edit: "Edit", keep: "Keep", wrong: "Wrong", forget: "Forget" };
 export const MARK_HINT = {
-  write: "Say what you are working toward - the Advisor picks its ideas for it, and nothing rewrites it",
+  write: "Say what you are working toward - the Factory picks its ideas for it, and nothing rewrites it",
   edit: "Say it in your own words - it is yours from then on, and nothing rewrites it",
   keep: "Keep this line - it is yours from now on, in these words, and nothing rewrites it",
   wrong: "This was never true - it leaves, and Taskuary never writes it back",
@@ -30,9 +30,9 @@ export const byPerson = (ls) => {
 // the four as an older server (or the demo's recorded page) names none: the same words learned_cut.reads_label says. What he promised is
 // not one of them: it is owed, on the task it was made on (owed.py, 2026-12-12)
 export const SECTIONS = [
-  { slug: "people", title: "Your people", reads: "read by triage (priority only) · drafts · the Advisor · Taskuary · agents" },
-  { slug: "care", title: "What you care about", reads: "read by triage · the Advisor · Taskuary · agents" },
-  { slug: "work", title: "How you work", reads: "read by triage · drafts · the Advisor · Taskuary · agents" },
+  { slug: "people", title: "Your people", reads: "read by triage (priority only) · drafts · the Factory · Taskuary · agents" },
+  { slug: "care", title: "What you care about", reads: "read by triage · the Factory · Taskuary · agents" },
+  { slug: "work", title: "How you work", reads: "read by triage · drafts · the Factory · Taskuary · agents" },
   { slug: "bring", title: "What to bring up", reads: "read by triage · Taskuary · agents" },
 ];
 

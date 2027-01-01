@@ -26,7 +26,7 @@ def test_each_idea_is_graded_by_the_owners_own_act(tmp_path):
     t = I.tally(xs)
     assert (t['taken'], t['handled'], t['wrong'], t['walked'], t['pending'], t['pct']) == (2, 1, 1, 1, 1, 75)   # walked past is shown, not graded (2026-11-23)
     out = I.report(xs, DAY)
-    assert out.startswith('Advisor ideas: 75% useful') and 'promise' in out
+    assert out.startswith('Factory ideas: 75% useful') and 'promise' in out
 
 
 def test_the_tool_never_writes_to_the_home_it_measures(tmp_path):

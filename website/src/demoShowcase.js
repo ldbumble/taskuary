@@ -73,7 +73,7 @@ export function installShowcase(state, assistant, at) {
   ];
   const advisor = (kind, title, asked, next_step, pitch, evidence) => ({
     key: "idea:" + kind, kind: "idea", lane: "forgotten", order_band: 4, idea_kind: kind,
-    title, who: "Advisor", channel: "assistant", when: at, asked, why: pitch,
+    title, who: "Factory", channel: "assistant", when: at, asked, why: pitch,
     action: { type: "lookout", next_step, pitch, evidence,
       research: evidence.map(({ ref, label }) => ({ ref, text: label })) },
   });

@@ -112,7 +112,7 @@ test("what informs him is told under what it is, in the order it came, and never
 test("before a word is said, what waits is named; and a line of news says its title once", () => {
   assert.deepEqual(firstOf([{ title: "Order badges" }, { title: "Training dates" }, { title: "Venue" }, { title: "Venue" }, { title: "Parking" }]), ["Order badges", "Training dates", "Venue"]); assert.deepEqual(firstOf([]), []);
   assert.equal(saidOf({ title: "Northwind desk - 4 rows", who: "Northwind desk", kind: "report", why: "a report you set up landed", rows: '{"site":"Lakeview","orders":3}\n{"site":"Ridge","orders":1}' }), "2 rows \u00b7 4 orders in all \u00b7 largest Lakeview at 3 (75%)"); assert.equal(saidOf({ title: "Desk", under: "Reports", kind: "report", why: "a report you set up landed" }), "");
-  assert.equal(saidOf({ title: "Payworth renews soon", who: "Advisor", under: "Advisor" }), "", "its heading says whose it is"); assert.equal(saidOf({ title: "The lift is fixed", who: "Paula Vance", preview: "The lift is fixed." }), "Paula Vance");
+  assert.equal(saidOf({ title: "Payworth renews soon", who: "Factory", under: "Factory" }), "", "its heading says whose it is"); assert.equal(saidOf({ title: "The lift is fixed", who: "Paula Vance", preview: "The lift is fixed." }), "Paula Vance");
   assert.equal(saidOf({ title: "Payworth renewal", summary: "Payworth renewal is due Friday and costs 18% more" }), "is due Friday and costs 18% more", "never the part that matters with it");
 });
 

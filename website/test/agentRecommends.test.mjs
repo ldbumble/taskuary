@@ -10,7 +10,7 @@ import { forgetTasks, keepTask, noteRead, recRead, watchRecs } from "../src/task
 
 const src = (f) => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
 
-test("the served field is the row's light in the shape the row already reads, and only an idea row is the Advisor's", () => {
+test("the served field is the row's light in the shape the row already reads, and only an idea row is the Factory's", () => {
   assert.ok(isIdea("idea:4")); for (const k of ["task:4", "processing:pi_4", "", null]) assert.ok(!isIdea(k), String(k));
   // ...BY ITS ITEM: the rail hands an idea a processing key like any row's, and by the key alone its row read as a task's
   assert.ok(isIdea({ key: "processing:pi_4", kind: "idea" })); assert.ok(isIdea({ key: "idea:4" }));

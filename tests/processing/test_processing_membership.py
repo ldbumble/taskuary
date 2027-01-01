@@ -568,7 +568,7 @@ def _writes(store, rng):
                                         (f'k{rng.random()}', json.dumps({'tid': task()}), NOW))),
         ('an idea on a mail', lambda: w('INSERT INTO idea(Key, ActionJson, MessageId, FirstSeen) VALUES (?, ?, ?, ?)',
                                         (f'k{rng.random()}', json.dumps({'mid': msg()}), msg(), NOW))),
-        ('a task an idea became', lambda: store.create_task({'Title': 'From the Advisor', 'SourceRef': f'assistant:idea:{idea()}'}, 'fixture')),
+        ('a task an idea became', lambda: store.create_task({'Title': 'From the Factory', 'SourceRef': f'assistant:idea:{idea()}'}, 'fixture')),
         ('a brief naming ideas', lambda: w('UPDATE message SET Brief=? WHERE MessageId=?',
                                            (json.dumps({'ideas': [{'id': idea()}, {'id': 9000 + rng.randrange(3)}]}), msg()))),
         ('the idea a brief named', lambda: w('INSERT OR IGNORE INTO idea(IdeaId, Key, ActionJson, FirstSeen) VALUES (?, ?, ?, ?)',

@@ -41,7 +41,7 @@ let P_; const P = { then: (a, b) => (P_ ||= page()).then(a, b) };
 
 const report = { key: "report:4", kind: "report", title: "Headcount by site", who: "Headcount by site", when: "2026-11-24 07:00:00", source_id: 4, mid: 51, channel: "report" };
 const dash = { key: "dash:9", kind: "dashboard", title: "Spend this month", who: "Spend this month", when: "2026-11-24 07:00:00", source_id: 9, channel: "report" };
-const idea = { key: "idea:3", kind: "idea", idea: 3, idea_kind: "money", title: "Payworth charged the October run twice", who: "Advisor", when: "2026-11-24 08:00:00",
+const idea = { key: "idea:3", kind: "idea", idea: 3, idea_kind: "money", title: "Payworth charged the October run twice", who: "Factory", when: "2026-11-24 08:00:00",
   asked: "Look through the last week of mail for money left on the table.", action: { type: "lookout", next_step: "Ask Payworth to refund the second charge.",
     pitch: "Caught a duplicate charge before close.", mid: 12, who: "Erin Blake", why: "the same amount twice", evidence: [{ ref: "msg12", label: "the invoice" }, { ref: "task7", label: "the close" }] } };
 const chips = (vs) => vs.map((verb) => ({ verb, label: verb, title: "", onClick: () => {} }));
@@ -77,20 +77,20 @@ test("a dashboard on the table is TaskPage too, its dashboard the turn's frame a
   assert.match(html, /class="tq-dash-canvas tq-turn-frame tq-turn-wide( tq-dash-wait)?"/);    // ...holding its room while its rows load
 });
 
-test("an Advisor idea on the table is TaskPage: Came from the evidence it rests on, Agent the look's prompt and what it noticed", async () => {
+test("a Factory idea on the table is TaskPage: Came from the evidence it rests on, Agent the look's prompt and what it noticed", async () => {
   const { draw } = await P, html = draw("idea", idea, chips(["mine", "regular_agent", "not_ours", "defer", "next"]));
   theTaskPage(html, "idea");
   assert.match(html, /What it rests on/);
   for (const h of ["#msg=12", "#task=7"]) assert.match(html, new RegExp(`data-tq-cite="${h}"`));
   assert.match(html, /Look through the last week of mail for money left on the table\./, "the look's prompt is the input line");
   assert.match(html, /Ask Payworth to refund the second charge\./, "what to do, in the turn");
-  assert.match(html, /Automated · Advisor · money left on the table/);
+  assert.match(html, /Automated · Factory · money left on the table/);
 });
 
 test("an idea's task keeps the idea's two sides: the prompt on the right, the idea on the left, then his line and the agent's own turn", async () => {
   // the owner, 2026-12-23: "right side is input into advisor prompt and left side is result ... this is how it should be and always was"; and
   // 2026-12-22: "When you type on advisor idea the card from the advisor disappears"
-  const { chat } = await P, at = "2026-12-22 08:00:00", from = { kind: "arrival", id: "s:7", head: "From the Advisor", channel: "assistant", at, words: `${idea.title}\n\n${idea.action.next_step}` };
+  const { chat } = await P, at = "2026-12-22 08:00:00", from = { kind: "arrival", id: "s:7", head: "From the Factory", channel: "assistant", at, words: `${idea.title}\n\n${idea.action.next_step}` };
   const answer = { kind: "turn", id: "t:1", state: "done", at, answer: "comment-1", text: "On it.", steps: [{ id: "a", k: "text", text: "On it." }] };
   for (const x of [{ ...from, idea: { title: idea.title, idea_kind: "money", asked: idea.asked, action: idea.action } }, from]) {
     const html = chat([x, { kind: "line", id: "l:1", text: "do it please", at }, answer]), i = (t) => html.indexOf(t);
@@ -119,10 +119,10 @@ test("a report's or a dashboard's task keeps its page's two sides: its prompt ri
   }
 });
 
-test("the Advisor's quiet line opens as a report: its title once, the looks behind it as the turn on the left, the box carrying it as a chip", async () => {
+test("the Factory's quiet line opens as a report: its title once, the looks behind it as the turn on the left, the box carrying it as a chip", async () => {
   // the owner, 2026-12-14: "It should be on the left side as a report and [my] input prompt [on the right]" - it opened on its title, then the same words
   const title = "My last 3 looks for ideas about your job raised none: 1 idea held back - \"Check weekend punches\": its pitch was left empty.";
-  const quiet = { key: "idea:8", kind: "idea", idea: 8, idea_kind: "lookout_quiet", title, who: "Advisor", when: "2026-12-14 08:00:00", tid: 41,
+  const quiet = { key: "idea:8", kind: "idea", idea: 8, idea_kind: "lookout_quiet", title, who: "Factory", when: "2026-12-14 08:00:00", tid: 41,
     action: { type: "note", section: "ideas", whose: "nobody yet", why: "2026-12-13 12:42: looked closely at Payroll and time (money) - raised nothing; held 'Check weekend punches': its pitch was left empty" } };
   assert.equal(showsTask(quiet, "idea"), false, "an idea is drawn as itself, never as the task it names");
   const { draw } = await P, html = draw("idea", quiet, chips(["regular_agent", "not_ours", "next"]));

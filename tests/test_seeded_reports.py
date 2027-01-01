@@ -32,9 +32,9 @@ def _ago(days):
 class WhatShipsTests(unittest.TestCase):
     def test_the_two_shipped_reports_are_there_and_active(self):
         got = _reports(MemoryStore())
-        self.assertEqual(sorted(got), ['Advisor', 'End of day checkup', 'Taskuary at a glance'])     # ...and the built-in dashboard
+        self.assertEqual(sorted(got), ['Factory', 'End of day checkup', 'Taskuary at a glance'])     # ...and the built-in dashboard
         self.assertEqual(got['Taskuary at a glance']['type'], 'dashboard')
-        self.assertEqual([got[n]['type'] for n in ('End of day checkup', 'Advisor')], ['evening_inbox', 'assistant'])
+        self.assertEqual([got[n]['type'] for n in ('End of day checkup', 'Factory')], ['evening_inbox', 'assistant'])
 
     def test_a_fresh_install_gets_no_automation_ideas_the_advisor_counts_the_month_itself(self):
         s = MemoryStore()
@@ -51,7 +51,7 @@ class WhatShipsTests(unittest.TestCase):
         """The evening ritual alone waits for evening; the other shipped reports greet launch."""
         from tests.automate_fixture import add_automate
         s = MemoryStore(); add_automate(s); got = _reports(s)
-        for name in ('Automation ideas', 'Advisor'):                     # an older install's Automation ideas too
+        for name in ('Automation ideas', 'Factory'):                     # an older install's Automation ideas too
             self.assertTrue(is_due(got[name], None, startup=True), name)
 
     def test_the_evening_checkup_is_eight_hours_at_six_and_waits_for_its_first_slot(self):
@@ -150,17 +150,17 @@ class HealingAnOlderInstallTests(unittest.TestCase):
                                            ({'daily_at': '09:00'}, {'daily_at': '09:00'}))):
             fn = os.path.join(d, f't{n}.db')
             s = SQLiteStore(fn)
-            sid, cfg = next((r['SourceId'], json.loads(r['ConfigJson'])) for r in s.list_sources() if r['Address'] == 'Advisor')
+            sid, cfg = next((r['SourceId'], json.loads(r['ConfigJson'])) for r in s.list_sources() if r['Address'] == 'Factory')
             old = {k: v for k, v in cfg.items() if k not in ('cron', 'every_minutes', 'on_startup', 'daily_at')} | clock
             s.cx.execute('UPDATE source SET ConfigJson=? WHERE SourceId=?', (json.dumps(old), sid))
             s.cx.execute("DELETE FROM setting WHERE Name='advisor_twice_a_day'"); s.cx.commit(); s.close()
-            s = SQLiteStore(fn); got = _reports(s)['Advisor']
+            s = SQLiteStore(fn); got = _reports(s)['Factory']
             self.assertEqual({k: got[k] for k in ('cron', 'every_minutes', 'on_startup', 'daily_at') if got.get(k)}, want, clock)
             if want.get('cron'): self.assertEqual(schedule_words(got), 'twice a day: 7:30 and 16:30')
             # ...and once: a half hour he sets afterwards is his
             s.cx.execute('UPDATE source SET ConfigJson=? WHERE SourceId=?', (json.dumps(old | {'every_minutes': 30}), sid)); s.cx.commit(); s.close()
             s = SQLiteStore(fn)
-            self.assertEqual(_reports(s)['Advisor'].get('every_minutes'), 30); s.close()
+            self.assertEqual(_reports(s)['Factory'].get('every_minutes'), 30); s.close()
 
     def test_an_older_install_loses_the_shipped_automation_ideas_and_keeps_one_the_owner_made(self):
         """Two voices raised the same month of toil (the owner, 2026-09-29: "delete it for everyone") - the seeded row
@@ -195,12 +195,12 @@ class TheAdvisorWasCalledAssistantTests(unittest.TestCase):
     (2026-09-23). An older install's seeded row is renamed once; a title its owner chose is theirs."""
 
     def test_a_fresh_install_calls_it_the_advisor(self):
-        self.assertIn('Advisor', _reports(MemoryStore()))
+        self.assertIn('Factory', _reports(MemoryStore()))
 
     def test_the_seeded_name_is_renamed_and_an_owners_is_not(self):
         import os, tempfile
         from taskuary.store import SQLiteStore
-        for title, want in (('Assistant', 'Advisor'), ('My watcher', 'My watcher')):
+        for title, want in (('Assistant', 'Factory'), ('My watcher', 'My watcher')):
             p = os.path.join(tempfile.mkdtemp(), 't.db')
             s = SQLiteStore(p)
             src = next(r for r in s.list_sources(active_only=False) if r['Channel'] == 'report'

@@ -139,8 +139,8 @@ class DoneTests(unittest.TestCase):
         """I7: triage's same_as joined the Advisor's idea to a task closed yesterday and set it back to waiting."""
         s = MemoryStore()
         tid = s.create_task({'Title': 'Vendor loop', 'Kind': 'task'}, 't'); s.update_task(tid, {'Status': 'done'}, 'owner')
-        msg = {'external_id': 'idea:7', 'channel': 'assistant', 'from_name': 'Advisor', 'source_name': 'Advisor', 'conversation_id': 'idea:vendor',
-               'subject': 'Advisor idea: the vendor loop again', 'sent_at': ago(minutes=1), 'body': 'It looks like the loop is back.',
+        msg = {'external_id': 'idea:7', 'channel': 'assistant', 'from_name': 'Factory', 'source_name': 'Factory', 'conversation_id': 'idea:vendor',
+               'subject': 'Factory idea: the vendor loop again', 'sent_at': ago(minutes=1), 'body': 'It looks like the loop is back.',
                '_verdict': ({'intent': 'task', 'kind': 'task', 'why': 'new', 'same_as': tid, 'title': 'Vendor loop'}, {})}
         with mock.patch('taskuary.ingest._spawn'):
             out = ingest.ingest_message(s, msg, actor='assistant')

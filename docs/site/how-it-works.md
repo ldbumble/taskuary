@@ -5,14 +5,14 @@ An email can open a task. A later chat can add a missing detail. The agent reads
 Every connection with a *trigger* or *feed* role lands on one rail beside the Assistant. An email
 from a vendor, a pull request, a Teams message, this morning's spend report and a failed nightly
 export are one list, sorted by what they need from you: **Tasks**, **For later**, **Reports**,
-**Advisor** and **FYI**. The filter at the top narrows it to one source or kind.
+**Factory** and **FYI**. The filter at the top narrows it to one source or kind.
 
 Tasks is every open task, an agent working on it or not - a ring spins round the icon of one an
 agent is working, and the row stays where it is when the agent asks or stops. An urgent row is
 shaded in its place, an important one wears a quieter mark, and Next reaches both in their places
 like any other row. A thread or a step gone quiet past that person's usual day is *slipped*, inside
 Tasks, with Chase, Let it go, They answered elsewhere and Remind me under it (see
-[The Advisor](advisor#what-was-not-followed-up)).
+[The Factory](advisor#what-was-not-followed-up)).
 
 A finished or closed item gets no row: the rail is what still wants something from you, never a
 history. Open a row and it goes on the table as its task - **Came from** and **Agent**, the agent's
@@ -62,7 +62,7 @@ table.
 Repeated patterns become lessons in `LEARNED.md`, one section per subject: `## Your people`,
 `## What you care about`, `## How you work` and `## What to bring up`. Each reader
 takes the sections that help it - triage, and a report's routing judge, read the whole of it on
-every decision (your people for priority only), the Advisor your people, what you care about and how
+every decision (your people for priority only), the Factory your people, what you care about and how
 you work, and the Assistant all of it. What you promised is not memory: it is owed, on the task it
 was made on (Tasks and agents, What is owed). An agent's brief carries only the lines
 about the people on its own task and reads the rest when it needs it (its `owner_memory` tool, or
@@ -112,15 +112,15 @@ allowed to read and to do, not by where they run.
 |---|---|---|---|---|
 | **Triage** | Routes incoming material, matches it to existing tasks or goal steps and flags suspicious requests | `TRIAGE.md`; the first 2,500 characters of `SOUL.md` and of `JOB.md`; `LEARNED.md`'s promoted lines; routing memory; the skill menu; the recent open tasks; the open goals and their steps | every poll | makes rows; never sends |
 | **The assistant** | The voice and the hands: walks the rail, runs set-up, connects things, moves things (assign, route, close, later) through a button or by asking the model for the verb | `COUNSEL.md`, `SOUL.md` and `JOB.md` whole and `LEARNED.md`'s lines in use, on every page; the one item on the table and the page you asked about; `STYLE.md` and the rest when you ask about them | on a turn | moves things; never does the work, never proposes |
-| **The Advisor** | The brain on the clock: the Advisor report, the morning brief and reflection say what is late, what was not followed up, what worked, which system is worth connecting | the head of `SOUL.md` and `JOB.md`, `COUNSEL.md`; your work as the hub sees it; the calendar; the knowledge base; the sources it watches; its own notes; `LEARNED.md`'s promoted lines and the last month of the outcome ledger with the pages of the people it names. At reflection: `LEARNED.md` whole, hypotheses too, and the outcome ledger | on its schedule and when the app opens; reflection at launch and after three corrections; and on the event - an agent stop or ask (or an agent cut off by a close, heard at the next launch), a reply, an attached mail, a PR, a close, a missed day, a report - one small prompt that leaves a line and a pill on that item | never; it leaves a line, an idea row or a proposal |
+| **The Factory** | The brain on the clock: the Factory report, the morning brief and reflection say what is late, what was not followed up, what worked, which system is worth connecting | the head of `SOUL.md` and `JOB.md`, `COUNSEL.md`; your work as the hub sees it; the calendar; the knowledge base; the sources it watches; its own notes; `LEARNED.md`'s promoted lines and the last month of the outcome ledger with the pages of the people it names. At reflection: `LEARNED.md` whole, hypotheses too, and the outcome ledger | on its schedule and when the app opens; reflection at launch and after three corrections; and on the event - an agent stop or ask (or an agent cut off by a close, heard at the next launch), a reply, an attached mail, a PR, a close, a missed day, a report - one small prompt that leaves a line and a pill on that item | never; it leaves a line, an idea row or a proposal |
 
 The workers (the coding agent, the general agent) are the fourth kind and not always on: they do
 the work a task names, in a session you can watch. `COUNSEL.md` is the voice for the assistant and
-the Advisor both. The split is a budget: the heavy reader works off the request path, on the
+the Factory both. The split is a budget: the heavy reader works off the request path, on the
 clock; the voice that answers on a turn reads the one item on the table, and never recomputes what
-the Advisor computed.
+the Factory computed.
 
-**The outcome ledger** is the Advisor's newest input. Every other store is written at the moment
+**The outcome ledger** is the Factory's newest input. Every other store is written at the moment
 you click: the documents say what they say, `LEARNED.md` is what you do when you correct, and the
 verdict and routing memories stop at the verdict. Nothing recorded what you did next, or what the
 world did after Taskuary acted. The ledger does: one row per action the app took or proposed - a
@@ -131,9 +131,9 @@ person deliver and when, did the ignored sender's mail become work anyway. No mo
 sweep. What the facts mean is reflection's: it reads the resolved rows as evidence (`out` ids,
 beside the `mem`, `rv` and `task` ids above) and writes what you do into `LEARNED.md` with the same
 grammar and the same decay - "a green PR from the coding agent is merged as it stands". A derived line never
-acts on its own: the Advisor weighs it when it words an idea or a proposal, and deleting it
+acts on its own: the Factory weighs it when it words an idea or a proposal, and deleting it
 from `LEARNED.md` is the whole undo. The whole of it - every input, the two clocks, the ledger's
-row kinds and verdicts - is on [The Advisor](advisor).
+row kinds and verdicts - is on [The Factory](advisor).
 
 ## The documents that govern it
 
@@ -149,7 +149,7 @@ around the edges — they are what the models are actually told.
 | `TRIAGE.md` | What makes something a task, a reply, a watch or an FYI | triage |
 | `STYLE.md` | Greeting, tone, length, phrasing | reply drafts |
 | `COUNSEL.md` | How the assistant speaks, and how readily it takes a position | the assistant, the morning brief, replies |
-| `LEARNED.md` | What was learned from what you do, one section per subject; always below `SOUL.md` | triage (`What you care about`), the Advisor, agents and the Assistant (the sections that help each) |
+| `LEARNED.md` | What was learned from what you do, one section per subject; always below `SOUL.md` | triage (`What you care about`), the Factory, agents and the Assistant (the sections that help each) |
 | `DIGEST.md` | The current morning brief | you |
 | Skills | One folder per kind of job with its `SKILL.md`: a name, a description of what the job is and when to use it, and how it is done | triage and every agent (the names and descriptions), and the agent that chooses one (the whole text) |
 
@@ -174,7 +174,7 @@ leaving anything you wrote outside that block alone.
   nothing is sent until you press Send. What you deal with leaves, the next one steps up, and five make a round.
 - **Board** (Developer mode) — every agent and its session, full screen: **Columns** of queued,
   working, waiting and completed tasks, the **Wall** of live terminals side by side, and **Live handoffs**.
-- **Reports** — connected data on a schedule, routines and skills; see [Reports and the Advisor](reports).
+- **Reports** — connected data on a schedule, routines and skills; see [Reports and the Factory](reports).
 - **Hub** — what agents have learned, by topic, so knowledge survives past one job.
 - **About you** — your initials in the top right corner: who you are, the documents above, and what Taskuary has learned about you (Memory).
 - **Settings** — everything else; see the [Settings reference](settings).

@@ -87,11 +87,11 @@ test("an agent's finished work names the task, whatever field holds the agent", 
 });
 
 // AN ADVISOR IDEA IS NAMED BY ITS OWN WORDS on the day's opener, as on the rail (the owner, 2026-11-06: "Advisor  Advisor  4")
-test("an Advisor band's gist is the first idea's words, never the word Advisor again", () => {
-  const rows = [{ key: "i1", kind: "idea", lane: "idea", who: "Advisor", title: "Payworth charges went up 12% since July" },
-    { key: "i2", kind: "idea", lane: "idea", who: "Advisor", title: "Three vendors bill late every month" }];
+test("a Factory band's gist is the first idea's words, never the word Factory again", () => {
+  const rows = [{ key: "i1", kind: "idea", lane: "idea", who: "Factory", title: "Payworth charges went up 12% since July" },
+    { key: "i2", kind: "idea", lane: "idea", who: "Factory", title: "Three vendors bill late every month" }];
   const g = gistOf({ rows });
   assert.ok(g.startsWith("Payworth charges went up"), g);
   assert.ok(g.endsWith("+1"), g);
-  assert.ok(!/^Advisor/.test(g));
+  assert.ok(!/^Factory/.test(g));
 });

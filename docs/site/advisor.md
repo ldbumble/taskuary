@@ -1,5 +1,5 @@
-The Advisor is the one of Taskuary's three models that thinks about your work as a whole. Triage
-judges each arrival and the assistant moves things on a turn; the Advisor reads everything, on a
+The Factory is the one of Taskuary's three models that thinks about your work as a whole. Triage
+judges each arrival and the assistant moves things on a turn; the Factory reads everything, on a
 clock, and says what should happen next: what is late, what nobody followed up, which step a mail
 served, what worked, which system is worth connecting - and, once a day, what would make a
 difference to your job itself (below: *Looking out for you*). It never acts. It leaves a line, an
@@ -7,14 +7,14 @@ idea row or a proposal, and you or the assistant do the rest. `COUNSEL.md` is it
 assistant's both.
 
 The operational side - the report that runs it, its schedule, the five words under an idea - is on
-[Reports and the Advisor](reports#the-advisor). This page is what goes into it, and what it learns
+[Reports and the Factory](reports#the-factory). This page is what goes into it, and what it learns
 from.
 
 ## What it reads
 
-What one run of the Advisor report hands the model, today:
+What one run of the Factory report hands the model, today:
 
-| Input | What it tells the Advisor |
+| Input | What it tells the Factory |
 |---|---|
 | `SOUL.md` and `JOB.md`, the head of each | Who you are and what matters: it weighs a slipped thread by whom it serves, and never contradicts the constitution. The chat reads both whole; the report takes the opening of each |
 | `COUNSEL.md` | How it speaks and how readily it takes a position |
@@ -26,7 +26,7 @@ What one run of the Advisor report hands the model, today:
 | `LEARNED.md`'s promoted lines | What your own verdicts taught, with their counts - the habits it weighs, never restates as news |
 | The outcome ledger | The last month of what came of actions, each with an id to cite, and the ledger's page on each person the run names |
 
-Two more inputs reach the Advisor at **reflection**, the pass that rewrites `LEARNED.md`, rather
+Two more inputs reach the Factory at **reflection**, the pass that rewrites `LEARNED.md`, rather
 than on a report run: `LEARNED.md` itself, whole, hypotheses included, the outcome ledger
 below, and what you pressed while its line was shown. A matching skill reaches its line on an
 item (below); your mutes are designed as an input and not yet read.
@@ -36,7 +36,7 @@ run hands the model.
 
 ## Two clocks
 
-**On the clock, today.** The Advisor report runs on its schedule and when the app opens; the
+**On the clock, today.** The Factory report runs on its schedule and when the app opens; the
 morning brief runs daily; reflection runs at launch and after three corrections, and reads the
 ledger whenever it runs. These find
 what only a window shows: a promise gone quiet, a task nobody touched, a goal with no movement,
@@ -67,7 +67,7 @@ fix, and a task with words from someone you have not vouched for is never read. 
 raised once, and **Not for me** keeps it down
 ([Troubleshooting](troubleshooting#report-a-bug)).
 
-**Looking out for you.** Once a day the Advisor stops thinking about the app and thinks about your
+**Looking out for you.** Once a day the Factory stops thinking about the app and thinks about your
 job, the way a sharp chief of staff would: what could you tell your boss - "I see this pain, and
 here is the fix"? It reads `JOB.md` and `SOUL.md`, the last 30 days of mail, chat, tasks and reports
 counted and grouped (a report that comes every Monday, a question asked again and again, a notice
@@ -89,29 +89,29 @@ message already told you, and worth a boss's time. Generic advice - "communicate
 meeting", "document the process" - never gets through. An idea about a person states only what
 changed (counts, dates), never a diagnosis or a motive, and its next step is private and kind. No
 word list decides any of this: the two prompts are the bar, and the code checks only what it can -
-every message or task an idea cites was really in what the Advisor read, and nothing rests on a
+every message or task an idea cites was really in what the Factory read, and nothing rests on a
 personal workstream.
 
 What passes is an ordinary idea row: **Send to agent** has an agent draft the pitch or build the fix
 (its brief carries the next step, the pitch and the messages to read first), **Make a task**,
 **Remind me**, **Not for me**, and **No more ideas like this**, which stops that whole family. What you
 did with each idea, and what the second look held back, is what the next day's pass reads first - it never raises again what it said before;
-each family is held to the same 80% bar as the Advisor's other kinds of line. It costs two calls on
-the Advisor's model a day (three at most, when an answer has to be asked for again), it does not look
+each family is held to the same 80% bar as the Factory's other kinds of line. It costs two calls on
+the Factory's model a day (three at most, when an answer has to be asked for again), it does not look
 again while two of its ideas still wait on you, and the setting `lookout_every_days` changes how often it
-looks. The Advisor checks every 15 minutes whether a pass is due, separately from its report runs.
-Switching the Advisor report off under Reports stops the pass too.
+looks. The Factory checks every 15 minutes whether a pass is due, separately from its report runs.
+Switching the Factory report off under Reports stops the pass too.
 
 **Asking for a pass now.** You don't have to wait for the day to come round. Ask the Assistant from your phone -
 *look for ideas for my job now*, or *run the advisor ideas* - and it starts a pass in the
 background. The reply says it started; when the pass finishes, a second line in the same chat says
-how many ideas it raised and how many the second look held back. The ideas land under **Advisor**
+how many ideas it raised and how many the second look held back. The ideas land under **Factory**
 like any others. Two rules still apply: if two of its ideas are already waiting, nothing starts and
 the reply says so. Answer one of them and ask again. With no AI connected, nothing starts either.
 Asking for a pass also restarts the day's count, so the next scheduled pass comes a day after
 this one.
 
-**It lights no button.** The Advisor speaks on its own rows under **Advisor**, and nowhere else: it
+**It lights no button.** The Factory speaks on its own rows under **Factory**, and nowhere else: it
 never fills a button - not on a task's row, not on its own idea rows, not on the Tasks tab or the phone.
 A task's row fills a button only where the move is already settled, in plain code: a draft or held
 action waiting for your yes fills **Send**, and an agent that said nothing is left fills **Mark done**.
@@ -166,7 +166,7 @@ wrong person, stale, over an agent at work - fails the suite with its reason.
 
 A thread you wrote on that nobody answered, or a step somebody owes past its day, is **slipped**
 once it has been quiet past that person's usual day: half again their median answer, once the
-ledger has seen them answer three times, and the default from Settings → Advisor until then.
+ledger has seen them answer three times, and the default from Settings → Factory until then.
 Someone whose auto-reply says they are away never slips. A slipped row sits inside **Tasks**, the
 pipe count says "3 slipped", and when Next brings it up the card offers four answers, each an
 outcome the ledger keeps:
@@ -175,7 +175,7 @@ outcome the ledger keeps:
   the ledger has seen get them to answer, when it has. When it goes out, the reply is marked a chase,
   and how long the answer took is counted against them.
 - **Let it go** puts it down: the step is dropped, or the follow-up closed. Three Let-it-gos on one
-  person and the Advisor stops raising that person; nothing else changes.
+  person and the Factory stops raising that person; nothing else changes.
 - **They answered elsewhere** closes the step as done (its box ticks) and keeps where, in your words.
 - **Remind me** is the same Remind me as everywhere else.
 
@@ -189,7 +189,7 @@ under **About you → Docs → People** by address: how fast they answer, whethe
 on copy moves them, what they deliver late - each line with the evidence ids it rests on, and the
 counted numbers underneath. The lines are the model's reading; the numbers are the ledger's. Your
 own lines above the block are yours and survive every recompile. The page is read wherever the hub's
-dossier is read: the reply drafter, triage's context, meeting prep, and the Advisor's bigger read.
+dossier is read: the reply drafter, triage's context, meeting prep, and the Factory's bigger read.
 
 Facts about kinds of work go to the skill they belong to, as a proposal: once a skill has
 five closes on the ledger, reflection writes a bullet block - how often a close came open again,
@@ -235,7 +235,7 @@ derived from the ledger, and skills that learn from your corrections once a task
 A derived line never acts on its own. It changes which button comes first, what a proposal says,
 what triage weighs, which day a chase goes out. Autonomy stays a proposal you click. "Stop
 offering" on any line writes the opposite evidence, and deleting the line from `LEARNED.md` is the
-whole undo. Earned autonomy - the Advisor proposing to do itself what you have done the same way
+whole undo. Earned autonomy - the Factory proposing to do itself what you have done the same way
 every time, revocable from the same line - is shaped for but not built; every piece here is made
 so it needs nothing new.
 
@@ -243,7 +243,7 @@ so it needs nothing new.
 
 Built - all five steps of the design: goals as tasks (a task whose boxes are tasks, a person as an
 assignee, a promise owed on the task it was made on, one row per goal on the rail); the outcome
-ledger with its daily sweep and reflection reading it; the Advisor on the event, with the
+ledger with its daily sweep and reflection reading it; the Factory on the event, with the
 prompt-box pill and the notes in the clock menu; a page per person and a per-person day, with the
 slipped lane and its four answers; and triage naming which goal step a mail serves (the mail lands
 under that step, and may tick a box nobody holds), opening a goal for the open-ended ask with the

@@ -440,7 +440,7 @@ SOURCE_COLS = ('Channel', 'Address', 'Owner', 'ConnectorId', 'Active', 'ConfigJs
 # KEEP IN STEP with the seeding blocks below - tests/test_assistant_blocks.py builds a fresh store and
 # asserts this table describes the rows that actually appeared. The ownership heal reads it, and
 # RETIRED_SEEDS beside it; nothing else may write `Owner='template'`.
-SEEDED_REPORTS = (('assistant_report_seeded', 'Advisor', 'assistant'),
+SEEDED_REPORTS = (('assistant_report_seeded', 'Factory', 'assistant'),
                   ('evening_inbox_report_seeded', 'End of day checkup', 'evening_inbox'),
                   ('glance_dashboard_seeded', 'Taskuary at a glance', 'dashboard'))
 # ...and the ones a fresh install no longer gets, which older installs still carry and the heal still
@@ -2460,6 +2460,14 @@ class SQLiteStore:
                     c['title'] = 'Advisor'
                     self.cx.execute("UPDATE source SET Address='Advisor', ConfigJson=? WHERE SourceId=?", (json.dumps(c), r['SourceId']))
                 self.cx.execute("INSERT INTO setting (Name, Value, UpdatedBy) VALUES ('assistant_report_renamed_advisor', '1', 'migration')")
+            # ...and the Factory since (the owner, 2027-01-01: "the entire factory thing ... with advisor renamed"), by the same rule: only while it wears our name
+            if not self.cx.execute("SELECT 1 FROM setting WHERE Name='advisor_report_renamed_factory'").fetchone():
+                for r in self.cx.execute("SELECT SourceId, Address, ConfigJson FROM source WHERE Channel='report' AND Owner='template' AND Address='Advisor'").fetchall():
+                    try: c = json.loads(r['ConfigJson'] or '{}')
+                    except ValueError: continue
+                    if c.get('type') == 'assistant' and c.get('title', 'Advisor') == 'Advisor':
+                        self.cx.execute("UPDATE source SET Address='Factory', ConfigJson=? WHERE SourceId=?", (json.dumps(c | {'title': 'Factory'}), r['SourceId']))
+                self.cx.execute("INSERT INTO setting (Name, Value, UpdatedBy) VALUES ('advisor_report_renamed_factory', '1', 'migration')")
             # The Morning digest and Automation ideas are no longer seeded (RETIRED_SEEDS): the walk opens the day
             # with who wants what, and the Advisor reads the month of counts once a week. An install that has a Morning
             # digest keeps it until its owner deletes it; its Automation ideas is removed (just above). Both report types
@@ -2471,8 +2479,8 @@ class SQLiteStore:
             if not self.cx.execute("SELECT 1 FROM setting WHERE Name='assistant_report_seeded'").fetchone():
                 from .assistant import PROMPT as ASSISTANT_PROMPT, TWICE_A_DAY
                 self.cx.execute('INSERT INTO source (Channel, Address, Owner, Active, ConfigJson) VALUES (?,?,?,?,?)',
-                                ('report', 'Advisor', 'template', 1,
-                                 json.dumps({'type': 'assistant', 'title': 'Advisor', 'cron': TWICE_A_DAY, 'ai_prompt': ASSISTANT_PROMPT})))
+                                ('report', 'Factory', 'template', 1,
+                                 json.dumps({'type': 'assistant', 'title': 'Factory', 'cron': TWICE_A_DAY, 'ai_prompt': ASSISTANT_PROMPT})))
                 self.cx.execute("INSERT INTO setting (Name, Value, UpdatedBy) VALUES ('assistant_report_seeded', '1', 'template')")
             # The close of the day deserves a different lens from the Morning digest: eight
             # rolling hours of whatever is connected and the owner's own work (evening.py),
@@ -2549,8 +2557,8 @@ class SQLiteStore:
                     if r['Owner'] == 'template' and not (c.get('cron') or c.get('daily_at')) and str(c.get('every_minutes')) in map(str, OLD_EVERY):
                         for k in ('every_minutes', 'on_startup', 'once_per_day'): c.pop(k, None)
                         self.cx.execute('UPDATE source SET ConfigJson=? WHERE SourceId=?', (json.dumps(c | {'cron': TWICE_A_DAY}), r['SourceId']))
-                        logger.info(f"reports: the Advisor (SourceId {r['SourceId']}) runs twice a day now - {TWICE_A_DAY}")
-                    elif c.get('cron') != TWICE_A_DAY: logger.info(f"reports: {c.get('title') or 'an Advisor report'} (SourceId {r['SourceId']}) keeps the clock it was given - "
+                        logger.info(f"reports: the Factory (SourceId {r['SourceId']}) runs twice a day now - {TWICE_A_DAY}")
+                    elif c.get('cron') != TWICE_A_DAY: logger.info(f"reports: {c.get('title') or 'a Factory report'} (SourceId {r['SourceId']}) keeps the clock it was given - "
                                       f"{ {k: c[k] for k in ('cron', 'daily_at', 'every_minutes', 'on_startup') if c.get(k)} or 'none'}")
                 self.cx.execute("INSERT INTO setting (Name, Value, UpdatedBy) VALUES ('advisor_twice_a_day', '1', 'migration')")
             # WHERE A TASK'S WORK WENT IS TASKUARY'S OWN RECORD (ci.KEY), never a comment (red team round 7: an agent's answer reading

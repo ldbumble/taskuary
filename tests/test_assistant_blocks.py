@@ -486,7 +486,7 @@ class OwnerIsProvenanceTests(unittest.TestCase):
         cfg = json.loads(s.get_source(sid)['ConfigJson'])
         before = (assistant.own_identity(s, sid), assistant.notes_key(s, sid))
         self.assertEqual(before, (False, 'assistant_notes'))
-        server.save_source(server.SourceBody(SourceId=sid, Channel='report', Address='Advisor', Active=True,
+        server.save_source(server.SourceBody(SourceId=sid, Channel='report', Address='Factory', Active=True,
                                              ConfigJson=json.dumps({**cfg, 'every_minutes': 45})))   # the Save button
         server.save_source(server.SourceBody(SourceId=sid, Active=False))                            # the on/off Switch
         server.save_source(server.SourceBody(SourceId=sid, Active=True))
@@ -504,7 +504,7 @@ class OwnerIsProvenanceTests(unittest.TestCase):
         reports.run_report_source(s, s.get_source(sid), lambda *a, **k: json.dumps(
             {'say': [{'key': 'idea:ledger', 'text': 'The ledger looks stuck.', 'why': 'nothing moved', 'section': 'loose'}]}))
         self.assertIn('idea:ledger', {i['Key'] for i in s.list_ideas()})                 # not report:<sid>:idea:ledger
-        posts = [m for m in s.recent_messages('2000-01-01', limit=80) if str(m.get('FromName') or '') == 'Advisor']
+        posts = [m for m in s.recent_messages('2000-01-01', limit=80) if str(m.get('FromName') or '') == 'Factory']
         self.assertTrue(posts and posts[0]['ConversationId'] == 'assistant', 'the Assistant left its own Timeline thread')
 
     def test_a_discovered_chats_name_survives_the_toggle_too(self):
@@ -547,7 +547,7 @@ class OwnershipHealTests(unittest.TestCase):
         add_digest(s)                                        # an older install: it was seeded then, and the heal still owes it
         from tests.automate_fixture import add_automate
         add_automate(s)                                      # ...and its Automation ideas, retired the same way (2026-09-25)
-        for addr in ('Morning digest', 'Automation ideas', 'Advisor'):
+        for addr in ('Morning digest', 'Automation ideas', 'Factory'):
             s._exec("UPDATE source SET Owner='owner' WHERE Channel='report' AND Address=?", (addr,))
         mine = s.save_source({'Channel': 'report', 'Address': 'Assistant for Backend Monitoring', 'Active': 1,
                               'Owner': 'owner', 'ConfigJson': json.dumps(
@@ -564,7 +564,7 @@ class OwnershipHealTests(unittest.TestCase):
         self.assertEqual(len([k for k in before if k.startswith(f'report:{mine}:')]), 11)
         s2 = _reopened(s)
         rows = {r['Address']: r for r in s2.list_sources(active_only=False) if r['Channel'] == 'report'}
-        for addr in ('Morning digest', 'Automation ideas', 'Advisor', 'End of day checkup'):
+        for addr in ('Morning digest', 'Automation ideas', 'Factory', 'End of day checkup'):
             with self.subTest(row=addr): self.assertEqual(rows[addr]['Owner'], 'template', f'{addr} was left wounded')
         self.assertEqual(rows['Assistant for Backend Monitoring']['Owner'], 'owner', "the owner's own report was taken over")
         # ...and not one idea key moved: report:<mine>:* carry state (declined, snoozed, said)
@@ -579,7 +579,7 @@ class OwnershipHealTests(unittest.TestCase):
         s, mine = self._damaged()
         s2 = _reopened(s)
         seeded = assistant.seeded_source(s2)
-        self.assertEqual(seeded['Address'], 'Advisor')
+        self.assertEqual(seeded['Address'], 'Factory')
         self.assertFalse(assistant.own_identity(s2, seeded['SourceId']))
         self.assertTrue(assistant.own_identity(s2, mine))
         self.assertFalse(assistant.own_identity(s2, None))
@@ -593,7 +593,7 @@ class OwnershipHealTests(unittest.TestCase):
         self.assertEqual(s2.get_settings().get('seeded_report_owner_healed'), '1')
         s3 = _reopened(s2)                                   # the sentinel is set: a second open does nothing
         rows = {r['Address']: r['Owner'] for r in s3.list_sources(active_only=False) if r['Channel'] == 'report'}
-        self.assertEqual(rows['Advisor'], 'template')
+        self.assertEqual(rows['Factory'], 'template')
         self.assertEqual(rows['Assistant for Backend Monitoring'], 'owner')
 
     def test_a_deleted_or_renamed_seeded_row_is_simply_not_healed(self):
@@ -602,7 +602,7 @@ class OwnershipHealTests(unittest.TestCase):
         can identify, so it touches nothing and says nothing - it must not guess and adopt the
         owner's report instead."""
         s, mine = self._damaged()
-        s._exec("DELETE FROM source WHERE Channel='report' AND Address='Advisor'")
+        s._exec("DELETE FROM source WHERE Channel='report' AND Address='Factory'")
         s2 = _reopened(s)
         self.assertIsNone(assistant.seeded_source(s2))
         self.assertEqual({r['Address']: r['Owner'] for r in s2.list_sources(active_only=False)

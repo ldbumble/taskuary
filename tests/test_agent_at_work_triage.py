@@ -63,10 +63,10 @@ class WhatTriageSees(unittest.TestCase):
         self.assertNotIn('agent_on_it', tt); self.assertEqual(tt['open_todos'], [{'n': 1, 'text': TODOS[1]}])     # numbered as shown
 
     def test_a_general_agents_brief_is_what_it_was_put_to(self):
-        brief = [{'brief': True, 'content': [{'type': 'text', 'text': 'Your Advisor raised this idea: check the March rent accrual.'}]}]
+        brief = [{'brief': True, 'content': [{'type': 'text', 'text': 'Your Factory raised this idea: check the March rent accrual.'}]}]
         with mock.patch.object(ingest, 'live_agent', return_value='general'), mock.patch.object(general, 'history', return_value=brief):
             w = ingest.with_agent(self.s, {'tid': self.tid, 'ask': 'Gail asks for the fix.', 'status': 'open'})
-        self.assertEqual(w['agent_on_it']['brief'], 'Your Advisor raised this idea: check the March rent accrual.')
+        self.assertEqual(w['agent_on_it']['brief'], 'Your Factory raised this idea: check the March rent accrual.')
 
     def test_open_work_carries_it_too(self):
         other = mail(self.s, 'o', 'Please also refresh the Payworth export', brain([]), conv='AAQk-other', frm='paula@northwind.example',

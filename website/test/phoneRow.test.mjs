@@ -13,7 +13,7 @@ const list = [v("reply", "decide"), v("approve", "decide"), v("continue", "agent
 test("a phone's row is the one lit move with everything else behind one ▾ - and Next stays its own", () => {
   const lit = phoneRow(rowOf({ ref: "TQ-1", list }, { verb: "continue" }));
   // ...beside Mark done, never folded (the owner, 2026-10-28)
-  assert.deepEqual(lit.shown.map((x) => x.id), ["done", "continue"], "the Advisor's pick is the one move");
+  assert.deepEqual(lit.shown.map((x) => x.id), ["done", "continue"], "the Factory's pick is the one move");
   assert.equal(lit.rest.length, 4); assert.ok(!lit.rest.some((x) => x.id === "next"), "Next is never in the ▾");
   const quiet = phoneRow(rowOf({ ref: "TQ-1", list }));
   assert.deepEqual(quiet.shown.map((x) => x.id), ["done"], "no advice: what leads the bar - Mark done, with no decision of the card's own");

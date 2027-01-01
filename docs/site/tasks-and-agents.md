@@ -161,7 +161,7 @@ appears beside the chat when it needs you: a sign-in, a one-time code, or a pres
 For a payment or a form, the agent fills it in and hands the press over - "Your turn on the page: press Pay" - and
 your press comes back into the chat as a trigger, "Pressed Pay on the page", which wakes its next turn.
 
-A report, an FYI or an Advisor idea opens the same way, but its chat box is on the Agent tab only; Came from
+A report, an FYI or a Factory idea opens the same way, but its chat box is on the Agent tab only; Came from
 shows the item itself.
 
 ### What an agent is doing
@@ -430,7 +430,7 @@ state for a task, in the work rail's words — the server decides it once and bo
 Which section a task opens on is decided by its **stage** — one list, read by the task page, the
 server and the Assistant alike (`taskuary/stages.json`). The first row that holds wins, top to bottom:
 
-| Stage | When | Opens on | Advisor's note |
+| Stage | When | Opens on | Factory's note |
 |---|---|---|---|
 | agent working | an agent's session is open, working or waiting on you | Agent - the session, the whole width | over the work |
 | waiting on someone | handed to a person | Came from - who it waits on and when it is due | on the folded sections |
@@ -477,7 +477,7 @@ Neither moves a row. A priority you set by hand stays yours: triage never raises
 | **Watching** | Tasks that are not yours, kept open while somebody else handles them - by your **Watch it**, or by triage when it reads a thread as yours to care about and someone else's to handle - walked after Tasks, like any task. A new message on one brings it back to Tasks, with **Mark done** lit when triage reads it as handled; a quiet week brings it back with **Chase them** and **Let it go** | - |
 | **For later** | Tasks put away with **Remind me**, and a goal waiting for its next news - still yours, not offered by the walk. The time column counts down to when each comes back, soonest first; a goal's says its date | - |
 | **Reports** | A report run that landed | - |
-| **Advisor** | Something the Advisor noticed, while it is still only an idea - made a task it moves to Tasks; dismissed it leaves | - |
+| **Factory** | Something the Factory noticed, while it is still only an idea - made a task it moves to Tasks; dismissed it leaves | - |
 | **FYI** | People told you things; rows whose triage failed | - |
 
 ![Every way off the rail and what brings it back](img/rail-off.svg "Nothing leaves for good while it is still yours.")

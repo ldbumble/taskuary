@@ -38,13 +38,13 @@ export const useCliSetup = () => {
   return { openSetup, opening, pane, setPane, note, setNote };
 };
 
-export const SetupButton = ({ cli, opening, onOpen, sx = {} }) => {
+export const SetupButton = ({ cli, opening, onOpen, label = "Set it up", sx = {} }) => {
   if (!canSetup(cli)) return null;
   return (
     <Button size="small" variant="outlined" disabled={!!opening} onClick={() => onOpen({ ...cli, login: true })}
       startIcon={<TerminalIcon sx={{ fontSize: 14 }} />} title={setupTitle(cli)}
       sx={{ fontSize: 11.5, whiteSpace: "nowrap", ...sx }}>
-      {opening === cli.setup ? "opening…" : "Set it up"}
+      {opening === cli.setup ? "opening…" : label}
     </Button>
   );
 };

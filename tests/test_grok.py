@@ -92,3 +92,27 @@ def test_its_models_and_its_own_terminal():
     p = clis.row('grok'); sid = '5f0c3c1e-0000-4000-8000-000000000001'
     assert terminal.interactive_args(p['args']) == [] and terminal.seed_argv(p, 'Fix it') == ['Fix it']
     assert agents.resume_argv(p, sid) == ['--resume', sid] and agents.assign_argv(p, sid) == ['--session-id', sid]
+
+
+def test_its_own_ai_is_never_held_by_the_guard_on_what_agents_send():
+    # the owner, 2027-01-01, the guard on: Grok started, every prompt it sent its own AI was stopped, and the chat stood with nothing said
+    from taskuary import outgoing
+    assert outgoing._within('cli-chat-proxy.grok.com', outgoing.AI) and outgoing._within('api.x.ai', outgoing.AI)
+    assert not outgoing._within('grok.com.files.example', outgoing.AI)
+
+
+def test_a_card_says_which_account_it_is_signed_in_to(tmp_path):
+    """The owner, 2027-01-01: "waht account it's connect to etc???" - read from the sign-in file, as the agents' user where it is shut to him; the address alone is kept."""
+    import base64, json
+    from taskuary import spawn
+    from taskuary.store import MemoryStore
+    token = 'eyJhbGciOiJub25lIn0.' + base64.urlsafe_b64encode(json.dumps({'email': 'alex@northwind.example'}).encode()).decode().rstrip('=') + '.sig'
+    (tmp_path / 'auth.json').write_text(json.dumps({'tokens': {'id_token': token}}))
+    s, shut = MemoryStore(), mock.Mock(side_effect=PermissionError)
+    class Cat:
+        def communicate(self, timeout=None): return json.dumps({'user': 'erin@northwind.example', 'key': 'sk-made-up'}).encode(), None
+    with mock.patch.object(clisetup, 'agent_env', lambda: {'CODEX_HOME': str(tmp_path), 'GROK_HOME': str(tmp_path)}):
+        assert clisetup.keep_account(s, 'codex') == 'alex@northwind.example'
+        with mock.patch.object(clisetup.Path, 'read_text', shut), mock.patch.object(spawn, 'agent', lambda *a, **k: Cat()):
+            assert clisetup.keep_account(s, 'grok') == 'erin@northwind.example'
+    assert clisetup.accounts(s) == {'codex': 'alex@northwind.example', 'grok': 'erin@northwind.example'} and 'sk-made-up' not in s.get_setting(clisetup.ACCOUNTS)

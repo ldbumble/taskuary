@@ -155,6 +155,27 @@ class RecentlyDeletedTests(unittest.TestCase):
         self.assertEqual(self.cfg['cli_connections']['claude'], {'cmd': 'claude', 'args': ['-p']})
         self.assertEqual(self.cfg['agents']['coding']['provider'], 'cli:claude')
 
+    def test_a_cli_connected_again_is_signed_out_first_and_asked_for_its_account(self):
+        """The owner, 2027-01-01: "i sgined into the wrong account. i hit disconnect and then connect it just puts back the same thing"."""
+        from taskuary import cli_connections, clisetup, pathcache
+        ran, conn = [], {'cmd': 'grok', 'args': []}
+        class Done:
+            def wait(self, t=None): return 0
+        with mock.patch.object(cli_connections, 'sync'), mock.patch.object(pathcache, 'forget'), mock.patch.object(clisetup, 'own_sign_in', lambda n: True), \
+                mock.patch.object(clisetup, 'argv', lambda n: [n]), mock.patch.object(clisetup, 'agent_env', dict), mock.patch.object(clisetup, 'signed_in', lambda n: None), \
+                mock.patch('taskuary.spawn.agent', lambda a, **k: ran.append(a) or Done()):
+            self.cfg['cli_connections']['grok'] = dict(conn)
+            out = self.c.delete('/api/cli/connections/grok', params={'detach': 1}).json()
+            self.assertEqual(ran, [], 'Undo can still bring it back whole')
+            self.assertTrue(self.c.put('/api/cli/connections/grok', json=conn).json()['signin'], 'the page opens the sign-in')
+            self.assertEqual(ran, [['grok', 'logout']])
+            self.assertEqual(self.c.post(f"/api/deleted/{out['deleted']}/restore").status_code, 404, 'its Undo is over')
+            self.assertFalse(self.c.put('/api/cli/connections/grok', json=conn).json()['signin'], 'an edit of a connected one asks nothing')
+            # ...and left disconnected, it is signed out once its Undo has passed
+            self.c.delete('/api/cli/connections/grok', params={'detach': 1})
+            rd.purge(self.s, now=time.time() + 99999)
+            self.assertEqual(ran, [['grok', 'logout']] * 2)
+
     def test_a_hub_post_removed_is_under_recently_deleted_too_and_either_shelf_brings_it_back(self):
         """The owner, 2026-11-02: removing a Hub post puts it on the Recently deleted shelf. The Hub's own removed shelf keeps working,
         and the two never disagree: put back from either, it is off both."""

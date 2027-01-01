@@ -29,9 +29,9 @@ from . import presspolicy as pp, shellparse as sp
 SETTING = 'agents_outgoing_guard'
 AFTER = 4 * 1024                 # ...and once a site was stopped on the task: a page's own request still, never a file cut in pieces (40 of 20 KB got 330 KB out)
 FREE = 32 * 1024                # sent and not yet answered, per task and site: many requests' own size (a 1,286-package npm install peaked at 9.7 KB), never a file's
-# an agent's own AI, which every prompt goes up to: its CLI would stop on its first long one. (Claude Code's own usage log is the last)
+# an agent's own AI, which every prompt goes up to: its CLI would stop on its first long one (the owner, 2027-01-01, of Grok: "nothing is happening??"). (Claude Code's own usage log is the last)
 AI = ('anthropic.com', 'claude.ai', 'claude.com', 'openai.com', 'chatgpt.com', 'cursor.sh', 'githubcopilot.com', 'cloudcode-pa.googleapis.com',
-      'http-intake.logs.us5.datadoghq.com')
+      'x.ai', 'cli-chat-proxy.grok.com', 'http-intake.logs.us5.datadoghq.com')
 _FILES = re.compile(r'\.(py|sh|ps1|js|ts|rs|pl|rb|md|zip|cs|so|pub|mov)$')      # a file he named, whose ending is also a country's or a new domain's
 _SITE = re.compile(r'(https?://)?(?<![@\w.-])((?:[a-z0-9-]+\.)+[a-z]{2,})(?![\w-]|\.\w)')
 

@@ -94,29 +94,33 @@ def parse_devin_models(text: str) -> list:
     return out
 
 
-def parse_grok_models(text: str) -> list:
-    """What `grok models` lists for the account signed in (`  * grok-4.6 (default)`, `  - grok-4.5`): a beta one account has and another does not
-    is on no built-in list (the owner, 2027-01-01: "i want to try grok 5"). Effort levels are the built-in row's, where it has one."""
-    known = {m['id']: m for m in STATIC['grok']}
-    ids = dict.fromkeys(re.findall(r'^\s+[*-]\s+([A-Za-z0-9][\w.-]*)', str(text or ''), re.M))
-    return [dict(known.get(i) or _items([i], {i: ' '.join(w[:1].upper() + w[1:] for w in i.split('-'))})[0]) for i in ids]
+def grok_models() -> list:
+    """What Grok keeps of the models its account has (models_cache.json in its home), its own words and efforts: a model one account has and another
+    does not is on no built-in list (the owner, 2027-01-01: "i only seer grok 4.6 in the drop down"). Read off disk in the home its agents sign
+    in to: `grok models` run as him was refused the agents' sign-in, and the built-in list stood in for an account that had 4.7."""
+    from . import sandbox
+    home = sandbox.agent_home() / 'grok' if sandbox.own_home('grok') else Path(os.environ.get('GROK_HOME') or Path.home() / '.grok')
+    try: kept = json.loads((home / 'models_cache.json').read_text(encoding='utf-8'))['models']
+    except (OSError, ValueError, KeyError, TypeError): return []
+    out = []
+    for k, v in kept.items():
+        i = v.get('info') or {}
+        if i.get('hidden'): continue
+        out.append({'id': k, 'label': i.get('name') or k, 'desc': '', 'efforts': [e['value'] for e in i.get('reasoning_efforts') or () if e.get('value')][::-1], 'default_effort': i.get('reasoning_effort') or ''})
+    return out
 
 
-_GROK: dict = {}            # the grok binary -> what its `models` said of the account the agents run on (refresh)
 _DEVIN: dict = {}           # the devin binary -> what its `models list` said, as the kept lists' clock last asked it (refresh)
 
 
 def refresh() -> None:
     """The lists a CLI only gives by being run, asked again - on the kept lists' clock (keptlists), never on a request: Devin's `models list`
     started inside the rail's and the agents' reads took 11-20 s of a restart's first page (the owner, 2026-12-08)."""
-    from . import sandbox, spawn
-    # ...Grok's asked in the home its agents sign in to: that account's list, not the one his own terminal is on
-    there = {**os.environ, 'GROK_HOME': str(sandbox.agent_home() / 'grok')} if sandbox.own_home('grok') else None
-    for cli, args, parse, kept, env in (('devin', ['models', 'list'], parse_devin_models, _DEVIN, None), ('grok', ['models'], parse_grok_models, _GROK, there)):
-        if not (exe := pathcache.which(cli) or ''): continue
+    from . import spawn
+    if exe := pathcache.which('devin') or '':
         try:
-            p = spawn.run([exe, *args], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=20, **({'env': env} if env else {}))
-            if p.returncode == 0 and (got := parse((p.stdout or '') + '\n' + (p.stderr or ''))): kept[exe] = got
+            p = spawn.run([exe, 'models', 'list'], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=20)
+            if p.returncode == 0 and (got := parse_devin_models((p.stdout or '') + '\n' + (p.stderr or ''))): _DEVIN[exe] = got
         except Exception: pass         # ...a list it would not give leaves the last one, or the built-in one
 
 
@@ -295,8 +299,8 @@ def _catalog(cli: str) -> dict:
         models = devin_models()
         return {'models': models, 'current': {}, 'source': 'devin models list' if _DEVIN.get(pathcache.which('devin') or '') else 'built-in',
                 'choices': [m['id'] for m in models]}
-    if cli == 'grok' and (models := copy.deepcopy(_GROK.get(pathcache.which('grok') or '') or [])):
-        return {'models': models, 'current': {}, 'source': 'grok models', 'choices': [m['id'] for m in models]}
+    if cli == 'grok' and (models := grok_models()):
+        return {'models': models, 'current': {}, 'source': "Grok's own list", 'choices': [m['id'] for m in models]}
     if cli in ('qwen', 'kimi'):
         models, current, source = _configured_models(cli)
         if not models: models, source = STATIC[cli], 'built-in'

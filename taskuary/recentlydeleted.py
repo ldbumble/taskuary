@@ -50,6 +50,10 @@ def listing(store, kinds=LISTED, now: float = None) -> list:
 def _finish(store, kind: str, data: dict):
     """What makes a short-kept removal final, once its Undo has passed."""
     from . import vault
+    if kind == 'cli':
+        from . import cli_connections, clisetup
+        clisetup.sign_out(cli_connections.cli_key((data.get('conn') or {}).get('cmd')))
+        return
     if kind == 'signin':
         # a saved sign-in's sealed values (signin.remove kept the row whole): a keychain entry goes only now that Undo cannot ask for it
         for v in filter(None, ((data.get('row') or {}).get(k) for k in ('User', 'Secret', 'Totp', 'Extra'))): vault.forget(v)
@@ -165,8 +169,19 @@ def remove_signin(store, row: dict) -> dict:
     return {'deleted': did, 'title': row['Site'], 'kind': 'signin'}
 
 
+def reconnect_cli(store, base: str) -> bool:
+    "A CLI connected again after a Disconnect starts signed out, its Undo over: whether one was waiting."
+    from . import cli_connections
+    was = [r for r in store.deleted_rows() if r['Kind'] == 'cli' and cli_connections.cli_key((json.loads(r['DataJson'] or '{}').get('conn') or {}).get('cmd')) == base]
+    for r in was: store.drop_deleted(r['DeletedId'])
+    if was:
+        from . import clisetup
+        _finish(store, 'cli', json.loads(was[0]['DataJson'])); clisetup.keep_account(store, base)
+    return bool(was)
+
+
 def remove_cli(store, cfg: dict, name: str, users: list) -> dict:
-    """A CLI connection, and which agent rows ran on it - Undo puts each back on it."""
+    """A CLI connection, and which agent rows ran on it - Undo puts each back on it. Its sign-in ends once the Undo has passed (_finish), or at the next Connect."""
     kept = {'name': name, 'conn': cfg['cli_connections'][name], 'users': {n: dict(cfg['agents'][n]) for n in users}}
     return {'deleted': keep(store, 'cli', name, kept), 'title': name, 'kind': 'cli'}
 

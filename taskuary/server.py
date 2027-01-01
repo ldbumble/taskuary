@@ -11201,9 +11201,12 @@ def cli_setup_progress(sid: str, request: Request):
 
 @app.post('/api/cli/setup/{sid}/verify')
 def cli_setup_verify(sid: str, request: Request):
+    from . import clisetup
     _owner_only(request, "a sign-in is the owner's")
     signin = _signin_of(sid)
-    try: return {'ok': signin.verify()}
+    try:
+        if ok := signin.verify(): clisetup.keep_account(store, signin.t.setup)
+        return {'ok': ok}
     except Exception:
         # Never echo CLI output, sign-in codes, command lines or credentials into a setup card.
         return {'ok': False}
@@ -11562,7 +11565,8 @@ def cli_base(cmd) -> str:
 
 @app.get('/api/cli/connections')
 def list_cli_connections():
-    from . import acpadapter, clis, climodels
+    from . import acpadapter, clis, clisetup, climodels
+    who = clisetup.accounts(store)
     known = {r['name']: r for r in clis.detect(store) if not r.get('profile')}
     configured = cfg.get('cli_connections', {})
     rows = []
@@ -11573,7 +11577,7 @@ def list_cli_connections():
         row = {**known.get(base, {}), **known.get(name, {}), 'name': name,
                'label': known.get(name, {}).get('label') or name,
                'config': command, 'configured': name in configured,
-               'models': climodels.catalog(base),
+               'models': climodels.catalog(base), 'account': who.get(base, ''),
                # the profiles on it - Remove names them before it leaves them with no CLI
                'used_by': [n for n, p in cfg.get('agents', {}).items() if p.get('provider') == f'cli:{name}']}
         if name in configured: row['installed'] = hub_agents.runs_here(command)
@@ -11598,11 +11602,16 @@ def put_cli_connection(name: str, body: dict):
                       if key != name and cli_connections.cli_key(c.get('cmd')) == base), None)
     if duplicate: raise HTTPException(409, f'This CLI already has a connection: {duplicate}. Edit that connection instead.')
     connection = cli_connections.with_defaults({k: v for k, v in body.items() if k in cli_connections.COMMAND_FIELDS})
+    # ...CONNECTED AGAIN IS SIGNED IN AGAIN: the account he disconnected is not put back (recentlydeleted.reconnect_cli), and the page opens the sign-in
+    from . import clisetup, recentlydeleted
+    new = name not in cfg.get('cli_connections', {})
+    was = new and recentlydeleted.reconnect_cli(store, base)
+    signin = new and base in clisetup.SETUP and (was or clisetup.own_sign_in(base) and not clisetup.signed_in(base))
     cfg.setdefault('cli_connections', {})[name] = connection
     config.save(cfg); pathcache.forget()     # a (re)connected CLI is looked up afresh by every page after it
     cli_connections.sync(cfg, store)
     store.audit('cli_connection', 0, 'save', ACTOR, detail=name)
-    return {'ok': True}
+    return {'ok': True, 'signin': bool(signin)}
 
 
 @app.delete('/api/cli/connections/{name}')
@@ -11634,6 +11643,8 @@ def test_cli_connection(name: str):
     try:
         result, _, _ = hub_agents.run_cli({**connection, 'timeout': 30}, 'Reply with exactly: ok', lambda *a: None)
         hub_agents.record_cli_test(store, name, True)
+        from . import clisetup
+        clisetup.keep_account(store, cli_connections.cli_key(connection.get('cmd')))
         return {'ok': True, 'result': str(result or '')[:300]}
     except Exception as e:
         # a brain nobody chose is never one whose own test failed (ready_brains) - but one refused on its usage limit did not fail:

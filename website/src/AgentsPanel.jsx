@@ -66,9 +66,10 @@ export const CliConnectionsPage = ({ onBack }) => {
     setConnecting(cli.name); setErr("");
     try {
       const c = cli.config || {};
-      await api.put(`/api/cli/connections/${encodeURIComponent(cli.name)}`, {
+      const { data } = await api.put(`/api/cli/connections/${encodeURIComponent(cli.name)}`, {
         cmd: c.cmd, args: c.args || [], resume_args: c.resume_args || [], timeout: c.timeout || 1500, ...(c.model_arg ? { model_arg: c.model_arg } : {}) });
       await load();
+      if (data?.signin) await openSetup({ ...cli, login: true });
     } catch (e) { setErr(failure(e)); } finally { setConnecting(""); }
   };
   const edit = (cli) => {
@@ -103,7 +104,7 @@ export const CliConnectionsPage = ({ onBack }) => {
   // THE STEPS OF ONE CARD (the owner, 2026-12-31: "the ai cards should be teh same things. All the stesp required to make the ai work should be in steps. any failures will be on
   // that step"): install, connect, sign in, check - each with its own button under it, and gone once it works
   const testBtn = (cli, again) => <Button size="small" variant={again ? "outlined" : "text"} disabled={tests[cli.name]?.busy} onClick={() => runTest(cli.name)}>{tests[cli.name]?.busy ? "Testing..." : "Test"}</Button>;
-  const signBtn = (cli) => <SetupButton cli={cli} opening={opening} onOpen={async (c) => { if ((await openSetup(c))?.connector) await load(); }} />;
+  const signBtn = (cli) => <SetupButton cli={cli} opening={opening} label={cli.configured && cli.account ? "Change account" : undefined} onOpen={async (c) => { if ((await openSetup(c))?.connector) await load(); }} />;
   const stepsOf = (cli) => {
     const rows = cliSteps({ cli, test: tests[cli.name], why: onCard(cli) && note.bad ? note.text : "", signs: canSetup({ ...cli, installed: true }), signing: ofPane(cli) });
     if (!rows) return null;
@@ -144,6 +145,7 @@ export const CliConnectionsPage = ({ onBack }) => {
         {cli.configured
           ? <Typography sx={{ ...mono, fontSize: 12, overflowWrap: "anywhere", mb: 1 }}>{cli.config.cmd} {(cli.config.args || []).join(" ")}</Typography>
           : <Typography variant="body2" sx={{ color: DIM, mb: 1 }}>{cli.installed ? "On this computer. Taskuary does not use it until you connect it." : "Taskuary does not use it."}</Typography>}
+        {cli.configured && cli.account && <Typography data-tq-cli-account="" variant="body2" sx={{ mb: 1, overflowWrap: "anywhere" }}>Signed in as <b>{cli.account}</b></Typography>}
         {steps}
         <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center", mt: steps ? 1.5 : 0 }}>
           {cli.configured && <Button size="small" onClick={() => edit(cli)}>Edit command</Button>}

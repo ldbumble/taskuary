@@ -184,3 +184,32 @@ def test_random_writes_carry_only_untouched_stamps_and_every_stamp_is_the_cold_o
         elif w == 'other': other.execute('UPDATE message SET BodyText=? WHERE MessageId=?', (f'elsewhere {n}', mid)); other.commit()
     other.close(); s.close(); fp.forget_stamps()
     assert carried, 'some write left some stamps standing'
+
+
+def test_two_first_readers_stamp_each_card_once(tmp_path, monkeypatch):
+    """The start's own read of the rail and the page's, side by side (2026-12-31): each stamped every card of a rail nobody had stamped yet."""
+    import threading
+    from taskuary import funnel_presentation as fp
+    from taskuary.store import SQLiteStore
+    s, stamped, real, second = SQLiteStore(str(tmp_path / 'first.db')), [], fp.item_revision, []
+    cards = [{'key': f'msg:{n}', 'kind': 'fyi', 'lane': 'fyi', 'title': f'Note {n}', 'mid': n} for n in range(5)]
+    def revision(item, backing):
+        if not second:                               # ...the first is mid-stamp: the page asks now, and has a second to stamp them all itself
+            second.append(threading.Thread(target=lambda: got.append(fp.present(s, {'items': cards})), daemon=True)); second[0].start(); second[0].join(1)
+        stamped.append(item['key']); return real(item, backing)
+    got = []
+    monkeypatch.setattr(fp, 'item_revision', revision)
+    try:
+        got.insert(0, fp.present(s, {'items': cards})); second[0].join(30)
+        assert sorted(stamped) == sorted(c['key'] for c in cards), f'{len(stamped)} stamps for {len(cards)} cards'
+        assert got[0]['display_revision'] == got[1]['display_revision']
+    finally: s.close()
+
+
+def test_rows_are_put_in_order_by_their_key_never_by_writing_out_their_bodies():
+    from taskuary import funnel_presentation as fp
+    class Body(str):
+        def __repr__(self): raise AssertionError('a body was written out to order two rows')
+    ids = [3, 20, 100, 1, 12]
+    assert [r['MessageId'] for r in sorted(({'MessageId': n, 'BodyText': Body('x')} for n in ids), key=fp._row_order)] == \
+        [r['MessageId'] for r in sorted(({'MessageId': n, 'BodyText': 'x'} for n in ids), key=lambda r: str(tuple(r.values())))]

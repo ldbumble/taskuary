@@ -509,3 +509,27 @@ def test_a_card_that_waits_outranks_an_input_still_being_handed_over():
         card_waits(s, tid)
         assert not taskstate.working(s, tid), 'a card of his waits: it is his move, whatever is still being handed'
     finally: turnend.unstart(s, tid)
+
+
+def test_a_state_read_across_another_tasks_write_is_kept(tmp_path, monkeypatch):
+    """With agents at work a write lands inside every reading of the rail's states (2026-12-31): once another reader had counted it, not one state
+    of the ~260 read across it was kept, and the next reading began again. Only the task that was written is read again."""
+    from taskuary import chatlog
+    from taskuary.store import SQLiteStore
+    s = SQLiteStore(str(tmp_path / 'states.db'))
+    try:
+        tids = [task(s, Kind='general') for _ in range(5)]
+        s.reconcile_processing_membership(); assert chatlog.settled(30); s.reconcile_processing_membership()
+        read, real = [], taskstate.status
+        def status(store, t, *a, **k):
+            read.append(t['TaskId'])
+            if len(read) == 1:                            # ...an agent's step on the last task, and another reader of the states counts it
+                s.add_comment(tids[-1], 'coding', 'agent', 'a step'); assert chatlog.settled(30); taskstate._kept(s)
+            return real(store, t, *a, **k)
+        monkeypatch.setattr(taskstate, 'status', status)
+        first = taskstate.statuses(s, tids, ())
+        read.clear(); read.append(0)
+        again = taskstate.statuses(s, tids, ())
+        assert read[1:] == [tids[-1]], f'read again: {read[1:]}'
+        assert {t: x['key'] for t, x in first.items()} == {t: x['key'] for t, x in again.items()}
+    finally: s.close()

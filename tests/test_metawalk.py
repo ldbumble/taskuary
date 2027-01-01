@@ -420,7 +420,7 @@ def named(title, why='Gail waits on it.'): return lambda rows: brings([next((r['
 def test_what_comes_next_is_the_row_a_model_names_with_why_asked_once_a_move(busy, monkeypatch):
     s, c, tids = busy; asked = picks(monkeypatch, named('Floor job 7')); go(c, 'begin')
     assert on(c)['item']['tid'] == tids[7] and on(c)['why'] == 'Gail waits on it.' and len(asked) == 1 and len(asked[0]) == 14
-    job = next(r for r in asked[0] if r['title'] == 'Floor job 0'); assert job | {'since': '', 'row': 0} == {'row': 0, 'ref': metachat.task_ref(tids[0]), 'section': 'Tasks', 'state': 'on you', 'title': 'Floor job 0', 'who': 'Erin Blake', 'why': job['why'], 'preview': 'Please see to job 0.', 'since': '', 'last_letter': job['last_letter']}
+    job = next(r for r in asked[0] if r['title'] == 'Floor job 0'); assert job | {'since': '', 'row': 0} == {'row': 0, 'ref': metachat.task_ref(tids[0]), 'section': 'Tasks', 'state': 'open', 'title': 'Floor job 0', 'who': 'Erin Blake', 'why': job['why'], 'preview': 'Please see to job 0.', 'since': '', 'last_letter': job['last_letter']}
     for _ in range(3): read(c); go(c, 'on')
     metachat._named(s, 'next', {}); assert len(asked) == 1, 'reading the page, and a question about what is next, ask nothing'
     go(c, 'move', on(c)['id']); assert len(asked) == 2 and len(asked[1]) == 13 and len(on(c)['news']) == 3 and 'why' not in on(c), 'a pick that names no row: the order there is, and no reason'
@@ -1127,6 +1127,26 @@ def test_what_he_settled_is_not_gone_through_again_after_a_new_chat_till_somethi
     assert c.post('/api/metachat/focus', json={'do': 'bring', 'tid': 9999}).status_code == 409
     go(c, 'fresh'); assert key in metawalk.state(s)['seen'], 'looked at again is no news'
     mail(s, 'Forklift tyres', 'm1', tid, '2099-01-04 08:00:00', body='The price went up.'); walkworld.reconcile(s); go(c, 'fresh'); assert key not in metawalk.state(s)['seen'], 'something came: it is new to him'
+def test_a_list_he_wrote_past_is_not_brought_again(jobs, monkeypatch):
+    "'Too much, just close what is finished', one press, and the same list stood there again, word for word (the twenty-first new user, 2027-01-01)."
+    s, c, t = jobs; sweeps(monkeypatch, [1, 2, 3], OLD); go(c, 'begin'); f = on(c); assert f.get('sweep')
+    says(s, c, 'too much', False); a = email(s, c, t[6], 'gail@northwind.example', '10:00'); go(c, 'show', read(c)['decisions'][0]['id']); c.post(f'/api/reviews/{a}/decide', json={'verb': 'reject'}); go(c, 'on')
+    assert sum('sweep' in r for r in read(c)['talk']) == 1 and all(s.get_task(i)['Status'] == 'open' for i in t)
+
+
+def test_an_email_that_comes_back_keeps_what_was_said_of_it_and_never_says_his_own_line(w, monkeypatch):
+    "'ask gail for that total, and remind me monday' stood over the email it had asked for (the twenty-first new user, 2027-01-01)."
+    s, c = w; tid = task(s, 'Lakeview billing'); line = 'ask gail for that total'; s.update_task(tid, {'Summary': line}, 'owner'); email(s, c, tid, 'gail@northwind.example', '09:00'); d = metawalk._waits(s)[0]
+    metachat.turn(s, 'l1', line, llm=lambda *a, **k: 'All right.'); assert line not in metawalk._background(s, d)
+    with metawalk._GO, railwalk.seated(metachat.seat()):
+        st = metawalk.state(s); st['on'] = True; metawalk._put(s, st, ('d', d), (), why='It asks for the 2026 total.'); first = st['focus']; metawalk._aside(s, st, [d]); st['focus'] = None; metawalk._go(s, st, [d], {}); metawalk._save(s, st)
+    assert st['focus'] != first and metawalk._row(s, st['focus'])['why'] == 'It asks for the 2026 total.'
+
+
+def test_what_needs_him_is_counted_as_the_page_counts_it(w):
+    "'12 open tasks, all under On you' was said beside '0 need you' (the twenty-first new user, 2027-01-01)."
+    s, c = w; a, b = task(s, 'Offsite agenda'), task(s, 'Hall booking'); email(s, c, a, 'gail@northwind.example', '09:00'); items = [{'tid': a, 'lane': 'yours'}, {'tid': b, 'lane': 'yours'}, {'mid': 9, 'lane': 'fyi'}]
+    assert metachat.counts(s, items) == 'NEED THEIR PRESS OR ANSWER NOW: 1. OPEN TASKS IN ALL: 2. REPORTS AND NOTICES UNREAD: 1.'
 def test_a_reminder_is_told_as_a_reminder(w):
     "'You put this aside until Monday', of a thing he had asked only to be reminded to chase (the eighteenth new user, 2027-01-01)."
     s, c = w; tid = task(s, 'Insurance'); s._exec("UPDATE task SET RemindAt='2099-01-04 09:00:00' WHERE TaskId=?", (tid,)); said = metawalk._still_open(s, [], [])

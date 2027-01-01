@@ -6048,7 +6048,7 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
         # decision read once (adv_d, above), for the lit button there and the "why?" line under the facts
         # the pipe's own SELECT values ride the turn, not the index (toolcatalog.select_values): they move with every mail
         asked = (f"{turn_news(store, tid)}{canvas_block(store, item, tid, adv_d)}\n\n"
-                 f"NOW: {datetime.now().strftime('%A %d %B %H:%M')}\n{funnel.summary(p['items'], coming=False)}\n{picks}\n\n"
+                 f"NOW: {datetime.now().strftime('%A %d %B %H:%M')}\n{metachat.counts(store, p['items']) if meta else funnel.summary(p['items'], coming=False)}\n{picks}\n\n"
                  f"{facts(store, item, whole=True)}\n\n"
                       + (f"THE TASKS THEY NAMED, as they are now:\n{nn}\n\n" if (nn := named_now(store, text, item)) else '')
                       # what the owner handed over and where each stands (asks.py) - "where's the tab check?", "add Omar to that"

@@ -2,7 +2,7 @@
 
 What waits is each card that is his to move (card.his), read from the records: that read (snapshot) starts no turn, asks no model and marks nothing
 read, so a decision is on his screen whether or not any AI answers."""
-import collections, contextvars, json, os, re, threading, time, weakref
+import contextlib, collections, contextvars, json, os, re, threading, time, weakref
 from datetime import datetime
 from urllib.parse import quote
 
@@ -454,6 +454,12 @@ def _reminds(store, p: dict) -> Done:
     if not text: raise concierge.CallMiss('`text` is missing: what they are to be reminded of. Nothing was done')
     if not remind.parse(p['until']): raise concierge.CallMiss(f"{p['until']!r} is no day or time Taskuary reads. Nothing was done")
     return _put_off(store, concierge.handoff_task(store, text, 'task', 'owner', title=text, said=text, dock_tid=_dock(store))['taskId'], p['until'])
+def counts(store, items: list) -> str:
+    """What is in his inbox by what it asks of him, as the page beside his conversation counts it: told "12 on you" of twelve open tasks, it said so beside "0 need you"
+    (the twenty-first new user, 2027-01-01)."""
+    from . import metawalk
+    need = {d['tid'] for d in metawalk._waits(store)}; tasks = {i['tid'] for i in items if i.get('tid')} | need
+    return f'NEED THEIR PRESS OR ANSWER NOW: {len(need)}. OPEN TASKS IN ALL: {len(tasks)}. REPORTS AND NOTICES UNREAD: {sum(not i.get("tid") for i in items)}.'
 def buttons_of(store, tid: int) -> list:
     "The buttons on what waits there, by the words on them: named from memory, he was told to press one that was not on his screen."
     from . import remote_assistant as ra
@@ -469,6 +475,7 @@ def _at_their_word(store, tid: int) -> str:
     "...and of those, what their words do: 'forget that email' asked for the task to be closed, and he was told to press Dismiss (the tenth new user, 2026-12-31)."
     d = next((d for d in decisions_of(store, tid) if d['kind'] == APPROVAL and len(d['rids']) == 1), None)
     return ". The email that waits there is sent (`approve`) or put down (`not_ours`) at their word, by your CALL" if d and next(iter(card.his(store, tid)))['kind'] == card.SEND else ''
+CLOSES, CLOSE = ('task.complete', 'close', 'close_note'), '#close='
 PRESSES = {'approve': 'approve', 'not_ours': 'reject'}          # ...the decisions that are his own press on an email, said: "send that one", "forget that email"
 def _by_word(store, kind: str, on: dict | None, before: int | None):
     """HIS WORDS PRESS THE EMAIL HE WAS SHOWN (the owner, 2026-12-31: "yes on send that one espeically with voice", and "forget that email ... should mean ignore"). What he means
@@ -616,10 +623,17 @@ def _named(store, kind: str, p: dict) -> dict | None:
 
 class HisPress(Exception):
     "What its model asked for is his own press: `to`, the thing its button is on, comes up under what the model says of it (pressed_by_him)."
-    def __init__(self, *to): self.to = to; super().__init__(f'that is the owner\'s own press, on "{to[1]}". Nothing was done; it comes up under your words{to[2] if len(to) > 2 else ""}'); self.to = to[:2]
+    # ...a page is a link, by the words on it: told "New with your words in it", it sent him to a Make it a task that was not there (the twenty-first new user, 2027-01-01)
+    def __init__(self, *to): self.to = to; super().__init__(f'that is the owner\'s own press, on {"" if re.match("#(task|msg|close)=", to[0]) else "the link "}"{"" if re.match("#(task|msg|close)=", to[0]) else "Open "}{to[1]}". Nothing was done; it comes up under your words{to[2] if len(to) > 2 else ""}'); self.to = to[:2]
 HIS_PRESS = 'Nothing was done: it is yours to press, here.'          # ...said only where its model said nothing
 def pressed_by_him(store, to: tuple, said: str) -> dict:
     "What only his press does, brought up under what the coordinator says of it."
+    if to[0].startswith(CLOSE):
+        from . import concierge, metawalk
+        tid = int(to[0][len(CLOSE):])
+        with contextlib.suppress(concierge.CallMiss):          # ...one that may not go by then is its own card, which says why
+            if metawalk.offer_old(store, 'close', {'keys': [task_ref(tid)]}, said or HIS_PRESS): return {'say': '', 'options': [], 'chips': [], 'decision': None}
+        to = f'#task={tid}', (store.get_task(tid) or {}).get('Title') or task_ref(tid)
     return linked(store, *to, f'{said}\n\n' if said else 'Nothing was done. ', said or HIS_PRESS)
 def linked(store, href: str, name: str, note: str = 'Nothing was done. ', why: str = HIS_PRESS) -> dict:
     """What its model brings up, brought up: a task or a message of his inbox is its own card under his line, its buttons with it, over what is said of it (`why`) - and what is
@@ -653,6 +667,9 @@ def _shown(store, kind: str, p: dict, on: dict | None, typed: str) -> dict:
     elif about in ('memory', 'person') or kind == 'remember': to = places.href('memory'), 'Memory'
     elif kind == 'agents.stop': to = '#board', 'the Board'
     if kind == 'next': return linked(store, *to, '', '') if to else _says(store, 'Nothing else is waiting.')
+    # ...one he says is done has the press that closes it, as several have: told of Close with a note, then of Mark done, he had neither on his screen (the twenty-first new user, 2027-01-01)
+    if on and on.get('tid') and (kind in CLOSES or p.get('button') in CLOSES) and not decisions_of(store, int(on['tid'])) and not general.working(store, int(on['tid'])):
+        raise HisPress(f"{CLOSE}{int(on['tid'])}", f"{buttons.label('close')} (1)", ', for ' + str(on.get('title') or task_ref(on['tid'])))
     if to and on and on.get('tid'): to = *to, _aloud(store, int(on['tid'])) + _at_their_word(store, int(on['tid'])) + ('. Several go together at one press: pipe.close, `select` with `keys`, their refs' if kind == 'task.complete' else '')
     raise HisPress(*to) if to else concierge.CallMiss('it names nothing that is here. Nothing was done')
 

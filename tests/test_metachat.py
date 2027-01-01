@@ -759,14 +759,18 @@ def test_what_he_asks_for_is_shown_where_its_own_button_is_and_nothing_is_done(w
         assert k_ in ('page.open',) or 'Nothing was done' in heard[-1], 'its model is told so, and says it'
         r = read(c)['talk'][-1]
         # ...a task of his is its own card, with its buttons, under his line - and what it claimed it did is not said over it
+        if r.get('old'): assert r['why'] == 'That one is yours to press.' and r['old']['named'] == [s.get_task(tid)['Title']] and s.get_task(tid)['Status'] == 'open' and '"Mark done (1)"' in heard[-1]; return 'its press'
         if r['role'] == 'shown': assert r['why'] == 'That one is yours to press.' and r['id'] == read(c)['walk']['focus']; return f"#task={(r.get('d') or r['item'])['tid']}"
         text = r['text']; assert text.startswith(('That one is yours to press.\n\n[Open ', 'Nothing was done. [Open ')) and text.endswith(')') and 'I closed it' not in text; return text[:-1].rpartition('](')[2]
     ref, waits = metachat.task_ref(tid), metachat.task_ref(other)
-    assert asks_for('task.complete', ref=ref) == asks_for('close', on=ref) == asks_for('agent.stop', ref=ref) == f'#task={tid}'
+    assert asks_for('agent.stop', ref=ref) == f'#task={tid}'
+    # ...told of Close with a note, then of Mark done, he had neither on his screen (the twenty-first new user, 2027-01-01)
+    assert asks_for('task.complete', ref=ref) == asks_for('close', on=ref) == asks_for('button.light', on=ref, button='close_note') == 'its press'
     assert asks_for('close', on=waits) == f'#task={other}' and s.get_review(rid)['Status'] == 'pending', 'its own card, still his to press'
     assert asks_for('report.edit', title='Ledger watch', config={'title': 'Z'}).startswith('#report=') and asks_for('connection.pause', name='Company Hub').startswith('#connector=')
     assert 'sign_replies' in asks_for('setting.set', setting='sign_replies', value='1') and asks_for('page.open', page='board') == '#board'
     assert asks_for('mine', 'look into the hall & bar', text='pay them').endswith('&text=look%20into%20the%20hall%20%26%20bar')
+    assert 'on the link "Open New with your words in it".' in str(metachat.HisPress('#new-task', 'New with your words in it')) and 'on "Hall".' in str(metachat.HisPress('#task=4', 'Hall'))
 
 
 @pytest.mark.parametrize('kind', ['confirm', 'approve', 'task.complete'])

@@ -88,9 +88,13 @@ def _pick(store, st, waits, rows, pick={}):
     return ('d', d) if (d := next((d for d in waits if st['passed'].get(d['id']) == 1), None)) else None
 
 
+def _left(store, b) -> bool:
+    """Is row `b` a list of open tasks he wrote past, with nothing chosen on it: "too much" was answered with the same list again (the twenty-first new user, 2027-01-01)."""
+    r = _row(store, b) or {}
+    return 'sweep' in r and not r.get('word') and bool(store._one('SELECT 1 AS x FROM operation WHERE TargetKind=? AND rowid>(SELECT rowid FROM operation WHERE OpId=?)', (metachat.of_seat(metachat.LINE), b)))
 def _back(store, st, waits) -> dict | None:
     "What he was taken from last and is not through with: one thing over another comes back in its turn - never words alone, said once."
-    return next((r for b in reversed(st['back']) if any((_row(store, b) or {}).get(k) for k in ('d', 'item', 'sweep', 'news', 'week')) and not _over(store, r := _row(store, b), waits) and ('sweep' not in r or _same(store, r)) and (not r.get('news') or _mine(railwalk._rows(store), r))), None)
+    return next((r for b in reversed(st['back']) if any((_row(store, b) or {}).get(k) for k in ('d', 'item', 'sweep', 'news', 'week')) and not _over(store, r := _row(store, b), waits) and not _left(store, b) and ('sweep' not in r or _same(store, r)) and (not r.get('news') or _mine(railwalk._rows(store), r))), None)
 def _same(store, f) -> list:
     "Those of a list of old tasks nothing was said on since it was made: its advice is of them."
     return [x for x in f['sweep'] if _stands(store, x['tid']) == x['stands']]
@@ -183,6 +187,7 @@ def _through(store, f, rows) -> str:
 _SAID = {}           # a conversation -> its store, the rows last asked about and what was said: a second tab, or nothing changed, is that answer
 def _facts(store, r) -> dict:
     state = lanes.word((r.get('State') or {}).get('key') or r['lane'])
+    if state == lanes.word('yours'): state = 'open'          # ...on his list, and nothing of it waits for a press: those are said as that (_asks_him)
     return {k: v for k, v in {'ref': r.get('tid') and task_ref(r['tid']), 'section': lanes.SECTION_WORDS[lanes.level_of(r)], 'state': state, 'urgent': lanes.stamped_band(r) == lanes.URGENT['band'],
                               **{k: r.get(k) for k in ('title', 'who', 'why', 'preview', 'since')}, 'last_letter': _letter(store, r['tid']) if r.get('tid') else '',
                               'its_main_button': funnel_presentation.move_of(r) if r.get('kind') == 'wrapup' else '',
@@ -241,7 +246,10 @@ def _background(store, d) -> str:
     # ...said to him, not listed for a model: who wrote, without the minute the record has it
     # ...and the card's own prompt is on the card, never words to him
     said = lambda s: re.sub(r'(?m)^[^\n·]{1,60}\bapprove to send\b(?: · | - only to the sender\b.*)?', '', s) if re.search(r'(?m)^[^\n·]{1,60}\bapprove to send\b', s) else re.sub(r'(?m)^(.{1,80}), \d{4}-\d\d-\d\d[ T][\d:.]+: ', r'\1 wrote: ', s)
-    return tells(str((store.get_task(d['tid']) or {}).get('Summary') or '').split(RAW_MARK.strip())[0].strip()[:400], _short(_agent_said(store, d['tid']), 600)) or tells(*(said(_short(str((_asks_him(store, d)).get(k) or ''), 600)) for k in ('what_was_written_to_them', 'its_reason')))
+    # ...nor is his own line told back to him: "ask gail for that total, and remind me monday" stood over the email it had asked for (the twenty-first new user, 2027-01-01)
+    about = str((store.get_task(d['tid']) or {}).get('Summary') or '').split(RAW_MARK.strip())[0].strip()
+    if about and store._one("SELECT 1 AS x FROM operation WHERE TargetKind LIKE ? AND trim(json_extract(ParamsJson,'$.text'))=?", (metachat.of_seat(metachat.LINE) + '%', about)): about = ''
+    return tells(about[:400], _short(_agent_said(store, d['tid']), 600)) or tells(*(said(_short(str((_asks_him(store, d)).get(k) or ''), 600)) for k in ('what_was_written_to_them', 'its_reason')))
 def _became(store, r) -> str:
     "What he did with a thing he was brought, as it is on record."
     came = r.get('came') or {}
@@ -411,6 +419,7 @@ def _his_week(store, st, told: dict) -> dict:
 def _go(store, st, waits, pick, asked=False):
     st['his'] = False
     rows = railwalk._rows(store)
+    for b in filter(lambda b: _left(store, b), st['back']): st['seen'].update({x['key']: x['mark'] for x in _row(store, b)['sweep']})          # ...left open, and no news to him
     # ...`asked`: he asked for it, so nothing he was taken from comes first
     (got, note), b = ((_pick(store, st, waits, rows, pick), ''), None) if asked else (_next(store, st, waits, rows, pick), _back(store, st, waits))
     if b and not got: return
@@ -432,7 +441,7 @@ def _go(store, st, waits, pick, asked=False):
         if pick['week']: _add(store, {'news': [], 'marks': {}, 'sort': '', 'why': why, **_his_week(store, st, pick['week'])})
         elif why: from . import concierge; concierge.record(store, metachat._dock(store), 'assistant', why)
         pick = {}
-    _put(store, st, got, rows, note, pick['why'] if pick and ([y['key'] for y in x['sweep']] == [y['key'] for y in pick['sweep']] if what == 's' and 'sweep' in pick else on == set(pick.get('keys', ())) and all(map(still, on))) else '')
+    _put(store, st, got, rows, note, pick['why'] if pick and ([y['key'] for y in x['sweep']] == [y['key'] for y in pick['sweep']] if what == 's' and 'sweep' in pick else on == set(pick.get('keys', ())) and all(map(still, on))) else _why(store, b) if b and what == 'd' and 'd' in b else '')
 
 
 def _moving(f):

@@ -105,7 +105,7 @@ test("a failed read leaves the task shown, and one whose agent stopped gives way
 test("with no task to show it says what came in, and why no agent starts here", async () => {
   const { noneSaid } = await import("../src/firstTask.js");
   assert.equal(noneSaid({ came: 5, waiting: 0 }), "5 messages read and sorted. When one needs an agent, it starts by itself.");
-  assert.equal(noneSaid({ came: 1, waiting: 1, why: "agents don't run on Linux yet" }), "1 message read and sorted, 1 waiting in your day. Agents don't run on Linux yet.");
+  assert.equal(noneSaid({ came: 1, waiting: 1, why: "agents don't run here" }), "1 message read and sorted, 1 waiting in your day. Agents don't run here.");
   assert.match(noneSaid({ came: 0 }), /^Nothing new has come in yet/);
   assert.match(noneSaid({ came: 3, sorting: 4 }), /4 to go/);
   assert.match(noneSaid({ state: "none" }), /Your day fills in as it reads/, "a read that failed says nothing it does not know");

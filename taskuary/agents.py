@@ -1782,18 +1782,19 @@ def _acp_ready(cmd, env: dict, timeout) -> None:
     "Start and initialise the next connector for this launch, in the background."
     from . import clipool, sandbox
     def start():
-        c = acp_mod.ACPClient(cmd[0], cmd[1:], cwd=_ahead_cwd(), env=env, timeout=timeout); c.wall = sandbox.stamp()
+        wall = sandbox.stamp()               # ...read before it starts: what changes meanwhile is not in its view
+        c = acp_mod.ACPClient(cmd[0], cmd[1:], cwd=_ahead_cwd(), env=env, timeout=timeout); c.wall = wall
         try: c.connect(); return c
         except BaseException: c.close(); raise
     clipool.ahead(_spare_key(cmd, env), start)
 
 
-def _acp_spare(cmd, env: dict, timeout):
+def _acp_spare(cmd, env: dict, timeout, cwd=''):
     """The connector started ahead for this launch, initialised and alive - or None. Walled as it started, it is asked what a start is asked
     before it is handed its task (sandbox.stands): where the wall cannot be built now it stays kept, and the start waits as any does."""
     from . import clipool, sandbox
     if (c := clipool.taken(key := _spare_key(cmd, env))) is None: return None
-    if c.wall != sandbox.stamp(): c.close(); return None
+    if c.wall != sandbox.stamp(cwd): c.close(); return None
     if sandbox.on():
         try: sandbox.stands()
         except BaseException: clipool._keep(key, c); raise
@@ -1856,7 +1857,7 @@ def _acp_open(name: str, launch: dict, cwd, env: dict, resume, timeout, trace, f
         walled = sandbox.walled_env if sandbox.on() else dict
         was, now = walled(base), walled(env)
         launch, env = {**launch, 'meta': _in(launch['meta'], launch['session_env'], {k: v for k, v in now.items() if was.get(k) != v})}, base
-    try: client = (_acp_spare(launch['cmd'], base, timeout) if spare else None) or (launch['cmd'][0](*launch['cmd'][1:]) if callable(launch['cmd'][0]) else
+    try: client = (_acp_spare(launch['cmd'], base, timeout, cwd) if spare else None) or (launch['cmd'][0](*launch['cmd'][1:]) if callable(launch['cmd'][0]) else
                    acp_mod.ACPClient(launch['cmd'][0], launch['cmd'][1:], cwd=cwd, env=env, timeout=timeout, task=tid))
     except BaseException as e:
         if undo: undo()

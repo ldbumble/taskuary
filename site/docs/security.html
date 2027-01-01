@@ -112,7 +112,7 @@
 <div class="entry">
       <a class="page" href="./troubleshooting">When something is wrong</a>
       <button class="chev" type="button" aria-expanded="false" aria-label="Show When something is wrong's sections"></button>
-      <div class="secs" hidden><a class="sec" href="./troubleshooting#it-will-not-start">It will not start</a><a class="sec" href="./troubleshooting#a-connection-stopped">A connection stopped</a><a class="sec" href="./troubleshooting#triage-got-it-wrong">Triage got it wrong</a><a class="sec" href="./troubleshooting#a-reply-has-no-confirmed-delivery">A reply has no confirmed delivery</a><a class="sec" href="./troubleshooting#an-agent-is-stuck">An agent is stuck</a><a class="sec" href="./troubleshooting#an-agent-is-slow-to-start">An agent is slow to start</a><a class="sec" href="./troubleshooting#a-report-returned-nothing">A report returned nothing</a><a class="sec" href="./troubleshooting#reading-the-audit-log">Reading the audit log</a><a class="sec" href="./troubleshooting#where-the-logs-are">Where the logs are</a><a class="sec" href="./troubleshooting#going-back-to-a-backup">Going back to a backup</a><a class="sec" href="./troubleshooting#report-a-bug">Report a bug</a><a class="sec" href="./troubleshooting#still-wrong">Still wrong</a></div>
+      <div class="secs" hidden><a class="sec" href="./troubleshooting#it-will-not-start">It will not start</a><a class="sec" href="./troubleshooting#an-agent-waits-for-its-sandbox-on-linux">An agent waits for its sandbox on Linux</a><a class="sec" href="./troubleshooting#a-connection-stopped">A connection stopped</a><a class="sec" href="./troubleshooting#triage-got-it-wrong">Triage got it wrong</a><a class="sec" href="./troubleshooting#a-reply-has-no-confirmed-delivery">A reply has no confirmed delivery</a><a class="sec" href="./troubleshooting#an-agent-is-stuck">An agent is stuck</a><a class="sec" href="./troubleshooting#an-agent-is-slow-to-start">An agent is slow to start</a><a class="sec" href="./troubleshooting#a-report-returned-nothing">A report returned nothing</a><a class="sec" href="./troubleshooting#reading-the-audit-log">Reading the audit log</a><a class="sec" href="./troubleshooting#where-the-logs-are">Where the logs are</a><a class="sec" href="./troubleshooting#going-back-to-a-backup">Going back to a backup</a><a class="sec" href="./troubleshooting#report-a-bug">Report a bug</a><a class="sec" href="./troubleshooting#still-wrong">Still wrong</a></div>
     </div>
 <div class="entry">
       <a class="page" href="./whats-new">What's new</a>
@@ -148,14 +148,42 @@ An API provider is called with no tools. A CLI agent is launched with its permis
 and its tools disabled, MCP servers included. A CLI with no known way to disable its tools cannot be
 picked as the triage brain at all (Cursor, Copilot, Kimi, OpenCode and custom commands).</p>
 <p><strong>Every agent runs inside a wall.</strong> On Windows an agent runs as a Windows user of its own, on macOS inside a
-Seatbelt profile. The wall keeps it from Taskuary&#39;s own data folder and from the places your sign-ins and keys
+Seatbelt profile, on Linux inside a <a href="https://github.com/containers/bubblewrap">bubblewrap</a> sandbox. The wall keeps it from Taskuary&#39;s own data folder and from the places your sign-ins and keys
 are kept (your browsers&#39; profiles, your mail, the credential stores); everything else of yours it reads and
 writes as you would. There is no setting that turns it off. On Windows the installer asks for one admin yes at
 its end to set the wall up; say no and an agent&#39;s first start waits, its line saying why, with <strong>Set up</strong> on
 <strong>Connections → AI CLI agents</strong> - once it is set up, the start goes on by itself. A folder of yours the wall does
 not reach is one card; your yes keeps it open to every agent, listed under <strong>Settings → Agent permissions</strong>
-with <strong>Remove</strong>. On Linux agents do not run yet: the wall is not built there, so an agent start is refused
-in one line, and mail, the rail and reports work as before.</p>
+with <strong>Remove</strong>.</p>
+<p><strong>On Linux the wall is bubblewrap</strong>, with slirp4netns for its network: two small programs your system&#39;s package manager has
+(<code>sudo apt install bubblewrap slirp4netns</code>, or the same after <code>sudo dnf install</code> or <code>sudo pacman -S</code>). Until both are there an
+agent&#39;s first start waits, its line naming the command for your system; run it, press <strong>Set up</strong>, and the start goes on. Ubuntu 24.04 also lets only
+programs with an AppArmor profile build a sandbox, and has one for bubblewrap in its <code>apparmor-profiles</code> package: the
+line gives that command too. Nothing system-wide is switched off. Agents there also see no process but their own, and
+cannot reach your screen and keyboard (X11 or Wayland), your desktop session&#39;s bus, the system&#39;s bus, your ssh agent or the
+Docker socket. The limits to know:</p>
+<ul>
+<li>A private place is not in the agent&#39;s view at all, whether it is there when the agent starts or is saved, replaced or
+swapped later. The view is built as the agent starts: your home folder and the folders on the way to a private place
+(<code>~/.config</code>, <code>~/.local/share</code>, <code>~/.claude</code> and the like) are shown with the entries they have then, without the private
+ones. The list of private places is read then too: one you turn into a link to an ordinary folder while an agent runs is
+closed from the next start.</li>
+<li>So an agent cannot add, rename or remove an entry directly in those folders, nor change a file that sits directly in them
+(<code>~/.bashrc</code>, <code>~/.gitconfig</code>): it is told the file system is read-only. Inside your other folders it works live. A new
+folder you make directly in your home is seen from the next start.</li>
+<li><code>/tmp</code> is a folder of the agents&#39; own, <code>~/.taskuary-agent/tmp</code> on your disk, because your ssh agent and desktop keep
+sockets in the real one. An agent does not see files in your <code>/tmp</code>, only the folder it works in if that is there. A command
+you approve runs outside the wall and does not find the agent&#39;s <code>/tmp</code> by that name. New caches it makes go to
+<code>~/.taskuary-agent/cache</code>; the ones you have are used.</li>
+<li>An agent has a network of its own. It reaches the internet and your local network, and every TCP service listening on this
+computer: a database, a development server, Taskuary itself, which lets nobody in without a token. A service there that asks
+for no password is open to an agent as it is to you. What an agent serves on a local port opens in your browser at the same
+address, but not from another device. Local UDP services are not reached, and the internet is reached over IPv4 only.</li>
+<li>Programs that work over the system&#39;s bus, such as <code>systemctl</code>, <code>nmcli</code> and <code>timedatectl</code>, do not work for an agent.</li>
+<li>An agent cannot start a sandbox of its own inside the wall, so a Chrome it starts itself needs <code>--no-sandbox</code>.</li>
+<li>In a container that allows no user namespaces, Docker&#39;s default, the wall cannot be built: agents do not run there,
+and mail, the rail and reports work as before.</li>
+</ul>
 <p><strong>A stranger does not start an agent.</strong> A message opens a task, but an agent starts on it by itself
 only when the sender passes <strong>Settings → Coding agent → Who may start a worker without you</strong>: your own
 domain, someone you have written to before, or, in a chat you connected, someone you have talked with

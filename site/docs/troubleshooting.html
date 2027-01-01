@@ -112,7 +112,7 @@
 <div class="entry on">
       <a class="page" href="./troubleshooting" aria-current="page">When something is wrong</a>
       <button class="chev" type="button" aria-expanded="true" aria-label="Hide When something is wrong's sections"></button>
-      <div class="secs"><a class="sec" href="#it-will-not-start" data-sec="it-will-not-start">It will not start</a><a class="sec" href="#a-connection-stopped" data-sec="a-connection-stopped">A connection stopped</a><a class="sec" href="#triage-got-it-wrong" data-sec="triage-got-it-wrong">Triage got it wrong</a><a class="sec" href="#a-reply-has-no-confirmed-delivery" data-sec="a-reply-has-no-confirmed-delivery">A reply has no confirmed delivery</a><a class="sec" href="#an-agent-is-stuck" data-sec="an-agent-is-stuck">An agent is stuck</a><a class="sec" href="#an-agent-is-slow-to-start" data-sec="an-agent-is-slow-to-start">An agent is slow to start</a><a class="sec" href="#a-report-returned-nothing" data-sec="a-report-returned-nothing">A report returned nothing</a><a class="sec" href="#reading-the-audit-log" data-sec="reading-the-audit-log">Reading the audit log</a><a class="sec" href="#where-the-logs-are" data-sec="where-the-logs-are">Where the logs are</a><a class="sec" href="#going-back-to-a-backup" data-sec="going-back-to-a-backup">Going back to a backup</a><a class="sec" href="#report-a-bug" data-sec="report-a-bug">Report a bug</a><a class="sec" href="#still-wrong" data-sec="still-wrong">Still wrong</a></div>
+      <div class="secs"><a class="sec" href="#it-will-not-start" data-sec="it-will-not-start">It will not start</a><a class="sec" href="#an-agent-waits-for-its-sandbox-on-linux" data-sec="an-agent-waits-for-its-sandbox-on-linux">An agent waits for its sandbox on Linux</a><a class="sec" href="#a-connection-stopped" data-sec="a-connection-stopped">A connection stopped</a><a class="sec" href="#triage-got-it-wrong" data-sec="triage-got-it-wrong">Triage got it wrong</a><a class="sec" href="#a-reply-has-no-confirmed-delivery" data-sec="a-reply-has-no-confirmed-delivery">A reply has no confirmed delivery</a><a class="sec" href="#an-agent-is-stuck" data-sec="an-agent-is-stuck">An agent is stuck</a><a class="sec" href="#an-agent-is-slow-to-start" data-sec="an-agent-is-slow-to-start">An agent is slow to start</a><a class="sec" href="#a-report-returned-nothing" data-sec="a-report-returned-nothing">A report returned nothing</a><a class="sec" href="#reading-the-audit-log" data-sec="reading-the-audit-log">Reading the audit log</a><a class="sec" href="#where-the-logs-are" data-sec="where-the-logs-are">Where the logs are</a><a class="sec" href="#going-back-to-a-backup" data-sec="going-back-to-a-backup">Going back to a backup</a><a class="sec" href="#report-a-bug" data-sec="report-a-bug">Report a bug</a><a class="sec" href="#still-wrong" data-sec="still-wrong">Still wrong</a></div>
     </div>
 <div class="entry">
       <a class="page" href="./whats-new">What's new</a>
@@ -147,6 +147,34 @@ Use <code>taskuary --port PORT</code> or set <code>TASKUARY_PORT</code> when you
 before Taskuary can write the useful error to <code>taskuary.log</code>. If you started Taskuary from pip,
 read the traceback in the terminal where you ran <code>taskuary</code>. If you started the desktop app, read
 <code>~/.taskuary/desktop-error.log</code>. Rename a corrupt <code>config.toml</code> and Taskuary writes a fresh default.</p>
+<h2 id="an-agent-waits-for-its-sandbox-on-linux">An agent waits for its sandbox on Linux<a class="anchor" href="#an-agent-waits-for-its-sandbox-on-linux" aria-label="Link to this section">#</a></h2>
+<p>Every agent runs inside a sandbox built with <code>bubblewrap</code> and <code>slirp4netns</code>. Where it cannot be built the task&#39;s line says why and gives the
+command for your system, and mail and reports go on meanwhile. Run the command in a terminal, then press <strong>Set up</strong> on
+<strong>Setup</strong>&#39;s Agent sandbox step.</p>
+<table>
+<thead>
+<tr>
+<th>The line says</th>
+<th>What to run</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>bubblewrap and slirp4netns are not installed (or one of them)</td>
+<td><code>sudo apt install bubblewrap slirp4netns</code>, the same after <code>sudo dnf install</code> or <code>sudo pacman -S</code></td>
+</tr>
+<tr>
+<td>only programs it has a profile for (Ubuntu 24.04)</td>
+<td>the command in the line: it installs <code>apparmor-profiles</code> and turns on the one profile for bubblewrap</td>
+</tr>
+<tr>
+<td>user namespaces are switched off</td>
+<td>ask whoever looks after the computer: agents need them</td>
+</tr>
+<tr>
+<td>agents don&#39;t run here (a container)</td>
+<td>run Taskuary on the computer itself</td>
+</tr>
+</tbody></table>
 <h2 id="a-connection-stopped">A connection stopped<a class="anchor" href="#a-connection-stopped" aria-label="Link to this section">#</a></h2>
 <p>A connector card shows its own last poll and its last error, and that is the first place to look.</p>
 <table>

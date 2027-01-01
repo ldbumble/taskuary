@@ -11,8 +11,9 @@ MCP servers that need his own keys may break; the card names them. (5) On a Mac,
 turns the wall off, and no agent starts without it (`spawn.agent` is `sandbox.popen`). Until it is set up on Windows an agent's start waits,
 queued, its why in one line with Set up on the AI CLI agents card, and goes on by itself once it is (`sandboxsetup.ready_again`). The
 installer asks for the one admin yes at its end - the in-app press's own code, `Taskuary.exe -m taskuary.sandboxsetup`, run as him after the
-swap, never on a quiet update, nothing asked where the wall is up. macOS needs no setup. Linux ("for now block linux"): an agent start is
-refused in one line (`sandbox.NoWall`); mail, the rail and reports run on. A folder he says yes to once stays open to every agent
+swap, never on a quiet update, nothing asked where the wall is up. macOS needs no setup. Linux ("for now block linux" then) has
+its wall since 2026-12-31, built with bubblewrap: a view made of every entry but the denied ones, so nothing covers a secret and nothing can come off, and a network of its own (slirp4netns, `sandbox_net`), so no socket of his that is no file can be reached; a container that allows no user namespaces refuses an agent start in one line (`sandbox.NoWall`),
+and mail, the rail and reports run on. A folder he says yes to once stays open to every agent
 (`sandboxsetup.let_in`: an inherited ACE for the agents' user on Windows), listed under Settings -> Agent permissions with Remove.
 
 **What was measured (phase 0, on the runners).** macOS: Seatbelt refuses a second profile under one that denies anything, so Codex's own
@@ -21,7 +22,7 @@ and Claude keeps its sign-in as a file in its own config folder. Windows: a star
 arrives in a job of the logon service's and only an empty job takes it (one job per agent, `spawn._OWN`); a desktop of its own keeps his
 clipboard from it; a pseudoconsole cannot cross that start, so a pane's pty is made by a relay the agents' user runs (`ptyrelay`).
 
-**Where it lives.** `sandbox.py` (the one policy, `walled_env`, `popen`), `sandbox_mac.py`, `sandbox_win.py`, `sandboxsetup.py` (Set up,
+**Where it lives.** `sandbox.py` (the one policy, `walled_env`, `popen`), `sandbox_mac.py`, `sandbox_linux.py`, `sandbox_win.py`, `sandboxsetup.py` (Set up,
 the settings copy, the held start, the card's line), `spawn.agent` (every agent start), `ptyrelay.py`.
 
 **Goal.** A prompt-injected agent cannot read his secrets or Taskuary's data, and cannot write outside what it was given -
@@ -126,7 +127,8 @@ denial is not yet answered with that card.
 
 Never run unrestricted (the owner, 2026-12-06). A wall that is not set up or cannot be built holds the start: the task says why in one
 line, the start is queued and never let go by the clock, and Set up is on the CLI card; his press (or the installer's) builds it and every
-start that waited goes on. Linux has no wall: an agent start there is refused in one line.
+start that waited goes on. On Linux what holds it is bubblewrap or slirp4netns not being there, or a system that lets it build
+nothing: the line says the command, and Set up looks again. A container that allows no user namespaces refuses the start.
 
 ## What breaks
 

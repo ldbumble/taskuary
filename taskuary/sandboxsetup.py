@@ -115,10 +115,10 @@ def _tree(src: Path, dst: Path):
     if held: raise OSError(f'{held} file(s) a running agent holds - the next start copies them')
 
 def _settings(src: Path, dst: Path):
-    "Claude's settings.json - on macOS with Claude's own sandbox off: Seatbelt does not nest, and ours is the wall."
+    "Claude's settings.json - with Claude's own sandbox off where none starts inside ours (sandbox.nests): ours is the wall."
     if not src.is_file(): return _gone(dst)
     text = src.read_text(encoding='utf-8', errors='replace')
-    if sys.platform == 'darwin':
+    if sys.platform in ('darwin', 'linux'):
         try: d = json.loads(text)
         except ValueError: d = None
         if isinstance(d, dict) and isinstance(d.get('sandbox'), dict) and d['sandbox'].get('enabled'):
@@ -314,13 +314,14 @@ def _elevate(args) -> str:
 
 def set_up(store=None) -> dict:
     """His Set up press, and the installer's (main): the agent home and his settings in it, on Windows the install behind the one admin
-    prompt, the folders he let agents into opened again (a user made anew is a new SID) - then every start that waited is tried. -> card()"""
+    prompt, the folders he let agents into opened again (a user made anew is a new SID); on Linux, the look again once he installed what was
+    missing - then every start that waited is tried. -> card()"""
     p = sandbox.platform()
     if not p: return card()
     sandbox.agent_home().mkdir(parents=True, exist_ok=True); sync()
     if p == 'win' and (why := _elevate(win_install())): return {**card(), 'error': why}
     if (why := sandbox.why_not(fresh=True)): return {**card(), 'error': why}
-    if store is not None: build(store)
+    if store is not None: build(store) if p == 'win' else ready_again(store)
     return card()
 
 def build(store):
@@ -378,7 +379,7 @@ def walled_off(folder) -> str:
 def _acl() -> bool: return sandbox.on() and sandbox.platform() == 'win' and sandbox.why_not(fresh=True) == ''
 
 def _open(folder: str, write: bool):
-    "The wall opened for `folder` where it is a Windows ACL (an ACE for the agents' user, inherited); Seatbelt allows what it does not deny."
+    "The wall opened for `folder` where it is a Windows ACL (an ACE for the agents' user, inherited); macOS and Linux allow what they do not deny."
     if _acl(): from . import sandbox_win; sandbox_win.grant(folder, write)
 
 def let_in(store, folder: str, write: bool = False, actor: str = 'owner'):

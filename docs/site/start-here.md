@@ -46,8 +46,9 @@ taskuary-desktop
 :::note Which platform gets the most use
 CI runs the full test matrix on Windows, Linux and macOS. Development happens mostly on Windows,
 so the terminal, the desktop shell and the agent presets are best exercised there; macOS and
-Linux may still have rough edges. Agents run on Windows and macOS only for now: on Linux the wall every
-agent runs in is not built yet, so an agent start there is refused in one line.
+Linux may still have rough edges. On Linux the wall every agent runs in needs two small packages
+(`sudo apt install bubblewrap slirp4netns`, or your system's own command): until they are there an agent's start waits and says so.
+See [Security](security).
 :::
 
 ## Your first run
@@ -225,8 +226,8 @@ uses `127.0.0.1:7787`. Open it in a browser on the Docker host within two minute
 
 Data lives in the `taskuary-data` volume. The container gives you
 the Assistant, its rail, Reports and Connections; coding CLIs and the optional WhatsApp bridge stay
-host programs, because both need a machine of their own. No agent runs in the container: it is Linux,
-where the wall agents run in is not built yet.
+host programs, because both need a machine of their own. No agent runs in the container: the wall
+agents run in needs user namespaces, which Docker does not allow by default.
 
 The compose file binds to localhost. Set `TASKUARY_TOKEN` before publishing the port anywhere
 else.

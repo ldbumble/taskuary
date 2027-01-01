@@ -89,7 +89,7 @@ Sending a reply leaves the task open. Choose **Mark done** when you’re finishe
 
 ## Run locally
 
-Taskuary is open source. The inbox and reports run on Windows, macOS and Linux. Running agents requires Windows or macOS.
+Taskuary is open source. It runs on Windows, macOS and Linux. On Linux, agents need `bubblewrap` and `slirp4netns` from your package manager.
 
 ### Install on Windows
 

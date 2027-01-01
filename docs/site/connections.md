@@ -607,7 +607,8 @@ desktop app with no connection and no web page. A connection comes first, then t
 
 - **Off until you turn it on.** With the card off, no agent is told about it, and any agent-desktop
   command from one of Taskuary's sessions is refused. On macOS the program asks for Accessibility
-  permission the first time; the card's **Test** says whether it has it.
+  permission the first time; the card's **Test** says whether it has it. On Linux an agent cannot use it yet: the
+  sandbox agents run in keeps your desktop session from them.
 - **Only on a task marked "needs desktop".** Turning the card on is not enough: mark the task too.
   With the card on, the New sheet's **Needs desktop** box marks a new task. Triage marks one whose work
   it reads as done in a desktop app. On a task without the mark, the agent is not told about it and

@@ -313,6 +313,10 @@ product: fix the code, never the test.
    its reason on the card. With no answer from it a card goes, said as not checked, but what destroys, reads a
    variable of the environment or runs on another computer waits (a saved routine's run goes, below). Every card stands where it happened and says who
    pressed it (the owner, 2026-12-20: "and we keep track of who clicked it."; 2026-12-28: "never ever hide cards").
+   A press on a website that speaks for him goes where his own typed words on that task say it may go without his look, the
+   card quoting them, each one asked about again (the owner, 2026-12-31: "if the user asksed to override it then the
+   autoametd approval system ... should know that no?" - "Yes"); never an email, a payment or a stranger's task, and never on
+   what a mail or a page says.
    His yes counts for the rest of that chat, whether its run went or failed (the owner, 2026-12-24: "all approvals for this
    chat should be once and that's it"; 2026-12-28: "if they are the same thing one approval card should do no?" ... "whoever
    brings up the cards should know earlire approvals count.."): the same command, skill edit or connector call, word for word,

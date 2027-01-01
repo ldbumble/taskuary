@@ -17,6 +17,8 @@ why. The Assistant's advisor.ideas starts one now (`start`). ONE RUN, at most CA
                data, the spend and repeats tables code counts over the whole mail (money: charges, price changes, the same amount twice;
                pain: what he sends by hand on a cadence, what keeps arriving, threads that drag), his memory - for a few turns (STEPS),
                read-only, inside RUN_TOKENS, before it answers at most MAX_IDEAS in the FAMILIES
+               Where his memory says what he is DRIVING (driving), the first idea is the job that most moves one of those goals forward: it
+               names the goal and quotes the words of his that say it
   3. VERIFY    plain code checks every claim against what the run actually read (verify): each quote word for word in the id it cites,
                each count run again, each number in what it cites, and the stake - what it saves, in money or hours - worked out here
                from numbers it read (stake). A claim that fails drops the idea - no second model
@@ -135,8 +137,8 @@ _OBJ = lambda need, props: {'type': 'object', 'additionalProperties': False, 're
 WANT = {'name': 'lookout', 'schema': _OBJ(['reads', 'ideas'], {
     'reads': {'type': 'array', 'items': _OBJ(['tool', 'q', 'sent', 'days', 'id', 'name'], {
         'tool': {'type': 'string', 'enum': list(READS)}, 'q': _N('string'), 'sent': _N('boolean'), 'days': _N('integer'), 'id': _N('string'), 'name': _N('string')})},
-    'ideas': {'type': 'array', 'items': _OBJ(['family', 'title', 'evidence', 'quotes', 'counts', 'stake', 'why', 'next_step', 'pitch', 'about_person'], {
-        'about_person': _N('string'),
+    'ideas': {'type': 'array', 'items': _OBJ(['family', 'title', 'goal', 'goal_quote', 'evidence', 'quotes', 'counts', 'stake', 'why', 'next_step', 'pitch', 'about_person'], {
+        'about_person': _N('string'), 'goal': _N('string'), 'goal_quote': _N('string'),
         'family': {'type': 'string', 'enum': list(FAMILIES)}, **{k: {'type': 'string'} for k in ('title', 'evidence', 'why', 'next_step', 'pitch')},
         'stake': _OBJ(['expr', 'unit', 'assume'], {'expr': {'type': 'string'}, 'unit': {'type': 'string'}, 'assume': {
             'type': 'array', 'items': _OBJ(['n', 'what'], {'n': {'type': 'number'}, 'what': {'type': 'string'}})}}),
@@ -619,6 +621,22 @@ def area_block(store, aid: str, ms: list) -> tuple:
     return text, {f'msg{i}' for x in gs for i in x['ids']} | {f"msg{m['MessageId']}" for m in latest}
 
 
+# WHAT HE IS DRIVING (memory.goals), each goal with words of his that say it - what the first idea is chosen from, and quotes
+GOAL_WORDS, GOAL_QUOTE = 2, 200
+def goal_words(store, r) -> list:
+    "His own words behind a goal: the goal itself where he wrote it, else the newest lines of his it rests on."
+    from . import episodes, memory
+    from .workstreams import is_personal
+    if r['Kind'] == memory.SAID: return [r['Text']]
+    cs = (store._one('SELECT * FROM comment WHERE CommentId=?', (n,)) for n in sorted((int(e[3:]) for e in r['ev'] if re.fullmatch(r'say\d+', e)), reverse=True) if not is_personal(store, src=f'say{n}'))
+    return [w[:GOAL_QUOTE] for c in cs if c and (w := episodes.his_words(c))][:GOAL_WORDS]
+def driving(store) -> str:
+    from . import memory, workstreams as W
+    ns = W.names(store)
+    return '\n'.join(f"- goal{r['Id']}" + (f" ({ns[r['Workstream']]})" if r['Workstream'] in ns else '') + f": {r['Text']} In his words: "
+                     + ' / '.join(f'"{w}"' for w in ws) for r in memory.goals(store) if (ws := goal_words(store, r)))
+
+
 def window(store, days: int = DAYS, due_only: bool = False) -> tuple:
     """(the prompt's user text, the ids it shows, the areas it read deep). ONE context, facts only: the owner (JOB, SOUL, his memory), what
     was raised before and what he did with it, the light pass (since the last pass, people, tasks), what already runs for him
@@ -641,6 +659,7 @@ def window(store, days: int = DAYS, due_only: bool = False) -> tuple:
              f"FAMILIES YOU MAY RAISE NOW: {', '.join(fams)}" + (f" (the owner turned down or does not use: {', '.join(f for f in FAMILIES if f not in fams)})"
                                                                  if len(fams) < len(FAMILIES) else ''),
              f"THE OWNER'S JOB (JOB.md):\n{job}" if job else '', f"WHO THE OWNER IS (SOUL.md):\n{soul[:1500]}" if soul else '',
+             f"WHAT THE OWNER IS DRIVING:\n{goals_}" if (goals_ := driving(store)) else '',
              f"WHAT THE OWNER ASKED YOU TO REMEMBER (his memory):\n{memory[:MEMORY_CHARS]}" if memory else '',
              (said := "BEFORE - what you raised and how the owner answered (raise more like what they took up, nothing like what they turned down):\n"
                       + ('\n'.join(before(store)) or '- nothing yet')), (lead := _leads_block(store)),
@@ -920,12 +939,18 @@ def verify(store, d: dict, seen: dict, counts: dict, fams: list) -> tuple:
     backed = held | {str(len(refs))} | {n for r in refs for n in numbers(seen[r]) | _age(store, r)}
     st, why = stake(d.get('stake'), backed)
     if why: return None, why
+    goal = None
+    if (g := _one(d.get('goal'), 20).lower()):
+        from . import memory
+        said, r = _one(d.get('goal_quote'), 300), next((r for r in memory.goals(store) if g == f"goal{r['Id']}"), None)
+        if not r or len(said) < 8 or not any(_norm(said) in _norm(w) for w in goal_words(store, r)): return None, "the words it gives for its goal are not the owner's"
+        goal = {'text': r['Text'], 'quote': said}
     if d['family'] == 'money' and not st: return None, 'a money idea says what it saves or costs, as arithmetic on what it read'
     said_ = _SPAN.sub(lambda m: ' ' if m[1] in spans else m[0], ' '.join((x['title'], x['evidence'], x['why'], x['pitch'])))
     if (loose := sorted(numbers(said_) - backed - (st or {}).get('backs', set()))):
         return None, f"the number {loose[0]} is not in what it cites"
     return x | {'family': d['family'], 'title': x['title'][:140], 'refs': refs, 'quotes': [q for q in qs if q['ref'] in refs],
-                **({'stake': {k: v for k, v in st.items() if k != 'backs'}} if st else {})}, None
+                **({'goal': goal} if goal else {}), **({'stake': {k: v for k, v in st.items() if k != 'backs'}} if st else {})}, None
 
 
 def _calc(expr: str) -> float:
@@ -1107,9 +1132,9 @@ def _about(store, refs) -> dict:
 
 def _said(x: dict) -> dict:
     "What the card says of a checked idea: the title, the next step and the pitch apart, why - with the stake the code worked out."
-    st = x.get('stake')
+    st, g = x.get('stake'), x.get('goal')
     return {'title': x['title'], 'suggest': f"{x['next_step']}\nPitch: \"{x['pitch']}\"", 'next_step': x['next_step'], 'pitch': x['pitch'],
-            'why': f"{x['evidence']} {x['why']}" + (f"\nWhat it comes to: {st.get('said') or st['line']}" if st else ''), **({'stake': st} if st else {})}
+            'why': (f"The goal it serves: {g['text']} You wrote: \"{g['quote']}\"\n" if g else '') + f"{x['evidence']} {x['why']}" + (f"\nWhat it comes to: {st.get('said') or st['line']}" if st else ''), **({'stake': st} if st else {})}
 
 
 def land(store, x: dict, window: str = '') -> tuple:
@@ -1316,7 +1341,7 @@ def tick(store, llm=None, force: bool = False, wait: bool = False) -> dict:
         from . import ideagrade
         quiet, once_, held_ = ideagrade.quiet_kinds(store), set(), list(got['dropped'])
         room, raised, updated = room_today(store), [], []
-        for x in got['ideas']:
+        for x in sorted(got['ideas'], key=lambda x: 'goal' not in x):          # ...the one that serves a goal of his is first, before the day's room is spent
             if x['family'] in quiet and x['family'] in once_: held_.append((x, 'its kind raises one a day while under the bar')); continue
             if len(raised) >= room: held_.append((x, full(store) or 'the day\'s ideas are raised')); continue
             what, r = land(store, x, f'{sys_}\n\n{user}')

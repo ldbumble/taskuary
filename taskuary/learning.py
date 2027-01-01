@@ -7,6 +7,8 @@
   learn_from one correction he made in a chat, a review or a reclassification -> the same, as evidence
   reflect    a batch over the episodes not read yet (unread, episodes.py: what he did and wrote) -> lines that two or more of his own
              decisions support; and the weekday he puts a sender's mail off to, counted (usual.put_off_habits)
+  drive      once a day with the reflection: what he is DRIVING in each profile, what good looks like to him and what he will not trade
+             away, from his own lines to his agents - one statement each, revised in place (memory.PARTS)
   against    each of these may also say an act went AGAINST a line already learned (the model reads that, by the line's subject):
              memory.weaken takes one episode off it - off a line his own presses made, only when the act is a press of his (teach)
   style_ws   how he writes in one workstream, from his own sent mail there (STYLE.md's marked section per workstream)
@@ -302,6 +304,8 @@ def reflect(store, llm=None) -> bool:
     store.set_setting('learn_reflect_failed', '' if ok else _today(), 'reflect')
     if not ok: return False
     put_offs(store)
+    try: drive(store, llm)
+    except Exception as e: logger.warning(f'what he is driving was not read: {e}')
     for k, v in (('learn_pending', '1' if eps else '0'), ('learn_last_reflect', datetime.now().isoformat(sep=' ', timespec='seconds'))):
         store.set_setting(k, v, 'reflect')                     # ...what is left over is owed tomorrow's reading, however few
     try:                                                       # ...and what the window's outcomes name gets its page
@@ -342,6 +346,56 @@ def _learn(store, a: dict, batch):
             memory.infer(store, _worth(l), str(l.get('subject') or ''), acts, people=[str(p).lower() for p in l.get('people') or [] if '@' in str(p)], source='reflect')
         for x in against: memory.weaken(store, str(x.get('subject') or ''), [e for e in cited(x) if e not in both(x, lines)])
         _was_read(store, batch)
+
+
+# ── what he is driving ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+GOALS_SYSTEM = shipped.prompt('learning-goals')
+GOAL_DAYS, GOAL_CHARS, GOAL_SAID, GOAL_EV, GOALS_READ = 30, 12_000, 2_000, 8, 'learn_goals'    # GOALS_READ: the day of the last reading and the newest line it read
+
+
+def _down_at(store, subject: str) -> str:
+    "When he last took a statement on this subject out (Wrong, Forget, No longer true): only what he typed since may say it anew."
+    return max((r['UpdatedAt'] for r in memory.rows(store, live=False) if r['Subject'] == subject and r['Status'] in ('wrong', 'forgotten', 'closed')), default='')
+
+
+def drive(store, llm) -> int:
+    """WHAT HE IS DRIVING, per profile, off the lines he typed to his agents (episodes.typed: his words alone - no sender's, no agent's, no
+    file, nothing personal). One call a day at most, and none where he typed nothing since the last; GOAL_CHARS of his words, an even share a
+    profile, newest first. The model reads what they mean; code holds that each statement rests on lines of its own profile (or of none) it was
+    shown, or that the one before rested on. Returns the statements written."""
+    from . import episodes, workstreams as W
+    many = W.shown(store)
+    ps = {w['slug']: w for w in many if not w['personal']} if many else {'': next(iter(W.streams(store)), {})}
+    for r in memory.rows(store, memory.INFERRED):           # ...a profile he removed, or made personal, drives nothing
+        if r['Source'] == memory.GOALS and r['Workstream'] not in ps: memory._down(store, r['Id'], 'dropped')
+    day, _, upto = (store.get_setting(GOALS_READ) or '').partition(' ')
+    his = [(c, words) for c, words, *_ in episodes.typed(store, (datetime.now() - timedelta(days=GOAL_DAYS)).isoformat(sep=' ', timespec='seconds'))]
+    newest = max((c['CommentId'] for c, _ in his), default=0)
+    if not ps or day == _today() or newest <= int(upto or 0): return 0
+    store.set_setting(GOALS_READ, f'{_today()} {upto or 0}', 'reflect')
+    by, at, of = {}, {}, {}
+    for c, words in reversed(his):
+        slug, e = W.of_task(store, c['TaskId']) if many and c.get('TaskId') else '', f"say{c['CommentId']}"
+        slug = slug if slug in ps else ''
+        by.setdefault(slug, []).append(f"{e} ({str(c['CreatedAt'])[:10]}): {words}"); at[e], of[e] = str(c['CreatedAt']), slug
+    shown = {s: _whole_lines(ls, GOAL_CHARS // len(by)) for s, ls in by.items()}
+    ids = {l.split(' ', 1)[0] for t in shown.values() for l in t.splitlines()}
+    now, name = {r['Subject']: r for r in memory.goals(store)}, lambda s: s or 'work'
+    stands = [f"- {name(r['Workstream'])} / {memory.goal_of(r)}: {r['Text']} " + ('(they wrote this themselves)' if r['Kind'] == memory.SAID else f"[{', '.join(r['ev'])}]") for r in now.values()]
+    a = _answer(llm(GOALS_SYSTEM, f"(today: {_today()})\n\nPROFILES:\n" + '\n'.join(f"- {name(s)}: {w.get('name') or 'all their work'}" + (f" - {w['about']}" if w.get('about') else '') for s, w in ps.items())
+                    + '\n\nWHAT THE OWNER SAID:\n' + (_whole_lines([memory.said_line(r) for r in reversed(memory.rows(store, memory.SAID)) if not memory.goal_of(r)], GOAL_SAID) or '(nothing)')
+                    + '\n\nTHE STATEMENTS NOW:\n' + ('\n'.join(stands) or '(none yet)') + _whole_lines(_rejected(store).splitlines(), GOAL_SAID) + "\n\nTHEIR LINES TO THEIR AGENTS, newest first:\n"
+                    + '\n\n'.join(f"== {name(s) if s in ps else 'under no profile'} ==\n{t}" for s, t in shown.items()), max_tokens=1200))
+    if not isinstance(a.get('statements'), list): logger.warning('the answer on what he is driving could not be read'); return 0
+    store.set_setting(GOALS_READ, f'{_today()} {newest}', 'reflect')
+    n, slugs = 0, {name(s): s for s in ps}
+    for x in a['statements']:
+        if not isinstance(x, dict) or (slug := slugs.get(str(x.get('profile')))) is None or x.get('part') not in memory.PARTS: continue
+        sub = memory.goal_subject(x['part'], slug)
+        was, since = (now.get(sub) or {}).get('ev') or [], _down_at(store, sub)
+        ev = [e for e in dict.fromkeys(map(str, x.get('ev') or [])) if (of[e] in (slug, '') and at[e] > since if e in ids else e not in of and e in was)][:GOAL_EV]
+        n += memory.infer(store, str(x.get('text') or ''), sub, ev, source=memory.GOALS, workstream=slug).get('ev') == ev
+    return n
 
 
 def reflect_if_due(store) -> bool:

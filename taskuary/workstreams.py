@@ -385,6 +385,7 @@ def is_personal(store, tid=None, mid=None, src: str = None, m: dict = None) -> b
         elif k == 'rv' and n:
             r = store._one('SELECT TaskId, MessageId FROM review WHERE ReviewId=?', (n,)) or {}
             tid, mid = r.get('TaskId'), r.get('MessageId')
+        elif k == 'say' and n: tid = (store._one('SELECT TaskId FROM comment WHERE CommentId=?', (n,)) or {}).get('TaskId')
         elif k == 'out' and n:
             r = store._one('SELECT TargetKind, TargetId FROM outcome WHERE Id=?', (n,)) or {}
             if r.get('TargetKind') == 'task': tid = r.get('TargetId')

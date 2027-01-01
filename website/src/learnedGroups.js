@@ -2,8 +2,9 @@
 // "rides into every prompt" - false since each reader takes its own sections. Now it is the five subjects, each saying who reads it
 // (served by /api/learned/graph from the reader matrix, learned_cut.READS), the people lines under the person they are about, and
 // what still waits: Watching and Proposed. Pure, so node --test reads it.
-export const MARKS = { keep: "Keep", wrong: "Wrong", forget: "Forget" };
+export const MARKS = { edit: "Edit", keep: "Keep", wrong: "Wrong", forget: "Forget" };
 export const MARK_HINT = {
+  edit: "Say it in your own words - it is yours from then on, and nothing rewrites it",
   keep: "Keep this line - it is yours from now on, in these words, and nothing rewrites it",
   wrong: "This was never true - it leaves, and Taskuary never writes it back",
   forget: "Not now - it leaves, and comes back only if much more evidence says it again",

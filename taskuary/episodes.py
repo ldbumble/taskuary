@@ -225,21 +225,34 @@ def _closed(store, since: str, me: set) -> list:
     return out
 
 
-def _owner_said(store, since: str) -> list:
-    """Every line the owner typed into a task's chat (general.USER_TYPE by 'owner' - never a brief Taskuary wrote in their voice), with the
-    agent's line before it as what they were answering. The owner's words are the evidence; the agent's are context, never a fact."""
-    from .general import USER_TYPE, ASSISTANT_TYPE
+def his_words(c) -> str:
+    """A line of his chat as he typed it: never its files, nor what Taskuary put under his words for the agent (general.his_line) - the other
+    messages of a list are their senders' words - and a password in it taken out."""
+    from .concierge import redact
+    from .general import his_line
     from .outcomes import owner_words
+    return redact(owner_words(his_line(c)['text']))[:SAY_CHARS]
+
+
+def typed(store, since: str):
+    """(the comment, his words, its task's last mail, the agent's line before it) of every line he typed into a task's chat, oldest first
+    (general.USER_TYPE by 'owner' - never a brief Taskuary wrote in their voice), none of it personal."""
+    from .general import USER_TYPE, ASSISTANT_TYPE
     from .workstreams import is_personal
-    out, last = [], {}
+    last = {}
     for c in store._rows("SELECT * FROM comment WHERE CreatedAt>=? AND ActorType IN (?,?) ORDER BY CommentId", (since, USER_TYPE, ASSISTANT_TYPE)):
         tid = c.get('TaskId')
         if c['ActorType'] == ASSISTANT_TYPE: last[tid] = c.get('Body'); continue
-        words = owner_words(c.get('Body'))[:SAY_CHARS]
-        if c.get('Actor') != 'owner' or not words or (tid and is_personal(store, tid=tid)): continue
+        if c.get('Actor') != 'owner' or not (words := his_words(c)) or (tid and is_personal(store, tid=tid)): continue
         m = store.last_inbound_on_task(tid) if tid else None
-        if m and _skip(store, m): continue
-        ctx = ' '.join(str(last.get(tid) or '').split())[:CONTEXT_CHARS]
+        if not (m and _skip(store, m)): yield c, words, m, last.get(tid)
+
+
+def _owner_said(store, since: str) -> list:
+    "Each line he typed (typed), with the agent's line before it as what he was answering: his words are the evidence, the agent's context alone."
+    out = []
+    for c, words, m, before in typed(store, since):
+        tid, ctx = c.get('TaskId'), ' '.join(str(before or '').split())[:CONTEXT_CHARS]
         out.append((f"say{c['CommentId']}", c['CreatedAt'], str((m or {}).get('FromEmail') or '').lower(),
                     f"{_head(m, store) if m else repr((store.get_task(tid) or {}).get('Title') or 'a chat')} · you wrote: \"{words}\""
                     + (f' (answering the agent: "{ctx}")' if ctx else '')))

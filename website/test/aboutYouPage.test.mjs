@@ -20,6 +20,7 @@ test("under it, faint: when it was learned and from what - or that the owner wro
   assert.match(provenance(l), /^learned Oct 3 from your verdicts and your reviews$/);
   assert.equal(provenance({ own: true }), "you wrote this");
   assert.match(provenance({ own: true, taught: "2026-11-14 22:41:00" }), /^learned Nov 14 from your verdict$/, "the model's words for a press are never 'you wrote this'");
+  assert.match(provenance({ evidence: [{ kind: "said" }], seen: "2026-10-03 08:00:00" }), /^learned Oct 3 from what you told your agents$/);
   assert.equal(provenance({ evidence: [], seen: "" }), "");
   assert.equal(fromWhere([{ kind: "message" }, { kind: "task" }, { kind: "idea" }, { kind: "message" }]), "mail you answered, what you did on tasks and more");
 });

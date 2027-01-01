@@ -21,6 +21,10 @@ the Hub's. A learned line is one sentence (MAX_WORDS); at most PER_ABOUT are kep
 still being seen - past them the line least recently borne out falls out first (`_trim`). The caps are for what a model inferred: a line
 his presses made is never trimmed.
 
+WHAT HE IS DRIVING is kept here too, per profile: up to three learned lines (PARTS) worked out nightly from what he typed to his agents
+(learning.drive, Source GOALS). Each has one fixed subject, so it is one live line: new words of his replace it whole, with the evidence it
+rests on now; once he writes it himself (Edit on the Memory page, or said in a chat) it is his, and no reading of his words writes over it.
+
 How he writes is read from his sent mail (STYLE.md, learning.style_ws) and from what he said; his signature has ONE home, the
 `email_signature` setting (signatures.keep writes it, the Memory page shows it among what he said).
 
@@ -48,6 +52,8 @@ AUTO_AT = 3                   # distinct episodes of his own acts that put a lea
 CAP, LEARNING, PER_ABOUT = 60, 30, 6    # learned lines in use (about what LEARNED.md held), still being seen, and about one person or topic
 MAX_WORDS = 30                # a conclusion is one sentence; a longer line is a record, and records are the ledger's
 SAID_MAX, SUBJECT_MAX = 400, 120   # what an agent may keep as his words (remember): one fact and what it is about - as much as its audit row keeps
+GOALS = 'goals'               # the source of a statement of what he is driving
+PARTS = {'driving': 'what you are driving', 'good': 'what good looks like to you', 'keeps': 'what you will not trade away'}   # part -> its subject, before its profile
 _ADDR = re.compile(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)+')
 SCOPE_SAYS = {'sender': '{}', 'sender_domain': 'anyone at {}', 'subject': 'the topic "{}"', 'source': 'mail arriving on "{}"'}
 YOURS = "That line is yours - you said it, so it is not something Taskuary learned wrong. Forget takes it out."
@@ -63,6 +69,12 @@ def cite_of(key) -> str: return f'lrn{key}'          # the id triage.note_id rea
 def _key(text: str) -> str:
     "A subject for a line that came with none (LEARNED.md's own lines, read in once): its first eight significant words."
     return ' '.join([w for w in re.findall(r'[a-z0-9]+', str(text or '').lower()) if len(w) > 3][:8])
+
+
+def goal_subject(part: str, slug: str = '') -> str: return subject_of(f'{PARTS[part]} {slug}')
+def goal_of(r) -> str:
+    "Which part of what he is driving a line says (PARTS), by its subject - '' for any other line."
+    return next((p for p, s in PARTS.items() if f"{r['Subject']} ".startswith(s + ' ')), '')
 
 
 def people_of(msg: dict) -> set:
@@ -210,7 +222,7 @@ def remember(store, text: str, subject: str = '', about: str = '', actor: str = 
     # ...SAID AGAIN IS NOT SAID TWICE (the owner, 2026-11-14: "be careful not to make the memory file too big"), whatever subject it came with
     if (same := next((r for r in rows(store, SAID) if _same(r['Text'], t)), None)):
         return {'ok': True, 'key': same['key'], 'text': t, 'subject': same['Subject'], 'already': True, 'replaced': None}
-    rid = _add(store, SAID, t, subject, people, source=actor)
+    rid = _add(store, SAID, t, subject, people, source=actor, workstream=next((r['Workstream'] for r in olds if goal_of(r)), ''))   # ...his word on one profile's goal stays that profile's
     for r in olds: _down(store, r['Id'], 'replaced', rid)
     render(store)
     gone = next((r['Text'] for r in reversed(olds)), None)
@@ -296,14 +308,15 @@ def rejected(store, scope: str = 'global', key: str = '') -> list:
 
 # ── what was inferred ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 def infer(store, text: str, subject: str, ev=(), people=(), scope: str = 'global', key: str = '', source: str = 'learn',
-          confirmed: bool = False) -> dict:
+          confirmed: bool = False, workstream: str = None) -> dict:
     """A line learned from what the owner did. The same subject (or, no press of his, the same words) learned again is the same line with more evidence - its
     newest words until it is in use, and after that only a reflection's own REWORD_AT decisions put it better, never one he keeps. Each
     decision of his counts once, for or against. In use by itself at AUTO_AT of them, or at once when `confirmed` (a "from now on" press). Never over
-    what he said on that subject, never over a line he marked Wrong, never a record (past MAX_WORDS). {} when not written."""
+    what he said on that subject, never over a line he marked Wrong, never a record (past MAX_WORDS). {} when not written.
+    A statement of what he is driving (source GOALS, under `workstream`) comes whole: AUTO_AT decisions or nothing, and it replaces the one before."""
     t = ' '.join(str(text or '').split()).lstrip('-* ').strip()
     sk, ev = subject_of(subject), distinct(store, [e for e in (str(e).strip() for e in ev or ()) if e])
-    if not t or not sk or len(t.split()) > MAX_WORDS: return {}
+    if not t or not sk or len(t.split()) > MAX_WORDS or (source == GOALS and len(ev) < AUTO_AT): return {}
     # Read live candidates first. A Wrong between reads must still veto a fresh copy.
     have = rows(store, INFERRED)
     about = {str(p).strip().lower() for p in people or ()} | names(t)
@@ -314,12 +327,14 @@ def infer(store, text: str, subject: str, ev=(), people=(), scope: str = 'global
         # The sender of the new mail says nothing about who handles the work in an identical general rule.
         if same and r['Scope'] == 'global' and scope == 'sender': return {}
         if person and ppl and person not in ppl: continue
-        if subject_of(r['Subject']) == sk or same: return {}
+        if (subject_of(r['Subject']) == sk and source != GOALS) or same: return {}      # ...a goal's one subject outlives a wrong reading of it (learning.drive)
     if any(r['Kind'] == SAID and subject_of(r['Subject']) == sk for r in rows(store, SAID)): return {}
     # ...the line on this subject about the same one; naming nobody, the only general line there is on it is meant, whomever that names
     on = [r for r in have if subject_of(r['Subject']) == sk]
+    goal = next((r for r in on if goal_of(r)), None)
+    if goal and (source != GOALS or goal['Confirmed'] == OWNER_KEPT or set(ev) <= set(goal['ev'])): return goal
     have = [r for r in have if not _apart(r, scope, key, about)]
-    hit = next((r for r in on if r in have), on[0] if len(on) == 1 and not ppl and on[0]['Scope'] == 'global' else None) or next((r for r in have if _same(r['Text'], t)
+    hit = None if source == GOALS else next((r for r in on if r in have), on[0] if len(on) == 1 and not ppl and on[0]['Scope'] == 'global' else None) or next((r for r in have if _same(r['Text'], t)
                and not (pressed(r) or source.startswith('verdict:')) and (r['Scope'], r['ScopeKey'] or '') == (scope or 'global', key or '')), None)
     if hit:
         more = distinct(store, ev, [*hit['ev'], *hit['against']])
@@ -332,9 +347,18 @@ def infer(store, text: str, subject: str, ev=(), people=(), scope: str = 'global
         return _settled(store, hit['Id'])
     try:
         from .workstreams import of_evidence
-        ws = of_evidence(store, ev)
+        ws = of_evidence(store, ev) if workstream is None else workstream
     except Exception: ws = ''
-    return _settled(store, _add(store, INFERRED, t, sk, ppl, scope, key, ev, confirmed or len(ev) >= AUTO_AT, source, ws))
+    rid = _add(store, INFERRED, t, sk, ppl, scope, key, ev, confirmed or len(ev) >= AUTO_AT, source, ws)
+    if goal: _down(store, goal['Id'], 'replaced', rid)
+    return _settled(store, rid)
+
+
+def goals(store) -> list:
+    "What he is driving, as it stands: the lines in use, a profile at a time in PARTS' order - none of a personal profile."
+    from .workstreams import personal
+    off = personal(store)
+    return sorted((r for r in in_use(store) if goal_of(r) and r['Workstream'] not in off), key=lambda r: (r['Workstream'], list(PARTS).index(goal_of(r))))
 
 
 def _settled(store, rid) -> dict:
@@ -431,17 +455,21 @@ def lessons(store, since: str = '') -> list:
 
 
 # ── the owner's hand: Keep, Wrong, Forget, No longer true ────────────────────────────────────────────────────────────────────────────
-def mark(store, key, how: str) -> dict:
+def mark(store, key, how: str, text: str = '') -> dict:
     """keep (he said a learned line is right - in use from now on; nothing asks him to), wrong (it was never true - never learned again), forget (out for now),
     ended (it was true and stopped: kept as history). THAT LINE ONLY: the acts it was read from still stand behind any other line and as
     triage's corrections - an act is taken back by its own Undo (withdraw). His own line takes forget and ended only. ValueError in plain words; LookupError
-    when the line is not there. {ok, key, how, text}."""
+    when the line is not there. {ok, key, how, text}. edit: what he is driving, in his own words (`text`) - his from then on (remember)."""
     how = {'confirm': 'keep', 'adopt': 'keep'}.get(how, how)
-    if how not in ('keep', 'wrong', 'forget', 'ended'): raise ValueError(f'say keep, wrong, forget or ended - not {how!r}')
+    if how not in ('keep', 'wrong', 'forget', 'ended', 'edit'): raise ValueError(f'say keep, wrong, forget or ended - not {how!r}')
     if str(key) == 'signature': return _forget_signature(store, how)
     with store.lock:
         r = get(store, key)
-        if not r or r['Status'] != LIVE: raise LookupError(GONE)
+        # ...a goal read anew while he typed his own words for it: his words stand, under the same subject
+        if not r or (r['Status'] != LIVE and (how, r['Status']) != ('edit', 'replaced')): raise LookupError(GONE)
+        if how == 'edit':
+            if not goal_of(r): raise ValueError('only what you are driving is edited here - tell Taskuary what is true instead, and it replaces the line')
+            return remember(store, text, r['Subject']) | {'how': how}
         if r['Kind'] == SAID and how in ('keep', 'wrong'):
             if how == 'keep': return {'ok': True, 'key': r['key'], 'how': how, 'text': r['Text'], 'already': True}
             raise ValueError(YOURS)
@@ -545,11 +573,11 @@ def _about_suffix(r) -> str:
 
 
 def said_line(r, subject: bool = False) -> str:
-    "A line as a reader is given it: its words, whom or what it is about, and - for what he said - the subject a correction names."
-    return f"- {r['Text']}{_about_suffix(r)}" + (f" [subject: {r['Subject']}]" if subject and r['Kind'] == SAID else '')
+    "A line as a reader is given it: its words, whom or what it is about, and - for what he said or is driving - the subject a correction names."
+    return f"- {r['Text']}{_about_suffix(r)}" + (f" [subject: {r['Subject']}]" if subject and (r['Kind'] == SAID or goal_of(r)) else '')
 
 
-def _elsewhere(r, ws: str) -> bool: return bool(r['Kind'] == INFERRED and ws and r.get('Workstream') and r['Workstream'] != ws)
+def _elsewhere(r, ws: str) -> bool: return bool(ws and r.get('Workstream') and r['Workstream'] != ws)
 def _bears(r, who: set, doms: set, ws: str) -> bool:
     "A line about nobody is everyone's; one about people, theirs; one learned under another workstream, not this task's."
     if _elsewhere(r, ws): return False
@@ -642,7 +670,7 @@ def whole(store, reader: str = 'triage', target: str = '', cap: int = WHOLE_CAP,
     """Everything in use, in the order it was kept - for a reader that decides on all of it (triage, the routing judge, the Assistant).
     Lines about one sender or topic come too: triage weighs them for mail about that. Past `cap` the learned lines about one sender or topic
     go first, oldest first, said in the log; what he said is never left out, and a line his presses made is the last to go. The same bytes for every mail while nothing changes.
-    `people` False leaves out every line about someone (an evaluation's arm); `subject` names the subject of each line he said.
+    `people` False leaves out every line about someone (an evaluation's arm); `subject` names the subject of each line he said or is driving.
     `tid`: read by the agent on that task - a line learned under another profile, or about people of another profile alone, is not its
     to read, nor are their facts (walk 26, 2026-11-27: Harbor's agent looked up the memory and read Northwind's people)"""
     rs = [r for r in in_use(store) if people or not (r['people'] or r.get('Scope') == 'sender')]
@@ -657,7 +685,7 @@ def whole(store, reader: str = 'triage', target: str = '', cap: int = WHOLE_CAP,
         keep.add(r['Id']); used += n
     if over: logger.warning(f'{reader} read the memory without {over} learned line(s) about one sender or topic - past its {cap:,}-character cap')
     parts = [(SAID_HEAD, [said_line(r, subject) for r in rs if r['Kind'] == SAID]), ('## Facts', fs),
-             (LEARNED_HEAD, [said_line(r) for r in rs if r['Id'] in keep])]
+             (LEARNED_HEAD, [said_line(r, subject) for r in rs if r['Id'] in keep])]
     return '\n\n'.join(f'{h}\n' + '\n'.join(ls) for h, ls in parts if ls)
 
 
@@ -713,7 +741,8 @@ def lookup(store, who: str = '', target: str = '') -> str:
 
 
 # ── the Memory page ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-SECTIONS = [{'slug': 'said', 'title': 'What you said', 'reads': 'in your words - read by triage, every task it bears on, drafts and the Assistant'},
+SECTIONS = [{'slug': 'driving', 'title': 'What you are driving', 'reads': 'from what you tell your agents - the Advisor picks its first idea from it; Edit puts it in your words'},
+            {'slug': 'said', 'title': 'What you said', 'reads': 'in your words - read by triage, every task it bears on, drafts and the Assistant'},
             {'slug': 'facts', 'title': 'Facts', 'reads': 'from your org chart, your sent mail and your rules - change them there'},
             {'slug': 'confirmed', 'title': 'Learned from what you did', 'reads': 'your own actions bore these out - read like what you said'}]
 _EV_KIND = {'msg': 'message', 'rv': 'review', 'task': 'task', 'fs': 'deferred', 'sv': 'promise', 'idea': 'idea', 'say': 'said', 'out': 'outcome'}
@@ -728,15 +757,17 @@ def page(store) -> dict:
     where they are kept), what his acts bore out (Wrong, Forget) - and what is still being seen (`hypothesis`: in use by itself once his
     acts bear it out; Wrong and Forget only - nothing asks him to confirm it). Within the same caps every reader has (_trim)."""
     from .capabilities import has_ai
-    base = {'evidence': [], 'steps': [], 'effective': None, 'seen': '', 'over_budget': []}
+    from .workstreams import names
+    base, ws = {'evidence': [], 'steps': [], 'effective': None, 'seen': '', 'over_budget': []}, names(store)
     out = []
     if sig := signature(store): out.append({**base, 'key': 'signature', 'text': 'Your email signature: ' + sig,
                         'status': 'live', 'section_slug': 'said', 'own': True, 'subject': ''})
     for r in rows(store):
-        own = r['Kind'] == SAID
+        own, goal = r['Kind'] == SAID, goal_of(r)
         out.append({**base, 'key': r['key'], 'text': r['Text'] + _about_suffix(r), 'status': 'live' if own or r['Confirmed'] else 'hypothesis',
-                    'section_slug': 'said' if own else 'confirmed', 'own': own, 'kept': bool(r['Confirmed']), 'subject': (r['people'] or [''])[0],
+                    'section_slug': 'driving' if goal else 'said' if own else 'confirmed', 'own': own, 'kept': bool(r['Confirmed']), 'subject': (r['people'] or [''])[0],
                     'evidence': _evidence(r['ev']), 'score': r['N'], 'seen': r['UpdatedAt'], 'said_subject': r['Subject'],
+                    **({'goal': goal, 'profile': ws.get(r['Workstream'], '')} if goal else {}),
                     **({'taught': r['At']} if str(r['Source']).startswith('verdict:') else {})})
     out += [{**base, 'key': '', 'text': f['text'], 'status': 'live', 'section_slug': 'facts', 'own': False, 'kept': True, 'subject': f['who'],
              'fact': f['source']} for f in facts(store)]

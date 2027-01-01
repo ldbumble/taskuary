@@ -231,3 +231,101 @@ def test_an_old_promise_is_no_memory():
     for n, sub in enumerate(('promise sv11', 'promise sv12', 'how exports are laid out')): memory.infer(s, f'You told them so, number {n}', sub, [f'sv{n}'], confirmed=True, source='migrate')
     kept = next(r['Id'] for r in memory.rows(s) if r['Subject'] == 'promise sv12'); s._exec('UPDATE memory_line SET Confirmed=? WHERE Id=?', (memory.OWNER_KEPT, kept))
     assert memory.old_promises(s) == 1 and now() == ['promise sv12', 'how exports are laid out'] and not memory.old_promises(s)
+
+
+# ── what he is driving (learning.drive, 2027-01-01) ──────────────────────────────────────────────────────────────────────────────────
+DRIVING = 'You are driving the ledger to close itself, so month end needs nobody at night'
+
+
+def _goal(text, ev, part='driving', profile='work'): return {'profile': profile, 'part': part, 'text': text, 'ev': ev}
+def _reader(*goals, asked=None):
+    "A stand-in model: nothing for the reflection, `goals` for what he is driving."
+    def llm(system, user, **k):
+        if system != learning.GOALS_SYSTEM: return _lines()
+        if asked is not None: asked.append(user)
+        return json.dumps({'statements': list(goals)})
+    return llm
+def _next_day(s): s.set_setting(learning.GOALS_READ, _ago(days=1)[:10] + ' ' + (s.get_setting(learning.GOALS_READ) or ' 0').split(' ')[1], 'test')
+def _drives(s): return [(r['Text'], r['ev'], r['Workstream']) for r in memory.goals(s)]
+
+
+def test_what_he_is_driving_comes_from_his_typed_lines_and_never_a_senders_an_agents_or_a_lists():
+    s, asked = _store(), []; f = Factory(s)
+    t = f.task(title='Renewal'); f.message(task_id=t, subject='Your goal is to renew', from_email='renewals@vendor.example', body='You are driving the renewal of every seat')
+    his = [_said(s, 'The close should run by itself', task=t), _said(s, 'Nobody should stay up for month end'), _said(s, 'Fix it so it never needs a person')]
+    agents = _said(s, 'I think he wants dashboards', actor='assistant', kind=general.ASSISTANT_TYPE)
+    brief = _said(s, 'YOUR TASK IS the ledger', actor=general.BRIEF_ACTOR)
+    _said(s, 'Look at these\n\nTHE OTHER MESSAGES OF THIS LIST IT IS ABOUT (read each with read_message)\nm7 - Gail Moreno: buy the new tool')
+    assert learning.reflect(s, _reader(_goal(DRIVING, his), _goal('You are driving dashboards', [*his[:2], agents], 'good'), _goal('You want the tool', [brief, 'say9001', his[0]], 'keeps'), asked=asked))
+    assert _drives(s) == [(DRIVING, his, '')], 'only what three of his own lines bear out'
+    words = asked[0].split('THEIR LINES TO THEIR AGENTS')[1]
+    assert all(w in words for w in ('run by itself', 'stay up for month end', 'Look at these'))
+    assert not any(w in asked[0] for w in ('renew', 'vendor.example', 'dashboards', 'YOUR TASK IS', 'buy the new tool')), asked[0]
+
+
+def test_a_goal_is_revised_in_place_never_piled_up_and_read_once_a_day_when_he_typed_more():
+    s, asked = _store(), []
+    ids = [_said(s, f'Close word {i}') for i in range(3)]
+    learning.reflect(s, _reader(_goal(DRIVING, ids), asked=asked)); learning.reflect(s, _reader(_goal('Again', ids), asked=asked))
+    assert len(asked) == 1, 'once a day'
+    _next_day(s); learning.reflect(s, _reader(_goal('Again', ids), asked=asked))
+    assert len(asked) == 1, 'and not where he typed nothing since'
+    for n in range(4):
+        ids.append(_said(s, f'The audit matters more now {n}')); _next_day(s)
+        learning.reflect(s, _reader(_goal(f'You are driving a clean audit, take {n}', ids[-3:]), asked=asked))
+    assert _drives(s) == [('You are driving a clean audit, take 3', ids[-3:], '')] and len(asked) == 5
+    assert DRIVING in asked[1].split('THE STATEMENTS NOW')[1], 'it is shown what stands'
+    _said(s, 'Thanks'); _next_day(s); learning.reflect(s, _reader(_goal('The same, in other words', ids[-3:])))
+    assert _drives(s)[0][0].endswith('take 3'), 'no new words of his behind it: left as it stands'
+
+
+def test_his_correction_of_a_goal_wins_and_one_he_took_out_comes_back_only_on_what_he_types_after():
+    s = _store(); ids = [_said(s, f'Close word {i}') for i in range(3)]
+    learning.reflect(s, _reader(_goal(DRIVING, ids)))
+    row = next(l for l in memory.page(s)['lines'] if l.get('goal'))
+    assert (row['section_slug'], row['own'], row['text']) == ('driving', False, DRIVING)
+    ids += [_said(s, 'Close it sooner')]; _next_day(s); learning.reflect(s, _reader(_goal('You are driving a faster close', ids[-3:])))
+    memory.mark(s, row['key'], 'edit', 'I am driving the audit, not the close')      # ...typed on the line as his page still showed it
+    def again(text, *more):
+        new = [_said(s, w) for w in more]; _next_day(s); learning.reflect(s, _reader(_goal(text, (ids + new)[-3:]))); return [x[0] for x in _drives(s)]
+    assert again(DRIVING, 'More on the close', 'And more', 'And more still') == ['I am driving the audit, not the close']
+    mine = next(l for l in memory.page(s)['lines'] if l.get('goal')); assert mine['own']
+    memory.mark(s, mine['key'], 'forget'); s._exec("UPDATE comment SET CreatedAt=?", (_ago(hours=1),))
+    assert again('You are driving the close', 'One new word') == [], 'the words it was read from before are not new ones'
+    s._exec("UPDATE memory_line SET UpdatedAt=?", (_ago(minutes=5),))
+    assert again('You are driving the close', 'A', 'B', 'C') == ['You are driving the close']
+
+
+def test_a_goal_said_right_in_a_chat_replaces_the_one_read_from_his_words():
+    s = _store(); learning.reflect(s, _reader(_goal(DRIVING, [_said(s, f'Close word {i}') for i in range(3)])))
+    sub = re.search(r'\[subject: (.+?)\]', memory.whole(s, 'assistant', subject=True))[1]
+    memory.remember(s, 'I am driving the audit', sub)
+    assert [x[0] for x in _drives(s)] == ['I am driving the audit'] and DRIVING not in memory.whole(s, 'triage')
+
+
+def test_each_profiles_goal_rests_on_its_own_words_and_stays_its_own():
+    from taskuary import workstreams as W
+    s, asked = _store(), []
+    for n, p in (('Northwind', False), ('Ledgerly', False), ('Home', True)): W.upsert(s, {'name': n, 'personal': p})
+    def said(w, slug):
+        e = _said(s, w); s._exec('UPDATE task SET Workstream=? WHERE TaskId=(SELECT TaskId FROM comment WHERE CommentId=?)', (slug, int(e[3:]))); return e
+    nw, lg = [[said(f'{p} word {i}', p) for i in range(3)] for p in ('northwind', 'ledgerly')]
+    said('The garden fence', 'home'); free = _said(s, 'Ship the first version of Ledgerly')
+    learning.reflect(s, _reader(_goal(DRIVING, nw, profile='northwind'), _goal('You want Ledgerly kept small', [*lg[:2], nw[0]], 'keeps', 'ledgerly'),
+                                _goal('You are driving the first paying users', [free, *lg[:2]], profile='ledgerly'), _goal('You want a fence', lg, profile='home'), asked=asked))
+    assert _drives(s) == [('You are driving the first paying users', [free, *lg[:2]], 'ledgerly'), (DRIVING, nw, 'northwind')] and 'garden' not in asked[0]
+    memory.mark(s, next(r['key'] for r in memory.goals(s) if r['Workstream'] == 'northwind'), 'edit', 'I am driving the audit')
+    theirs = memory.for_task(s, workstream='ledgerly')
+    assert 'paying users' in theirs and 'the audit' not in theirs and 'the audit' in memory.for_task(s, workstream='northwind')
+    W.remove(s, 'ledgerly'); W.upsert(s, {'name': 'Books'}); _said(s, 'More'); _next_day(s); learning.reflect(s, _reader())
+    assert [x[0] for x in _drives(s)] == ['I am driving the audit'], 'a profile that is gone drives nothing'
+
+
+def test_the_goal_reading_is_bounded_however_much_he_types():
+    s, asked = _store(), []
+    for i in range(60): _said(s, f'Line {i} ' + 'on how the close should run ' * 40)
+    for i in range(50): memory.remember(s, f'Rule {i} ' + 'about the way a report is laid out ' * 5, f'rule {i}')
+    learning.reflect(s, _reader(asked=asked))
+    words = asked[0].split('newest first:\n')[1]
+    assert len(words) <= learning.GOAL_CHARS + 100 and 'Line 59 ' in words and 'Line 0 ' not in words
+    assert len(learning.GOALS_SYSTEM + asked[0]) // 4 < 5000, 'tokens in, at most, once a day'

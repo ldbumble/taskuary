@@ -86,6 +86,8 @@ should always strive for accuracy." - the one sentence in templates/agents.md).
 ### Pillar 2: Memory
 
 - What he said, and what his own actions confirmed. Short conclusions, never statistics or a log.
+- What he is driving, per profile: the goal, what good looks like, what he will not trade away - one short statement each, worked out
+  nightly from his own lines to his agents and revised in place, his own edit final. The Advisor's first idea serves one of them.
 - Learned by itself. No manual confirm of an inferred line: his actions confirm it.
 - Read where it helps: by the task's agent, the Assistant and the Advisor, as context.
 - Each profile's memory stays inside that profile's wall.

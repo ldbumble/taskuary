@@ -11849,12 +11849,14 @@ def learned_changes(days: int = 30):
 class MarkBody(BaseModel):
     key: str
     how: str
+    text: str = ''
 
 @app.post('/api/learned/mark')
 def learned_mark(body: MarkBody):
-    """Keep (confirm), Wrong or Forget one line of the memory - from the Memory page or What changed. No AI needed. 409 with the reason
+    """Keep (confirm), Wrong, Forget or Edit (what he is driving, in his own words) one line of the memory - from the Memory page
+    or What changed. No AI needed. 409 with the reason
     in words when the line cannot take it (Wrong on a line the owner said); 404 when it changed under the page."""
-    try: return memory.mark(store, body.key, body.how)
+    try: return memory.mark(store, body.key, body.how, body.text)
     except LookupError as e: raise HTTPException(404, str(e).strip("'\""))
     except ValueError as e: raise HTTPException(409, str(e))
 

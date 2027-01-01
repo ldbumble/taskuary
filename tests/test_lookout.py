@@ -1064,3 +1064,26 @@ def test_an_install_with_weeks_of_its_own_mail_reads_no_mailbox_again(monkeypatc
     s = MemoryStore(); Factory(s).message(channel='email', from_email='erin@northwind.example', subject='Old one', sent_at=ago(days=30))
     monkeypatch.setattr(histgen, 'sent_mail', lambda *a: pytest.fail('read again'))
     assert 'LAST SIX MONTHS' not in lookout.window(s)[0]
+
+
+def test_the_first_idea_serves_what_he_is_driving_and_says_which_goal_in_his_own_words(monkeypatch):
+    from taskuary import general, memory
+    s, ids = world(); said, words = [], ('Month end must close itself', 'Nobody stays up for the close again', 'I would rather be late than wrong')
+    for w in words:
+        t = s.create_task({'Title': 'Close', 'Status': 'open', 'Kind': 'general'}, 'owner'); s.add_comment(t, 'owner', general.USER_TYPE, w)
+        said.append(f"say{s._one('SELECT MAX(CommentId) n FROM comment')['n']}")
+    text = 'You are driving a month end that closes itself'
+    gid = f"goal{memory.infer(s, text, memory.goal_subject('driving'), said, source=memory.GOALS, workstream='')['Id']}"
+    user = lookout.window(s)[0]
+    assert f'- {gid}: {text} In his words: "{words[2]}" / "{words[1]}"' in user and 'WHAT THE OWNER IS DRIVING' in lookout.prompt(s)
+    serve = lambda title, quote, g=gid: idea('pitch', title, [f"msg{ids['backlog'][0]}"]) | {'goal': g, 'goal_quote': quote}
+    llm = brain({'ideas': [idea('leverage', 'Gail can take the vendor master', [f"msg{ids['dup'][0]}"]), serve('Close the approvals backlog by rule', words[1]),
+                           serve('A made-up goal', 'You are driving a month end'), serve('Not a goal', words[1], 'goal999')]})
+    monkeypatch.setattr(lookout, 'room_today', lambda store: 1)
+    before = len(s.list_tasks()) if hasattr(s, 'list_tasks') else 0
+    out = lookout.tick(s, llm, force=True)
+    i = s.get_idea(out['raised'][0]); a = json.loads(i['ActionJson'])
+    assert len(out['raised']) == 1 and i['Text'] == 'Close the approvals backlog by rule', 'the goal comes first when there is room for one'
+    assert a['why'].startswith(f'The goal it serves: {text} You wrote: "{words[1]}"') and [e['ref'] for e in a['evidence']] == [f"msg{ids['backlog'][0]}"]
+    assert {'A made-up goal', 'Not a goal'} <= set(out['held']), 'a goal it cannot quote him on is held'
+    assert i['Status'] == 'open' and (not before or len(s.list_tasks()) == before), 'named, never started'

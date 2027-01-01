@@ -1402,7 +1402,9 @@ def _check(store, tid: int, sid: str, cmd: str, brain=None, cwd: str = '') -> di
                                          # ...WITH THE TAB IT WAS HELD ON (held_tab): his press runs there, and only while that tab is on this page
                                          'url': (tab_ := _held_at(sid))[1] or pg['url'], **({'tab': tab_[0]} if tab_[0] else {}),
                                          'site': site, 'name': signin.named(pg.get('name') or site, sid), 'what': v['what'], 'why': v['why'], **({'cwd': cwd} if cwd else {}),
-                                         'keys': [step['key']], **({'routine_allows': True} if allowed else {}), **({'looked': True} if looked and not pg.get('pay') else {}), **({'pays': v['pays']} if v.get('pays') else {}),
+                                         'keys': [step['key']], **({'routine_allows': True} if allowed else {}), **({'looked': True} if looked and not pg.get('pay') else {}),
+                                         # ...words to people: his press, or his own word for them on this task (yolo.his_word) - never where he asked to look first
+                                         **({'speaks': True} if v.get('kind') == 'speaks' and not (requested or allowed or pg.get('pay')) else {}), **({'pays': v['pays']} if v.get('pays') else {}),
                                          'fields': pg.get('fields') or [], **({'near': a['near']} if a.get('near') and v.get('kind') == 'deletes' else {}),
                                          **({'control': {'name': c['name'], 'role': c['role']}} if c.get('role') else {})}, 'agent')
             store.audit('task', tid, 'browser_act_held', 'taskuary', 'system', {'verb': a['verb'], 'site': site, 'why': v['why']})

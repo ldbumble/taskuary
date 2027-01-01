@@ -435,7 +435,7 @@ def _also(v: str) -> str:
     st = list((buttons.VERBS.get(v, {}).get('states') or {}).values())
     return f' Its button: "{L(v)}"' + (' - also ' + ', '.join(f'"{w}"' for w in st) + ' in a state' if st else '') + '.' if v in buttons.VERBS else ''
 # the buttons whose verb is not itself a decision, and the tool each one is
-CHIP_TOOL = {'build_ahead': 'advisor.ideas', 'defer': 'task.defer', 'continue': 'agent.continue', 'test_connection': 'connection.test', 'split': 'task.split',
+CHIP_TOOL = {'defer': 'task.defer', 'continue': 'agent.continue', 'test_connection': 'connection.test', 'split': 'task.split',
              'reopen': 'task.reopen', 'close_note': 'task.complete', 'forward': 'task.handoff',
              'remove': 'task.not_a_task', 'retriage': 'message.retriage', 'share': 'task.share'}
 # ...and the buttons that are the page's alone: each answers the screen it is on, never a sentence (a test holds every

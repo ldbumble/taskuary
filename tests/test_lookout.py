@@ -1122,20 +1122,23 @@ def test_the_factory_starts_a_goals_job_by_itself_past_a_full_rail_one_team_at_a
     monkeypatch.setattr(lookout, 'room_today', lambda store: 0); monkeypatch.setattr(lookout, 'full', lambda store: '3 ideas already wait on the rail')
     monkeypatch.setattr(swarm, 'lead', lambda store: ('cli:codex', 'strong')); monkeypatch.setattr(ingest, '_spawn', lambda f, *a: began.append(a[1]))
     monkeypatch.setattr(taskstate, 'working', lambda store, tid, *a: tid in busy)
-    assert lookout.why_not(s) == '', 'a full rail stops the small ideas, never the job'
+    now = lookout._ts(lookout._now()); s.set_setting(lookout.LAST_KEY, lookout._ago(hours=3), 'test'); s.set_setting(lookout.TRIED_KEY, lookout._ago(hours=3), 'test')
+    assert lookout.why_not(s) == '', 'a goal learned since the last look is built for now, whatever the day and the rail say'
     out = lookout.tick(s, brain({'ideas': [job('Give every approval a rule'), idea('pitch', 'A small one', [f"msg{ids['backlog'][0]}"])]}))
     assert [s.get_idea(i)['Text'] for i in out['raised']] == ['Give every approval a rule'] and 'A small one' in out['held']
+    s.set_setting(lookout.TRIED_KEY, lookout._ago(hours=-1), 'test'); assert lookout.why_not(s), 'and once: the look that read it is the day\'s'
     first = factory.tick(s); busy.append(first['taskId'])
     assert began == [first['taskId']] and s.get_idea(out['raised'][0])['Status'] == 'done'
     said = assistant.idea_material(s, first['taskId'])
     assert 'they have not seen it yet' in said and 'taken up by the owner' not in said, 'its agent is never told he asked for it'
-    lookout.tick(s, brain({'ideas': [job('Settle the two kinds with no policy')]}), force=True, goal=g['Subject'])
+    lookout.tick(s, brain({'ideas': [job('Settle the two kinds with no policy')]}), force=True)
     assert factory.tick(s) == {} and factory.held(s).startswith('its team is still working') and len(factory.queued(s)) == 1
+    assert lookout.unposted(s) == [], 'kept for its team, never posted and triaged into a second task'
     busy.clear(); assert factory.tick(s)['taskId'] != first['taskId'] and len(began) == 2 and not factory.queued(s)
     from taskuary import yolo
     merge = lambda tid, kinds=('ship',): yolo.goes(s, {'Kind': 'action', 'Status': 'pending', 'TaskId': tid, 'DraftText': json.dumps({'action': 'shell_act', 'command': 'gh pr merge 7', 'kinds': list(kinds)})})
     assert not merge(first['taskId']), 'publishing waits for him until he switches it on'
     s.set_setting(factory.SHIPS, '1', 'test'); his = s.create_task({'Title': 'His own', 'Status': 'open', 'Kind': 'general'}, 'owner')
     assert merge(first['taskId']) and not merge(first['taskId'], ('ship', 'post')) and not merge(his), 'its own work only, and never words to people'
-    s.set_setting(factory.STARTS, '0', 'test'); lookout.tick(s, brain({'ideas': [job('A third')]}), force=True, goal=g['Subject'])
+    s.set_setting(factory.STARTS, '0', 'test'); lookout.tick(s, brain({'ideas': [job('A third')]}), force=True)
     assert factory.tick(s) == {} and len(factory.queued(s)) == 1, 'switched off, the job waits for his press'

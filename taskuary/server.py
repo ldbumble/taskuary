@@ -11912,21 +11912,6 @@ def learned_changes(days: int = 30):
     """What changed in the memory, newest first - the Docs section's What changed view (memory.changes)."""
     return {'data': memory.changes(store, max(1, min(days, 365)))}
 
-@app.get('/api/factory')
-def factory_state():
-    from . import factory
-    return factory.state(store)
-
-class FactoryBody(BaseModel): key: str
-
-@app.post('/api/factory/run')
-def factory_run(body: FactoryBody):
-    """His press on a goal: a job for it is designed and its team started, now (factory.run)."""
-    from . import factory
-    try: return factory.run(store, body.key)
-    except LookupError as e: raise HTTPException(404, str(e).strip("'\""))
-    except ValueError as e: raise HTTPException(409, str(e))
-
 class MarkBody(BaseModel):
     key: str
     how: str

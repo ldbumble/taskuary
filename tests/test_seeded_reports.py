@@ -32,7 +32,7 @@ def _ago(days):
 class WhatShipsTests(unittest.TestCase):
     def test_the_two_shipped_reports_are_there_and_active(self):
         got = _reports(MemoryStore())
-        self.assertEqual(sorted(got), ['Factory', 'End of day checkup', 'Taskuary at a glance'])     # ...and the built-in dashboard
+        self.assertEqual(sorted(got), ['End of day checkup', 'Factory', 'Taskuary at a glance'])     # ...and the built-in dashboard
         self.assertEqual(got['Taskuary at a glance']['type'], 'dashboard')
         self.assertEqual([got[n]['type'] for n in ('End of day checkup', 'Factory')], ['evening_inbox', 'assistant'])
 
@@ -194,20 +194,20 @@ class TheAdvisorWasCalledAssistantTests(unittest.TestCase):
     """The review-and-ideas report was seeded as 'Assistant' - the name the walk's tab answers to
     (2026-09-23). An older install's seeded row is renamed once; a title its owner chose is theirs."""
 
-    def test_a_fresh_install_calls_it_the_advisor(self):
+    def test_a_fresh_install_calls_it_the_factory(self):
         self.assertIn('Factory', _reports(MemoryStore()))
 
     def test_the_seeded_name_is_renamed_and_an_owners_is_not(self):
         import os, tempfile
         from taskuary.store import SQLiteStore
-        for title, want in (('Assistant', 'Factory'), ('My watcher', 'My watcher')):
+        for title, want in (('Assistant', 'Factory'), ('Advisor', 'Factory'), ('My watcher', 'My watcher')):
             p = os.path.join(tempfile.mkdtemp(), 't.db')
             s = SQLiteStore(p)
             src = next(r for r in s.list_sources(active_only=False) if r['Channel'] == 'report'
                        and json.loads(r['ConfigJson'] or '{}').get('type') == 'assistant')
             cfg = json.loads(src['ConfigJson']); cfg['title'] = title
             s.cx.execute("UPDATE source SET Address=?, ConfigJson=? WHERE SourceId=?", (title, json.dumps(cfg), src['SourceId']))
-            s.cx.execute("DELETE FROM setting WHERE Name='assistant_report_renamed_advisor'")
+            s.cx.execute("DELETE FROM setting WHERE Name IN ('assistant_report_renamed_advisor','advisor_report_renamed_factory')")
             s.cx.commit(); s.close()
             again = SQLiteStore(p)
             row = next(r for r in again.list_sources(active_only=False) if r['SourceId'] == src['SourceId'])

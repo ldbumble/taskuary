@@ -158,7 +158,7 @@ def thinks(*answers, gate=None):
     def of(store, tid, llm, trace=None, cancel=None):
         def go(system, user, **kw):
             asked.append(user); said = ai(system, user, **kw); words = said.split('CALL:')[0].strip()
-            if trace and words: trace('words', 'x', words.split('. ')[0] + '. And'); time.sleep(.2)
+            if trace and words: trace('words', 'x', words.split('. ')[0].rstrip('.') + '. And'); time.sleep(.2)
             if gate: assert gate.wait(10)
             return said
         return go

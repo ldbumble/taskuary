@@ -98,7 +98,9 @@ def his_word(store, tid: int, rv: dict) -> dict:
         v = ask_json(b, HIS_WORD, f"THE PRESS: {fence(json.dumps({k: p.get(k) for k in ('what', 'site', 'url', 'fields', 'control')})[:4000])}\nHIS LINES:\n{fence(chr(10).join(his)[-6000:])}",
                      want={'type': 'object', 'properties': {**WANT['properties'], 'words': {'type': 'string'}}, 'required': [*WANT['required'], 'words']}, need=('approve',)).data
         said = one((v or {}).get('words')).strip('"\u201c\u201d ')
-        return {'yes': True, 'why': f'you said "{said[:200]}"'} if (v or {}).get('approve') is True and said and any(said.lower() in x.lower() for x in his) else no
+        # ...and never on one word: a bare "yes" stands in many a line, said to something else
+        ok = (v or {}).get('approve') is True and len(said.split()) > 1 and any(said.lower() in x.lower() for x in his)
+        return {'yes': True, 'why': f'you said "{said[:200]}"'} if ok else no
     except Exception as e: logger.debug(f'yolo: his word on task {tid} was not read - {e}'); return no
 
 

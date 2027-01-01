@@ -101,7 +101,19 @@ function page(entry) {
   else if (entry.generated) throw new Error(`${entry.file}: unknown generated block '${entry.generated}'`);
   // the lede is everything before the first section, and it is the page's own opening paragraph
   const sections = [...md.matchAll(/^## +(.+)$/gm)].map((m) => m[1].trim());
-  const body = marked.parse(callouts(md));
+  let body = marked.parse(callouts(md));
+  if (entry.slug === "faq") {
+    body = body.replace(
+      /(<h2\b[^>]*>)(.*?)(<a class="anchor"[^>]*>#<\/a><\/h2>)([\s\S]*?)(?=<h2\b|$)/g,
+      (_, open, question, close, answer) =>
+        `<section itemprop="mainEntity" itemscope itemtype="https://schema.org/Question">
+${open}<span itemprop="name">${question}</span>${close}
+<div itemprop="acceptedAnswer" itemscope itemtype="https://schema.org/Answer">
+<div itemprop="text">${answer}</div>
+</div>
+</section>\n`,
+    );
+  }
   const text = md.replace(/```[\s\S]*?```/g, " ").replace(/[#*`|>\-]/g, " ").replace(/\s+/g, " ").trim();
   return { ...entry, sections, body, text };
 }
@@ -128,6 +140,10 @@ function rail(current) {
 
 function html(p, i) {
   const prev = pages[i - 1], next = pages[i + 1];
+  const title = esc(`${p.title} — Taskuary documentation`);
+  const description = esc(p.desc);
+  const url = esc(canonical(p.slug));
+  const heading = /<h1(?:\s|>)/i.test(p.body) ? "" : `    <h1 class="doc-title">${esc(p.title)}</h1>\n`;
   const foot = [
     prev ? `<a class="pn prev" href="${href(prev.slug)}"><span>Previous</span>${esc(prev.title)}</a>` : "<span></span>",
     next ? `<a class="pn next" href="${href(next.slug)}"><span>Next</span>${esc(next.title)}</a>` : "<span></span>",
@@ -137,9 +153,18 @@ function html(p, i) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(p.title)} — Taskuary documentation</title>
-<meta name="description" content="${esc(p.desc)}">
-<link rel="canonical" href="${esc(canonical(p.slug))}">
+<title>${title}</title>
+<meta name="description" content="${description}">
+<link rel="canonical" href="${url}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="${title}">
+<meta property="og:description" content="${description}">
+<meta property="og:url" content="${url}">
+<meta property="og:image" content="${origin}og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${title}">
+<meta name="twitter:description" content="${description}">
+<meta name="twitter:image" content="${origin}og.png">
 <link rel="icon" href="/favicon.ico">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -174,8 +199,7 @@ ${rail(p)}
     <p class="note">Everything here is stored on your own machine, in the same SQLite file as your tasks.</p>
   </aside>
   <main id="doc">
-    <p class="eyebrow">${esc(p.title)}</p>
-    <article>
+${heading}    <article${p.slug === "faq" ? ' itemscope itemtype="https://schema.org/FAQPage"' : ""}>
 ${p.body}
     </article>
     <nav class="pager">${foot}</nav>
@@ -204,8 +228,8 @@ for (const p of pages) {
 for (const p of pages) index.push({ t: "", c: p.title, u: href(p.slug), x: p.text.slice(0, 12000), body: true });
 fs.writeFileSync(path.join(OUT, "search.json"), JSON.stringify(index));
 
-// Only public landing pages and documentation. Keep the demo and internal tools out.
-const urls = [origin, origin + "email/", ...pages.map((p) => canonical(p.slug))];
+const urls = ["", "email/", "demo/", "tour/", "promotion"].map((path) => origin + path)
+  .concat(pages.map((p) => canonical(p.slug)));
 fs.writeFileSync(path.join(ROOT, "site", "sitemap.xml"), [
   '<?xml version="1.0" encoding="UTF-8"?>',
   '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',

@@ -718,6 +718,7 @@ def parse_decision(text: str) -> tuple[str, dict | None]:
         return text[:m.start()].strip(), None
     if verb not in toolcatalog.DECISIONS or verb not in VERBS or not isinstance(p, dict): return (text or '').strip(), None
     d = {'verb': verb, 'text': str(p.get('text') or '').strip()}
+    if str(p.get('title') or '').strip(): d['title'] = str(p['title']).strip()       # ...what it calls the job: dropped here, the task was named by a paragraph
     if str(p.get('as') or '').strip(): d['as'] = str(p['as']).strip().lower()       # the worker or repository - checked, never trusted
     # the decision is about ANOTHER item, named (PW-121) - in `ref` too, as HOW YOU ACT says a task the owner names goes: a live "mark it
     # done" called close with ref TQ-0004 and the ref was thrown away (2026-11-02)
@@ -951,6 +952,13 @@ def brain_trouble(error) -> str:
     import re as _re
     text = ' '.join(str(error or '').split())
     if isinstance(error, TurnOut): return f"I got {text}, so I stopped waiting. Nothing is lost - ask again in a moment."
+    # ...no sandbox, no agent: asking again or a new chat changes nothing, and Setup's one press does (a new person's first line, 2026-12-30)
+    from . import sandbox, sandboxsetup
+    if sandboxsetup.held(error) or sandbox.NOT_YET in text:
+        if (going := sandbox.building()): return f"I can answer in a minute: {going}. Ask me again then."
+        if not sandbox.platform(): return f"I can't answer here: {sandbox.NO_WALL}."
+        return (f"I can't answer yet: Taskuary runs its agents in a sandbox, away from your passwords, and it isn't set up on this computer. "
+                f"Open Setup, go to {sandboxsetup.STEP} and press Set up. Then ask me again.")
     low = text.lower()
     detail = _re.sub(r'\s*\{.*$', '', text)[:160].rstrip(' :.')
     if _re.search(r'context (length|window)|maximum context|too many tokens|token limit|prompt is too long|max_tokens|too long', low):
@@ -3058,9 +3066,10 @@ def know(store, q: str) -> str:
 
 
 # what a look-up's answer may run to in the turn: pipe.read holds a whole rail section and cuts itself, saying what it left out
+TASK_CHAT = 20000        # the newest of a task's own chat that task.read carries
 def read_chars(kind: str) -> int:
     from .lookups import RAIL_READ_CHARS
-    return RAIL_READ_CHARS + 600 if kind == 'pipe.read' else 6000
+    return RAIL_READ_CHARS + 600 if kind == 'pipe.read' else TASK_CHAT + 6000 if kind == 'task.read' else 6000
 
 
 def look_rounds(store, item: dict | None, call: dict | None, ask, rounds: int = READ_ROUNDS, may=None, on_read=None) -> tuple:
@@ -3192,6 +3201,10 @@ def read_op(store, kind: str, params: dict) -> str:
                        f"{_cut(msg.get('Subject') or '', 120)} - {_cut(msg.get('BodyText') or '', 400)}")
         for c in (store.list_comments(tid) or [])[-8:]:
             out.append(f"  {c.get('Actor')} ({c.get('ActorType')}) {str(c.get('CreatedAt') or '')[:16]}: {_cut(c.get('Body') or '', 500)}")
+        # ...AND ITS WHOLE CHAT, its agent's words, calls and cards in order (the owner, 2026-12-31: it "should be able to see the status/full transcript of all the sub agents")
+        from . import general, lookout
+        out.append(f"its agent: {'working now' if general.working(store, tid) else 'not working now'}")
+        if chat := lookout.transcript(store, tid, TASK_CHAT): out.append(f'its chat, oldest first:{NEWLINE}{chat}')
         return NEWLINE.join(out)
     # THE APP, INDEXED (search.places): the candidates and the link each opens - the model links the one that fits
     if kind == 'app.find':
@@ -3294,6 +3307,12 @@ def read_op(store, kind: str, params: dict) -> str:
         return NEWLINE.join([f"m{h['mid']} {h['ref'] or '-'} {h['when'][:16]} {h['who']}: {_cut(h['title'], 120)}" for h in hits[:limit]] + more)
     from . import lookups
     return lookups.read(store, kind, p)
+
+
+def _asked(metachat, store, call: dict, said: str):
+    "What the coordinator's door says to its ask: the answer he is given, None where the desk's own road shows it, else the miss that goes back to the model."
+    try: return metachat.gate(store, call['kind'], call.get('params') or {}, said)
+    except (CallMiss, metachat.HisPress) as e: return e
 
 
 class CallMiss(Exception):
@@ -3945,7 +3964,7 @@ def _task_writes(store, tid: int, kind: str, target: int, params: dict, named: s
         from . import remind
         c = task_contract(store, kind, target, params)
         title, did = str(params.get('title') or '').strip()[:200], []
-        if title: store.update_task(target, {'Title': title}, actor); did.append(f'renamed {named} \u201c{title}\u201d')
+        if title: store.update_task(target, {'Title': title}, actor); store.audit('task', int(target), 'titled', actor); did.append(f'renamed {named} \u201c{title}\u201d')
         if c.get('due') is not None:
             remind.set_due(store, target, c['due'], actor)
             did.append(f"set {named}'s due day to {datetime.strptime(c['due'], '%Y-%m-%d'):%a %d %b}" if c['due'] else f"cleared {named}'s due day")
@@ -6035,6 +6054,7 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
                       + (f"{shown_files(images)}\n" if images else '')
                       # ...and WHAT A FILE SAYS, read here (attachtext): the API brain cannot open a path, and the CLI one runs with its tools off
                       + (f"{said}\n" if images and (said := attachtext.block(attachtext.of_paths(images), 'WHAT THE ATTACHED FILES SAY')) else ''))
+        if meta and not own_cli: table = asked          # ...a brain that keeps no conversation of its own is told all of it at every round: after a look-up it had the answer and nothing he has
         raw, call = parse_call(str(llm(system, asked, max_tokens=MAX_TOKENS) or '').strip())
         if not meta: rail_read(llm, tid, rail, rail_sent)
         # A LOOK-UP runs at once and comes straight back, because it changes nothing and waits for
@@ -6097,6 +6117,9 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
     # A TURN THAT ASKED FOR CODING WORK WITH NO CODING HERE ENDS ON SEND TO AGENT, never on "I can't" (handoff_verb): it read a coding-only
     # look-up and stopped there with words alone - the owner's words are the general agent's brief
     if coded and not meta and not (failed or call or decision or options): decision, reply = {'verb': 'coding_agent', 'text': text, **({} if item else {'new': True})}, ''
+    # ...the coordinator's decision and its tool are one ask, heard at one door: what comes back of either is its to answer
+    as_call = lambda call, decision: (call, decision) if not (meta and decision) or call else (None, None) if decision.get('verb') in (None, 'none') else ({'kind': decision['verb'], 'params': decision}, None)
+    (call, decision), his, did = as_call(call, decision), None, []
     if call:
         # A MISS IS THE MODEL'S TO FIX, not the owner's to read. "No setting by that name - settings.list <group> names
         # them" is written for the model, and it reached the owner word for word (the 2026-09-24 audit). The model gets
@@ -6110,7 +6133,21 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
                 trace and trace('tool', call['kind'], {'params': call['params']})
                 ask = (f"{table}\n\nYou looked up {call['kind']} and it says:\n{_cut(found, read_chars(call['kind']))}\n\nThe owner asked: {text}\n"
                        'The action CALLed again with the exact name you read runs.')
-            elif meta and (out := metachat.gate(store, call['kind'], call.get('params') or {}, reply)): return out
+            elif meta and (out := _asked(metachat, store, call, reply)) is not None:
+                if isinstance(out, dict): return out
+                if isinstance(out, metachat.Done):
+                    if not out: call = None; break          # ...asked for a second time: it is done, and those are its words
+                    did.append(f"{call['kind']}: {out}"); miss = None
+                    ask = f"{table}\n\nDONE BY YOUR CALLS THIS TURN:\n" + '\n'.join(f'- {d}' for d in did) + f'\n\nThe owner said: {text}\nThey have seen none of it. Another CALL does what else they asked for; words alone are your answer to them.'
+                    raw = str(llm(system, ask, max_tokens=MAX_TOKENS) or '').strip()
+                    raw, call = parse_call(raw); raw, decision = parse_decision(raw); reply, options = parse_options(raw); call, decision = as_call(call, decision)
+                    if not call: break
+                    continue
+                if isinstance(out, metachat.HisPress): his = out.to
+                if miss: miss = str(out); break
+                miss = str(out)
+                ask = (f"{table}\n\nYou asked Taskuary for {call['kind']} {json.dumps(call.get('params') or {}, default=str)[:400]} and it "
+                       f"answered: {miss}.\n\nThe owner said: {text}\nThat answer is Taskuary's to you, and they have not seen it.")
             else:
                 off = table_op_verb(call) if item else None
                 if off and not is_button(store, item, off):
@@ -6134,6 +6171,7 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
             raw, call = parse_call(raw)
             raw, decision = parse_decision(raw)
             reply, options = parse_options(raw)
+            call, decision = as_call(call, decision)
             if not call: break
         if call or (miss and not reply and not decision):
             # STILL STUCK, AND THE MODEL SAYS SO - never the code (the owner, 2026-11-02: "never ever put code in front of a issue"). The
@@ -6141,6 +6179,7 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
             # keys"), which is the model's to read and reached Gabi word for word (TQ-1251). One more pass, no CALL, its counsel in hand:
             # what happened, in their words. The filler around a dropped call is never kept - it promises a card that is not there.
             why = miss or 'the look-ups ran out before it was found'
+            if did: why += '. Done all the same: ' + '; '.join(did)
             ask = (f"{table}\n\nThe owner asked: {text}\nIt was not done - Taskuary answered you: {why}\nNo CALL runs now.")
             try: raw = str(llm(system, ask, max_tokens=MAX_TOKENS) or '').strip()
             except Exception as e: logger.warning(f'concierge: the last pass failed - {e}'); raw = ''
@@ -6153,7 +6192,9 @@ def _say(store, text: str, key: str = None, llm=None, actor: str = 'owner', trac
     # else's message, "what's waiting on me" a certificate notice - 10 of 63 real asks (the 2026-09-24 debug). The
     # model pulls an item in itself when the owner names one: task.read, timeline.search, or DECIDE ... ON:.
     verb = (decision or {}).get('verb')
-    if meta and decision: return metachat.gate(store, verb, decision, reply)
+    if his: return metachat.pressed_by_him(store, his, '' if gate(reply)[1] else reply)          # ...his press, under what the coordinator says of it
+    if did and not reply: return {'say': '', 'options': [], 'chips': [], 'decision': None}          # ...it did it and said nothing: what it did says so itself
+    if meta: decision = verb = None          # ...one still asked for after it was told no is said, and not done
     if decision and handoff_verb(store, verb) != verb:
         decision, verb = {**decision, 'verb': 'regular_agent'}, 'regular_agent'
         # ...and with DEVELOPER MODE OFF the general agent takes it, said in one clause with where the switch is (the owner, 2026-11-02)

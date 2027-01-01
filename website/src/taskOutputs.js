@@ -60,7 +60,7 @@ const WHOLE = /^(?:file:\/+)?(?:[A-Za-z]:[\\/]|\\\\|\/)\S/;
 // ...WHICHEVER WAY ITS ADDRESS WAS WRITTEN: a markdown link carries `C:\...` as `C:%5C...` (walk 21: the link was plain words)
 const unescaped = (s) => { try { return /%[0-9a-f]{2}/i.test(s) ? decodeURIComponent(s) : s; } catch { return s; } };
 export const localFile = (raw, tid) => {
-  const s = unescaped(String(raw || "").trim());
+  const s = unescaped(String(raw || "").trim()).replace(/^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?=\/outputs\/)/i, "");   // ...the app's own address, written whole
   if (!WHOLE.test(s) || /[\n\x60]/.test(s)) return null;
   const rel = outputOf(s, tid);
   return rel ? { rel, name: baseName(rel), url: outputUrl(tid, rel), image: IMAGE.has(ext(rel)) } : null;

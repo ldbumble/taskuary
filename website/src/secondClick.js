@@ -57,7 +57,12 @@ export const installSecondClick = (doc = globalThis.document, { grace = GRACE_MS
   const look = () => {
     if (!at) return;
     const c = controlOf(doc.elementFromPoint?.(at.x, at.y));
-    if (c !== at.under || live(c) !== at.alive || cardOf(c) !== at.card) Object.assign(at, { under: c, alive: live(c), card: cardOf(c), since: now() });
+    if (c === at.under && live(c) === at.alive && cardOf(c) === at.card) return;
+    // ...ONE THAT HAS STOOD THERE ITS MOMENT IS NOT NEW AGAIN because the page gave a start under the pointer (a newcomer's walk, 2026-12-31: a
+    // letter read for ten seconds, its Send pressed twice, and nothing happened): what he had time to see stays his to press
+    if (at.alive && now() - at.since >= moment) at.stood.push([at.under, at.card]);
+    const card = cardOf(c), known = live(c) && at.stood.some(([k, of]) => k === c && of === card);
+    Object.assign(at, { under: c, alive: live(c), card, since: known ? -Infinity : now() });
   };
   const near = (e, p) => Math.abs(e.clientX - p.x) <= SPOT_PX && Math.abs(e.clientY - p.y) <= SPOT_PX;
   const leave = (e) => { if (at && !near(e, at)) { stop(); stop = () => {}; at = null; } };
@@ -86,7 +91,7 @@ export const installSecondClick = (doc = globalThis.document, { grace = GRACE_MS
     last = e.timeStamp;
     stop();
     const c = controlOf(el);
-    at = { x: e.clientX, y: e.clientY, control: c, under: c, alive: live(c), card: cardOf(c), pressed: cardOf(c), since: -Infinity };
+    at = { x: e.clientX, y: e.clientY, control: c, under: c, alive: live(c), card: cardOf(c), pressed: cardOf(c), since: -Infinity, stood: [] };
     stop = watch(look);
     if (!moved) return;
     // ...judged above as a press of that button; now given to it, where the hand made it

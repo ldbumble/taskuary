@@ -432,12 +432,12 @@ def missed(store, now: datetime = None) -> dict:
     return {'asked': asked, 'unjudged': unjudged, 'waiting': waiting, 'untracked': untracked, 'blind': couldnt_see(store, now), 'urgent': urgent}
 
 def missed_says(d: dict, now: datetime = None) -> str:
-    """The answer, in the calm voice: "Nothing urgent. Two people asked you something: ... Payworth still hasn't answered
+    """The answer, in the calm voice: "No open task is marked urgent. Two people asked you something: ... Payworth still hasn't answered
     you. I couldn't check Teams this morning, so I can't vouch for that." """
     now = now or datetime.now()
     asked, waiting, blind, urgent = d.get('asked') or [], d.get('waiting') or [], d.get('blind') or [], d.get('urgent') or []
     out = [f"{_cap(num(len(urgent)))} thing{'s are' if len(urgent) != 1 else ' is'} marked urgent: "
-           + '; '.join(f"\"{' '.join(str(t.get('Title') or '').split())[:70]}\"" for t in urgent[:3]) + '.' if urgent else 'Nothing urgent.']
+           + '; '.join(f"\"{' '.join(str(t.get('Title') or '').split())[:70]}\"" for t in urgent[:3]) + '.' if urgent else 'No open task is marked urgent.']          # ...what it read, and no more: told "nothing urgent", MetaChat said so of a cover that ended that night
     if asked:
         people = len({a.get('who') for a in asked})
         out.append(f"{_cap(num(people))} {'person is' if people == 1 else 'people are'} still waiting on an answer from you: "

@@ -7,13 +7,13 @@ import remarkGfm from "remark-gfm";
 import { findAndReplace } from "mdast-util-find-and-replace";
 import { Box } from "@mui/material";
 import api from "./api.js";
-import { linkOpened, linkOpener } from "./browserSplit.js";
+import { linkOpened, linkOpener, linkOpening } from "./browserSplit.js";
 import { BORDER, DIM, INK, PANEL, mono } from "./theme.jsx";
 
 import { BARE_REF, cellLines, looksMd, refParts } from "./mdText.js";
 import { appLink, linkRoad, openAppLink, ownPath, placeOnly, taskNum } from "./appLinks.js";
 import { LOCAL, localFile, plainCitations } from "./taskOutputs.js";
-import { PATH_SCHEME, isPath, links, lookup, pathOf } from "./localPaths.js";
+import { PATH_SCHEME, besideIt, bracketed, isPath, linkedPath, links, lookup, pathOf } from "./localPaths.js";
 import { CopyBlock } from "./CopyCorner.jsx";
 import { attUrl, saveFile } from "./fileSave.js";
 import { FileView, isPdf } from "./PublishedPages.jsx";
@@ -37,8 +37,8 @@ const Outside = React.createContext(false);
 const TaskBrowser = React.createContext(null);
 export const isWebLink = (h) => /^https?:\/\//i.test(String(h || "").trim());
 const openLink = linkOpener((tid, url) => api.post(`/api/tasks/${tid}/browser/open`, { url }, { timeout: 0 }));
-const opener = (tid) => (url) => openLink(tid, url)
-  .then(() => linkOpened(), (e) => { throw new Error(e?.response?.data?.detail || "the page did not open in the task's browser"); });
+const opener = (tid) => (url) => (linkOpening(tid, url), openLink(tid, url))
+  .then(() => linkOpened(), (e) => { linkOpening(tid, null); throw new Error(e?.response?.data?.detail || "the page did not open in the task's browser"); });
 export function TaskLinks({ tid, children }) {
   const open = React.useMemo(() => (taskNum(tid) ? opener(taskNum(tid)) : null), [tid]);   // no task, no task browser: the link opens as the web does
   return <TaskBrowser.Provider value={open}>{children}</TaskBrowser.Provider>;
@@ -247,10 +247,11 @@ export const Md = /* @__PURE__ */ React.memo(({ text: said, onTask = null, outsi
   const linked = [remarkLinked, { tid: at?.tid, paths: !!at && own, skills: own ? skills : null, refs: !!onTask }];
   return (
   <Outside.Provider value={outside || within}><OnTask.Provider value={onTask}><Box ref={boxRef} sx={sx} className="tq-md" {...rest}>
-    <ReactMarkdown remarkPlugins={[...PLUGINS, linked]} urlTransform={(u) => (at && (localFile(u, at.tid) || pathOf(u) != null) ? u : defaultUrlTransform(u))}
+    <ReactMarkdown remarkPlugins={[...PLUGINS, linked]} urlTransform={(u) => (at && (localFile(u, at.tid) || pathOf(u) != null) ? u : at && own && linkedPath(u) ? `${PATH_SCHEME}${encodeURIComponent(linkedPath(u))}`
+      : at && own && besideIt(u) ? `/outputs/TQ-${at.tid}/${besideIt(u).split("/").map(encodeURIComponent).join("/")}` : defaultUrlTransform(u))}
       components={COMPONENTS}>
       {/* a Codex citation marker reads as the file's name wherever an answer is shown (taskOutputs.js) */}
-      {plainCitations(said || "")}
+      {at && own ? bracketed(plainCitations(said || "")) : plainCitations(said || "")}
     </ReactMarkdown>
   </Box></OnTask.Provider></Outside.Provider>
   );

@@ -21,7 +21,7 @@ export function saidOf(t) {
 
 // the line with no task to show: what came in, and what happens next - never more than is true
 export function noneSaid(n) {
-  if (!n || n.came === undefined) return "Taskuary is reading and sorting what came in. Your day is ready - everything waiting, most important first.";
+  if (!n || n.came === undefined) return "Taskuary is reading and sorting what came in. Your day fills in as it reads, most important first.";
   if (n.sorting || n.reading) return `Taskuary is sorting what came in${n.sorting ? `, ${n.sorting} to go` : ""}. When something needs an agent, one starts by itself.`;
   const why = String(n.why || "").trim().replace(/\.$/, "");
   const got = n.came ? `${plural(n.came, "message")} read and sorted${n.waiting ? `, ${n.waiting} waiting in your day` : ""}.` : "Nothing new has come in yet.";

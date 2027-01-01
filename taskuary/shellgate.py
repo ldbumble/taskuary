@@ -426,6 +426,28 @@ def _is_branch(name: str, a: dict, at: str) -> bool:
     except Exception: return False           # ...git could not say: read as what ships
 
 
+def _origins(a: dict, cwd: str) -> str:
+    """The folder whose own origin a push goes to: its checkout, also where the line names that same repo by URL - and where the checkout is a clone
+    of a folder on this computer, that folder (the owner's live review, 2026-12-30: a pull request's branch pushed by URL from such a clone was
+    held as a release each time). '' for any other place."""
+    at, to = folder(cwd, a.get('to') or ''), str(a.get('to') or '')
+    if to == '' or to.startswith('@'): return at
+    said = str(a.get('command') or '').lower()
+    for _ in range(2):
+        if any(h in said and r.lower() == to.lower() for h, r in _remote(at)): return at
+        at = _origin_folder(at)
+        if not at: return ''
+    return ''
+
+
+def _origin_folder(cwd: str) -> str:
+    "The folder on this computer `cwd` was cloned from - '' where its origin is a URL."
+    from .agents import _git
+    try: o = (_git(cwd, 'remote', 'get-url', 'origin') or '').strip() if cwd else ''
+    except Exception: return ''
+    return o if o and os.path.isabs(o) and os.path.isdir(o) else ''
+
+
 def _push(a: dict, cwd: str) -> dict:
     if a.get('refs') is None: return a
     from . import gate
@@ -435,7 +457,7 @@ def _push(a: dict, cwd: str) -> dict:
     if any(_EVERY.match(f) for f in fl): return a
     # ...A BRANCH RUNS FREE ONLY TO ITS OWN ORIGIN (the owner's live coding task, 2026-12-06: a branch pushed by URL to another person's fork ran
     # with no press once a wrongly held setting stopped hiding it): any other remote, URL or folder carries his code off to someone else
-    if a.get('to') != '' and not str(a.get('to') or '').startswith('@'): return a
+    if not (home := _origins(a, cwd)) and a.get('to') != '': return a
     # ...EVERY BRANCH A PUSH NAMES IS READ (TQ-1676): a pattern takes main with it, a tag ships, and of several each must be the agent's own
     if any('*' in r or '?' in r or r == 'tag' or re.search(r'(^|:)refs/(?!heads/)', r) for r in refs): return a
     if re.search(_ELSEWHERE, str(a.get('command') or ''), re.I): return a          # ...git told, on the line, to push elsewhere
@@ -446,7 +468,7 @@ def _push(a: dict, cwd: str) -> dict:
     if src not in ('', 'HEAD', '@') and not dst.startswith('refs/heads/') and not _is_branch(src, a, folder(cwd, a.get('to') or '')): return a
     br = gate.target(a, cwd)[1]
     # ...and where git could not say which branch is the default, any push ships: a branch unread is never "his to not care about"
-    if not br or br in _SHIPS or br in {'main', 'master'} or (d := default_branch(folder(cwd, a.get('to') or ''))) is None or br == d: return a
+    if not br or br in _SHIPS or br in {'main', 'master'} or (d := default_branch(home)) is None or br == d: return a
     return {**a, 'kind': 'branch', 'why': ''}
 
 
@@ -1063,6 +1085,32 @@ def trusted(store, cwd: str, todo: list) -> str:
     return repo if all(may(card, a.get('host_act')) for a in todo) else ''
 
 
+_PR = re.compile(r'\bpr\s+merge\s+(?:-\S+\s+)*(?:https://\S+/pull/)?#?(\d+)\b')
+def explained(store, tid: int, cmd: str, repo: str, about: str) -> str:
+    """What the card of a line that works on `repo` says it is about, so he can decide on it (the owner, 2026-12-31: "why is this not givining me
+    information if i should approve or not? what is this pr doing??" - a CLI that sends its command alone, Codex, left the merge card a bare
+    line): what the pull request says it does and how its checks stand, read from GitHub, then the agent's own words for this call - or, where it
+    sent none, the ones it last put on a card of this task for the same repo, said as that."""
+    from . import batch, github
+    out, n = [], (_PR.search(str(cmd or '')) or [None, None])[1]
+    if repo and n and (tok := batch._token(store, repo)):
+        try:
+            p = github.pr(tok, repo, int(n)); c = github.checks(tok, repo, p['sha'])
+            body = next((t for x in re.split(r'\n\s*\n', p.get('body') or '') if (t := ' '.join(x.split())) and not t.startswith(('#', '<!--', '```'))), '')
+            out.append(f"#{n} {p.get('title') or ''}".strip() + (f"\n{body[:500]}{'…' if len(body) > 500 else ''}" if body else ''))
+            if not c.get('unread'):
+                out.append({'success': 'Its checks passed.', 'pending': f"{c['pending']} of its checks {'is' if c['pending'] == 1 else 'are'} still running.", 'none': 'It has no checks.'}.get(c['state'])
+                           or f"Failing checks: {', '.join(str(x['name']) for x in c['failed'])}.")
+        except Exception as e: logger.info(f'pull request {n} was not read for its card: {str(e)[:160]}')
+    if said := ' '.join(str(about or '').split()): return '\n\n'.join([*out, said])
+    for r in reversed(store._rows("SELECT CreatedAt, DraftText FROM review WHERE TaskId=? AND Kind='action' AND DraftText LIKE '%\"about\"%'", (tid,))):
+        try: was = json.loads(r['DraftText'])
+        except ValueError: continue
+        if was.get('said_about') and repo and str((was.get('deploy') or {}).get('repo') or '').lower() == repo:
+            return '\n\n'.join([*out, f"The agent said earlier: {was['said_about']}"])
+    return '\n\n'.join(out)
+
+
 def in_scripts(cmd: str, cwd: str = '') -> list:
     """What the shell scripts a line runs would ship, send, pay or destroy: `bash release.sh` read as a line that does nothing, and its card said only
     "Run this command as you" over a merge and a deploy (the owner's live app, 2026-12-28)."""
@@ -1123,6 +1171,8 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
         ks += (mine := gate.as_him_keys(cmd, cwd))
         if mine[0] in (yes := pp._yes(store, tid)) and mine[1] not in yes: why = 'you approved this command earlier on this task, but a script it runs has changed since'
     origin_call = call_id or systemaccess.CALL.get()
+    d = gate.deploy_step(store, tid, cmd, cwd, shell, steps)
+    told = explained(store, tid, cmd, d.get('repo') or '', about) if d else ' '.join(str(about or '').split())
     with _FILING:
         # ...THE SAME CALL MADE AGAIN WAITS ON ITS STANDING CARD (a retry after a restart found its token dead and was answered at once, and his
         # press then ran Taskuary's replay beside the agent's own call): its token is waited on again, so his press is that call's answer
@@ -1144,10 +1194,12 @@ def check(store, tid: int, sid: str, cmd: str, shell: str = 'Bash', cwd: str = '
                                          # ...or the checkout a `git -C` runs in (walk 38: a force-push card read "In TQ-0001", its scratch folder)
                                          'where': next((a.get('where') or folder(cwd, a['to']) for a in todo if a.get('where') or str(a.get('to') or '').startswith('@')), ''),
                                          'keys': ks, 'kinds': sorted({str(a.get('kind')) for a in [*todo, *inner]}),
-                                         **({'deploy': d} if (d := gate.deploy_step(store, tid, cmd, cwd, shell, steps)) else {}),
+                                         **({'deploy': d} if d else {}),
                                          **({'argv': [str(x) for x in argv]} if argv else {}),
                                          **({'reads': folders, 'write_folders': writable} if folders else {}),
-                                         **({'about': ' '.join(str(about).split())[:1200]} if str(about or '').strip() else {})}, 'agent', refused=(miss := [])) or {}).get('reviewId')
+                                         **({'about': told[:2400]} if told else {}),
+                                         # ...its own words alone, for a later card of this repo that comes with none (explained)
+                                         **({'said_about': ' '.join(str(about).split())[:1200]} if d and str(about or '').strip() else {})}, 'agent', refused=(miss := [])) or {}).get('reviewId')
             # ...A CARD THAT COULD NOT STAND IS NO WAIT (a hold nobody can see or answer is a dead end): refused at once, and why
             if not rid: return presswait.drop(token) or _deny(gate.wall(f"no card could stand for it ({miss[0] if miss else 'refused'})", 'Nothing ran; try it again.'))
             store.audit('task', tid, 'shell_act_held', 'taskuary', 'system', {'tools': [a['tool'] for a in todo], 'what': what})
@@ -1379,11 +1431,61 @@ def _where(a: list, cwd: str) -> tuple:
     return f, url, ''
 
 
+class _AtCard:
+    """A LAUNCHER'S CALL AT ITS CARD, ONE WAIT FOR EVERY PROGRAM IT RUNS HERE (locked rule 3; the owner's live task, 2026-12-31: git waited, `gh` was
+    answered "held" at once, so its agent worked on, and his press waited for that turn): held, the call waits for his press however long it takes -
+    till its shell is gone or its turn is over, when the card stands for his press to run (perform). `no(out)`: the answer of a call that does not run,
+    None once he approved it; `came`: what came of it, written on his card as the call's answer leaves."""
+    def __init__(self, store, tid, line: str, what: str):
+        from .agenttools import LEFT, turn
+        self.store, self.tid, self.line, self.what, self.row = store, tid, line, what, None
+        self.left, self.turn = LEFT.get(), turn(store, tid)
+    def gone(self) -> bool: return bool(self.left and self.left.is_set()) or self.turn is not None and not self.turn.alive
+    def told(self, rid) -> None:
+        from .gate import _told
+        if not self.gone(): _told({'store': self.store, 'task_id': self.tid}, rid)
+    def no(self, out: dict) -> dict | None:
+        from . import gate, presswait
+        rid, approval = presswait.card_of(out.get('wait')), []
+        self.let('approved - what else the line does is its next card')
+        got, said = presswait.wait(out['wait'], gone=self.gone, approval=approval) if out.get('wait') else (None, '')
+        if got != presswait.APPROVED:
+            if got: self.told(rid)
+            return {'rc': 1, 'err': said or gate.reason(out)}
+        if approval:
+            row = presswait.approved_row(self.store, self.tid, approval[0], out['wait'])
+            if not row or not self.store.review_execution(row, {'execution': 'running'}):
+                return {'rc': 1, 'err': f'No matching saved approval for this call. {self.what} was not started.'}
+            self.row = self.store.get_review(approval[0])
+    def his(self) -> bool:
+        "Did he press this very line himself? Then it is not asked again for what else it is - a press made for him never covers that."
+        from .verdicts import yolo_pressed
+        return bool(self.row) and not yolo_pressed(self.row)
+    def let(self, said: str = "let through - the agent's own call runs it, and its step has the result") -> None:
+        "Its card's part is over with nothing run here: the launcher runs the line where it was called, or its next card decides."
+        if self.row and self.store.review_execution(self.row, {'said': said}): self.told(self.row['ReviewId'])
+        self.row = None
+    def came(self, rc, err='', stdout='', *, unknown=False) -> dict:
+        if self.row:
+            from . import card, ledger
+            rid = self.row['ReviewId']
+            problem = None if unknown or not (rc or _FAILED_LINE.search(err)) else failed(err or stdout, rc, self.what)[:300]
+            result = {'execution': 'unknown'} if unknown else {'exit': rc, 'said': problem or f'{self.what} exited successfully.'}
+            if self.store.review_execution(self.row, result, problem):
+                self.store.audit('task', self.tid, 'shell_act_unconfirmed' if unknown else 'shell_act_failed' if problem else 'shell_act_done',
+                                 'taskuary', 'system', {'review': rid, 'command': self.line[:300], 'said': result.get('said', ''), 'exit': rc})
+                if not unknown and not problem:
+                    ledger.went(self.store, rid, result)
+                    card.went(self.store, self.row)
+            self.told(rid)
+        return {'rc': rc, 'out': stdout, 'err': err}
+
+
 def git_run(store, tid: int, sid: str, argv: list, cwd: str = '', waits: bool = True) -> dict:
     """{rc, out, err} of one network git call a walled agent made (gate.git): judged as a line of its own where it runs (gate.check), then run here
     as him (his_git) - {own} where it is git's own in the wall: a read no host he connected reaches. Held, the call waits at its card (`waits`):
     his press runs it here, his no is its answer; one no call waits at any more is run by his press (perform) and its agent woken once."""
-    from . import gate, presswait, redact, spawn
+    from . import gate, redact, spawn
     from .agenttools import answer
     a = ['git', *[str(t) for t in argv[1:]]]
     if (i := gate.verb_at(a)) >= len(a) or a[i] not in gate.NET: return {'own': True}
@@ -1401,29 +1503,8 @@ def git_run(store, tid: int, sid: str, argv: list, cwd: str = '', waits: bool = 
     if not all(_reach(x) for x in (f, dest) if x):
         return {'rc': 1, 'err': answer(not_done=f'{dest or f} is outside the folders you work in, so nothing was run', next="run it from the task's own folder")}
     run = [*a[:i], 'fetch', *[t for t in a[i + 1:] if t not in _PULL_ONLY]] if a[i] == 'pull' else a
-    row = None
-    if (out := gate.check(store, tid, sid, shlex.join(run), cwd, waits=waits, launched=True)):
-        approval = []
-        got, said = presswait.wait(out['wait'], WAIT, approval=approval) if out.get('wait') else (None, '')
-        if got != presswait.APPROVED: return {'rc': 1, 'err': said or gate.reason(out)}
-        if approval:
-            rid = approval[0]
-            row = presswait.approved_row(store, tid, rid, out['wait'])
-            if not row or not store.review_execution(row, {'execution': 'running'}):
-                return {'rc': 1, 'err': 'No matching saved approval for this call. Git was not started.'}
-            row = store.get_review(rid)
-    def finish(rc, err='', stdout='', *, unknown=False):
-        if row:
-            from . import card, ledger
-            problem = None if unknown or not (rc or _FAILED_LINE.search(err)) else failed(err or stdout, rc, 'Git')[:300]
-            result = {'execution': 'unknown'} if unknown else {'exit': rc, 'said': problem or 'Git exited successfully.'}
-            if store.review_execution(row, result, problem):
-                store.audit('task', tid, 'shell_act_unconfirmed' if unknown else 'shell_act_failed' if problem else 'shell_act_done',
-                            'taskuary', 'system', {'review': rid, 'command': line[:300], 'said': result.get('said', ''), 'exit': rc})
-                if not unknown and not problem:
-                    ledger.went(store, rid, result)
-                    card.went(store, row)
-        return {'rc': rc, 'out': stdout, 'err': err}
+    at = _AtCard(store, tid, line, 'Git'); finish = at.came
+    if (out := gate.check(store, tid, sid, shlex.join(run), cwd, waits=waits, launched=True)) and (no := at.no(out)): return no
     try: current = sign_in(store, tid, url, home=home)
     except PermissionError as e: return finish(1, str(e))
     if current != auth: return finish(1, 'The Git connection changed during approval. Review the command again.')
@@ -1436,7 +1517,6 @@ def git_run(store, tid: int, sid: str, argv: list, cwd: str = '', waits: bool = 
     store.audit('task', tid, f"walled_{'push' if push else 'git'}_{'failed' if r.returncode or _FAILED_LINE.search(e) else 'done'}", 'taskuary', 'system',
                 {'command': line[:300], 'said': (o + e)[-300:]})
     return finish(r.returncode, e, o)
-WAIT = 600                      # ...a call held at its card waits this long, as the launcher's own ask does (gate.host); then its press runs it
 
 
 def hosts(store, tid) -> list:
@@ -1991,47 +2071,51 @@ def _minted(spec: dict, c: dict, f: dict, own, env: dict) -> dict:
     return out
 
 
-def host_run(store, tid: int, sid: str, argv: list, cwd: str = '') -> dict:
+def host_run(store, tid: int, sid: str, argv: list, cwd: str = '', waits: bool = True) -> dict:
     """{rc, out, err} of a walled agent's line of a card's CLI (gate's launcher): the gate's answer where it does not run, else what it said, run
-    here - {own} where a database client's line is his own client's (no card, or a server of its own): the launcher runs it where it was called."""
+    here - {own} where a database client's line is his own client's (no card, or a server of its own): the launcher runs it where it was called.
+    Held, the call waits at its card (`waits`), as git's does (_AtCard)."""
     from . import connectorcatalog as cat, gate, redact
     from .agenttools import answer
     from .databases import kind
     tool, a = _name(str(argv[0] if argv else '')), [str(t) for t in argv[1:]]
-    if tool == 'git': return git_run(store, tid, sid, argv, cwd)
+    if tool == 'git': return git_run(store, tid, sid, argv, cwd, waits)
     if not (spec := cat.clis().get(tool)): return {'rc': 127, 'err': f'{tool or "that"} is not a command Taskuary runs for an agent'}
     cmd = ' '.join(shlex.quote(t) for t in [tool, *a])
-    if (out := gate.check(store, tid, sid, cmd, cwd, launched=True)): return {'rc': 1, 'err': gate.reason(out)}
+    at = _AtCard(store, tid, cmd, f'`{tool}`'); finish = at.came
+    if (out := gate.check(store, tid, sid, cmd, cwd, waits=waits, launched=True)) and (no := at.no(out)): return no
     name = (cat.by_type(spec['type']) or {}).get('title') or tool
     if a[:1] == ['auth'] and a[1:2] != ['status']:
-        return {'rc': 1, 'err': answer(not_done=f"`{tool} auth {' '.join(a[1:2])}` was not run: its sign-in is the {name} card's, kept by Taskuary",
-                                       next=f'run `{tool}` itself - Taskuary runs it with that sign-in')}
+        return finish(1, answer(not_done=f"`{tool} auth {' '.join(a[1:2])}` was not run: its sign-in is the {name} card's, kept by Taskuary",
+                                next=f'run `{tool}` itself - Taskuary runs it with that sign-in'))
     try: env, key = host_env(store, tid, cmd, cwd)
-    except PermissionError as e: return {'rc': 1, 'err': answer(not_done=f'nothing was run: {e}', next=CLEAN.split('Next: ', 1)[-1])}
-    if not env and (spec.get('sql') or spec.get('own')): return {'own': True}
+    except Exception as e:                  # ...whatever kept the sign-in from it, nothing ran: said on his card and to the call, never a press left running
+        return finish(1, answer(not_done=f'nothing was run: {redact.secrets(str(e))}', next=CLEAN.split('Next: ', 1)[-1]))
+    if not env and (spec.get('sql') or spec.get('own')): at.let(); return {'own': True}
     if not env:
-        return {'rc': 1, 'err': answer(not_done=f'{name} is not connected in Taskuary, so `{tool}` has no sign-in here - nothing was run',
-                                       next=f"its card connects it (Connections -> {name}); or propose kind command and his press runs it as him")}
+        return finish(1, answer(not_done=f'{name} is not connected in Taskuary, so `{tool}` has no sign-in here - nothing was run',
+                                next=f"its card connects it (Connections -> {name}); or propose kind command and his press runs it as him"))
     qs = _statements(spec, a) if spec.get('sql') else None
-    if qs and (k := 'send_connector' if any(_CLIENT.search(q) for q in qs) else kind({'query': '; '.join(qs)})) != 'read' and \
-            (out := check(store, tid, sid, cmd, cwd=cwd, reads=[pp.act(k, f'change data in {name} ({tool})', tool=tool, command=cmd)])):
-        return {'rc': 1, 'err': gate.reason(out)}
+    if not at.his() and qs and (k := 'send_connector' if any(_CLIENT.search(q) for q in qs) else kind({'query': '; '.join(qs)})) != 'read' and \
+            (out := check(store, tid, sid, cmd, cwd=cwd, waits=waits, reads=[pp.act(k, f'change data in {name} ({tool})', tool=tool, command=cmd)])) and (no := at.no(out)):
+        return no
     # ...AND A CLOUD'S OWN TOOL ON HIS CARD'S SIGN-IN IS THAT CARD (locked rule 9: every write on a connector waits for his press): a look runs,
     # anything else is his card - the same as the same act through the card's API tool
-    if spec.get('own') and not looks(a, spec.get('nouns', 0)) and \
-            (out := check(store, tid, sid, cmd, cwd=cwd, reads=[pp.act('send_connector', f'change {name} ({tool})', tool=tool, command=cmd)])):
-        return {'rc': 1, 'err': gate.reason(out)}
-    if not (exe := shutil.which(tool)): return {'rc': 127, 'err': answer(not_done=f'`{tool}` is not installed on this computer - nothing was run')}
+    if not at.his() and spec.get('own') and not looks(a, spec.get('nouns', 0)) and \
+            (out := check(store, tid, sid, cmd, cwd=cwd, waits=waits, reads=[pp.act('send_connector', f'change {name} ({tool})', tool=tool, command=cmd)])) and (no := at.no(out)):
+        return no
+    if not (exe := shutil.which(tool)): return finish(127, answer(not_done=f'`{tool}` is not installed on this computer - nothing was run'))
     from . import spawn
     began = datetime.now().timestamp()
     try: r = spawn.run([exe, *a], cwd=cwd if cwd and os.path.isdir(cwd) else None, env=env, capture_output=True, timeout=600, stdin=subprocess.DEVNULL)
-    except subprocess.TimeoutExpired: return {'rc': 124, 'err': f'`{tool}` ran past 10 minutes and was stopped'}
+    except subprocess.TimeoutExpired: return finish(124, f'`{tool}` ran past 10 minutes and was stopped', unknown=True)
+    except OSError as e: return finish(1, redact.secrets(str(e)))
     clean = lambda b: redact.secrets(text(b).replace(key, '[token]') if key else text(b))          # ...its key never reaches the agent, its log or the chat
     store.audit('task', tid, 'host_cli_ran', 'taskuary', 'system', {'command': cmd[:300], 'rc': r.returncode, 'began': began})
     # ...a pull request it opened is its task's own, as one opened by a card is: never brought in as somebody's (ci.opened)
     if tool == 'gh' and a[:2] == ['pr', 'create'] and not r.returncode and (m := re.search(r'github\.com/([^/\s]+/[^/\s]+)/pull/(\d+)', text(r.stdout))):
         store.audit('task', tid, 'pr_opened', 'agent', 'agent', {'repo': m[1], 'number': int(m[2])})
-    return {'rc': r.returncode, 'out': clean(r.stdout), 'err': clean(r.stderr)}
+    return finish(r.returncode, clean(r.stderr), clean(r.stdout))
 
 
 FAILED, NOT_RUN = 'it failed - the agent was told and goes on from there', 'not run - a step before it failed'

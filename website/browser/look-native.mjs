@@ -1,0 +1,12 @@
+// Throwaway: a real window on a virtual screen, a real pointer: does the browser's own box come? node browser/look-native.mjs <out> <name>
+import { mkdir, writeFile } from "node:fs/promises"; import path from "node:path"; import { execFileSync as run } from "node:child_process"; const { startHarness } = await import("./harness.mjs");
+const OUT = path.resolve(process.argv[2]), NAME = process.argv[3], sleep = (ms) => new Promise((r) => setTimeout(r, ms)); await mkdir(OUT, { recursive: true });
+const h = await startHarness(), log = []; const page = await h.newPage(); page.on("pageerror", (e) => log.push(`pageerror ${e.message}`));
+const snap = (n) => run("import", ["-window", "root", path.join(OUT, `hx-${n}-${NAME}.png`)]), to = (x, y) => run("xdotool", ["mousemove", String(Math.round(x)), String(Math.round(y))]);
+const at = async (sel) => page.evaluate((s) => { const b = document.querySelector(s).getBoundingClientRect(); return [screenX + (outerWidth - innerWidth) / 2 + b.x + b.width / 2, screenY + outerHeight - innerHeight + b.y + b.height / 2]; }, sel);
+const over = async (n, sel) => { try { to(5, 890); await sleep(900); const [x, y] = await at(sel); to(x - 6, y - 2); await sleep(60); to(x - 2, y); await sleep(60); to(x, y); await sleep(1900); snap(n); log.push(`${n} ${Math.round(x)},${Math.round(y)} ours ${await page.evaluate(() => [...document.querySelectorAll(".tq-touch-hint,.MuiTooltip-tooltip")].map((e) => e.textContent).join(" | "))}`); } catch (e) { log.push(`FAILED ${n} ${e.message.slice(0, 160)}`); } };
+try { await page.setViewport(null); await page.bringToFront(); await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "light" }]);
+  await page.goto(`${h.ui}/browser/hints-preview.html`, { waitUntil: "domcontentloaded" }); await sleep(3500); log.push(JSON.stringify(await page.evaluate(() => [screenX, screenY, outerWidth, outerHeight, innerWidth, innerHeight])));
+  for (const id of ["plain", "off", "icon", "long", "row", "inner"]) await over(id, `#${id}`);
+  await page.goto(h.ui, { waitUntil: "domcontentloaded" }); await page.waitForSelector(".tq-chat-body", { timeout: 60000 }); await sleep(3000); await over("filter", "[data-tq-filter]");
+} catch (e) { log.push(`FAILED ${e.message}`); } finally { await writeFile(path.join(OUT, `log-hx-${NAME}.txt`), log.join("\n") + "\n"); console.log(log.join("\n")); await h.close(); process.exit(0); }

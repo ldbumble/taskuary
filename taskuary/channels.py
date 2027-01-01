@@ -123,7 +123,7 @@ def github_discover(store, c: dict, actor='owner') -> dict:
     """A PAT is ALL the config: authenticate, list reachable repos, add each as a source
     (they become the Board's repo choices) and write the repo map into SOUL.md."""
     tok = c.get('Secret')
-    if not tok: raise RuntimeError('no PAT saved yet - paste one under Credentials')
+    if not tok: raise RuntimeError('no PAT saved yet - paste one under Sign-in')
     u = requests.get('https://api.github.com/user', headers=gh_headers(tok), timeout=20)
     u.raise_for_status()
     # who the PAT is: kept on the card so About you can say it without another API call
@@ -184,18 +184,28 @@ def _slack(tok, method, post=False, **params):
 ACTOR_DISCOVER = 'connector-test'
 
 
-from .say import plain_failure      # ONE ROAD FOR A FAILURE'S WORDS (say.py): a card's Test, the bell, the evening report
+from .say import TROUBLE, failure, plain_failure      # ONE ROAD FOR A FAILURE'S WORDS (say.py): a card's Test, the bell, the evening report
 
 def plain_error_text(raw, signin: bool = False) -> str:
     """A stored LastError (kept raw for problems.lapsed) in the words a fresh Test failure gets - '' for none."""
     return plain_failure(RuntimeError(raw), signin) if raw else ''
 
+def _ms_signin(c: dict) -> bool:
+    from .msauth import is_user
+    try: return c.get('Type') in ('outlook', 'teams') and is_user(_cfg(c))
+    except ValueError: return False
+
 def card_error(c: dict) -> str:
     """A card's last error in words - the one road the card, the bell and the evening report read it by."""
-    from .msauth import is_user
-    try: signin = c.get('Type') in ('outlook', 'teams') and is_user(_cfg(c))
-    except ValueError: signin = False
-    return plain_error_text(c.get('LastError'), signin)
+    return plain_error_text(c.get('LastError'), _ms_signin(c))
+
+def card_trouble(c: dict, st: str = '') -> dict | None:
+    """What stands in this card's way, for the note at its top: {kind, title, line} - None when nothing does. `st` is its state
+    (connectorcatalog.state): a sign-in the system turned down is 'signin' whatever words its refusal came in."""
+    if not c.get('LastError') and st != 'signed_out': return None
+    kind, line = failure(RuntimeError(str(c.get('LastError') or '')), _ms_signin(c)) if c.get('LastError') else ('signin', '')
+    if st == 'signed_out' and kind in ('key', 'other', 'signin'): kind = 'signin'
+    return {'kind': kind, 'title': TROUBLE[kind], 'line': line}
 
 class DraftStore:
     """The store as a card's Test sees it while the values on screen are not saved yet (2026-10-30, the owner: "a connection's Test can
@@ -223,10 +233,24 @@ class DraftStore:
         if int(cid) != self._cid: return self._store.merge_connector_config(cid, *a, **k)
 
 
+def fill_card(store, cid: int, put: dict):
+    """An agent's plain values onto a card not set up yet. NEVER ONE THAT HOLDS A SECRET: a new address under a saved password would send it there."""
+    from .build import secretish
+    c = store.get_connector(cid, with_secret=True)
+    if not c: raise ValueError('there is no connection with that connector_id')
+    if not isinstance(put, dict) or any(isinstance(v, (dict, list)) for v in put.values()): raise ValueError('fields is {"box": "value"}, one plain value a box')
+    if (hid := [k for k in put if secretish(k)]): raise ValueError(f"{', '.join(hid)} is a secret: the owner types it on the card. Nothing was saved")
+    if c.get('Active') or c.get('Secret') or any(v and secretish(k) for k, v in _cfg(c).items()):
+        raise ValueError(f"{c.get('Name')} is already set up, or holds a secret: its boxes are changed by the owner on the card. Nothing was saved")
+    store.merge_connector_config(cid, {str(k): v if v is None else str(v) for k, v in put.items()})
+    store.audit('connector', cid, 'fill', 'agent', detail={'fields': sorted(map(str, put))})
+
+
 def run_connection(cfg):
-    '{"connector_id": 12} - does this connection work: its own Test. One that is off or needs him to sign in is its Connect card'
+    '{"connector_id": 12, "fields": {"client_id": "..."}} - does this connection work: its own Test. One that is off or needs him to sign in is its Connect card. fields: plain values for the boxes of a card not set up yet; a secret is typed by the owner on the card'
     from .connectorcatalog import signed_out
     store, cid = cfg['_store'], int(cfg['connector_id'])
+    if (put := cfg.get('fields')): fill_card(store, cid, put)
     got = test_connector(store, cid); c = store.get_connector(cid) or {}
     if got.get('ok'): return f"{c.get('Name')} is connected", str(got.get('detail') or '')
     e = RuntimeError(str(got.get('error') or c.get('LastError') or 'its Test failed'))
@@ -289,7 +313,7 @@ def test_connector(store, cid: int, draft: dict | None = None) -> dict:
                       + (f" · {d['unreachable']} removed (this token cannot see them)" if d.get('unreachable') else '')
                       + ' · repo map written to SOUL.md')
         elif c['Type'] == 'slack':
-            if not c.get('Secret'): raise RuntimeError('no bot token saved - paste an xoxb- token under Credentials')
+            if not c.get('Secret'): raise RuntimeError('no bot token saved - paste an xoxb- token under Sign-in')
             a = _slack(c['Secret'], 'auth.test')
             detail = f"authenticated as {a.get('user')} in {a.get('team')}"
             # its own workspace, kept: its members are known like Teams' own organisation (slack_own_team)
@@ -553,7 +577,7 @@ def test_connector(store, cid: int, draft: dict | None = None) -> dict:
         from . import deps
         e = deps.missing(e, c.get('Name') or c['Type']) or e        # a missing package said as one, whichever card's import met it
         store.touch_connector(cid, str(e))
-        out = {'ok': False, 'ms': int((time.time() - t0) * 1000), 'detail': plain_failure(e)}
+        out = {'ok': False, 'ms': int((time.time() - t0) * 1000), 'detail': (said := failure(e))[1], 'kind': said[0], 'title': TROUBLE[said[0]]}
         # a failure the owner fixes in the OS (macOS privacy consent) carries the structured
         # half too - which pane, which host - so the card can offer the button, not a paragraph
         if getattr(e, 'setup', None): out['setup'] = e.setup
@@ -2576,7 +2600,7 @@ def _poll_one(store, c, file_only, backfill_hours, llm) -> int:
                                           **links_meta((m.get('body') or {}).get('content'))}}, llm=llm)
                         # a duplicate is still mail the hub has read - the flag may just be
                         # older than the switch, and skipping it would strand those bold rows
-                        if read_it and not m.get('isRead'):
+                        if read_it and not m.get('isRead') and out['status'] != 'history':
                             try: mark_mail_read(tok, s['Address'], m['id'])
                             except Exception as e: logger.warning(f"marking mail {m['id']} read failed: {e}")
                         # ...but only for mail that STAYED. A skip policy's mail is never shown, so the
@@ -2851,10 +2875,16 @@ def _card_read(store, c, backfill_hours):
     "it says connected but it's not going back"). A first read that failed half-way is still a first read, and says nothing yet."""
     first, since = reads_back(store, c), c.get('LastSyncAt') or ''
     got, start = {'n': 0, 'convs': set()}, datetime.now().isoformat(sep=' ', timespec='seconds')
-    tok = LANDING_HERE.set(got)
+    # ...the moment it was first tried stands until a read is through: a mail that came while a first read kept failing is new work, not history
+    from .ingest import BEFORE
+    key = f"first_read_from:{c['ConnectorId']}"
+    before = (store.get_setting(key) or start) if first else ''
+    if first and before == start: store.set_setting(key, start, 'system')
+    tok, old = LANDING_HERE.set(got), BEFORE.set(before)
     try: yield
-    finally: LANDING_HERE.reset(tok)
+    finally: LANDING_HERE.reset(tok); BEFORE.reset(old)
     hours, done = max(first_read_hours(store, c), backfill_hours) if first else backfill_hours, first and not reads_back(store, c)
+    if done: store.set_setting(key, '', 'system')
     patch = {**({'first_read': {'hours': hours, 'n': got['n'], 'at': start}} if done else {}),
              **({'last_read': {'n': got['n'], 'chats': len(got['convs']), 'since': '' if first else since, 'hours': hours, 'at': start,
                                'convs': sorted(got['convs'])}} if got['n'] else {})}

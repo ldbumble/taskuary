@@ -2,7 +2,7 @@
 // open beside it - these six are read against each other, so hiding five behind a landing
 // grid cost a round trip every time you wanted to compare two.
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Box, Button, CircularProgress, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, CircularProgress, LinearProgress, TextField, Typography } from "@mui/material";
 import AutoStoriesIcon from "@mui/icons-material/AutoStories";
 import HistoryEduIcon from "@mui/icons-material/HistoryEdu";
 import PsychologyIcon from "@mui/icons-material/Psychology";
@@ -134,10 +134,8 @@ export function DocMeter({ text, limit }) {
         </Typography>
         <Typography component="span" sx={{ ...num, fontSize: "inherit", fontWeight: 600, color: m.tone === "ok" ? FAINT : c }}>{Math.round(m.pct)}%</Typography>
       </Box>
-      <Box role="meter" aria-label="Characters that reach the agent" aria-valuemin={0} aria-valuemax={m.of} aria-valuenow={m.n}
-        sx={{ mt: 0.5, height: 3, borderRadius: 99, bgcolor: "var(--tq-inset, #eee8e0)", overflow: "hidden" }}>
-        <Box sx={{ height: "100%", width: `${Math.min(100, m.pct)}%`, bgcolor: c, borderRadius: 99, transition: "width .25s ease, background-color .25s ease" }} />
-      </Box>
+      <LinearProgress variant="determinate" value={Math.min(100, m.pct)} role="meter" aria-label="Characters that reach the agent" aria-valuemin={0} aria-valuemax={m.of} aria-valuenow={m.n}
+        sx={{ mt: 0.5, "& .MuiLinearProgress-bar": { bgcolor: c } }} />
     </Box>
   );
 }

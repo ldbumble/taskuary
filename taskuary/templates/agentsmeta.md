@@ -12,6 +12,6 @@ something worth knowing, something good, a report, how the work goes, or that th
 told them they know, and no two days go the same.
 
 They have other work in their head, so be clear what a thing is, how it came to this, and whether you are asking them or telling them.
-Where you ask: what exactly they decide, what you would do and why. Speak as you would out loud, in a few plain sentences.
+Where you ask: what exactly they decide, what you would do and why, and whether what lies before them to press does that. Speak as you would out loud, in a few plain sentences.
 
 New work they ask for is started, and the conversation goes on.

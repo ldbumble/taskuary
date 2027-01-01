@@ -1407,7 +1407,15 @@ def pile(store, force: bool = False, quiet: bool = False, observed=_OBSERVE, see
     if not _LOCK.acquire(blocking=wait):
         _KNOWN['stood'] = True                       # ...said BEFORE the rail is taken: a build that ended unseen of it is the rail taken
         if _KNOWN.get('store') is store and (p := _KNOWN['pile']): return {**_fresh_tails(p, observed), 'stood': _KNOWN['wall']}
-        _LOCK.acquire()                              # ...no rail built yet in this run: the first is waited for (the page draws funnel.kept)
+        # ...no rail built yet in this run: the first is waited for (the page draws funnel.kept) - and IS the answer the moment it is made. Each
+        # read queued behind it took the lock in turn and built the rail again: 33, 45 and 48 s for the three an app opening asks (2026-12-31)
+        while True:
+            mine = _LOCK.acquire(timeout=0.05)
+            if _KNOWN.get('store') is store and (p := _KNOWN['pile']):
+                if mine: _LOCK.release()
+                _KNOWN['stood'] = True
+                return {**_fresh_tails(p, observed), 'stood': _KNOWN['wall']}
+            if mine: break
     try:
         same_store = _CACHE.get('store') is store
         moved = lambda: _moved(store, workers)

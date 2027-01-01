@@ -12,6 +12,7 @@ import { keepAddresses, linkParts } from "./mailLinks.js";
 import { Alert, Autocomplete, Box, Button, Chip, CircularProgress, Dialog, DialogContent,
   DialogContentText, DialogTitle, InputAdornment, MenuItem, Select, TextField, Tooltip, Typography } from "@mui/material";
 import { ButtonBar } from "./ButtonBar.jsx";
+import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import SearchIcon from "@mui/icons-material/Search";
 import api from "./api";
 import { SETUP_CHANGED } from "./wrote.js";
@@ -61,7 +62,7 @@ import { FOCUS_RING, pressable } from "./pressable.js";
 import { readContacts } from "./contacts.js";
 import { personLine, runSearch, withFound } from "./peopleSearch.js";
 export { agentAssignee, assignedAgent, assigneeLabel } from "./agentIdentity.js";
-import { ROLES, ACTION_COLORS, TAGS, ASSISTANT, ALERT, BORDER, CATPPUCCIN, TASK_STATUS_COLORS, mono, DIM, FAINT, INK, PANEL, ACCENT2, PANEL2, breathe, label, PICKED, REST } from "./theme.jsx";
+import { ROLES, ACTION_COLORS, TAGS, ASSISTANT, ALERT, BORDER, BRAND, CATPPUCCIN, TASK_STATUS_COLORS, mono, DIM, FAINT, INK, PANEL, ACCENT2, PANEL2, breathe, label, PICKED, REST } from "./theme.jsx";
 import StateGlyph from "./StateGlyph.jsx";
 import { MESSAGE, shownAgent } from "./kinds.js";
 import { codingChoice, codingChoices } from "./brainOptions.js";
@@ -889,13 +890,31 @@ export const loadTz = (settings) => { setTz((settings.find((s) => s.Name === "ti
 api.get("/api/settings").then(({ data }) => loadTz(data.data || [])).catch(() => {});   // once per page load
 
 // ── Stripe-style two-level navigation atoms (Settings/Docs/Connectors share these) ──
-export const Crumb = ({ section, onBack, title }) => (
-  <Box sx={{ mb: 2.5 }}>
-    <Typography variant="caption" onClick={onBack}
-      sx={{ color: "var(--tq-link, #55697a)", fontWeight: 600, cursor: "pointer", "&:hover": { textDecoration: "underline" } }}>
-      {section}
+// ONE OF A FEW, SIDE BY SIDE: every choice the same width and height, however long its words (the owner, 2026-12-30: "use your own app/use taskuary app are
+// not the same size. it annoys me to no end"). The picked one is tinted and ringed, never filled: the filled button is the step's one move. `mark`: a dot in a ring
+export const Choices = ({ label, options, value, onChange, disabled = false, mark = false }) => (
+  <Box role="group" aria-label={label} data-tq-choices="" sx={{ display: "grid", gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))`, gap: 1.5,
+    ...(options.some(([, w]) => w.length > 16) ? { "@media (max-width: 480px)": { gridTemplateColumns: "minmax(0, 1fr)", gap: 1 } } : {}) }}>
+    {options.map(([v, words, line]) => { const on = v === value; return (
+      <Button key={words} variant="outlined" disabled={disabled} aria-pressed={on} onClick={() => onChange(v)}
+        sx={{ ...(line ? { minHeight: 64, py: 1.25, flexWrap: "wrap", alignContent: "flex-start" } : { height: 40 }), minWidth: 0, px: 1, gap: 1, fontSize: 13, transition: "none", color: INK, bgcolor: on ? BRAND.tint : PANEL, borderColor: on ? BRAND.ink : BORDER, boxShadow: on ? `inset 0 0 0 1px ${BRAND.ink}` : "none",
+          "&:hover": { bgcolor: on ? BRAND.tint : PANEL, borderColor: BRAND.ink } }}>
+        {mark && <Box component="span" aria-hidden="true" sx={{ width: 14, height: 14, flexShrink: 0, boxSizing: "border-box", borderRadius: "50%", border: `${on ? 4 : 1}px solid ${on ? BRAND.ink : FAINT}` }} />}
+        <Box component="span" sx={{ overflow: "hidden", textOverflow: "ellipsis" }}>{words}</Box>
+        {line && <Box component="span" sx={{ flexBasis: "100%", fontSize: 12.5, lineHeight: 1.4, fontWeight: 400, color: DIM, textWrap: "balance" }}>{line}</Box>}
+      </Button>); })}
+  </Box>
+);
+
+// ...with no `title` where what stands under it says its own name
+export const Crumb = ({ section, onBack, title = "" }) => (
+  <Box sx={{ mb: title ? 2.5 : 1.25 }}>
+    <Typography variant="caption" component="button" type="button" onClick={onBack}
+      sx={{ border: 0, background: "none", p: 0, font: "inherit", fontSize: 12.5, display: "inline-flex", alignItems: "center", color: "var(--tq-link, #55697a)", fontWeight: 600, cursor: "pointer",
+        "&:hover": { textDecoration: "underline" } }}>
+      <ChevronLeftIcon aria-hidden="true" sx={{ fontSize: 17, ml: "-5px" }} />{section}
     </Typography>
-    <Typography sx={{ color: "var(--tq-text, #2b2a26)", fontWeight: 600, fontSize: 20, lineHeight: 1.2, mt: 0.25 }}>{title}</Typography>
+    {title && <Typography sx={{ color: "var(--tq-text, #2b2a26)", fontWeight: 600, fontSize: 20, lineHeight: 1.2, mt: 0.25 }}>{title}</Typography>}
   </Box>
 );
 

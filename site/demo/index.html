@@ -1,15 +1,26 @@
 <!doctype html>
 <html lang="en">
   <head>
+    <link rel="canonical" href="https://taskuary.com/demo/">
+    <meta name="description" content="Explore a sample Taskuary workspace. Follow an email-triggered task, read agent research and reports, and see how drafts and proposed changes are reviewed.">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Taskuary interactive demo · Explore real agent workflows">
+    <meta property="og:description" content="Explore a sample Taskuary workspace. Follow an email-triggered task, read agent research and reports, and see how drafts and proposed changes are reviewed.">
+    <meta property="og:url" content="https://taskuary.com/demo/">
+    <meta property="og:image" content="https://taskuary.com/og.png">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Taskuary interactive demo · Explore real agent workflows">
+    <meta name="twitter:description" content="Explore a sample Taskuary workspace. Follow an email-triggered task, read agent research and reports, and see how drafts and proposed changes are reviewed.">
+    <meta name="twitter:image" content="https://taskuary.com/og.png">
+
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Taskuary</title>
+    <title>Taskuary interactive demo · Explore real agent workflows</title>
     <script id="tq-theme-init">
       (() => {
         let choice;
         try { choice = localStorage.getItem("taskuary.theme"); } catch { /* storage disabled */ }
-        const mode = choice === "light" || choice === "dark" ? choice
-          : window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        const mode = choice === "dark" ? "dark" : "light";
         document.documentElement.dataset.theme = mode;
         document.documentElement.style.colorScheme = mode;
       })();
@@ -26,10 +37,16 @@
       @keyframes tq-up { from { opacity: 0 } }
       #root { animation: tq-up 1ms 1.5s backwards; }
     </style>
-    <script type="module" crossorigin src="./assets/index-BqSQhv5X.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-CbIqXoJm.css">
+    <script type="module" crossorigin src="./assets/index-CwsZx9Nl.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DrY4qLSi.css">
   </head>
   <body>
+    <noscript><main>
+          <h1>Explore the Taskuary demo</h1>
+          <p>Step into a sample workspace where email and other incoming work can start a task. Open a case study to see the original request, the agent’s work, and the finished answer or draft waiting for review.</p>
+          <p>Enable JavaScript to open the workspace, or read the <a href="/docs/tour">Taskuary walkthrough</a>.</p>
+        </main></noscript>
+
     <div id="root"></div>
     <!-- THE FIRST SCREEN'S READS, ASKED FOR AT ONCE (the frozen-copy start, 2026-12-09, the rail; the rest of them, 2026-12-25): they waited for
          the bundle to load and run. On their way while it loads, each is the answer the page's own first read finds (readAhead.js, api.js) -

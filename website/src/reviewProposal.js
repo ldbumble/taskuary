@@ -691,6 +691,8 @@ export const heldCard = (reviews) => {
     folder: folderSaid(ps[0]), place: ps[0].where || ps[0].cwd || "", steps, waiting: waiting.map((s) => s.id), pressed,
     // ...a step's act running now, wherever it was pressed (card.state_of `pressed`)
     going: rs.some((r) => viewOf(r).state === "pressed"),
+    // ...and one queued behind its agent's turn runs nothing yet: the server's words for it, till a step of the card really runs
+    queued: ((on) => (on.length && on.every((r) => viewOf(r).queued) ? viewOf(on[0]).words : ""))(rs.filter((r) => viewOf(r).state === "pressed")),
     execution: outstanding?.state, stamp: outstanding?.result.said,
     accessHelp: bad && githubAccessHelp(bad.command, bad.error),
     // ...a read outside the task's folders runs nothing: its yes lets the task read there (readgate.ALLOWED, the owner 2026-11-16)

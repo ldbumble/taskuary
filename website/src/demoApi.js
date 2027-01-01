@@ -11,6 +11,7 @@
 // make a task and it appears, ask the assistant and it answers - and none of it survives a
 // reload, which is exactly what a visitor expects of a demo.
 import { installShowcase } from "./demoShowcase.js";
+import { caseStudyReply, installCaseStudies } from "./demoCaseStudies.js";
 import FIXTURES from "./demoFixtures.json";
 import schema from "../../taskuary/settings_schema.json";
 import { hint, label } from "./buttons.js";
@@ -53,10 +54,13 @@ for (const k of Object.keys(state)) if (/^\/api\/dashboards\/\d+$/.test(k)) shif
 installDemoAssistantTimeline(state, scripted(clone(DEMO_ASSISTANT_TIMELINE)));
 installDemoWorkflows(state);          // two workflows built as steps: one ran clean, one failed at its first step
 const scriptedAssistant = scripted(createDemoAssistantState(state));
-const numbersWorkflow = isGuidedDemo(typeof location !== "undefined" ? location.search : "");
+const demoSearchParams = typeof location !== "undefined" ? location.search : "";
+const numbersWorkflow = isGuidedDemo(demoSearchParams);
+const demoParams = new URLSearchParams(demoSearchParams);
+const operationsShowcase = demoParams.get("sample") === "operations";
 export const DEMO_GUIDED = DEMO && numbersWorkflow;
 if (numbersWorkflow) installNumbersWorkflow(state, scriptedAssistant);
-else {
+else if (operationsShowcase) {
   // Fill in the work between the recorded arrivals and the decisions shown in the rail.
   const replies = {
     "Month-end close is short by 4,180": "I matched the bank feed against the August export. Four transfers total $4,180. They appear in the bank feed but have no outside party, so the export skipped them. The reconciliation task has the matching rows.",
@@ -114,7 +118,8 @@ else {
   }
 }
 let numbersStarted = false;
-if (!numbersWorkflow) installShowcase(state, scriptedAssistant, now());
+if (operationsShowcase && !numbersWorkflow) installShowcase(state, scriptedAssistant, now());
+if (!operationsShowcase && !numbersWorkflow) installCaseStudies(state, scriptedAssistant, now(), demoParams.get("case") === "grid-batteries");
 let nextId = 9000, settledItem = null;   // whose reply just went: the game's card may still close their task
 const demoBuilds = {};   // the demo's Set up with AI answers (it has no AI to build with)
 
@@ -270,11 +275,17 @@ const assistantBox = (taskId) => {
   if (numbersWorkflow && Number(taskId) === NUMBERS_TASK) {
     box.session.provider = box.providers.find(p => p.id === box.session.pick)?.label || box.providers[0].label;
   }
+  if (box.demo && caseStudyReply(taskId)) {
+    box.session.pick = box.defaultPick;
+    box.session.provider = box.providers[0].label;
+  }
   return box;
 };
 
 const demoReply = (taskId) => {
   if (numbersWorkflow && Number(taskId) === NUMBERS_TASK) return NUMBERS_RESULT;
+  const caseReply = caseStudyReply(taskId);
+  if (caseReply) return caseReply;
   const task = state["/api/tasks/detail"]?.[String(taskId)]?.task;
   if (task?.SourceRef === "assistant:skill") {
     const text = "---\nname: prepare-updated-item-numbers\ndescription: Prepare updated numbers for an item. Use when someone requests the latest figures for an item.\n---\n"
@@ -288,6 +299,7 @@ const demoReply = (taskId) => {
 
 const scriptedItemLine = (item) => {
   if (!item) return "The scripted demo pipe is clear. Nothing here connects to a mailbox, an agent, or an AI.";
+  if (caseStudyReply(item.tid)) return item.why;
   if (item.kind === "agent") return item.asking
     ? `${item.agent || "The coding agent"} is waiting on you on ${item.ref} - one choice: ${item.preview || item.why}`
     : `${item.ref} is still with ${item.agent || "the coding agent"}. Nothing needs you there until it stops.`;
@@ -375,7 +387,7 @@ export const startDemoAssistant = (taskId, body, emit = () => {}) => {
     setTimeout(() => {
       const progress = { type: "progress", name: "text", detail: numbersWorkflow && Number(taskId) === NUMBERS_TASK
         ? "Reading the fictional posted-invoice report; comparing August with July and checking the category totals."
-        : "reading the task and the thread it came from" };
+        : caseStudyReply(taskId) ? "Reviewing the saved case study and its sources." : "reading the task and the thread it came from" };
       box.session.trace.push(progress); box.session.trace_revision += 1; emit(clone(progress));
       setTimeout(() => {
         const said = demoReply(taskId);
@@ -456,14 +468,10 @@ const write = (method, url, body) => {
   }
   if (method === "post" && p === "/api/concierge/next") return scriptedNext(body?.key || null, body?.only || null);
   // THE WALK'S OWN ROUTES (railwalk, 2026-10-30): the page posts every move here; the static demo stands in for railwalk with its script -
-  // a close takes its row off, Back is the row above, the rest walk on as the scripted Next does
+  // a close takes its row off, Back names its step (steps.js), the rest walk on as the scripted Next does
   const walkRoute = method === "post" && p.match(/^\/api\/walk\/(start|next|back|open|leave)$/)?.[1];
   if (walkRoute === "leave") scriptedAssistant.pile.items = scriptedAssistant.pile.items.filter((i) => i.key !== body?.key);
-  if (walkRoute === "back") {
-    const rows = scriptedAssistant.pile.items, at = rows.findIndex((i) => i.key === body?.from_key);
-    return at > 0 ? scriptedNext(rows[at - 1].key, null) : { item: null, top: true, say: "", options: [], scripted: true };
-  }
-  if (walkRoute) return scriptedNext(walkRoute === "open" ? body?.key || null : null, null);
+  if (walkRoute) return scriptedNext(["open", "back"].includes(walkRoute) ? body?.key || null : null, null);
 
   if (method === "post" && p === "/api/funnel/settle") {
     const item = scriptedAssistant.pile.items.find((i) => i.key === body?.key);

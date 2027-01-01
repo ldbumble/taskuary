@@ -409,10 +409,10 @@ def _conn_models(t: str) -> list: return []
 
 def state(store, cfg) -> dict:
     """Every slot, plus the options each picker offers."""
-    from . import agents as hub_agents
+    from . import agents as hub_agents, voice
     agents = [a['Name'] for a in store.list_agents()]
     return {'slots': [resolve(store, cfg, s['key']) for s in SLOTS], 'agents': agents,
-            'judge_options': judge_options(store),
+            'judge_options': judge_options(store), 'voice': voice.slot(store),
             # the coding card's list: every connected CLI AND every active AI card, valued as resolve_brain answers
             'agent_options': hub_agents.coding_options(store)}
 

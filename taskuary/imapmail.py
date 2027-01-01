@@ -164,6 +164,37 @@ def _once(auth, empty):
     return lambda *_: left.pop() if left else empty
 
 
+def _smtp(host: str, cfg: dict, timeout: int = 30):
+    "The outgoing server, connected and encrypted. PORT 465 IS ENCRYPTED FROM ITS FIRST BYTE: asked to upgrade as 587 is, it never answered and no mail left."
+    port = int(cfg.get('smtp_port') or 587); whole = port == 465
+    S = None
+    try:
+        S = smtplib.SMTP_SSL(host, port, timeout=timeout, context=ssl_ctx(cfg)) if whole else smtplib.SMTP(host, port, timeout=timeout)
+        if not whole: S.starttls(context=ssl_ctx(cfg))
+        verify_pin(S.sock, cfg, host)
+        return S
+    except Exception as e:
+        if S: S.close()
+        if isinstance(e, ssl.SSLCertVerificationError):
+            # A HOST CAN CARRY ITS OWN CERTIFICATE ON 465 AND ITS MAIL FILTER'S ON 587: the approved email stopped at 587 while the other door was
+            # right. Checked just as strictly, and nothing was sent or signed in to yet
+            if not whole:
+                try: return _smtp(host, {**cfg, 'smtp_port': 465}, timeout)
+                except (OSError, smtplib.SMTPException, RuntimeError): pass
+            raise tls_error(e, host, port, not whole) from e
+        raise
+
+
+def sends(c) -> str:
+    "Why this mailbox's outgoing server does not take its sign-in, '' where it does. Nothing is sent."
+    _in, host, cfg = _hosts(c)
+    try:
+        with _smtp(host, cfg, 15) as S: S.login((cfg.get('address') or '').strip(), c.get('Secret') or '')
+        return ''
+    except smtplib.SMTPAuthenticationError: return f'{host} did not accept the address and password'
+    except (OSError, smtplib.SMTPException, RuntimeError) as e: return f"{host}, port {cfg.get('smtp_port') or 587}, did not answer as an outgoing mail server ({str(e)[:120].rstrip('.')})"
+
+
 def _login(c):
     imap_h, _smtp, cfg = _hosts(c)
     if not imap_h: raise RuntimeError('no IMAP host set - e.g. imap.yourdomain.com')
@@ -397,6 +428,34 @@ def conversation_key(store, msg, mailbox: str, gm_thread=None):
             or thread_key(msg))
 
 
+# MANY SENT MAILS A TRIP, AND THE START OF EACH (a new machine, 2026-12-31: 120 sent mails, one trip each and every attachment with them, held "Is this you?"
+# for 132 s before the AI was asked anything). The words come first in a mail; what is attached to it is no evidence of how he writes
+SENT_AT_ONCE, SENT_BYTES = 20, 128 * 1024
+
+
+def _sent_heads(M, uids: list) -> list:
+    "[(uid, the start of that mail)] for `uids` in one FETCH - asked one by one where the server fails the set, so one bad mail loses only itself."
+    try: typ, parts = M.uid('fetch', ','.join(map(str, uids)), f'(UID BODY.PEEK[]<0.{SENT_BYTES}>)')
+    except (OSError, imaplib.IMAP4.error) as e:
+        if len(uids) == 1: logger.debug(f'imap: sent uid {uids[0]} skipped - {e}'); return []
+        typ, parts = 'NO', []
+    got = []
+    for i, p in enumerate(parts or []) if typ == 'OK' else ():
+        if not isinstance(p, tuple): continue
+        after = parts[i + 1] if i + 1 < len(parts) and isinstance(parts[i + 1], bytes) else b''      # the uid stands before the mail's bytes, or after them
+        m = re.search(rb'UID (\d+)', p[0]) or re.search(rb'UID (\d+)', after)
+        if m or len(uids) == 1: got.append((int(m.group(1)) if m else uids[0], p[1]))
+    return got if got or len(uids) == 1 else [x for u in uids for x in _sent_heads(M, [u])]
+
+
+def _sent_row(user, uid, raw) -> dict:
+    msg = email.message_from_bytes(raw); body, _atts = _body_and_attachments(msg)
+    try: when = email.utils.parsedate_to_datetime(msg.get('Date')).astimezone().strftime('%Y-%m-%d %H:%M:%S')
+    except Exception: when = ''
+    return {'external_id': f'imap-sent:{user}:{uid}', 'subject': _dec(msg.get('Subject')), 'body': body[:20000], 'sent_at': when,
+            'to': _hdr_addrs(msg, 'To'), 'from_email': user, 'conversation_id': thread_key(msg)}
+
+
 def sent_window(c, days: int, cap: int = 300, progress=None) -> list:
     """What this mailbox has SENT in the last `days`, oldest first, each as
     {subject, body, sent_at, to, conversation_id, external_id}. [] when there is no Sent folder.
@@ -414,23 +473,11 @@ def sent_window(c, days: int, cap: int = 300, progress=None) -> list:
         if typ != 'OK': return []
         uids = [int(u) for u in (data[0] or b'').split()][-cap:]
         out = []
-        for uid in uids:
-            # one fetch per message: say how far along, or the button sits silent for a minute
-            if progress and len(out) % 20 == 0:
-                progress('running', f'reading {user} - {len(out)} of {len(uids)} sent mails')
-            try:
-                typ, parts = M.uid('fetch', str(uid), f'({FETCH_BODY})')
-                if typ != 'OK' or not parts or parts[0] is None: continue
-                msg = email.message_from_bytes(parts[0][1])
-                body, _atts = _body_and_attachments(msg)
-                try: when = email.utils.parsedate_to_datetime(msg.get('Date')).astimezone().strftime('%Y-%m-%d %H:%M:%S')
-                except Exception: when = ''
-                out.append({'external_id': f'imap-sent:{user}:{uid}', 'subject': _dec(msg.get('Subject')),
-                            'body': body[:20000], 'sent_at': when, 'to': _hdr_addrs(msg, 'To'),
-                            'from_email': user,
-                            'conversation_id': thread_key(msg)})
-            except Exception as e:
-                logger.debug(f'imap: sent uid {uid} skipped - {e}')
+        for at in range(0, len(uids), SENT_AT_ONCE):
+            if progress: progress('running', f'reading {user} - {at} of {len(uids)} sent mails', at, len(uids))
+            for uid, raw in _sent_heads(M, uids[at:at + SENT_AT_ONCE]):
+                try: out.append(_sent_row(user, uid, raw))
+                except Exception as e: logger.debug(f'imap: sent uid {uid} skipped - {e}')
         return out
     finally:
         try: M.logout()
@@ -445,6 +492,24 @@ def _quoted(s: str, bare: bool = True) -> str:
     spliced in as three more search keys and matched every sent mail (the red team, 2026-11-24, T1b)."""
     s = re.sub(r'[\r\n\0]', '', str(s or ''))
     return s if bare and _ATOM.fullmatch(s) else '"' + s.replace('\\', '\\\\').replace('"', '\\"') + '"'
+
+
+def mail_counts(c) -> dict:
+    "How much mail this mailbox holds, both folders opened: {inbox, sent} - or {error}, why they would not open. msauth.mail_counts says the same of Microsoft's."
+    try:
+        M, _user = _login(c)
+        try:
+            typ, data = M.select('INBOX', readonly=True)
+            if typ != 'OK': return {'error': 'its inbox did not open'}
+            out, box = {'inbox': int((data or [0])[0] or 0), 'sent': 0}, sent_folder(M)
+            if box:
+                typ, data = M.select(_quoted(box), readonly=True)
+                if typ == 'OK': out['sent'] = int((data or [0])[0] or 0)
+            return out
+        finally:
+            try: M.logout()
+            except Exception: pass
+    except Exception as e: return {'error': str(e)[:200]}
 
 
 def sent_history(store, days: int, cap: int = 300, progress=None) -> list:
@@ -525,6 +590,7 @@ def _gmail(M) -> bool:
 # whenever something here may flag or file it. BODY.PEEK[] is the same bytes with the flags left alone; marking read is only
 # ever mark_seen, on purpose.
 FETCH_BODY = 'BODY.PEEK[]'
+READING = {}                    # {card: [mails read, mails to read]} while its inbox is being read - what setup's page counts
 
 
 def mark_seen(M, uid: int):
@@ -846,6 +912,7 @@ def poll_imap(store, c, sources: list, llm=None, file_only=False, backfill_days:
             selected_uids = _uids(M, folder['cursor'], max(backfill_days, 1))
         last_uid = folder['cursor']
         protected_inbox = set(selected_uids) | set(folder['holes'])
+        READING[c['ConnectorId']] = [0, len(protected_inbox)]
         inbox_frontier = max({last_uid, *protected_inbox})
         def chain_folder_identity(sent, box, validity, _chain_uids):
             if not sent:
@@ -862,6 +929,7 @@ def poll_imap(store, c, sources: list, llm=None, file_only=False, backfill_days:
                               max(backfill_days, 1))
             return prepare(True, box, validity, sent_uids)
         def read(uid) -> int:
+            READING[c['ConnectorId']][0] += 1
             msg, body, atts, thrid = _fetch_message(M, uid)
             try:
                 frm_name, frm_addr = email.utils.parseaddr(_dec(msg.get('From')))
@@ -934,6 +1002,7 @@ def poll_imap(store, c, sources: list, llm=None, file_only=False, backfill_days:
         if failures:
             raise IMAPPartialFailure(failures, n)
     finally:
+        READING.pop(c['ConnectorId'], None)
         try: M.logout()
         except Exception: pass
     return n
@@ -972,11 +1041,7 @@ def send_smtp(store, c, to: list, subject: str, body: str, in_reply_to: str = No
     if in_reply_to:
         m['In-Reply-To'] = in_reply_to
         m['References'] = ' '.join(references or [in_reply_to])   # the answered mail's chain plus it (reply_headers)
-    port = int(cfg.get('smtp_port') or 587)
-    with smtplib.SMTP(smtp_h, port, timeout=30) as S:
-        try: S.starttls(context=ssl_ctx(cfg))
-        except ssl.SSLCertVerificationError as e: raise tls_error(e, smtp_h, port, True) from e
-        verify_pin(S.sock, cfg, smtp_h)
+    with _smtp(smtp_h, cfg) as S:
         if google_mail(c, cfg):
             S.ehlo()
             try: S.auth('XOAUTH2', _once(xoauth2(user, _google_token(cfg)), ''), initial_response_ok=True)

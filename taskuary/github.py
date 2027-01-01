@@ -303,7 +303,7 @@ def pr(tok, repo, number):
     # require is red), blocked (a required check, review or rule), behind (must be up to date), dirty (conflicts), draft,
     # or unknown while GitHub is still computing it. The close-out reads it instead of guessing at each repo's protection.
     return {'number': j['number'], 'url': j['html_url'], 'head': j['head']['ref'],
-            'sha': j['head']['sha'], 'state': j['state'], 'draft': j.get('draft'),
+            'sha': j['head']['sha'], 'state': j['state'], 'draft': j.get('draft'), 'title': j.get('title') or '', 'body': j.get('body') or '',
             'merged': j.get('merged'), 'mergeable': j.get('mergeable'), 'node_id': j.get('node_id'),
             'mergeable_state': j.get('mergeable_state') or 'unknown', 'base': (j.get('base') or {}).get('ref'),
             'maintainer_can_modify': bool(j.get('maintainer_can_modify')),

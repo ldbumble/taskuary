@@ -35,6 +35,7 @@ def file(store, tid: int, sid: str, road: str, reply: str, trace=None, *,
     verdicts.after_turn(store, tid)              # ...his presses queued behind the turn run now (verdicts._queue)
     _checked(store, tid, reply)
     if not (handed or cards): _routine(store, tid, reply)
+    _tells(store, tid)
     return {'end': 'needs_him' if handed or cards else 'done', 'filed': rid, 'cards': cards, 'reply': reply}
 
 
@@ -44,6 +45,27 @@ def _checked(store, tid: int, said: str, failed: bool = False) -> None:
     from . import checkback, spawn, terminal, workflows
     if spawn.closing() or terminal.CLOSING.is_set(): return
     if tid in checkback.marks(store): workflows._spawn(lambda: checkback.settled(store, tid, said, failed))
+
+
+def _tells(store, tid: int) -> None:
+    "The conversation his words to this agent came from hears that it stopped (metawalk.returned) - off this thread, once its turn is off the books."
+    if not _from_him(store, tid): return
+    from . import general, metawalk, workflows
+    def go():
+        for _ in range(40):
+            if not general.working(store, tid): return metawalk.returned(store, tid)
+            time.sleep(.25)
+    workflows._spawn(go)
+def holds(store, tid: int) -> None:
+    "...and that it holds at a card of its own: one pressed for him in the next moment (Runs without asking) was never his to hear of."
+    if not _from_him(store, tid): return
+    from . import metawalk, workflows
+    def go():
+        time.sleep(HOLDS); metawalk._ready(store, tid) and metawalk.returned(store, tid)
+    workflows._spawn(go)
+HOLDS = 2
+def _from_him(store, tid: int) -> bool:
+    return bool(store._one("SELECT 1 x FROM operation WHERE TargetKind='metachat.line' AND (TargetId=? OR json_extract(ParamsJson,'$.made')=?) LIMIT 1", (int(tid), int(tid))))
 
 
 def _routine(store, tid: int, said: str, failed: bool = None) -> None:
@@ -74,6 +96,7 @@ def cut(store, tid: int, sid: str, road: str, said: str = '', failed: bool = Fal
     ran_on(store, tid, sid, wire or road)
     verdicts.after_turn(store, tid)
     _checked(store, tid, str(said or ''), True)
+    if failed: _tells(store, tid)
     _routine(store, tid, str(said or ''), failed)
 
 

@@ -307,7 +307,7 @@ def _elevate(args) -> str:
     from subprocess import list2cmdline
     e = SEI(cbSize=ctypes.sizeof(SEI), fMask=0x40, lpVerb='runas', lpFile=sys.executable, lpParameters=list2cmdline(args), nShow=0)
     if not ctypes.windll.shell32.ShellExecuteExW(ctypes.byref(e)):
-        return 'the admin prompt was declined' if ctypes.GetLastError() == 1223 else f'the setup could not start ({ctypes.FormatError()})'
+        return 'the permission Windows asked for was not given' if ctypes.GetLastError() == 1223 else f'the setup could not start ({ctypes.FormatError()})'
     k, rc = ctypes.windll.kernel32, w.DWORD()
     k.WaitForSingleObject(e.hProcess, 0xFFFFFFFF); k.GetExitCodeProcess(e.hProcess, ctypes.byref(rc)); k.CloseHandle(e.hProcess)
     return '' if rc.value == 0 else f'the setup stopped with code {rc.value}'
@@ -341,20 +341,20 @@ def main() -> int:
     line each, which the installer shows on its bar (the owner, 2026-12-21: "Need to tell and show user what you are doing"): `step <words>`,
     `progress <done> <of> <place>`."""
     if sandbox.platform() == 'win' and sandbox.why_not(fresh=True):
-        print("step Making the agents' Windows user (one admin prompt)", flush=True)
+        print("step Windows is asking for your permission - press Yes", flush=True)
         print(set_up().get('error') or 'agents are walled in', flush=True)
     # ...AND THE WALL ON HIS FOLDERS NOW, while the installer waits (the owner, 2026-12-21: "if you need something to be done put in the
     # startup. never ever kill the most basic functionality"): left to the first launch, a fresh install's Sign in to Claude met it 0 of 24 done
     if _acl():
         from . import sandbox_win
         if sandbox_win.build(background=False, rest=False):
-            print('step Setting the wall on your folders', flush=True)
+            print('step Keeping your private folders private', flush=True)
             said = None
             while sandbox_win._BUILD.locked():
                 b = sandbox.BUILD
                 if b['of'] and (now := (b['of'] - b['left'], b['of'], b.get('at') or '')) != said: print(f'progress {now[0]} {now[1]} {now[2]}', flush=True); said = now
                 time.sleep(0.3)
-            print('step The wall is on - your folders open to the agents in the background', flush=True)
+            print('step Your private folders are private', flush=True)
     return 0
 
 # --- the folders he let agents into, for good

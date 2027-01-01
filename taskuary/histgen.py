@@ -8,7 +8,7 @@ whatever Taskuary has ingested (context replies, approved drafts, message outcom
 The Shared voice vocabulary page has the same button: history -> the names, systems and acronyms a
 speech recogniser gets wrong, merged into the one list every voice connector reads (voice.py).
 """
-import re
+import re, threading, time, weakref
 from contextvars import ContextVar
 from collections import Counter
 from datetime import datetime, timedelta
@@ -95,7 +95,7 @@ class NoSentExamples(RuntimeError):
 _history_error = ContextVar('history_error', default=False)
 
 
-def _graph_mail(store, days):
+def _graph_mail(store, days, sent_cap=SENT_CAP, inbox_cap=INBOX_CAP):
     """(sent, inbox, mailboxes) across every active Graph mailbox; empty when Outlook is not
     connected. Filter and orderby ride the SAME property - Graph rejects a mixed pair."""
     from .channels import graph_creds, graph_token, GRAPH
@@ -120,29 +120,34 @@ def _graph_mail(store, days):
                   '$filter': f'receivedDateTime gt {since}'}
         try:
             # each message knows its mailbox: with mailboxes at more than one organisation the job is read per organisation (gen_job)
-            sent_params = {'$top': 50, '$orderby': 'sentDateTime desc', '$filter': f'sentDateTime gt {since}',
+            sent_params = {'$top': min(50, sent_cap), '$orderby': 'sentDateTime desc', '$filter': f'sentDateTime gt {since}',
                            '$select': 'id,subject,toRecipients,sentDateTime,conversationId,body'}
             sent += [{**m, 'mailbox': upn, 'receivedDateTime': m.get('sentDateTime') or m.get('receivedDateTime')}
-                     for m in _page(tok, f'{GRAPH}/users/{upn}/mailFolders/sentitems/messages', sent_params, SENT_CAP)]
+                     for m in _page(tok, f'{GRAPH}/users/{upn}/mailFolders/sentitems/messages', sent_params, sent_cap)]
             inbox += [{**m, 'mailbox': upn} for m in _page(tok, f'{GRAPH}/users/{upn}/mailFolders/inbox/messages',
-                      {**common, '$select': 'id,subject,from,receivedDateTime,conversationId'}, INBOX_CAP)]
+                      {**common, '$select': 'id,subject,from,receivedDateTime,conversationId'}, inbox_cap)]
         except Exception as e:
             _history_error.set(True)
             logger.warning(f'history read failed for {upn}: {e}')
     return sent, inbox, n
 
 
-def _imap_sent(store, days):
+SENT_READ = {}                  # {n, of}: how far the Sent folder's read is, while one runs - setup's page counts it
+
+
+def _imap_sent(store, days, cap=IMAP_SENT_CAP):
     """The same history, for a mailbox connected over IMAP. Graph is not the only way mail gets
     here, but every history reader assumed it was - so "Generate my reply style" on a working
     IMAP card said "connect the Outlook card", which is advice the owner cannot act on."""
     from . import imapmail
     _status('running', 'reading your Sent folder over IMAP...')
-    try: rows = imapmail.sent_history(store, days, cap=IMAP_SENT_CAP, progress=_status)
+    def at(state, what, n=0, of=0): SENT_READ.update(n=n, of=of); _status(state, what)
+    try: rows = imapmail.sent_history(store, days, cap=cap, progress=at)
     except Exception as e:
         _history_error.set(True)
         logger.warning(f'history: no IMAP sent mail read - {e}')
         return []
+    finally: SENT_READ.clear()
     # shaped like a Graph message so one reader serves both
     return [{'subject': m.get('subject'), 'receivedDateTime': (m.get('sent_at') or '').replace(' ', 'T'),
              'conversationId': m.get('conversation_id'), 'mailbox': m.get('from_email') or '',
@@ -150,7 +155,35 @@ def _imap_sent(store, days):
              'body': {'contentType': 'text', 'content': m.get('body') or ''}} for m in rows]
 
 
+# ONE READ OF THE SENT FOLDER FOR ALL OF SETUP'S PAGE (the owner, 2026-12-31: "the about you page took 3 minutes"): who he is, his signature, his job, how he
+# writes and what he works on each fetched the same mail from the server again, side by side. A read that failed or came back empty is never held.
+_SENT, _SENT_LOCK, SENT_HOLD = weakref.WeakKeyDictionary(), threading.Lock(), 300
+
+
 def sent_mail(store, days):
+    """What _read_sent says, read once for everyone who asks within SENT_HOLD seconds."""
+    with _SENT_LOCK: held = _SENT.setdefault(store, {'lock': threading.Lock()})
+    key = (days, tuple(sorted(str(b.get('address') or '') for b in mailboxes(store))))
+    with held['lock']:
+        if held.get('key') != key or time.monotonic() - held['at'] > SENT_HOLD:
+            before = _history_error.get(); _history_error.set(False)
+            got = _read_sent(store, days); bad = _history_error.get(); _history_error.set(before or bad)
+            if bad or not got[0]: held.pop('key', None); return got
+            held.update(key=key, at=time.monotonic(), got=got)
+        sent, inbox, n, how = held['got']
+        return list(sent), list(inbox), n, how
+
+
+def newest_sent(store, n: int = 12) -> list:
+    """The last `n` mails each mailbox sent, oldest first, read at once: who he is and how he signs stands in them (the owner, 2026-12-31: "your signature should
+    take 2 seconds just look at one or 2 emails"). [] where nothing answered - the whole read says why."""
+    before = _history_error.get()
+    try: return sorted(_graph_mail(store, DAYS, n, 0)[0] + _imap_sent(store, DAYS, n), key=lambda m: str(m.get('receivedDateTime') or ''))
+    except Exception as e: logger.info(f'history: the newest sent mail was not read ahead - {e}'); return []
+    finally: _history_error.set(before)
+
+
+def _read_sent(store, days):
     """(sent, inbox, mailboxes, where they came from) across EVERY mailbox: Graph's, which also pairs the inbox, and each Gmail and
     IMAP card's Sent folder. An Outlook card used to end the read there, so a second mailbox on IMAP never reached the job (the
     owner, 2026-10-20: JOB.md is written from every connected mailbox, not only the first)."""
@@ -158,6 +191,9 @@ def sent_mail(store, days):
     rows = _imap_sent(store, days) if not (sent or inbox) or any(
         c.get('Active') and c.get('Type') in ('imap', 'gmail') for c in store.list_connectors()) else []
     how = ' and '.join(x for x, on in (('Graph', sent or inbox), ('IMAP', rows)) if on) or ('Graph' if n else 'IMAP')
+    # ...what each mailbox gave back, always: Microsoft answered with nothing at all for a mailbox full of mail, and nothing here said which
+    # one was asked (a new machine, 2026-12-30)
+    logger.info(f"history: {len(sent + rows)} sent and {len(inbox)} received in {days} days over {how}, from {', '.join(b['address'][:1] + '***@' + b['address'].rpartition('@')[2] for b in mailboxes(store)) or 'no mailbox'}")
     return sent + rows, inbox, n + len({m.get('mailbox') or '?' for m in rows}), how
 
 
@@ -199,6 +235,11 @@ def _sent_samples(store, days):
     if not samples:
         if read_error:
             raise RuntimeError('Could not read sent mail. Check mailbox access on Connections and try again.')
+        # ...a mailbox IS connected: the account that was read is the one thing to check, so it is named - never "connect a mailbox"
+        if (boxes := [b['address'] for b in mailboxes(store)]):
+            what = f'none of the {len(sent)} sent emails had enough of your own words' if sent else 'no sent mail came back'
+            raise NoSentExamples(f"Taskuary read {' and '.join(boxes)} for the last {days} days and {what}. If that is not the account you send from, "
+                                 'sign in with the right one on Connections, then try again.')
         raise NoSentExamples('no sent mail to learn from - connect a mailbox (Outlook, Gmail or IMAP) and let one sync '
                            'run, or approve a few drafts first')
     step = max(1, len(samples) // STYLE_SAMPLES)          # spread across the window, not just last week

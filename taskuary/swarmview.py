@@ -10,7 +10,6 @@ from pathlib import Path
 STEPS, SAID = 400, 6000           # the newest steps of one helper, and the length of what it reported
 _LOGS, _LOCK = {}, threading.Lock()
 _NATIVE = {'exec_command': 'Bash', 'shell': 'Bash', 'shell_command': 'Bash', 'apply_patch': 'Edit'}
-_QUIET = {'write_stdin', 'send_message', 'wait', 'wait_agent', 'update_plan'}      # its plumbing: waiting on a command, talking to the lead
 
 
 def _at(s):
@@ -57,7 +56,6 @@ class Log:
         if not self.on: return
         if k == 'function_call' or k == 'custom_tool_call':
             name = str(p.get('name') or '')
-            if name in _QUIET or p.get('namespace') == 'collaboration': return
             a = _args(p.get('arguments') if k == 'function_call' else p.get('input')); a = {'command': a.get('cmd') or a.get('command'), **a} if name in _NATIVE else a
             if isinstance(a.get('command'), list): a['command'] = ' '.join(map(str, a['command']))
             ns = str(p.get('namespace') or '')

@@ -10,9 +10,14 @@ jobs:
       fail-fast: false
       matrix:
         what:
-          - tb:new:1440:light
-          - tb:new:1440:dark
-          - tb:new:390:light
+          - hi:new:1440:light
+          - hi:new:1440:dark
+          - hi:new:390:light
+          - hi:old:1440:light
+          - hi:old:1440:dark
+          - hx:old
+          - hx:new
+          - rc:new:1
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -24,6 +29,8 @@ jobs:
         working-directory: website
       - if: startsWith(matrix.what, 'land')
         run: sudo apt-get update -q >/dev/null && sudo apt-get install -y -q ffmpeg >/dev/null && printf '#!/bin/sh\necho "2.1.90 (Claude Code)"\n' | sudo tee /usr/local/bin/claude >/dev/null && sudo chmod +x /usr/local/bin/claude
+      - if: startsWith(matrix.what, 'hx')
+        run: sudo apt-get update -q >/dev/null && sudo apt-get install -y -q xvfb xdotool imagemagick >/dev/null && echo TASKUARY_HEADED=1 >> "$GITHUB_ENV"
       - working-directory: website
         env: { WHAT: "${{ matrix.what }}" }
         run: |
@@ -74,6 +81,10 @@ jobs:
             ce:new:*) node browser/look-calm.mjs "$RUNNER_TEMP/look" new $(echo "${WHAT#ce:new:}" | tr : " ") ;;
             gh:old:*) git fetch -q --depth 1 origin master && git checkout -q FETCH_HEAD -- src && node browser/look-gh.mjs "$RUNNER_TEMP/look" old $(echo "${WHAT#gh:old:}" | tr : " ") ;;
             gh:new:*) node browser/look-gh.mjs "$RUNNER_TEMP/look" new $(echo "${WHAT#gh:new:}" | tr : " ") ;;
+            hx:old) git fetch -q --depth 1 origin master && git checkout -q FETCH_HEAD -- src && xvfb-run -a -s "-screen 0 1280x900x24" node browser/look-native.mjs "$RUNNER_TEMP/look" old ;;
+            hx:*) xvfb-run -a -s "-screen 0 1280x900x24" node browser/look-native.mjs "$RUNNER_TEMP/look" new ;;
+            hi:old:*) git fetch -q --depth 1 origin master && git checkout -q FETCH_HEAD -- src && node browser/look-hints.mjs "$RUNNER_TEMP/look" old $(echo "${WHAT#hi:old:}" | tr : " ") ;;
+            hi:new:*) node browser/look-hints.mjs "$RUNNER_TEMP/look" new $(echo "${WHAT#hi:new:}" | tr : " ") ;;
             tb:old:*) git fetch -q --depth 1 origin master && git checkout -q FETCH_HEAD -- src && node browser/look-boxes2.mjs "$RUNNER_TEMP/look" old $(echo "${WHAT#tb:old:}" | tr : " ") ;;
             tb:new:*) node browser/look-boxes2.mjs "$RUNNER_TEMP/look" new $(echo "${WHAT#tb:new:}" | tr : " ") ;;
             rc:old:*) git fetch -q --depth 1 origin master && git checkout -q FETCH_HEAD -- src; mkdir -p "$RUNNER_TEMP/look"; for n in 1 2 3; do node browser/rule-checks.mjs --out rc.json > rc.txt 2>&1 || true; grep -A1 "^FAIL\|check(s) failed" rc.txt | sed "s/^/old run $n /" | tee -a "$RUNNER_TEMP/look/log-rc-old-${WHAT##*:}.txt"; echo "old run $n end" >> "$RUNNER_TEMP/look/log-rc-old-${WHAT##*:}.txt"; done ;;

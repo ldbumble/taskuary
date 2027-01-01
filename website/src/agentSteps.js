@@ -10,7 +10,6 @@
 // a file name instead of a path, the search's query, a page's host, a task's id - and never by guessing intent from words. The raw call
 // and its output stay in `detail`, which the canvas keeps behind the row's disclosure for debugging.
 import { plural } from "./timeWords.js";
-import stepKinds from "../../taskuary/stepkinds.json" with { type: "json" };
 import ownTools from "../../taskuary/owntools.json" with { type: "json" };
 import proposeKinds from "../../taskuary/proposekinds.json" with { type: "json" };
 import { forOwner, notDoneOf } from "./stepWhy.js";
@@ -26,6 +25,9 @@ const clip = (s, n = 90) => { const t = flat(s); return t.length > n ? `${t.slic
 const sysName = (t) => (CATALOGUE.find((c) => c.type === String(t || "").toLowerCase())?.title || String(t || "").replace(/[_-]+/g, " ")).replace(/\s*\(.*\)\s*$/, "");
 const usedSystem = (t, id) => { const n = clip(sysName(t), 40);
   return { kind: "data", summary: `Looked up data in ${n}`, link: { words: n, href: `#connector=${id || String(t).toLowerCase()}` } }; };
+// ...by the tool the call ran where its arguments name no system: "linkedin_me" is LinkedIn's (the owner, 2026-12-31: "Looked up data in a connected system")
+const systemOf = (tool) => { const t = String(tool || "").replace(/^mcp[._]+taskuary[._]+/, "").toLowerCase();
+  return CATALOGUE.map((c) => c.type).filter((c) => t === c || t.startsWith(`${c}_`)).sort((a, b) => b.length - a.length)[0] || ""; };
 const quoted = (s) => { const t = clip(s, 60); return /'/.test(t) ? `“${t}”` : `'${t}'`; };
 // ...A PATTERN WRITTEN IN A SEARCH'S OWN SYNTAX is no words to him (design round 4, 2026-11-19: "Searched files for 'import.*spawn|def run\(|...'"):
 // only plain words are quoted
@@ -119,6 +121,8 @@ Object.assign(OWN_CLI, { "--withdraw-draft": () => ({ kind: "edit", summary: "To
   "--prompts": () => ({ kind: "data", summary: "Read its instructions" }), "--browser": () => ({ kind: "page", summary: "Used the browser" }),
   "--upvote": () => ({ kind: "data", summary: "Voted on a Hub post" }), "--downvote": () => ({ kind: "data", summary: "Voted on a Hub post" }),
   "--comment": () => ({ kind: "data", summary: "Commented on a Hub post" }) });
+Object.assign(OWN_CLI, { "--tick": () => ({ kind: "plan", summary: "Ticked a to-do" }), "--untick": () => ({ kind: "plan", summary: "Unticked a to-do" }),
+  "--find-tools": (v) => ({ kind: "data", summary: `Looked for tools${asked(v)}` }), "--find": (v) => ({ kind: "data", summary: `Looked for tools${asked(v)}` }) });
 const ownCli = (args) => { const i = args.findIndex((a) => OWN_CLI[a]), flag = args.find((a) => /^--[a-z]/.test(a));
   return i < 0 ? { kind: "data", summary: flag ? `Asked Taskuary for ${flag.slice(2).replace(/-/g, " ")}` : "Ran Taskuary's command" } : OWN_CLI[args[i]](args[i + 1] && !args[i + 1].startsWith("-") ? filled(args[i + 1]) : ""); };
 
@@ -271,7 +275,7 @@ const asked = (w) => (w ? ` for ${quoted(w)}` : "");
 const OWN = {
   // ...BY WHAT THE CALL READ (the real-AI walk, 2026-12-08: "looked at the task's emails" over a read of its brief alone)
   mytask: () => ({ kind: "task", summary: "Read the task's brief" }),
-  searchmessages: (a) => ({ kind: "mail", stem: "Searched your mail", summary: `Searched your mail${asked(a.words || a.subject || a.sender)}`, q: a.words || a.subject || a.sender || "" }),
+  searchmessages: (a) => ({ kind: "mail", stem: "Searched your mail", summary: `Searched your mail${asked(a.words || a.query || a.subject || a.sender)}`, q: a.words || a.query || a.subject || a.sender || "" }),
   readmailbox: (a) => ({ kind: "mail", stem: "Read your mailbox", summary: `Read your mailbox${asked(a.words || a.who || a.folder)}`, q: a.words || a.who || "" }),
   readchathistory: (a) => ({ kind: "mail", stem: "Searched chat history", summary: `Searched chat history${asked(a.query || a.subject || a.sender)}`, q: a.query || a.subject || a.sender || "" }),
   readmessage: () => ({ kind: "mail", summary: "Read a message" }),
@@ -282,7 +286,7 @@ const OWN = {
   ownermemory: () => ({ kind: "data", summary: "Read what Taskuary has learned about you" }),
   calendar: () => ({ kind: "data", summary: "Looked at your calendar" }),
   listsystems: () => ({ kind: "data", summary: "Looked at your connected systems", link: { words: "connected systems", href: "#connections" } }),
-  runsystem: (a) => (a.type ? usedSystem(a.type, a.connector_id) : { kind: "data", summary: "Looked up data in a connected system" }),
+  runsystem: (a) => (a.type || systemOf(a.ran || a.query) ? usedSystem(a.type || systemOf(a.ran || a.query), a.connector_id) : { kind: "data", summary: "Looked up data in a connected system" }),
   // ...THE BROWSER TOOL reads as the same step its acts read as on the page (browserStep): one wording for a page act, whichever road drove it
   browser: (a) => a.act === "signup" ? { kind: "page", summary: "Signed up on the page", browser: true }
     : browserStep([{ read: "snapshot" }[a.act] || a.act || "snapshot", ...(a.act === "open" ? [a.url || ""] : [])]),
@@ -340,7 +344,13 @@ const OWN = {
   // for, which the chat links to that skill where it is one of his (skillLinks.skillTurn)
   skills: (a) => { const n = a.skill || a.name; return n ? { kind: "skill", summary: `Read your skill ${quoted(n)}`, skill: String(n) } : { kind: "read", summary: "Read your skills" }; },
   routines: (a) => { const n = a.routine || a.name; return { kind: "read", summary: n ? `Read your routine ${quoted(n)}` : "Read your routines" }; },
-  handover: () => ({ kind: "page", summary: "Handed you a step on the page" }),
+  // ...`apart`: a step handed to him is its own row, never one of the pages read beside it (2026-12-31: two of them read "Read 2 web pages")
+  handover: (a) => ({ kind: "page", summary: `Handed you a step${hostOf(a.url) ? ` on ${hostOf(a.url)}` : " on the page"}`, apart: true }),
+  // ...NOTHING AN AGENT DOES IS HIDDEN (the owner, 2026-12-31: "we should not hide anything the model is doing"): its look at how one of
+  // Taskuary's own tools works, a to-do ticked, a skill loaded and a wait are said too, in words
+  findtools: (a) => ({ kind: "data", summary: OWN_NAMES.has(String(a.query || "").trim()) ? `Read how the ${String(a.query).trim().replace(/_/g, " ")} tool works` : `Looked for tools${asked(a.query)}` }),
+  tick: (a) => ({ kind: "plan", summary: a.item || a.id ? `${a.done === false ? "Unticked" : "Ticked"} a to-do` : "Updated the to-do list" }),
+  apidocs: (a) => ({ kind: "read", summary: a.system || a.query ? `Looked up what ${sysName(a.system || a.query)}'s API can do` : "Looked up what an API can do" }),
   reportitem: (a) => ({ kind: "plan", summary: a.item ? `Noted what it found on item ${a.item}` : "Noted what it found on an item" }),
 };
 // ...AND AN AI CARD'S OWN HANDS (apiagent.py) in the words the CLI's take (design round 5, 2026-11-19: the API walk read "Used browser open on ..."):
@@ -349,7 +359,7 @@ const API_HANDS = {
   browseropen: (a) => browserStep(["open", a.url || ""]), browserlook: () => browserStep(["snapshot"]), browserclick: () => browserStep(["click"]),
   browserfill: () => browserStep(["fill"]), browserpress: () => browserStep(["press"]), browserscreenshot: () => browserStep(["screenshot"]),
   browsersignup: () => ({ kind: "page", summary: "Sent the sign-up form", browser: true }),
-  findtools: () => ({ kind: "plan", summary: "Looked for the right tool" }),
+  findtools: (a) => OWN.findtools(a),
 };
 // THE HANDS A CODING TOOL HAS BESIDE FILES AND COMMANDS, by what each is for (2026-12-29: "BashOutput", "Ready to code?", "Create task: ..." stood as steps)
 const ran = (summary) => () => ({ kind: "run", summary }), plans = (summary) => () => ({ kind: "plan", summary });
@@ -362,6 +372,10 @@ const CLI_HANDS = {
   askuserquestion: plans("Asked you a question"), requestuserinput: plans("Asked you a question"), enterplanmode: plans("Started on a plan"), exitplanmode: plans("Finished its plan"),
   taskcreate: (a) => ({ kind: "plan", summary: a.subject ? `Added to its to-do list: ${clip(a.subject, 70)}` : "Added to its to-do list" }),
   taskupdate: plans("Updated its to-do list"), tasklist: plans("Checked its to-do list"), taskget: plans("Checked its to-do list"),
+  toolsearch: (a) => ({ kind: "data", summary: `Looked for tools${asked(String(a.query || "").replace(/^select:/, "").replace(/mcp__taskuary__/g, "").replace(/_/g, " "))}` }),
+  skill: (a) => ({ kind: "read", summary: a.skill || a.name || a.command ? `Read the skill ${quoted(a.skill || a.name || a.command)}` : "Read a skill" }),
+  wait: plans("Waited for its helpers"), waitagent: plans("Waited for its helpers"), endturn: plans("Ended its turn"),
+  reportintent: (a) => ({ kind: "plan", summary: a.intent ? `Said what is next: ${clip(a.intent, 70)}` : "Said what is next" }),
   sendmessage: plans("Sent a message to another agent"), schedulewakeup: plans("Set itself to look again later"),
   enterworktree: ran("Made a second checkout"), exitworktree: ran("Left its second checkout"), readlints: ran("Checked the code for problems"), guardianreview: plans("Had the step checked for risk"),
 };
@@ -510,6 +524,8 @@ const HID = /\[redacted:[\w-]+\]/g;
 // ...ONE THAT FAILED IS SAID AS THE TRY IT WAS (commandWords.attempt); where its words are the agent's own the row says it after them (`stumbled`)
 const fell = (step) => step.outcome === "failed" && !["running", "held", "refused", "recovered"].includes(step.status);
 export const activityLabel = (step) => { if (step.unfinished) return labelOf({ ...step, status: "running" }); const t = labelOf(step); return (fell(step) && attempt(t)) || t; };
+// ...what came of a CARD is the card's to say, under it: its call's row stays the act it was, never the record's words for the agent ("Rv1966 was never answered (set aside...")
+const onCard = (out) => { try { return Number(JSON.parse(String(out || "")).review) > 0; } catch { return false; } };
 export const stumbled = (step) => fell(step) && !attempt(labelOf(step));
 function labelOf(step) {
   const text = stepLabel(step);
@@ -609,12 +625,6 @@ const foundNone = (s) => {
 // ── the trace, as steps ──────────────────────────────────────────────────────────────────────────
 const ECHO = /^(→ |· |✗ |session started\b)/;            // agents._live_line's own rows for a tool call, its result, the init line
 const RETRY = /^Can't reach Claude's servers right now/;      // agents._live_line's line for Claude's own api_retry
-// a CLI's own plumbing, never a step of the work: Claude's ToolSearch loads a tool it has not loaded yet ("Used Tool Search on
-// 'select:WebSearch'", ACP step 1, 2026-11-06) - the call it loads it for is the step. ONE LIST, the server's too (conversation._said, the walks
-// 2026-11-17): it kept a stopped turn for a ToolSearch this page drew as nothing - a "1 step" trail for 100 ms, then gone
-const MACHINERY = new Set(stepKinds.machinery);
-// ...and a shell line of Taskuary's own that is no step either - a tick (stepkinds.json `commands`): a to-do ticked is never narrated
-const TICK = new RegExp(stepKinds.commands, "i");
 // `broke`: its turn was stopped or failed, so a call with no end was cut off in the middle - never "Pushed main to origin" over a push nobody saw land
 export function stepsOf(trace, { keepStart = true, broke = false } = {}) {
   const events = trace || [];
@@ -643,11 +653,10 @@ export function stepsOf(trace, { keepStart = true, broke = false } = {}) {
     if (e.type === "tool_call") {
       const args = e.detail?.args || e.detail || {};
       called.add(e.name);
-      if (MACHINERY.has(key(String(e.name || "").split("__").pop())) || TICK.test([parsed(args).command || parsed(args).cmd || ""].flat().join(" "))) continue;
       const id = e.detail?.tool_call_id || `${e.name}-${steps.length}`;
       // ...A BROWSER CALL SAYS WHAT IT ACTED ON (the owner, 2026-11-23: "Clicked on the page, and 1 more"): the words the gate wrote where it read the
       // page (browsergate.did - "Clicked the "Post" button on x.example"), carried on the step (`did`), over any reading of the command here
-      const d = { ...(agentWords(e) || describeCall(e.name, args)), ...(e.detail?.did ? { summary: e.detail.did } : {}) };
+      const d = { ...(agentWords(e) || describeCall(e.name, e.detail?.title ? { ...parsed(args), ran: e.detail.title } : args)), ...(e.detail?.did ? { summary: e.detail.did } : {}) };
       // ...its outcome in a few words and the same call made again, as the server's one reading of the turn says (chatlog.tool_rows)
       const step = { id, ...d, tool: e.name, raw: rawOf(e.name || "tool", args), output: String(e.detail?.output || ""), status: "running", own: ownTool(e.name),
         ...(e.detail?.outcome ? { outcome: e.detail.outcome } : {}), ...(e.detail?.why ? { why: e.detail.why } : {}), ...(e.detail?.times > 1 ? { times: e.detail.times } : {}),
@@ -685,7 +694,7 @@ export function stepsOf(trace, { keepStart = true, broke = false } = {}) {
       // A STEP'S LINE IS ITS OUTCOME (the tools judge, 2026-12-06: "Looked at your calendar" over "Not done: no calendar is connected, so nothing
       // was read"): one of Taskuary's own that answered it did nothing reads what it said, never the act it would have been
       const nd = step.status === "done" && step.own && notDoneOf(step.output);
-      if (nd) [step.status, step.summary, step.doing] = ["notdone", nd.replace(/^./, (c) => c.toUpperCase()), undefined];
+      if (nd) [step.status, step.summary, step.doing] = ["notdone", onCard(step.output) ? step.summary : nd.replace(/^./, (c) => c.toUpperCase()), undefined];
       // ...read off its answer - or, where the chat left a long answer out (chatlog._cut), the count the server read off it
       if (step.kind === "mail" && step.q !== undefined && step.status !== "notdone") { const n = e.detail?.count ?? countOf(step.output); if (n !== null) step.count = n; }
     } else if (e.type === "progress" && e.detail) {
@@ -816,7 +825,7 @@ function group(steps) {
            // ..."(2 times)" only for the same command: two scripts of one length are two - and a call the agent titled stands as its own row,
            // in its own words, never merged into ours ("Read a.ts, b.ts and 2 more"): only the same title again is "(2 times)"
            // ...and only calls of ONE tool: a kind is a guess, a tool is what it is (walk 2: a read of his documents joined "Read 2 files")
-           && steps[j].tool === s.tool
+           && steps[j].tool === s.tool && !s.apart
            && (["read", "search", "web", "page", "edit"].includes(s.kind) && !s.titled && !steps[j].titled
                || (steps[j].summary === s.summary && (s.kind !== "run" || steps[j].raw === s.raw))
                || (s.kind === "mail" && s.q !== undefined && steps[j].q !== undefined))

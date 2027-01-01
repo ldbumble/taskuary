@@ -8,7 +8,7 @@ const DELIM = /^-- ?$/;
 const SHORT = 48, FLOOR = 1, UP = 6;     // FLOOR: a note keeps a word of its own - "Adding Alex" is a whole note
 
 // "@Alex (mailto:alex@...)": the address the mail's HTML put behind the words (channels._keep_link) - the words are its link (message.Links)
-export const noMailto = (s) => String(s || "").replace(/[^\S\n]*\(mailto:[^)\s]+\)/gi, "");
+export const noMailto = (s) => String(s || "").replace(/[^\S\n]*(?:\(mailto:[^)\s]+\)|<mailto:[^>\s]+>)/gi, "");
 
 const before = (ls, i) => ls.slice(0, i).join("\n").trim().length;
 // {note, tail}: what they wrote, and the signature block under it with whatever follows it ("" when there is none)

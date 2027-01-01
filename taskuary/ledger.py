@@ -227,12 +227,13 @@ def sent_here(store, tid, limit=6) -> list:
 
 
 def of_task(store, tid) -> list:
-    "What this task MADE and was given, as lines: mail it sent, acts that went live, accounts its agent made, files he attached, addresses he gave."
+    "What this task MADE and was given, as lines: mail it sent, acts that were done, accounts its agent made, files he attached, addresses he gave."
     return [said(r) for r in rows(store, task=int(tid), limit=60) if r['Kind'] in SAY]
 # ONE ROW, SAID ONE WAY wherever it is read (the task's record, the owner's memory): an address row says the address and how it is known -
 # never the line or subject it was found under (walk 10, 2026-11-23: memory read `gail@... <Q3 board pack>` as a fact about her)
 SAY = {'sent': lambda r: f"sent \"{r['Value'] or 'a mail'}\" to {r['Subject']} ({r['At']})",
-       'act': lambda r: f"went live: {_act(r['detail'].get('what'))}" + (f" - {r['Value']}" if r['Value'] else '') + f" ({r['At']})",
+       # ...done, never "live": a merge pressed at 5:04 was told to its agent as live, and its letter to the customer said so
+       'act': lambda r: f"done: {_act(r['detail'].get('what'))}" + (f" - {r['Value']}" if r['Value'] else '') + f" ({r['At']})",
        'account': lambda r: f"an account on {r['Subject']}" + (f" as {r['Value']}" if r['Value'] else '') + f" ({r['Act'].replace('_', ' ')})",
        'file': lambda r: f"file {r['Value'] or r['Subject']} ({r['Act']})",
        'address': lambda r: f"address {r['Subject']} ({'he gave it' if r['Act'] == 'given' else 'mailed'})"}

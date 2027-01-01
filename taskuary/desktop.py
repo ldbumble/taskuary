@@ -16,7 +16,7 @@ from pathlib import Path
 # nothing else of the app: only the launchers' own modules
 # ...and the wall's install, run elevated at his Set up (sandboxsetup), the installer's own Set up (installer/taskuary.iss), and a walled
 # pane's pty (ptyrelay), and the wrapper a held command his press started runs under (serve.WRAP)
-RUNS = ('taskuary.gate', 'taskuary.cli', 'taskuary.sandbox_win', 'taskuary.sandboxsetup', 'taskuary.ptyrelay', 'taskuary.serve', 'taskuary.uninstall')
+RUNS = ('taskuary.gate', 'taskuary.cli', 'taskuary.sandbox_win', 'taskuary.sandboxsetup', 'taskuary.ptyrelay', 'taskuary.serve', 'taskuary.uninstall', 'taskuary.diskclean')
 def as_module(argv: list):
     "`-m <module> args...` as the interpreter runs it: its exit code - None for any other start, which is the app's."
     if len(argv) < 2 or argv[0] != '-m': return None
@@ -45,7 +45,12 @@ def _inherit_std():
         except OSError: pass
 
 
-if __name__ == '__main__' and (_rc := as_module(sys.argv[1:])) is not None: sys.exit(_rc)
+if __name__ == '__main__':
+    # Python's own helper processes start THIS program with their arguments. Unanswered they opened the app, which started them again: the
+    # Mac app filled the machine with copies of itself (2026-12-31)
+    import multiprocessing
+    multiprocessing.freeze_support()
+    if (_rc := as_module(sys.argv[1:])) is not None: sys.exit(_rc)
 # Every import serving() needs is HERE. It runs on a thread while uvicorn imports taskuary.server
 # on another, and an import on both sides at once deadlocks on the import lock - which is how the
 # app came to start and then never open its port at all (2026-09-09).
@@ -97,10 +102,9 @@ SPLASH = """<!doctype html>
 <meta charset="utf-8">
 <title>Taskuary</title>
 <style>
-  :root { color-scheme: light dark }
+  :root { color-scheme: light }
   body { margin:0; height:100vh; display:grid; place-items:center; background:#faf9f7; color:#3a3a38;
          font:14px/1.5 -apple-system,"Segoe UI",system-ui,sans-serif }
-  @media (prefers-color-scheme: dark) { body { background:#1b1b1a; color:#e7e5e1 } }
   .b { text-align:center }
   .t { font-size:15px; font-weight:600; letter-spacing:.01em }
   .s { margin-top:6px; opacity:.6 }
@@ -241,10 +245,9 @@ ASK = """<!doctype html>
 <meta charset="utf-8">
 <title>Taskuary</title>
 <style>
-  :root { color-scheme: light dark }
+  :root { color-scheme: light }
   body { margin:0; height:100vh; display:grid; place-items:center; background:#faf9f7; color:#3a3a38;
          font:14px/1.5 -apple-system,"Segoe UI",system-ui,sans-serif }
-  @media (prefers-color-scheme: dark) { body { background:#1b1b1a; color:#e7e5e1 } button { background:#262624; color:inherit } }
   .b { text-align:center; max-width:440px; padding:0 16px }
   .t { font-size:15px; font-weight:600; letter-spacing:.01em }
   .s { margin-top:6px; opacity:.7 }

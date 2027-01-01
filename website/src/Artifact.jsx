@@ -248,7 +248,7 @@ export function ReviewCard({ id = "", kind = "", state = "waiting", label: title
       <Box className="tq-tk-cols">
         <Box className="tq-tk-stub" data-tq-stub="" data-tone={TONE[kind] || "mail"} data-result={stamp?.tone || ""}>
           {/* ...a long kind keeps a second line for its stamp from the first frame: the kind whole, the card one height */}
-          <Box className="tq-tk-kind" {...(kindWord.length > LONG_KIND ? { "data-long": "" } : {})}><b data-tq-kind="" title={kindWord}>{kindWord}</b>{stamp && <span className="tq-tk-stamp" data-tq-stamp={stamp.tone} data-result={stamp.tone}>{stamp.word}</span>}</Box>
+          <Box className="tq-tk-kind" {...(kindWord.length > LONG_KIND ? { "data-long": kindWord } : {})}><b data-tq-kind="" title={kindWord}>{kindWord}</b>{stamp && <span className="tq-tk-stamp" data-tq-stamp={stamp.tone} data-result={stamp.tone}>{stamp.word}</span>}</Box>
           {(facts || []).filter((x) => !x.last).map((x) => <Box key={x.label} className="tq-tk-fact" data-tq-fact-of={x.label}><StubLabel>{x.label}</StubLabel>
             {x.node || <span className="tq-tk-val">{x.value}</span>}</Box>)}
           {stubF.map((f) => <Field key={f.key} f={f} onView={onView} stub />)}

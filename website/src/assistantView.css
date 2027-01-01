@@ -796,8 +796,13 @@
 .tq-setup-dock .tq-arow-verbs > .tq-cl-next:only-child { margin-right: auto; }
 /* ...and SETUP'S BAR IS AS WIDE AS SETUP'S PAGE (the owner, 2026-11-06: "if it's that big center the buttons. it looks insane"): with no box
    beside it the dock ran the whole window - its line ~1800px across a 1920 screen and Back/Next at its far left, far from the cards. It
-   takes the step's own width (FirstRun's 980px column), centred, so its line and Back/Next sit under the cards */
-.tq-dock.tq-setup-dock { width: min(980px, 100%); margin-inline: auto; }
+   takes the step's own width (FirstRun's column), centred, so its line and Back/Next sit under the cards */
+/* ...ONE COLUMN FOR EVERY STEP (the owner, 2026-12-30: "so it looks symeterical"): the shelf was 980px wide, an opened card 520 or 720, "Is this you?" 720 */
+:root { --tq-setup-w: 880px; }
+/* ...and WITH NO CHAT BOX IN IT, NO BOX IS DRAWN (2026-12-31): a long empty frame round Back and Next looked like somewhere to type. The two stay where they stood */
+.tq-dock.tq-setup-dock .tq-arow { padding-left: 0; padding-right: 0; }          /* Back starts at the cards' own left edge */
+.tq-dock.tq-setup-dock { width: min(var(--tq-setup-w), 100%); margin-inline: auto; border-color: transparent; background: transparent; box-shadow: none; }
+.tq-foot:has(> .tq-setup-dock) { margin-left: 0; margin-right: 0; }   /* a narrow window sets the foot in 12px: setup's bar keeps the cards' edges there too */
 /* ...and with nothing on its row (Setup complete's own big button) no empty frame stands under the page (2026-11-20) */
 .tq-dock.tq-setup-dock:not(:has(.tq-arow)) { display: none; }
 .tq-arow-verbs.tight > .tq-cl:not(.tq-cl-next) { flex-shrink: 1; }
@@ -853,6 +858,9 @@
 [data-tq-card][data-tq-setup-lit] { border-color: #55697a; outline: 2px solid var(--tq-link, #55697a); outline-offset: 2px; }
 .MuiButton-root[data-tq-setup-lit] { outline: 2px solid var(--tq-link, #55697a); outline-offset: 2px; }
 .MuiInputBase-root[data-tq-setup-lit] { outline: 2px solid var(--tq-link, #55697a); outline-offset: 2px; }
+/* ...an outlined box's own border is the ring: its name stands in a gap of that border, and a ring round the box ran through the name */
+.MuiOutlinedInput-root[data-tq-setup-lit] { outline: 0; box-shadow: 0 0 0 3px color-mix(in srgb, var(--tq-link, #55697a) 18%, transparent); }
+.MuiOutlinedInput-root[data-tq-setup-lit] .MuiOutlinedInput-notchedOutline { border: 2px solid var(--tq-link, #55697a); }
 /* ...and what the Assistant pointed at or just filled on a page it was asked about (pageView.js): the same ring, on whatever it is */
 [data-tq-setup-lit="view"] { outline: 2px solid var(--tq-link, #55697a); outline-offset: 2px; border-radius: 6px; }
 .tq-ab.p:hover:not(:disabled) { background: #46586a; border-color: #46586a; }

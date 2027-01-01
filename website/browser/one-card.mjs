@@ -4,7 +4,7 @@
 // light and dark, and one press per kind recorded (recorder.mjs, capped) to be watched for a flicker or a jump.
 import path from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
-import { startHarness } from "./harness.mjs";
+import { inTheme, startHarness } from "./harness.mjs";
 import { record } from "./recorder.mjs";
 
 const OUT = process.argv[2] || path.resolve("one-card-out");
@@ -55,7 +55,7 @@ try {
   const stage = (q) => page.goto(`${h.ui}/browser/onecard-preview.html?${q}`, { waitUntil: "domcontentloaded" });
   const card = () => page.waitForSelector("[data-tq-task-page] [data-tq-review-card]", { visible: true, timeout: 60000 }).then(() => sleep(1200));
   for (const theme of ["light", "dark"]) {
-    await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: theme }]);
+    await inTheme(page, theme);
     for (const [k, tid] of Object.entries(tasks)) {
       await stage(`task=${tid}`);
       try { await card(); } catch { said.push(`${k} ${theme}: no card drawn`); }
@@ -67,7 +67,7 @@ try {
   }
   // ...AND A REPORT'S TABLE BY THE ONE FIT (tableFit.js): a 15-row, 6-column trending-repositories table in its frame, as it stood and as it fits
   for (const [fit, theme] of [["0", "light"], ["1", "light"], ["1", "dark"]]) {
-    await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: theme }]);
+    await inTheme(page, theme);
     await stage(`table=1&fit=${fit}`); await page.waitForSelector("[data-tq-table-stage] table", { timeout: 60000 }); await sleep(1200);
     const el = await page.$("[data-tq-table-stage] .tq-turn-frame");
     await el.screenshot({ path: path.join(OUT, `table-${fit === "1" ? "after" : "before"}-${theme}.png`) });
@@ -75,9 +75,9 @@ try {
       const rows = [...t.rows].slice(1), tall = rows.filter((r) => r.offsetHeight > 30).length;
       return `frame ${f.offsetWidth}px, table ${t.offsetWidth}px, font ${getComputedStyle(t).fontSize}, rows over one line ${tall}/${rows.length}, fit ${f.querySelector("[data-tq-fit]")?.dataset.tqFit || "none"}`; })}`);
   }
-  await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "light" }]);
+  await inTheme(page, "light");
   // ...ONE PRESS PER KIND, recorded: the card's top and height sampled every frame - a jump or a second card is a finding
-  await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "light" }]);
+  await inTheme(page, "light");
   for (const [k, v] of Object.entries(KINDS)) {
     if (!v.press || !tasks[k]) continue;
     await stage(`task=${tasks[k]}`);

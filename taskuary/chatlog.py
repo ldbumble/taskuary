@@ -1373,9 +1373,18 @@ def _edit_cut(s: dict, more: str) -> dict:
     return {'edit': {'cut': size, 'plus': plus, 'minus': minus, **({'wrote': True} if wrote else {})}}
 
 
+def _found(s: dict) -> str:
+    "What a look for tools was for and the connections it came back with, off its own answer (agenttools' \"NAME (connector_id N\") - read before a finished turn's output is left out."
+    q = ' '.join(str((s.get('args') or {}).get('query') or '').split())
+    names = dict.fromkeys(re.findall(r'(?:^Done: |\bOn )([^\n.]{1,50}?) \(connector_id \d+', str(s.get('output') or s.get('out') or '')))
+    on = [re.sub(r'\s*\(.*\)$', '', n) for n in names]
+    return f"Looked for tools{f' for “{q[:59]}…”' if len(q) > 60 else f' for “{q}”' if q else ''} - found {', '.join(on[:4])}{f' and {len(on) - 4} more' if len(on) > 4 else ''}" if on else ''
+
+
 def tool_row(s: dict, more: str = '') -> dict:
     """One tool call as its row. `more`: where a finished turn's outputs are fetched (turn_outputs) - its long output is left for that (_cut),
     and its long diff (_edit_cut)."""
+    if str(s.get('name') or '').rsplit('__', 1)[-1] == 'find_tools' and not s.get('did') and (d := _found(s)): s = {**s, 'did': d}
     row = {**{k: v for k, v in s.items() if k not in ('output', 'out')}, **({'outcome': o} if (o := outcome(s)) else {}),
            **_cut(s, str(s.get('output') or s.get('out') or ''), more), **(e := _edit_cut(s, more))}
     return {**row, 'cut': row.get('cut') or e['edit']['cut']} if e else row
@@ -1873,6 +1882,7 @@ def raise_card(store, tid: int, rid, rids=None, held: bool = False, filed: bool 
         put(store, tid, 'card', f'r:{rid}', {**body, 'call': call, 'after': call or (t and _last_step(store, t['Id'])), **({'token': True} if token else {})},
             parent=t and t['Id'], state='pending', src=f'review:{rid}')
         cardrow.raised(store, tid, rid, call)
+    turnend.holds(store, tid)
     return True
 
 

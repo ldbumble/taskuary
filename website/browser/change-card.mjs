@@ -5,7 +5,7 @@
 // dark, Show before opened and folded (recorded: nothing above it moves), then edited, pressed and recorded, and the routine read back.
 import path from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
-import { startHarness } from "./harness.mjs";
+import { inTheme, startHarness } from "./harness.mjs";
 import { record } from "./recorder.mjs";
 
 const OUT = process.argv[2] || path.resolve("change-card-out"), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -31,11 +31,11 @@ try {
   const shot = async (name) => { const el = await page.$("[data-tq-task-page] [data-tq-review-card]"); if (el) await el.screenshot({ path: path.join(OUT, `${name}.png`) }); };
   const text = () => page.evaluate(() => document.querySelector("[data-tq-task-page] [data-tq-review-card]")?.innerText || "");
   for (const theme of ["light", "dark"]) {
-    await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: theme }]);
+    await inTheme(page, theme);
     await stage(); await shot(`card-${theme}`);
     said.push(`card ${theme}:\n${(await text()).split("\n").map((l) => `    ${l}`).join("\n")}`);
   }
-  await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "light" }]);
+  await inTheme(page, "light");
   await stage();
   // ...SHOW BEFORE, AT HIS PRESS (the owner, 2026-12-11): the old words open under the line - nothing above it moves, the card grows down only
   const where = () => page.evaluate(() => { const c = document.querySelector("[data-tq-task-page] [data-tq-review-card]"), x = c?.querySelector("[data-tq-change-box]"),

@@ -422,8 +422,7 @@ export default function TasksView({ selected, onSelect, onChanged, autostart, on
                 {(list.length > 0 || asked) && (
                   <Box sx={{ display: "flex", alignItems: "center", gap: 0.9, mt: 0.55, minWidth: 0 }}>
                     {list.length > 0 && <LinearProgress variant="determinate" value={(nDone / list.length) * 100}
-                      sx={{ width: 68, height: 3, borderRadius: 2, bgcolor: PANEL2, flexShrink: 0,
-                        "& .MuiLinearProgress-bar": { bgcolor: "#6f8a6e" } }} />}
+                      sx={{ width: 68 }} />}
                     <Typography noWrap sx={{ fontSize: 11, flex: 1, minWidth: 0,
                       color: asked ? st.solid : FAINT, fontWeight: asked ? 600 : 400 }}>
                       {[asked, list.length ? `${nDone} of ${list.length} done` : ""].filter(Boolean).join(" · ")}

@@ -22,7 +22,8 @@ import { markDemo } from "./demoWorld.js";
 import { inDesktop, quitTitle, stoppedLines } from "./appQuit.js";
 import { track } from "./demoTrack";
 import { fmtStamp } from "./dates.js";
-import { ACCENT, ALERT, BG, BORDER, DIM, FAINT, INK, PANEL, GRADIENT, BRAND } from "./theme.jsx";
+import { ACCENT, ALERT, BG, BORDER, DIM, FAINT, INK, PANEL, GRADIENT, BRAND, noticed } from "./theme.jsx";
+import StateGlyph from "./StateGlyph.jsx";
 import { lazyView } from "./lazyView.jsx";
 const MetaChatView = lazyView(() => import("./MetaChatView.jsx"));
 const BoardView = lazyView(() => import("./BoardView.jsx"));   // the Board is a tab away from the first screen
@@ -593,7 +594,7 @@ export default function TaskHubPage() {
     if (VIEW_AT[h]) { setTab(VIEW_AT[h]); tabRef.current = VIEW_AT[h]; return; }
     const req = canvasRequestFromHash(h, 0);
     readAhead(req);
-    if (req || (back && !h)) { setAsstGame(false); ask({ ...(req || { kind: "home" }), fromUrl: true }); setTab("Assistant"); tabRef.current = "Assistant"; }
+    if (req || (back && !h)) { setAsstGame(false); ask({ ...(req || { kind: "home" }), fromUrl: true, from: ADDRESS_OF[tabRef.current] || null }); setTab("Assistant"); tabRef.current = "Assistant"; }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), []);
   // A terminal belongs to the task it is working. Opening a task with start=true means "and put your CLI on it now";
@@ -602,7 +603,7 @@ export default function TaskHubPage() {
     readAhead({ kind: "task", tid: taskId });
     setAsstGame(false);
     selectTask(taskId);
-    ask({ kind: "task", tid: taskId, start: opts?.start ? { agent: opts.agent, model: opts.model } : null, act: opts?.act || null, row: opts?.row || null });
+    ask({ kind: "task", tid: taskId, start: opts?.start ? { agent: opts.agent, model: opts.model } : null, act: opts?.act || null, row: opts?.row || null, from: ADDRESS_OF[tabRef.current] || null });
     // ...from the Board or MetaChat it is a step, as leaving them by the switch is (go): Back returns there
     if (tab !== "Assistant") { recordPlace(`#task=${taskId}`, "push"); setTab("Assistant"); tabRef.current = "Assistant"; }
   };
@@ -614,20 +615,20 @@ export default function TaskHubPage() {
       <Box sx={{ minHeight: "100vh", bgcolor: BG, textAlign: "left" }}>
         {/* bottom-right, not under the top bar: up there it covered the row every tab keeps its
             actions on (the Board's buttons, a task's Mark done) for twelve seconds per hand raised */}
-        {/* ...and not on the Assistant tab: the pipe and its by-the-way line already carry a raised hand */}
-        <Snackbar key={raised?.eventId || "no-hand-raised"} open={!!raised && tab !== "Assistant" && !onBoard} autoHideDuration={12000}
+        {/* ...and not on the Assistant tab, nor in MetaChat: the pipe, and the one who walks him through it, already carry a raised hand */}
+        <Snackbar key={raised?.eventId || "no-hand-raised"} open={!!raised && !["Assistant", "MetaChat"].includes(tab) && !onBoard} autoHideDuration={12000}
           onClose={() => setRaisedQueue(dismissHandRaise)}
           anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
           sx={{ mb: 8 }}
-          message={raised ? `${raised.ref} · ${raised.what}${raised.title ? ` — ${raised.title}` : ""}` : ""}
-          action={raised && <Button size="small" sx={{ color: "var(--tq-link, #55697a)", fontWeight: 600 }} onClick={() => { openTask(raised.tid); setRaisedQueue(dismissHandRaise); }}>Open</Button>} />
+          message={raised ? noticed("you", `${raised.ref} · ${raised.what}${raised.title ? ` — ${raised.title}` : ""}`, <StateGlyph mark="👋" size={16} />) : ""}
+          action={raised && <Button size="small" onClick={() => { openTask(raised.tid); setRaisedQueue(dismissHandRaise); }}>Open</Button>} />
         <Snackbar key={meeting ? `meeting-${meeting.start}-${meeting.subject}` : "no-meeting"} open={!!meeting} data-tq-meeting-alert=""
           anchorOrigin={{ vertical: "bottom", horizontal: "right" }} sx={{ mb: raised && tab !== "Assistant" && !onBoard ? 16 : 8 }}
-          message={meeting ? `${meeting.subject || "A meeting"} at ${fmtTime12(meeting.start)} - starts in ${Math.max(1, Math.round((tsMs(meeting.start) - Date.now()) / 60000))} min` : ""}
+          message={meeting ? noticed("working", `${meeting.subject || "A meeting"} at ${fmtTime12(meeting.start)} - starts in ${Math.max(1, Math.round((tsMs(meeting.start) - Date.now()) / 60000))} min`, <StateGlyph mark="📅" size={16} />) : ""}
           action={meeting && <>
-            <Button size="small" sx={{ color: "var(--tq-link, #55697a)", fontWeight: 600 }} disabled={prepping} onClick={prepare} data-tq-meeting-prepare="">
+            <Button size="small" disabled={prepping} onClick={prepare} data-tq-meeting-prepare="">
               {btnLabel("prepare")}</Button>
-            <IconButton size="small" sx={{ color: "inherit" }} aria-label="Dismiss" onClick={() => setMeeting(null)}><CloseIcon fontSize="small" /></IconButton></>} />
+            <IconButton size="small" sx={{ color: FAINT }} aria-label="Dismiss" onClick={() => setMeeting(null)}><CloseIcon sx={{ fontSize: 17 }} /></IconButton></>} />
         {/* ── slim top bar ───────────────────────────────────────────── */}
         {/* Full width, deliberately. Constraining this to the page column squeezed the tab strip
             until its overflowX put a horizontal SCROLLBAR under the nav - a slider you have to

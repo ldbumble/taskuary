@@ -2,6 +2,7 @@
 // Three invented tasks in a disposable home - two emails and a question, raised as their agents raise them - then the MetaChat tab in Chrome: what
 // it says, Show, a press there read back in the task, a press in the task read back there, the question answered, a question answered in his own
 // words. Shots at a desk and a phone width, light and dark; what each step found is printed and kept in README.txt.
+import { inTheme } from "./harness.mjs";
 import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -24,7 +25,7 @@ const task = async (title, prompt, name, args, real) => { const t = await fx("ta
 
 const page = await h.newPage(), errors = [];
 page.on("pageerror", (e) => errors.push(String(e.message).slice(0, 300)));
-const look = async (w, theme) => { await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: theme }]); await page.setViewport({ width: w, height: w < 600 ? 860 : 900 }); await sleep(500); };
+const look = async (w, theme) => { await inTheme(page, theme); await page.setViewport({ width: w, height: w < 600 ? 860 : 900 }); await sleep(500); };
 const shot = async (n) => { await page.screenshot({ path: path.join(OUT, `${n}.png`), captureBeyondViewport: false }); };
 const line = () => page.evaluate(() => document.querySelector("[data-tq-meta-head]")?.textContent.replace(/\s+/g, " ").trim());
 const card = (id) => page.evaluate((k) => { const e = document.querySelector(`[data-tq-meta-decision="${k}"]`); return e && { h: Math.round(e.querySelector("[data-tq-review-card]")?.getBoundingClientRect().height || 0), lit: [...e.querySelectorAll("button")].filter((b) => !b.disabled).map((b) => b.innerText.trim()).filter(Boolean), words: e.innerText.replace(/\s+/g, " ").slice(0, 420) }; }, id);

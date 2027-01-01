@@ -12,19 +12,19 @@ export const SIGN_LABEL = { out: "Sign in", signing: "Signing in…", in: "Signe
 export function toolGuide(card) {
   if (card.type === "video_use") return [
     "Install Claude Code and ffmpeg on this computer. Add your ElevenLabs key on the ElevenLabs Scribe card.",
-    "Choose Install on Setup. Taskuary downloads the video-use skill and installs its dependencies.",
+    "Press Install on this card. Taskuary downloads the video-use skill and installs its dependencies.",
     "Wait for Installed, then start a new Claude Code session.",
   ];
   const name = card.title;
   if (card.mcp.header) return [
     `Install Claude Code. Open the ${name} documentation below and create a personal token with only the permissions you need.`,
-    "Paste it in Personal token on Setup and choose Connect. Taskuary saves the token and configures Claude Code on this computer.",
+    "Paste it in Personal token on this card and press Connect. Taskuary saves the token and configures Claude Code on this computer.",
     "Check the Taskuary and Claude Code rows. Start a new terminal session to use the connection.",
   ];
   return [
     card.mcp.terminal_only ? `Install Codex or Claude Code. ${name} allows these terminals to connect directly. Taskuary agents cannot use that sign-in.`
       : `Have your ${name} login ready. Taskuary can connect directly. Installed copies of Claude Code and Codex also get their own sign-ins.`,
-    `Choose Connect on Setup.${card.type === "vidova" ? " This also installs the Vidova skills for Claude Code." : ""} Complete each browser prompt for the account you want to use.`,
+    `Press Connect on this card.${card.type === "vidova" ? " This also installs the Vidova skills for Claude Code." : ""} Complete each browser prompt for the account you want to use.`,
     `Return here to check which apps are connected. If access is denied, check the account and your organization's app permissions in ${name} before retrying.`,
   ];
 }

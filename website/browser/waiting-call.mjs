@@ -3,7 +3,7 @@
 // 25 s, shot as the chat draws it - its working line says what it waits on and for how long - and sampled for a few seconds as it counts.
 import path from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
-import { startHarness } from "./harness.mjs";
+import { inTheme, startHarness } from "./harness.mjs";
 
 const OUT = process.argv[2] || path.resolve("waiting-call-out");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -18,7 +18,7 @@ try {
   const page = await h.newPage(); await page.setViewport({ width: 1440, height: 900 });
   const errors = []; page.on("pageerror", (e) => errors.push(e.message));
   for (const theme of ["light", "dark"]) {
-    await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: theme }]);
+    await inTheme(page, theme);
     await page.goto(`${h.ui}/#task=${taskId}`, { waitUntil: "domcontentloaded" });
     await page.waitForSelector("[data-tq-working-line]", { visible: true, timeout: 60000 }).catch(() => said.push(`${theme}: no working line`));
     for (let i = 0; i < 4; i += 1) { said.push(`${theme} +${i}s: ${await page.$eval("[data-tq-working-line]", (e) => e.textContent).catch(() => "-")}`); await sleep(1000); }

@@ -45,8 +45,43 @@ function publishDesktop() {
 // is demoOff.js, which answers the same names with "not the demo".
 const demoOff = (mode) => loadEnv(mode, fileURLToPath(new URL(".", import.meta.url)), "VITE_").VITE_DEMO === "1" ? []
   : [{ find: /^\.\/demoApi\.js$/, replacement: fileURLToPath(new URL("./src/demoOff.js", import.meta.url)) }];
+
+const publicDemoPage = {
+  name: "public-demo-page",
+  transformIndexHtml(html) {
+    const title = "Taskuary interactive demo · Explore real agent workflows";
+    const description = "Explore a sample Taskuary workspace. Follow an email-triggered task, read agent research and reports, and see how drafts and proposed changes are reviewed.";
+    const url = "https://taskuary.com/demo/";
+    const image = "https://taskuary.com/og.png";
+    const metadata = [
+      ["name", "description", description],
+      ["property", "og:type", "website"],
+      ["property", "og:title", title],
+      ["property", "og:description", description],
+      ["property", "og:url", url],
+      ["property", "og:image", image],
+      ["name", "twitter:card", "summary_large_image"],
+      ["name", "twitter:title", title],
+      ["name", "twitter:description", description],
+      ["name", "twitter:image", image],
+    ];
+    return {
+      html: html.replace("<title>Taskuary</title>", `<title>${title}</title>`),
+      tags: [
+        { tag: "link", attrs: { rel: "canonical", href: url } },
+        ...metadata.map(([attribute, key, content]) => ({ tag: "meta", attrs: { [attribute]: key, content } })),
+        { tag: "noscript", injectTo: "body-prepend", children: `<main>
+          <h1>Explore the Taskuary demo</h1>
+          <p>Step into a sample workspace where email and other incoming work can start a task. Open a case study to see the original request, the agent’s work, and the finished answer or draft waiting for review.</p>
+          <p>Enable JavaScript to open the workspace, or read the <a href="/docs/tour">Taskuary walkthrough</a>.</p>
+        </main>` },
+      ],
+    };
+  },
+};
+
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), publishDesktop()],
+  plugins: [react(), publishDesktop(), mode === "demo" && publicDemoPage],
   // the browser harness gives each checkout its own dep cache: worktrees share node_modules through a junction, and a config
   // whose root differs re-optimized the one shared cache under another checkout's open page (browser/harness.mjs)
   ...(process.env.TASKUARY_VITE_CACHE ? { cacheDir: process.env.TASKUARY_VITE_CACHE } : {}),

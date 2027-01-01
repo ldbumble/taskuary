@@ -241,7 +241,9 @@ export function Story({ card, asker = true, agent = "auto", state, did, name, ex
   const from = [advisor ? "an idea" : own ? (card?.mid && card?.channel !== "own" ? channelWord(card.channel) : kindLabel("task")) : channelWord(card?.channel),
     card?.when && !fyi ? ago(card.when) : ""].filter(Boolean).join(" · ");
   const rep = reportOf(doc), r = rep ? readReport(rep.Body) : null;
-  const found = r?.summary || String(did ?? card?.summary ?? "").trim();
+  // ...and where it filed no report, its last words on the task: one that had fixed it and stopped was drawn as "No agent yet. Nobody is working on this"
+  const last = (doc?.comments || []).findLast?.((c) => c.ActorType === "assistant_agent")?.Body;
+  const found = r?.summary || String(did ?? card?.summary ?? "").trim() || String(last || "").trim();
   const drawAgent = agent === true || (agent === "auto" && (found || state || extra));
   // WHOSE TURN: yours when your step follows, the agent's while it works, theirs while you wait on them
   const whose = turn || (tail ? "you" : card?.lane === "working" ? "agent" : card?.lane === "theirs" ? "asker" : null);
@@ -251,7 +253,7 @@ export function Story({ card, asker = true, agent = "auto", state, did, name, ex
       {asker && said && (
         <div className="tq-thr">{(drawAgent || tail) && <span className={`tq-thr-rail${drawAgent ? "" : " tail"}`} />}
           <span className={`tq-av tq-av-glyph ${own ? "tq-av-you" : "tq-av-asker"}${lit("asker")}`}>{TASK_GLYPH}</span>
-          <div className="tq-thr-body"><div className="tq-thr-h"><b>{who}</b>{advisor ? " raised · " : own || by === null ? " · " : fyi ? " wrote · " : " asked · "}{from}</div><div className="tq-thr-say">{said}</div>
+          <div className="tq-thr-body"><div className="tq-thr-h"><b>{who}</b>{advisor ? " · " : own || by === null ? " · " : fyi ? " wrote · " : " asked · "}{from}</div><div className="tq-thr-say">{said}</div>
             {showSubject && <div className="tq-thr-subject">{subject}</div>}
             {rest && <div className="tq-thr-rest">{rest}</div>}{words}</div>
         </div>
@@ -390,12 +392,12 @@ export function Foot({ verb, then, where, covers = [], close, onDone, more, prom
   useVerbs("foot", rowed ? [
     // a move that IS the way on - a batch's "All read, next" (`moves`) - is the row's Next itself (the design, phase A: the batch verb in
     // the Next group), so the batch shows one way on, and the Advisor's lit Next is it
-    ...(nav.onNext && !moves ? [{ id: "next", group: "next", label: nextWord(nav).label, disabled: nav.busy, run: () => nav.onNext(), title: nextWord(nav).title, ...(laid ? { laid } : {}) }] : []),
+    ...(nav.onNext && !moves ? [{ id: "next", group: "next", label: nextWord(nav).label, disabled: nav.off, run: () => nav.onNext(), title: nextWord(nav).title, ...(laid ? { laid } : {}) }] : []),
     // a Foot's move acts on the WHOLE item on the table - a batch's "All read, next", a report's, a message's - so it rides the row with
     // the task's verbs (the owner, 2026-10-06: "all read next should be on bottom no as it relates to the whole lot?"); what acts on a
     // PIECE of it (a draft under a task, YourMove's send) stays on the piece. Mark done is never behind More.
-    // ...greyed, as the walk's Next is, while a move is out (one move at a time, 2026-11-03)
-    ...movesOf(verb, moves ? "next" : "decide", "v").map((v) => (moves && nav.busy ? { ...v, disabled: true } : v)),
+    // ...lit through a move that is out, as the walk's Next is: a press then is queued behind it (the owner, 2026-12-31: "never ever let buttons wait")
+    ...movesOf(verb, moves ? "next" : "decide", "v").map((v) => (moves && nav.off ? { ...v, disabled: true } : v)),
     ...(lifted ? [{ ...asVerb(lifted, "decide"), tone: "p" }] : []),
     // ...save Pause this report, which waits behind More for the Advisor to light it - a lit button is always in view (rowOf)
     ...words.map((a, i) => asVerb(a, (i < 3 && !QUIET.has(a.verb)) || a.verb === "close" ? "decide" : "more")),
@@ -405,7 +407,7 @@ export function Foot({ verb, then, where, covers = [], close, onDone, more, prom
       {then && <div className="tq-card-then">{then}</div>}
       <div className="tq-card-actions">
         {!rowed && (verb || (lifted && <Button size="small" variant="contained" disableElevation disabled={lifted.disabled} onClick={lifted.onClick} title={lifted.title} sx={primary}>{lifted.label}</Button>))}
-        {nav.onNext && !rowed && <Button size="small" variant="outlined" disabled={nav.busy} onClick={nav.onNext} sx={quiet}>{nextWord(nav).label}</Button>}
+        {nav.onNext && !rowed && <Button size="small" variant="outlined" disabled={nav.off} onClick={nav.onNext} sx={quiet}>{nextWord(nav).label}</Button>}
         {more}
         {!inline && !rowed && !!words.length && (
           <Button size="small" onClick={() => setOpen((o) => !o)} sx={faint} aria-expanded={open}>
@@ -709,7 +711,7 @@ function useMade(on, card, { kind, label, title, input, source, turn, aside, sha
   const base = useMemo(() => madeTask({ key: card.key, kind, label, title, when: card.when, channel: card.channel || "", input, source: JSON.parse(src), wide }),
     [card.key, kind, label, title, card.when, card.channel, input.head, input.text, src, wide]);   // eslint-disable-line react-hooks/exhaustive-deps
   const start = useCallback((o) => startItem({ key: card.key, title: card.title }, { verb: "regular_agent", text: o.text, files: o.files, line: o.line }), [card.key, card.title]);
-  useVerbs("next", on && nav.onNext ? [{ id: "next", group: "next", label: nextWord(nav).label, disabled: nav.busy, run: () => nav.onNext(), title: nextWord(nav).title }] : null,
+  useVerbs("next", on && nav.onNext ? [{ id: "next", group: "next", label: nextWord(nav).label, disabled: nav.off, run: () => nav.onNext(), title: nextWord(nav).title }] : null,
     on && !!nav.row, nav.ref);
   return { ...base, turn, aside, share, start, said, came: label, navRef: nav.ref || "", moves: [...own.map((v) => ({ ...v, own: true })), ...(nav.also || [])] };
 }
@@ -856,14 +858,6 @@ export function IdeaCard({ card, onOpenTask, onTimeline, onNavigate, onDone, tab
     catch (e) { setErr(failOf(e)); }
     setBusy(false);
   };
-  // A WORKSTREAM THE ADVISOR FOUND (the owner, 2026-11-01: after setup, new or changed workstreams are confirmed through an Advisor card):
-  // Add it keeps it; No is the chips' Not ours, as on every idea - and it never asks again
-  const addWorkstream = async () => {
-    setBusy(true); setErr("");
-    try { await api.post(`/api/assistant/ideas/${card.idea}/accept`, {}); onDone?.(a.added ? "Keep it" : "Add it"); }
-    catch (e) { setErr(failOf(e)); }
-    setBusy(false);
-  };
   // THE REPORT PROPOSES, THE CARD HAS THE DOORS (the assistant-runs-the-app design, 2026-09-18): a
   // system to connect opens its card on the Connections tab; a health finding opens the tab that fixes
   // it. Putting it down is the chips' Not ours, the same word every idea carries (C5, 2026-09-27).
@@ -888,7 +882,6 @@ export function IdeaCard({ card, onOpenTask, onTimeline, onNavigate, onDone, tab
   const own = card.idea_kind === "connect" && a.connector_type ? { verb: "connect", label: `${a.planned ? "See" : "Connect"} ${a.title || a.connector_type}`, onClick: () => go("Connections", `connector=${a.connector_type}`),
       then: <><b>{a.planned ? "See" : "Connect"}</b> opens its card on Connections - nothing changes until you finish there.</> }
     : card.idea_kind === "health" && a.tab ? { verb: "open_tab", label: `Open ${a.tab}`, onClick: () => go(a.tab, a.hash || ""), then: <><b>Open {a.tab}</b> takes you to the tab that fixes it.</> }
-    : card.idea_kind === "workstream" && a.slug ? { verb: "workstream", label: busy ? "Adding…" : a.added ? "Keep it" : "Add it", disabled: busy, onClick: addWorkstream }
     // TASKUARY ITSELF FAILING AGAIN (reportideas.py): the one Report popup, drafted from what the Advisor counted - scrubbed, the owner's Submit
     : card.idea_kind === "report" && a.report ? { verb: "report_bug", label: btn("report_bug", "ask"), onClick: () => openBugReport(a.report),
       then: <><b>{btn("report_bug", "ask")}</b> drafts it for Taskuary's tracker with names and mail taken out - you read it and submit it on GitHub.</> }
@@ -906,8 +899,7 @@ export function IdeaCard({ card, onOpenTask, onTimeline, onNavigate, onDone, tab
     <CardShell card={card} kicker={<>{ideaWord(card.idea_kind)}<span className="tq-card-chip">{chip}</span></>} title={card.title}>
       {suggest && <div className="tq-card-lead">{suggest}</div>}
       {facts.length > 0 && <div className="tq-card-facts">{facts.map(([k, v]) => <React.Fragment key={k}><div>{k}</div><div>{v}</div></React.Fragment>)}</div>}
-      <Foot verb={own && <Button size="small" variant="contained" disableElevation sx={primary} disabled={!!own.disabled} onClick={own.onClick}
-          data-tq-workstream-add={own.verb === "workstream" ? a.slug : undefined}>{own.label}</Button>}
+      <Foot verb={own && <Button size="small" variant="contained" disableElevation sx={primary} disabled={!!own.disabled} onClick={own.onClick}>{own.label}</Button>}
         then={own?.then || null}
         where={<Where card={{ ...card, tid: a.tid || card.tid, mid: a.mid || card.mid }} onOpenTask={onOpenTask} onTimeline={onTimeline} />} />
       <CardErr err={err} />
@@ -1603,7 +1595,7 @@ export function WalkCard({ card, at, total, onNavigate, onNext, onBack, onRestar
         <div style={{ marginTop: 8 }}>
           <SetupButton cli={cli} opening={opening} onOpen={openSetup} />
           {note && <div className="tq-card-note">{note.text}</div>}
-          {pane && <CliLogin key={pane.sid} pane={pane} height="38vh" onCancel={() => setPane(null)}
+          {pane && <CliLogin key={pane.sid} pane={pane} height="38vh" onCancel={() => setPane(null)} restarting={!!opening} onRestart={() => openSetup({ ...cli, login: true })}
             onVerified={() => { setNote({ text: `${pane.name} answered the test.` }); setPane(null); onSaved?.(); }} />}
         </div>
       )}

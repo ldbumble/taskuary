@@ -1564,12 +1564,12 @@ def close_pr(store, rv: dict, actor='owner') -> dict:
 from .ghcloseout import Refused as ChecksRed      # a close-out GitHub's state refuses now, with what the card may offer instead
 
 
-def execute(store, rv: dict, actor='owner', final_text: str = None, skip_checks: bool = False, fields: dict = None) -> dict:
+def execute(store, rv: dict, actor='owner', final_text: str = None, skip_checks: bool = False, fields: dict = None, began: int = None) -> dict:
     """Run an APPROVED proposal. Called from the verdict road, and it re-validates: the
     switch may have gone off between proposing and approving, and the approval does not
     grant the permission.
 
-    `final_text` is what was in the Review box when the owner approved."""
+    `final_text` is what was in the Review box when the owner approved; `began` the audit row that says this press started."""
     p = json.loads(rv.get('DraftText') or '{}')
     edited = str(final_text or '').strip() and not str(final_text).lstrip().startswith('{')
     # ...a close-out's box too, EMPTY AS PROPOSED INCLUDED (the spine audit, 2026-11-09): a merge with no summary shows an empty box that
@@ -1585,7 +1585,7 @@ def execute(store, rv: dict, actor='owner', final_text: str = None, skip_checks:
     ok, why = validate(store, p)
     if not ok: raise RuntimeError(f'refused at execution: {why}')
     tid, a = rv.get('TaskId'), p['action']
-    before = (store._one('SELECT MAX(Id) AS n FROM audit') or {}).get('n') or 0
+    before = began or (store._one('SELECT MAX(Id) AS n FROM audit') or {}).get('n') or 0
     try:
         from . import sink                  # ...the one seam a press's act leaves through: in a replay, written down instead (sink.out)
         with store.outside(): out = sink.out(a, p, lambda: _run(store, rv, p, tid, a, actor, edited, skip_checks), rv)

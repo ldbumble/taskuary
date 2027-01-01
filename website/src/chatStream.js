@@ -322,6 +322,7 @@ export const turnHeads = (items, at = null, shared = false) => {
     if (a && !named.get(head)) named.set(head, a);
     out[i] = { head, ran: 0, live: false };
     out[head].ran += Number(x.ran) || 0; if (LIVE_ROW(x)) out[head].live = x;
+    if (x.state === "waiting") out[head].held = true;      // ...on, and held at a card (the server's WAITS): its head keeps the stop
   });
   return out;
 };
@@ -360,8 +361,9 @@ export function activityHeading(parts, below = false) {
   const count = plural(all.reduce((n, r) => n + callsOf(r), 0), "step");
   if (!rows.length) return { count, action: "" };
   const row = rows.findLast(r => r.status === "running" || r.running)
-    || rows.findLast(r => ["held", "error", "refused", "notdone"].includes(r.status))
-    || rows.find(r => r.kind === LEADS) || rows.at(-1);
+    || rows.findLast(r => ["held", "error", "notdone"].includes(r.status))
+    // ...one refused call the agent went on from never names the work of the rest (2026-12-31: "5 steps · Not run" over four that ran)
+    || rows.find(r => r.kind === LEADS && r.status !== "refused") || rows.findLast(r => r.status !== "refused") || rows.at(-1);
   const state = { held: "Awaiting approval", error: "Failed", refused: "Not run", notdone: "Incomplete", none: "No results", recovered: "Retried successfully" }[row.status];
   let action = row.status === "refused" ? "" : activityLabel(row);
   // ...several of its own at work are said as that - one alone read as all it was doing, and the line under it names the newest (workingLine)
@@ -476,8 +478,9 @@ const newest = (root) => { const rows = rowsOf(root); let i = rows.length - 1; w
 // ...WHERE HE LEFT IT, per chat, for the page's life: it survives switching tasks
 const spots = new Map();
 export const leaveAt = (key, top) => spots.set(String(key), top), leftAt = (key) => (key == null ? null : spots.get(String(key)) ?? null);
-export const openAt = (view, root, key = null) => {
+export const openAt = (view, root, key = null, startAtBeginning = false) => {
   const end = Math.max(0, view.scrollHeight - view.clientHeight), wait = waitingCard(root), left = leftAt(key);
+  if (startAtBeginning && left == null) return 0;
   if (wait) return revealAt({ scrollTop: 0, scrollHeight: view.scrollHeight, clientHeight: view.clientHeight,
     getBoundingClientRect: () => ({ top: view.getBoundingClientRect().top - view.scrollTop }) }, wait);
   if (left != null) return Math.min(end, Math.max(0, left));
@@ -487,7 +490,8 @@ export const openAt = (view, root, key = null) => {
 };
 // ...what the open holds still while rows above it measure in: the card, or the newest reply (where he left it: the top row, anchorOf). And
 // held at its foot only what is NEW moves it - a row under the last, a turn at work; a report's chart measuring into its row is not (2026-12-11)
-export const openRow = (root, key = null) => waitingCard(root) || (leftAt(key) != null ? null : newest(root));
+export const openRow = (root, key = null, startAtBeginning = false) => startAtBeginning && leftAt(key) == null
+  ? rowsOf(root)[0] || null : waitingCard(root) || (leftAt(key) != null ? null : newest(root));
 export const lastRow = (root) => rowsOf(root).pop() || null;
 export const followsNew = (root, last) => lastRow(root) !== last || !!root?.querySelector?.('[data-tq-turn="working"], [data-tq-turn="starting"]');
 /* ...AND HELD AT ITS END IT FOLLOWS WHAT IS DRAWN UNDER IT, WHOLE (the card gallery, 2026-11-25: a view taller than the window, drawn a beat after

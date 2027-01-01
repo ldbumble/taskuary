@@ -691,6 +691,19 @@ def facts(store, picked, task_id=None) -> str:
         elif kind == 'system':
             c = next((c for c in systems(store) if c['id'] == pid), None)
             if c: line = f"[{c['label']}] the connection: {c['label']} ({c['sub']}) - its tools read it"
+        elif kind == 'connection' and pid.isdigit():
+            # SET UP WITH AI ON A CARD IS A TASK LIKE ANY OTHER (the owner, 2026-12-31: "same task as every otehr task that has full agent ability"): the
+            # card, its boxes and the steps written on it - what the page shows him, handed to its agent
+            c = store.get_connector(int(pid))
+            if c:
+                strs = lambda xs, n: [' '.join(str(x).split())[:n] for x in (xs or [])[:20] if isinstance(x, str) and x.strip()]
+                from . import guidevalues, server
+                try: vals = guidevalues.values(store, c, server.cfg['server'])
+                except Exception as e: logger.debug(f"set up with AI: the card's own values were not read - {e}"); vals = {}
+                boxes, steps = strs(p.get('boxes'), 120), [guidevalues.fill(s, vals) for s in strs(p.get('guide'), 1200)]
+                line = '\n'.join([f"[{c.get('Name') or c['Type']}] the connection card: type {c['Type']}, connector_id {c['ConnectorId']}, {'on' if c.get('Active') else 'not set up yet'}",
+                                  *([f"its boxes: {'; '.join(boxes)}"] if boxes else []), *([f"its secret, typed by the owner on the card: {str(p['secret'])[:120]}"] if p.get('secret') else []),
+                                  *(['the steps its card gives:'] + [f'{i}. {s}' for i, s in enumerate(steps, 1)] if steps else [])])
         elif kind == 'task':
             m = TYPED_REF.fullmatch(pid)
             t = store.get_task(int(m.group(1))) if m else None

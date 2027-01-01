@@ -19,7 +19,7 @@ export const ClosingCover = () => (
         <Typography sx={{ color: INK, fontWeight: 600, fontSize: 13.5 }}>Stopping the agent and closing the task…</Typography>
       </Box>
       <Typography variant="caption" sx={{ color: DIM, display: "block", mt: 0.5 }}>Its chat stays on the task.</Typography>
-      <LinearProgress sx={{ mt: 1, borderRadius: 1, height: 3 }} />
+      <LinearProgress sx={{ mt: 1 }} />
     </Box>
   </Box>
 );

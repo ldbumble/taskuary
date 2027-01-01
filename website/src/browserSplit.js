@@ -270,6 +270,12 @@ export const PAGE_SHOW = "tq-page-show";          // the card's Open the page: t
 // ...AND A PAGE HE OPENED HIMSELF - a web link pressed in the chat (md.jsx TaskLinks) - is shown by the server's fact (browserview.open_link):
 // the view is only told to read it now
 export const linkOpened = () => window.dispatchEvent(new Event(PAGE_SHOW));
+// ...AND ITS PANE IS THERE AT THE PRESS, the page loading in it (the owner, 2026-12-31: "why not open browser right away and then load page"): a
+// task's first link starts its browser, 3.3 s on his machine with nothing drawn. `url` null: that opening failed, and its pane goes
+export const LINK_OPENING = "tq-link-opening";
+export const linkOpening = (tid, url) => window.dispatchEvent(new CustomEvent(LINK_OPENING, { detail: { tid: Number(tid), url } }));
+// what a read of the browser leaves of an opening: over once the page is there, or once a read asked after the press ended (`after`) finds none
+export const openingLeft = (o, read, after) => (o && (read?.open || (o.done && after)) ? null : o);
 // ...ONE OPENING OF A LINK AT A TIME (his live app, 2026-12-02: one link pressed again while its page loaded - four opens of it, each a new tab
 // loading the same page, one after another on the one browser, the last answered 6.7 s after the press): a press while the same link of the
 // same task is still opening joins that opening; the next press after it is an opening of its own. `post(tid, url)` opens it.

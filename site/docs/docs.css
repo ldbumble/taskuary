@@ -81,6 +81,7 @@ a:hover{text-decoration:underline}
 /* the page */
 main{min-width:0;max-width:var(--page)}
 .eyebrow{margin:0 0 10px;font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--sage-ink);font-weight:600}
+.doc-title{margin:0 0 12px;font-size:clamp(25px,4vw,34px);line-height:1.18;letter-spacing:-.025em}
 article>p:first-of-type{font-size:18.5px;line-height:1.6;color:var(--dim)}
 h1,h2,h3{letter-spacing:-.018em;line-height:1.2}
 h2{font-size:23px;font-weight:700;margin:42px 0 16px;padding-top:22px;border-top:1px solid var(--bd)}

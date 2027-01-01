@@ -2996,6 +2996,9 @@ class SQLiteStore:
         self._exec('INSERT INTO setting (Name, Value, UpdatedBy) VALUES (?,?,?) '
                    'ON CONFLICT(Name) DO UPDATE SET Value=excluded.Value', ('task_id_mark', str(nxt), 'store'))
         return nxt
+    def titled_by_owner(self, task_id) -> bool:
+        "Whether he named the task himself: no message that joins it takes that name away (ingest._retitle)."
+        return bool(self._one("SELECT 1 x FROM audit WHERE EntityType='task' AND EntityId=? AND Action='titled' LIMIT 1", (task_id,)))
     def update_task(self, task_id, fields, actor):
         fields = _shown_title(fields)
         if 'Priority' in fields:
@@ -3900,7 +3903,7 @@ class SQLiteStore:
         conversations it carried - enough for a caller to decide whether it touches the message in hand
         without a query per task (context.recent_closures, which runs inside the triage funnel)."""
         return self._rows(
-            "SELECT t.TaskId, t.Title, t.Status, t.Summary, IFNULL(t.ClosedAt, t.UpdatedAt) Closed, "
+            "SELECT t.TaskId, t.Title, t.Status, t.Summary, t.ThreadJson, IFNULL(t.ClosedAt, t.UpdatedAt) Closed, "
             "       GROUP_CONCAT(DISTINCT lower(m.FromEmail)) Senders, GROUP_CONCAT(DISTINCT m.ConversationId) Convs "
             "  FROM task t LEFT JOIN message m ON m.TaskId=t.TaskId "
             " WHERE t.Status IN ('done','dropped') AND IFNULL(t.ClosedAt, t.UpdatedAt) >= ? "
@@ -6258,6 +6261,7 @@ class SQLiteStore:
         if et == 'task' and eid and is_owner(actor):
             from . import chatlog
             chatlog.pressed(self, int(eid), aid, action)
+        return aid
     # ── what went wrong, and what happened (lookups.py: errors.list, activity.list) ──
     def audit_since(self, since, limit=400) -> list:
         return self._rows('SELECT EntityType, EntityId, Action, Actor, ActorType, Detail, CreatedAt FROM audit WHERE CreatedAt>=? '

@@ -6,6 +6,7 @@ import { createTheme } from "@mui/material/styles";
 import { SvgIcon } from "@mui/material";
 import { WORD } from "./lanes.js";
 import { DARK, darkVariables } from "./appPalette.js";
+import { HINT } from "./touchHint.js";
 
 // Contrast is the design: near-black ink, secondary text you can actually read, and the
 // gray reserved for what is truly tertiary. The old DIM/FAINT washed the review panel's
@@ -152,7 +153,7 @@ export const REST = "var(--tq-rest, 0 1px 2px rgba(38,37,33,.04))", PICKED = "va
 // A NOTE ON THE PAGE (MuiAlert): Material's own stood in its stock blue, green, orange and pink. The app's paper with a breath of the meaning's tint, its
 // hairline and plain ink; the meaning is the sign before the words - four shapes, so it is told without its colour. The sign and the presses stand on the first line
 const sign = (d) => <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
-const SIGNS = { error: sign("M8.3 3h7.4L21 8.3v7.4L15.7 21H8.3L3 15.7V8.3zM12 8v4.6M12 16h.01"), warning: sign("M12 4 2.8 20h18.4zM12 10v4M12 17h.01"),
+export const SIGNS = { error: sign("M8.3 3h7.4L21 8.3v7.4L15.7 21H8.3L3 15.7V8.3zM12 8v4.6M12 16h.01"), warning: sign("M12 4 2.8 20h18.4zM12 10v4M12 17h.01"),
   info: sign("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11.2V16M12 8h.01"), success: sign("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8.3 12.2l2.6 2.6 4.8-5.2") };
 const NOTE_ROLE = { error: "bad", warning: "info", info: "working", success: "done" }, NOTE_LINE = "calc(1.5em + 16px)";
 const note = ({ ownerState }) => { const r = ROLES[NOTE_ROLE[ownerState.color || ownerState.severity]] || ROLES.muted;
@@ -160,6 +161,18 @@ const note = ({ ownerState }) => { const r = ROLES[NOTE_ROLE[ownerState.color ||
     "& .MuiAlert-icon": { color: r.mark, opacity: 1, fontSize: "inherit", height: NOTE_LINE, alignItems: "center", padding: 0, marginRight: 9 },
     "& .MuiAlert-message": { padding: "8px 0", flex: "1 1 auto", overflowWrap: "anywhere" },
     "& .MuiAlert-action": { height: NOTE_LINE, alignItems: "center", padding: "0 0 0 12px", marginRight: -6 } }; };
+// ...AND A SMALL NOTICE AT THE FOOT OF THE PAGE (MuiSnackbar) IS TOLD THE SAME WAY: its sign before its words, on their first line. `kind`: a note's four, or a role and a line icon of its own
+export const noticed = (kind, words, icon = null) => <span style={{ display: "flex", alignItems: "flex-start", gap: 9 }}>
+  <span aria-hidden="true" style={{ display: "flex", alignItems: "center", height: "1.5em", flexShrink: 0, color: (ROLES[NOTE_ROLE[kind] || kind] || ROLES.muted).mark }}>{icon || SIGNS[kind]}</span>
+  <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{words}</span></span>;
+
+// HOW FAR ALONG (MuiLinearProgress): one thin rounded track in the inset's shade - see-through, so it shows on an inset panel too - and one slate fill that glides
+// to its place. Never sized where it is drawn. With motion turned down it stands: a known share at once, an unknown one as a full quiet line
+export const TRACK = `color-mix(in srgb, ${FAINT} 22%, transparent)`;
+const along = { root: { height: 4, borderRadius: 4, flexShrink: 0, backgroundColor: TRACK }, bar: { borderRadius: 4 },
+  bar1Determinate: { transition: "transform .4s cubic-bezier(.2,.7,.2,1), background-color .25s ease", "@media (prefers-reduced-motion: reduce)": { transition: "none" } },
+  bar1Indeterminate: { "@media (prefers-reduced-motion: reduce)": { animation: "none", left: 0, right: 0, opacity: 0.45 } },
+  bar2Indeterminate: { "@media (prefers-reduced-motion: reduce)": { display: "none" } } };
 
 // A BOX TO TYPE IN OR PICK FROM (MuiOutlinedInput): Material's own stood in stock gray, near-black under the pointer and a thick line once typed in. One hairline
 // at every state, so nothing moves - warm, a step deeper under the pointer, slate while it is typed in, the app's red where the entry is wrong
@@ -255,9 +268,10 @@ export const createAppTheme = (mode = "light") => createTheme({
     // - a finger gets the same words on a long press instead (touchHint.js)
     // ...and it stays on the screen: placed "right" of a full-width row on a phone, it ran 200px off the edge and the page panned. Let it
     // slide back across its row rather than leave the screen
-    MuiTooltip: { defaultProps: { disableTouchListener: true,
+    // ...ONE HINT: a plain element's `title` is said in this same bubble after the same short rest (touchHint.js), never in the browser's own box
+    MuiTooltip: { defaultProps: { disableTouchListener: true, enterDelay: 300, enterNextDelay: 60,
       slotProps: { popper: { modifiers: [{ name: "preventOverflow", options: { altAxis: true, tether: false, padding: 8 } }] } } },
-      styleOverrides: { tooltip: { backgroundColor: INK, color: BG, fontSize: 11.5, borderRadius: 6, padding: "6px 10px" } } },
+      styleOverrides: { tooltip: HINT } },
     MuiDialog: {
       styleOverrides: {
         // ...its edge is its own: 4px of padding kept a head's rule and a foot's band from reaching the side (the search box, 2026-12-25)
@@ -297,10 +311,11 @@ export const createAppTheme = (mode = "light") => createTheme({
       thumb: { boxShadow: PICKED, backgroundColor: mode === "dark" ? FAINT : PANEL },
       track: { borderRadius: 9, opacity: 1, backgroundColor: `color-mix(in srgb, ${FAINT} 42%, ${PANEL})` },
     } },
+    MuiLinearProgress: { styleOverrides: along },
     // the hand-raise toast: MUI's default is a black bar, the one thing on the screen not from
     // this palette. Paper, ink, a hairline and a soft shadow - a note left on the desk, not a siren
     MuiSnackbarContent: { styleOverrides: { root: { backgroundColor: PANEL, color: INK, border: `1px solid ${LIFT_EDGE}`,
-      boxShadow: LIFT, borderRadius: 10, fontSize: 12.5, fontWeight: 500, maxWidth: 520 } } },
+      boxShadow: LIFT, borderRadius: 10, fontSize: 12.5, fontWeight: 500, lineHeight: 1.5, maxWidth: 520, minWidth: 0 } } },
   },
 });
 

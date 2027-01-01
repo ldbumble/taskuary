@@ -15,7 +15,7 @@ function scrubbed(root) {
   copy.forEach((el, i) => { const v = mask(live[i]?.value); el.removeAttribute("placeholder");
     if (el.tagName === "TEXTAREA") el.textContent = v; else if (!/^(checkbox|radio|hidden)$/i.test(el.type)) el.setAttribute("value", v); });
   c.querySelectorAll("script,iframe,img,video,canvas,[title],[aria-label]").forEach((el) => {
-    if (/^(SCRIPT|IFRAME|IMG|VIDEO)$/.test(el.tagName)) el.remove(); else { el.removeAttribute("title"); el.removeAttribute("aria-label"); } });
+    if (/^(SCRIPT|IFRAME|IMG|VIDEO)$/.test(el.tagName)) el.remove(); else { ["title", "aria-label", "aria-description"].forEach((a) => el.removeAttribute(a)); } });
   return c;
 }
 

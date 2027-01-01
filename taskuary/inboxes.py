@@ -233,7 +233,7 @@ def _sn_tables(c) -> list:
 
 
 def test_servicenow(store, c) -> str:
-    _need(c, 'password', 'the ServiceNow user\'s password goes under Credentials')
+    _need(c, 'password', 'the ServiceNow user\'s password goes under Sign-in')
     user = str(_cfg(c).get('username') or '').strip()
     if not user: raise RuntimeError('no user name set - the ServiceNow user these tickets are assigned to')
     u = (_sn(c, '/table/sys_user', sysparm_query=f'user_name={user}', sysparm_fields='sys_id,name', sysparm_limit=1).get('result') or [None])[0]
@@ -510,7 +510,7 @@ def _pl_token(store, c) -> tuple:
     from .channels import graph_creds, graph_token
     cfg, sec, _ = graph_creds(store, c)
     if cfg.get('auth') != 'user' and not str(_cfg(c).get('user') or '').strip():
-        raise RuntimeError("a company app reads someone's plans: enter whose (their sign-in address) under Credentials")
+        raise RuntimeError("a company app reads someone's plans: enter whose (their sign-in address) under Sign-in")
     return graph_token(cfg, sec), cfg
 
 

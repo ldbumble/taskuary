@@ -4,7 +4,7 @@
 // connectors (Outlook, Teams, Slack, GitHub), cloud AI APIs (Anthropic, OpenAI, Azure
 // OpenAI - wired into intent triage), AI CLI agents, and scheduled report connections.
 import ConnectionTabs from "./ConnectionTabs.jsx";
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import React, { isValidElement, createContext, useCallback, useEffect, useRef, useState } from "react";
 import { BrowseSearch } from "./BrowseSearch.jsx";
 import { connectionWords } from "./pageWords.js";
 import { passes, readWords } from "./searchWords.js";
@@ -13,12 +13,13 @@ import BuiltinVoice from "./BuiltinVoice.jsx";
 import ThisComputer, { readThisComputer, thisComputerDesc } from "./ThisComputer.jsx";
 import { siteParts } from "./siteLinks.js";
 import {
-  Alert, Autocomplete, Box, Button, Chip, CircularProgress, Collapse, IconButton, InputAdornment, MenuItem, Popover, Radio, Select, Step,
-  Slider, StepButton, StepContent, Stepper, Switch, TextField, Typography,
+  Alert, Autocomplete, Box, Button, Chip, CircularProgress, IconButton, InputAdornment, MenuItem, Popover, Radio, Select,
+  Slider, Switch, TextField, Typography,
 } from "@mui/material";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
-import ExpandLessIcon from "@mui/icons-material/ExpandLess";
+import ErrorOutlineIcon from "@mui/icons-material/ErrorOutline";
+import CheckIcon from "@mui/icons-material/Check";
 import AddIcon from "@mui/icons-material/Add";
 import BoltIcon from "@mui/icons-material/Bolt";
 import SearchIcon from "@mui/icons-material/Search";
@@ -35,23 +36,31 @@ import { removeWords, usedBy } from "./connectorUses.js";
 import { nothingMatches } from "./searchHits.js";
 import { NoCard } from "./NoCard.jsx";
 import { PANEL, PANEL2, BORDER, DIM, FAINT, INK, RISE, label, mono } from "./theme.jsx";
-import { ChannelIcon, StatusDot, timeAgo, Crumb, UnderTabs, Empty, FilterPills, SideRail, Confirm, ConfirmDelete } from "./ui.jsx";
+import { ChannelIcon, Choices, StatusDot, timeAgo, Crumb, Empty, FilterPills, SideRail, Confirm, ConfirmDelete } from "./ui.jsx";
 import { UndoLine, removeNow } from "./Removed.jsx";
 import { AllowFiles, GoogleFiles, MS_FILES_HINT } from "./FileAccess.jsx";
 import { GoogleCalendar } from "./GoogleCalendar.jsx";
 import { hasLogo, Logo } from "./logos.jsx";
+import NumberedSteps from "./NumberedSteps.jsx";
+import { keySteps } from "./aiSteps.js";
 import { CliConnectionsPage } from "./AgentsPanel.jsx";
 import { TerminalPane } from "./TerminalView.jsx";
 import BrowserPane from "./BrowserPane.jsx";
 import { WAITING_META, waitingIn } from "./waitingMeta.js";
 import { browseSummary, CATALOGUE, NOT_SET_UP, PRESETS, cardState, cardStatus, dataStatus, reportUses, CONNECTED, connectedFirst, describe, neverSetUp, sectionName, matchCards, onceEach, oneCardPerSystem, oneCardPerType, oneOf, placedCard, cardNameFor, plannedFor, presetBody, presetOf, presetsLeft, repliesOf, repliesOn, waysOf } from "./connectorCatalog.js";
 import { lineOf } from "./connectorLines.js";
+import { FREE_KEY, KEY_AT } from "./aiShelf.js";
 import { settingsOf } from "./actionCard.js";
 import { isPollField, pollSecondsField } from "./pollFields.js";
 import { githubInboundValue } from "./githubInbound.js";
 import { ALWAYS, ENDS, HI, LO, MARKS, SAYS, clampLevel, combines, defaultLevel, kindOf } from "./combineLevel.js";
 import { useSaveNote } from "./SaveNote.jsx";
 import { AccountProfile } from "./Workstream.jsx";
+import { CardHead, CardNote, CardRows, ConnectPress, DoneMark, Fold, LAND, StepList, useRows } from "./CardRows.jsx";
+import { CardJobs, MoreSettings } from "./CardJobs.jsx";
+import { jobsValue } from "./cardJobs.js";
+import { fixOf, headState, troubleOf, turnsOnAfterCheck } from "./cardTrouble.js";
+import { SAVED_BOX, fieldWords } from "./fieldWords.js";
 import { plainError } from "./apiError.js";
 import { namesRestart, pairAgain, restartBridge, startBridge } from "./waBridge.js";
 import { waLine, waPair } from "./waStatus.js";
@@ -67,6 +76,8 @@ import { noun, place, placeName } from "./words.js";
 import { plural } from "./timeWords.js";
 import { backChoices, broughtLine, readSaid, syncAsk } from "./syncTiming.js";
 import { openAppLink } from "./appLinks.js";
+import { FailWays, failOf } from "./failure.jsx";
+import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
 import { lightField, lightStep } from "./connectorStep.js";
 import { FOCUS_RING, pressable } from "./pressable.js";
 import { validEmail } from "./recipientOptions.js";
@@ -74,8 +85,7 @@ import { chatsError, readChats, waLabel, waMatches, waPhone, waSaid } from "./wa
 import { PEOPLE_MISSING } from "./peopleSearch.js";
 import ReasonPanel from "./ReasonNetwork.jsx";
 import { DESKTOP_HOW } from "./newTask.js";
-import SetupWithAi from "./SetupWithAi.jsx";
-import { CopyValue } from "./CopyCorner.jsx";
+import { CopyButton, CopyValue } from "./CopyCorner.jsx";
 import { guideName, stepParts } from "./guideValues.js";
 import { READ_META, READ_TYPES } from "./apiReads.js";
 import { cardKind, MAIL_CARDS } from "./connectSetup.js";
@@ -83,32 +93,26 @@ import schema from "../../taskuary/settings_schema.json";   // the saved sign-in
 
 // opens Connections > AI CLI agents from inside a card - the door the "no AI app here" line points at
 const AgentsDoor = createContext(null);
-// ...the card's own guide and fields go with it: they live here, with its form (META), and the Assistant builds from them on the server
-function useAiWalk({ conn, steps = [], fields = [], secretLabel = "", agentSteps = [], reload }) {
-  return { conn, reload, ctx: { guide: steps, fields, secret_label: secretLabel || "", agent_steps: agentSteps } };
-}
 
-// SET UP WITH AI, ON THE CARD (the owner, 2026-11-13): the Assistant fills in what it knows, runs the card's Test, fixes and tests again, and
-// asks for what only the owner can do - a secret is always theirs to paste into its own box (SetupWithAi, taskuary/build.py)
-function AiWalkButton({ ai }) {
-  return <SetupWithAi kind="connection" refId={ai.conn.ConnectorId} ctx={ai.ctx} onDone={() => ai.reload?.()} />;
-}
-
-// TEST WHAT IS ON SCREEN (the owner, 2026-10-30: "a connection's Test can try the values on screen, so the Assistant can test before the
-// owner saves"): boxes typed past the saved card go with the press and are tried over it, saved nowhere (channels.DraftStore); a card as
-// saved is tested as it always was, its result kept on it
-const onScreen = (conn, cfg, saved, secret) => {
-  const edited = JSON.stringify(withoutWriteOnly(conn, cfg || {})) !== JSON.stringify(withoutWriteOnly(conn, saved || {}))
-    || (conn.WriteOnlyKeys || []).some((k) => (cfg || {})[k]);
-  return edited || secret ? { ...(edited ? { ConfigJson: JSON.stringify(cfg || {}) } : {}), ...(secret ? { Secret: secret } : {}) } : undefined;
-};
-
-// a card whose Save and Test sit inside its own steps (the channel cards, SQL Server, WinRM): the door as the card's last row
-const AiSetup = (props) => {
-  const ai = useAiWalk(props);
+// SET UP WITH AI IS A TASK LIKE ANY OTHER (the owner, 2026-12-31: "setup with ai should be same task as every otehr task that has full agent ability"):
+// New's one start (/api/start), the card picked in it as a system or a file is - its boxes and written steps go as facts (suggest.facts)
+const AiSetup = ({ conn, steps = [], fields = [], secretLabel = "" }) => {
+  const [busy, setBusy] = useState(false), [err, setErr] = useState(null);
+  const go = async () => {
+    setBusy(true); setErr(null);
+    try {
+      const guide = steps.filter((s) => !isValidElement(s)).map(String);
+      const { data } = await api.post("/api/start", { text: `Set up ${conn.Name || conn.Type} for me.`,
+        picked: [{ kind: "connection", id: String(conn.ConnectorId), guide, boxes: fields.map(([label, key]) => `${label} (${key})`), secret: secretLabel }] });
+      openAppLink(`#task=${data.taskId}`);
+    } catch (e) { setErr(failOf(e)); }
+    setBusy(false);
+  };
   return (
-    <Box sx={{ mt: 2, display: "flex", flexDirection: "column", gap: 1, alignItems: "flex-start", maxWidth: 720 }}>
-      <AiWalkButton ai={ai} />
+    <Box sx={{ display: "flex", flexDirection: "column", gap: 0.75, alignItems: "flex-start", maxWidth: 720 }}>
+      <Button size="small" variant="outlined" disabled={busy} data-tq-setup-ai="connection" startIcon={<AutoAwesomeIcon sx={{ fontSize: 15 }} />} onClick={go}
+        title="Starts a task: its agent does the steps and stops where it needs you">{busy ? "Starting…" : "Set up with AI"}</Button>
+      {err && <Typography role="alert" sx={{ fontSize: 12.5, color: "var(--tq-danger, #6b2733)" }}>{err.text}<FailWays fail={err} onRetry={go} /></Typography>}
     </Box>
   );
 };
@@ -126,12 +130,7 @@ const META = {
       "AADSTS50011 on Microsoft's page: the app does not list {ms_redirect} under Mobile and desktop applications yet. AADSTS700016: the client or tenant ID on the card is wrong. AADSTS50020 / AADSTS50194 with an Outlook.com account: the app was registered for one directory only - register it again for personal accounts too. AADSTS7000218: Allow public client flows is off. \"Need admin approval\": IT has not granted admin consent yet - the card's approval link does it too, once for everyone.",
       "Tenant app (admins - for Teams chat reading and for mailboxes other than your own): the same App registrations → New registration, then API permissions → APPLICATION permissions Mail.Read (Mail.ReadWrite for Outlook drafts on approve and for marking mail read or filing it there) and Calendars.Read (Calendars.ReadWrite to answer invites and book meetings from Taskuary) → Grant admin consent; Certificates & secrets → New client secret. Enter the two IDs and paste the secret under Admin?; blank = the server's AZURE_* env vars.",
       "Mailboxes: signing in adds your own automatically. A tenant app reads every mailbox you add as a UPN under Sources.",
-      "Test acquires a real Graph token and reports exactly what failed if anything - and whether the calendar can be read. Enable, and mail flows through the same triage funnel as everything else."],
-    // written FOR the agent: it starts the browser sign-in through the API and hands the owner the link (a code only if they ask)
-    agent: ["Default to the owner's app. If the owner chooses Taskuary’s app, select “Use Taskuary’s app” on this card and start Microsoft sign-in without requesting app IDs. For a custom app, check MsApp on GET {base}/api/connectors{hdr}. If it is empty, the registration is the owner's (or their company IT's) to do - the steps are on the card, including the free Azure account an Outlook.com account needs first - ask the owner for the Application (client) ID (and the Directory (tenant) ID only for a single-tenant company app); never invent one.",
-      "Start the sign-in: POST {base}/api/connectors/{cid}/ms/signin{hdr} with JSON {\"client_id\": \"<id>\"} plus \"tenant_id\" for a single-tenant company app (the card keeps them). It returns url and a flow id. Tell the owner: open <url> in the browser on this computer, sign in with their own Microsoft account and Accept - the tab comes back to Taskuary by itself. Only if the owner's browser cannot reach this Taskuary on localhost: add \"code\": true - it returns user_code and verification_uri; tell them to open <verification_uri> and enter <user_code>.",
-      "Poll POST {base}/api/connectors/{cid}/ms/poll{hdr} with JSON {\"flow\": \"<flow>\"} every 5 seconds. status pending = keep waiting; status ok = the card is connected as them and their mailbox was added as a source; status error = read detail (it names what to fix in the app). If the error carries admin_consent_url, give the owner that link to forward to their Microsoft 365 admin, and start again once the admin has approved.",
-      "Run Test (POST {base}/api/connectors/{cid}/test{hdr}), turn the connector on (POST {base}/api/connectors{hdr} with {\"ConnectorId\": {cid}, \"Active\": true}) and say SETUP DONE."] },
+      "Connect acquires a real Graph token and reports exactly what failed if anything - and whether the calendar can be read. Then mail flows through the same triage funnel as everything else."] },
   teams: { group: "Messaging", channel: "teams", srcLabel: "Users / chat ids", srcPh: "user UPN, e.g. jsmith@yourcompany.com",
     fields: [["Directory (tenant) ID", "tenant_id"], ["Application (client) ID", "client_id"],
       pollSecondsField("teams")],
@@ -139,25 +138,19 @@ const META = {
     desc: "Connect your work or school Teams account using Taskuary’s app or your organization’s Microsoft app.",
     howto: ["Use Taskuary’s app or your own. For your own app, enter its client ID and, for single-tenant registrations, its tenant ID, then sign in in the browser - or with a code when the browser cannot reach Taskuary. That is your chats - read, and answered as you. A second organisation's Teams is a second card: Add another Teams account, and sign that one in.",
       "No sign-in of its own: a Teams card reads through the Outlook card signed in as the SAME account (the user named under Sources) - never another account's Outlook card.",
-      "Admins - a tenant app instead: the two IDs above plus a client secret under Admin?. App-only chat reading is a Microsoft PROTECTED API: the tenant needs Microsoft-approved Chat.Read.All - until that approval is granted, Test shows the 403 telling you so - and an app cannot post into a chat, so replies need the sign-in.",
+      "Admins - a tenant app instead: the two IDs above plus a client secret under Admin?. App-only chat reading is a Microsoft PROTECTED API: the tenant needs Microsoft-approved Chat.Read.All - until that approval is granted, Connect shows the 403 telling you so - and an app cannot post into a chat, so replies need the sign-in.",
       "Add the user whose chats to ingest as a UPN under Sources. Your UPN (User Principal Name) is your Microsoft 365 sign-in address - usually just your work email. Find it in Teams: click your profile picture, it's the address under your name. Or run `whoami /upn` in a terminal on a work Windows machine, or check Azure Portal → Users → your account → User principal name.",
       "A specific chat id works too (Teams web: open the chat, the 19:...@thread.v2 part of the URL).",
-      "Test probes an actual chat read for the first Teams source, not just the token.",
-      "Finished meetings come in with their transcripts once you switch them on under Inbound. Your Microsoft 365 admin approves it with the link there, and turns on Transcript API access in the Teams admin center (Meetings, Meeting settings); somebody has to start transcription in the meeting."],
-    agent: ["The usual road is the owner's own sign-in on this card through their company's own Microsoft app. If they choose Taskuary’s app, select “Use Taskuary’s app” on this card and start Microsoft sign-in without requesting app IDs. Otherwise, if the card's MsApp is '', ask for the app's Application (client) ID and Directory (tenant) ID and send them with POST {base}/api/connectors/{cid}/ms/signin{hdr} as on the Outlook card - or tell the owner to enter them and press Sign in with Microsoft. Only if they are a Microsoft 365 admin who wants a tenant app instead: tenant_id + client_id + secret with the Microsoft-approved Chat.Read.All application permission - do not invent a registration.",
-      "Find the owner's UPN yourself when you can: on a domain-joined Windows machine run `whoami /upn`; otherwise ask - it is usually their work email. Add it with POST {base}/api/sources{hdr} and JSON {\"Channel\": \"teams\", \"Address\": \"<upn>\", \"ConnectorId\": {cid}, \"Active\": true}.",
-      "Run Test (POST {base}/api/connectors/{cid}/test{hdr}). A 403 naming Chat.Read.All means the tenant has not been granted the protected API - report that as the blocker, it is not something to retry. Otherwise turn the connector on and say SETUP DONE."] },
+      "Connect probes an actual chat read for the first Teams source, not just the token.",
+      "Finished meetings come in with their transcripts once you switch them on under What becomes work. Your Microsoft 365 admin approves it with the link there, and turns on Transcript API access in the Teams admin center (Meetings, Meeting settings); somebody has to start transcription in the meeting."] },
   slack: { group: "Messaging", channel: "slack", srcLabel: "Channel IDs", srcPh: "C0123456789",
-    fields: [pollSecondsField("slack")], secretLabel: "bot token (xoxb-…)",
-    desc: "Ingest Slack channels with a bot token - messages come in and are sorted like everything else that comes in.",
+    fields: [pollSecondsField("slack")], secretLabel: "Slack bot token (a code that starts with xoxb-)",
+    desc: "Brings in the Slack channels you pick, with a code Slack gives you, called a bot token.",
     howto: ["Create a Slack app (api.slack.com/apps) → OAuth & Permissions → bot token scopes: channels:history, channels:read.",
       "Install the app to your workspace and invite the bot to the channels to ingest (/invite @yourbot).",
-      "Paste the xoxb- bot token under Credentials (write-only).",
+      "Paste the xoxb- bot token under Sign-in (write-only).",
       "Add each channel ID under Sources (channel → View details → ID at the bottom).",
-      "Test authenticates and probes a real channel read."],
-    agent: ["The Slack app is the owner's to create (api.slack.com/apps: bot token scopes channels:history and channels:read, install to the workspace). Ask them for the xoxb- bot token and save it as Secret.",
-      "List the channels yourself instead of asking for IDs: GET https://slack.com/api/conversations.list?types=public_channel,private_channel&limit=200 with header Authorization: Bearer <token>. Show the owner names, ask which to watch, and add each chosen id with POST {base}/api/sources{hdr} and JSON {\"Channel\": \"slack\", \"Address\": \"<channel id>\", \"ConnectorId\": {cid}, \"Active\": true}.",
-      "Remind the owner the bot must be invited into each of those channels (/invite @bot) or the read will fail; then Test (POST {base}/api/connectors/{cid}/test{hdr}), turn the connector on, SETUP DONE."] },
+      "Connect authenticates and probes a real channel read."] },
   telegram: { group: "Messaging", channel: "telegram", srcLabel: "Chat IDs — only chats flipped ON become work", srcPh: "-1001234567890",
     fields: [["Taskuary chat id", "assistant_chat", "",
       "Your own private chat with the bot — Taskuary walks you through your work there. Easier picked on Settings → Phone & chats"],
@@ -165,14 +158,10 @@ const META = {
     secretLabel: "bot token (from @BotFather)",
     desc: "A Telegram bot as an inbound channel - approved chats come into your list; approved replies go back into the same chat. Unknown chats never become work: a bot is public.",
     howto: ["Message @BotFather in Telegram → /newbot → copy the token.",
-      "Paste the token under Credentials (write-only) and Test.",
+      "Paste the token under Sign-in (write-only) and Connect.",
       "Finding a chat id is automatic: message your bot (or add it to a group) and Sync — the chat appears under Sources with its chat id, switched OFF. Flip on the ones that are yours; messages flow from then on.",
       "Everything else stays out by design — anyone can find and message a public bot, and an unapproved stranger must never be able to put tasks on your board.",
-      "For a group: add the bot to it and disable its privacy mode (@BotFather → /setprivacy) so it sees messages."],
-    agent: ["Ask the owner for the bot token from @BotFather (/newbot, or /token for an existing bot) and save it as Secret; Test (POST {base}/api/connectors/{cid}/test{hdr}).",
-      "Chat ids are discovered, never typed: ask the owner to send any message to the bot (or add it to the group and post there), then run a sync yourself with POST {base}/api/ingest/poll{hdr} and GET {base}/api/sources{hdr} - the chat appears as a telegram source, switched OFF.",
-      "Read the new sources back to the owner and ask which are theirs; flip those on with POST {base}/api/sources{hdr} and JSON {\"SourceId\": <id>, \"Active\": true}. Never flip on a chat the owner did not name - a bot is public and strangers must not be able to put tasks on the board.",
-      "For a group, remind them to disable the bot's privacy mode (@BotFather > /setprivacy) or it will not see messages. Turn the connector on and say SETUP DONE."] },
+      "For a group: add the bot to it and disable its privacy mode (@BotFather → /setprivacy) so it sees messages."] },
   // "Chats", its why in the step's own text (srcNote): the label was a paragraph of JIDs (the setup sweep, 2026-10-28)
   whatsapp: { group: "Messaging", channel: "whatsapp", srcLabel: "Chats", srcPh: "15551234567@s.whatsapp.net",
     srcNote: "Only the chats switched on here come in. There is no catch-all: a paired phone sees every chat you are in, which is far too much to take. One typed by hand is a person's number@s.whatsapp.net or a group's address ending @g.us.",
@@ -184,247 +173,227 @@ const META = {
     desc: "Your own WhatsApp, through a small bridge Taskuary runs on this computer - chats come into your list, and the replies you approve go back into the chat.",
     howto: ["Three steps, all in the Pair with your phone box above. 1 - Node 18+ on this machine (Windows: `winget install OpenJS.NodeJS.LTS`, or nodejs.org). The box checks for it and tells you if it is missing; nothing else to install.",
       "2 - The bridge starts by itself once Node is there (first time it fetches its dependency, Baileys - a minute or two). 3 - The QR appears; on your phone: WhatsApp → Linked devices → Link a device → scan. The box turns green when the phone accepts.",
-      "Leave the bridge running (it survives closing the browser; a reboot stops it - the box starts it again when you open this card). Test confirms the pairing; it does not authorize any chat for you.",
+      "Leave the bridge running (it survives closing the browser; a reboot stops it - the box starts it again when you open this card). Connect confirms the pairing; it does not authorize any chat for you.",
       "Nothing comes in until you enable it under Sources. Add * only if you deliberately want every DIRECT chat. Otherwise add exact chat JIDs. Groups are always opt-in, even when * is enabled.",
       "WhatsApp links the whole account; its server does not offer per-chat subscriptions. Taskuary sends your active source list into Baileys so unapproved chats are acknowledged without decrypting their text or downloading media. WhatsApp may still show a linked-device sync notice after a reconnect, so the bridge backs off and pauses after repeated unstable reconnects instead of flooding your phone.",
-      "Unofficial protocol (WhatsApp Web) - use a number you would risk; business-critical numbers belong on the official API."],
-    // written FOR the agent: the machine-side work is its own; the phone is the owner's
-    agent: ["Do NOT run node bridge.mjs yourself: it is a server and never returns - an agent that ran it in the foreground sat on it for five minutes. Taskuary starts it: POST {base}/api/connectors/{cid}/wa/bridge/start{hdr}. It installs the bridge's dependency when missing (a few minutes on a slow line) and launches the bridge detached.",
-      "Poll GET {base}/api/connectors/{cid}/wa/status{hdr} every 5 seconds and read manager.phase: installing → starting → running; bridge becomes true when it answers. If phase is failed, read manager.detail - node missing means the owner installs Node 18+ from nodejs.org (the one install that is theirs); anything else, report it and stop.",
-      "If connected is false: do NOT print the QR here (a terminal QR is too big to scan) and do NOT ask for a phone number. The card above this terminal draws the bridge's QR itself and redraws it as it rotates - tell the owner to scan it from the phone: WhatsApp > Linked devices > Link a device. Poll GET http://127.0.0.1:8977/status every 5 seconds until connected is true. Only if the owner SAYS they would rather type a code: ask for the number, restart the bridge with --phone <digits only>, and relay pairingCode from /status.",
-      "Run the connector Test (POST {base}/api/connectors/{cid}/test{hdr}); it confirms pairing and authorizes nothing by itself.",
-      "Ask which individual chats the owner wants. Each group and direct chat must be selected separately. Only future messages will come in. GET {base}/api/connectors/{cid}/wa/chats{hdr} lists groups the paired account belongs to plus direct chats Taskuary or the bridge has seen; add each wanted JID with POST {base}/api/sources{hdr} and JSON {\"Channel\": \"whatsapp\", \"Address\": \"<jid>\", \"ConnectorId\": {cid}, \"Active\": true}. Groups always require their exact JID.",
-      "Turn the connector on (POST {base}/api/connectors{hdr} with {\"ConnectorId\": {cid}, \"Active\": true}), remind the owner the bridge must stay running, and say SETUP DONE."] },
+      "Unofficial protocol (WhatsApp Web) - use a number you would risk; business-critical numbers belong on the official API."] },
   imessage: { group: "Messaging", channel: "imessage", srcLabel: "Chat ids (optional — blank takes every chat)", srcPh: "iMessage;-;+15551234567",
     fields: [["Look back this many days on first sync (blank = from now on)", "lookback_days", "", "Only read on the FIRST sync — years of private history never import by accident"],
       pollSecondsField("imessage")],
     secretLabel: null,
     desc: "The Mac's own Messages — iMessage, SMS and RCS that reach this machine. Chats come into your list, approved replies go back into the same chat through Messages.app. macOS only.",
     howto: ["No token: Messages.app is the account. Taskuary reads the history macOS already keeps on this Mac (~/Library/Messages/chat.db) and asks Messages.app to send.",
-      "Reading needs Full Disk Access — a macOS permission, granted to the app Taskuary was launched from (Terminal, iTerm, your IDE, or the python binary itself). Test tells you which one it detected, and Settings usually needs that app relaunched before it takes.",
-      "System Settings → Privacy & Security → Full Disk Access → switch on (or + and add) the app Test named, then Test again. A real read of the database is the proof — not the checkbox.",
-      "Sending needs Automation: the first reply makes macOS ask whether that app may control Messages. Allow it. Test never sends anything.",
+      "Reading needs Full Disk Access — a macOS permission, granted to the app Taskuary was launched from (Terminal, iTerm, your IDE, or the python binary itself). Connect tells you which one it detected, and Settings usually needs that app relaunched before it takes.",
+      "System Settings → Privacy & Security → Full Disk Access → switch on (or + and add) the app Connect named, then Connect again. A real read of the database is the proof — not the checkbox.",
+      "Sending needs Automation: the first reply makes macOS ask whether that app may control Messages. Allow it. Connect never sends anything.",
       "New messages from the moment of the first sync; the optional look-back here reads a few days of history instead. Chat ids under Sources LIMIT which chats come in — blank means every chat that reaches this Mac.",
-      "macOS 13 and later; macOS 12 best effort. On Linux and Windows the card stays here but Test says it needs a Mac."],
-    agent: ["Check the platform first (`uname -s`). Not a Mac: say so and stop - there is nothing to set up here.",
-      "Run Test (POST {base}/api/connectors/{cid}/test{hdr}) and read detail: it names the HOST that needs Full Disk Access (Terminal, iTerm, the IDE, or the python binary). That permission is the owner's to grant: System Settings > Privacy & Security > Full Disk Access, switch on (or + and add) exactly that app, then relaunch it. Ask them to do that and Test again until the read succeeds.",
-      "Ask whether every chat should come in or only some; for some, add chat ids as sources (POST {base}/api/sources{hdr}, Channel imessage). Ask if they want history: lookback_days in ConfigJson reads that many days on the first sync; blank is from now on. Turn the connector on, SETUP DONE - and tell them the first reply will make macOS ask for Automation permission, which they should allow."] },
+      "macOS 13 and later; macOS 12 best effort. On Linux and Windows the card stays here but Connect says it needs a Mac."] },
   gmail: { group: "Messaging", channel: "email", srcLabel: "Mailbox", srcPh: "you@gmail.com",
     fields: [["Email address", "address"],
-      // the install's own Google client: drawn in the card's Sign in with Google box (G_APP_KEYS), never under Credentials
+      // the install's own Google client: drawn in the card's Sign in with Google box (G_APP_KEYS), never under Sign-in
       ["Client ID", "google_client_id", "", "From your Desktop client in Google Cloud - it ends .apps.googleusercontent.com"],
       ["Client secret", "google_client_secret", "", "From the same client."]],
     secretLabel: "App Password - or Sign in with Google, above",
     desc: "A Gmail or Google Workspace mailbox - mail comes into your list, replies back over Gmail's own SMTP, in-thread. Sign in with Google for the mail, calendar and contacts together, or use an App Password for the mail alone.",
-    howto: ["Two ways in. Sign in with Google brings the mail, the calendar and the contacts; an App Password brings the mail alone. Enter the mailbox address under Credentials either way.",
+    howto: ["Two ways in. Sign in with Google brings the mail, the calendar and the contacts; an App Password brings the mail alone. Enter the mailbox address under Sign-in either way.",
       "Sign in with Google needs a Google client of your own - the box at the top of this card lists the steps: a Google Cloud project, the Gmail, Calendar and People APIs enabled, the consent screen with yourself as a test user, and a Desktop app client whose ID and secret go into the box.",
       "Then press Sign in with Google and leave Google's boxes ticked. With no App Password saved, mail comes in and replies go out through that sign-in; invites are accepted and declined, and meetings set up, on the same one.",
-      "Or an App Password: turn on 2-Step Verification, then myaccount.google.com -> Security -> App passwords -> app: Mail, and paste the 16 characters under Credentials (write-only). While one is saved the mail uses it.",
-      "Test logs in and adds the mailbox as a source; new mail flows in on the next sync. Replies you approve are sent from this same address over SMTP, threaded into the conversation.",
-      "If Google signs you out every week, the client is still in Testing: Google Auth Platform -> Audience -> Publish app. The card says when a sign-in has lapsed, with Sign in again."],
-    agent: ["Ask for the Gmail address and save it as address in ConfigJson.",
-      "Ask which way in the owner wants. Sign in with Google (mail, calendar, contacts) is theirs to do on the card: its box lists the steps to make a Desktop client in Google Cloud, takes the client ID and secret, and the Sign in with Google press opens Google - you cannot press it or approve for them. Wait until GET {base}/api/connectors/{cid}/google/calendar{hdr} answers connected true.",
-      "Or the App Password, mail only, which is also theirs to create (myaccount.google.com > Security > 2-Step Verification on, then App passwords > Mail). Ask them to paste the 16 characters here, save it as Secret, and never echo it back.",
-      "Test (POST {base}/api/connectors/{cid}/test{hdr}) logs in and adds the mailbox as a source. Turn the connector on, SETUP DONE."] },
+      "Or an App Password: turn on 2-Step Verification, then myaccount.google.com -> Security -> App passwords -> app: Mail, and paste the 16 characters under Sign-in (write-only). While one is saved the mail uses it.",
+      "Connect logs in and adds the mailbox as a source; new mail flows in on the next sync. Replies you approve are sent from this same address over SMTP, threaded into the conversation.",
+      "If Google signs you out every week, the client is still in Testing: Google Auth Platform -> Audience -> Publish app. The card says when a sign-in has lapsed, with Sign in again."] },
   imap: { group: "Messaging", channel: "email", srcLabel: "Mailbox", srcPh: "you@yourdomain.com",
-    fields: [["Email address", "address"], ["IMAP host (e.g. imap.yourdomain.com)", "imap_host"],
-             ["SMTP host (blank = imap host with imap->smtp)", "smtp_host"],
-             ["IMAP port (blank = 993; 143 or 1143 upgrade with STARTTLS)", "imap_port"], ["SMTP port (blank = 587)", "smtp_port"],
+    fields: [["Email address", "address"], ["Incoming mail server (e.g. imap.yourdomain.com)", "imap_host"],
+             ["Incoming port (blank = 993; 143 or 1143 upgrade with STARTTLS)", "imap_port"],
+             ["Outgoing mail server (blank = the incoming one with imap changed to smtp)", "smtp_host"], ["Outgoing port (blank = 587)", "smtp_port"],
              ["TLS certificate (blank = check it; a sha256 to accept that one; 'any' for none)", "tls_accept"]],
     secretLabel: "Email password",
     desc: "Any mailbox that speaks IMAP - a domain.com address, Yahoo, an ISP, your webhost. Mail comes into your list, replies out over its SMTP.",
     howto: ["Find your provider's IMAP and SMTP hostnames (usually imap./smtp. + your domain; ports 993/587).",
-      "Enter the address and IMAP host under Credentials; SMTP host only if it does not follow the imap->smtp pattern.",
+      "Enter the address and the incoming mail server under Sign-in; the outgoing one only if it is not the same name with smtp in place of imap.",
       "Paste the mailbox password (write-only). Providers with app passwords (Yahoo, iCloud) want those.",
-      "Test logs in and adds the mailbox as a source; new mail flows in on the next sync.",
-      "Shared hosting often presents a certificate in the HOST's name, not yours - the error names the certificate and gives you the fingerprint to paste into TLS certificate, the way Outlook lets you dismiss that dialog."],
-    agent: ["Ask for the mailbox address. Find the hosts yourself: GET https://autoconfig.thunderbird.net/v1.1/<domain> (it returns the IMAP and SMTP hostnames for most providers), and otherwise try imap.<domain> / mail.<domain> on port 993 and smtp.<domain> on 587 with a socket probe. Only ask the owner if none answers.",
-      "Microsoft-hosted mailbox (outlook.com, hotmail, Microsoft 365)? IMAP passwords no longer work there - point the owner at the Outlook card and stop.",
-      "Ask for the mailbox password (Yahoo and iCloud want an app password instead) and save it as Secret; save address, imap_host and, only if it breaks the imap->smtp pattern, smtp_host in ConfigJson. Test (POST {base}/api/connectors/{cid}/test{hdr}), turn the connector on, SETUP DONE."] },
+      "Connect logs in and adds the mailbox as a source; new mail flows in on the next sync.",
+      "Shared hosting often presents a certificate in the HOST's name, not yours - the error names the certificate and gives you the fingerprint to paste into TLS certificate, the way Outlook lets you dismiss that dialog."] },
   github: { group: "Developer", channel: "github", srcLabel: "Repositories", srcPh: "org/repo",
     fields: [], secretLabel: "GitHub access token",
     desc: "Paste a personal access token - repos are auto-discovered, so tasks can be worked in them and coding agents can pick up their issues. Per repo, choose what issues and PRs do: tasks, feed, or off.",
     howto: ["Create a fine-grained PAT: GitHub → Settings → Developer settings → Fine-grained tokens.",
       "Repository access: the repos the agent may touch. Permissions: Issues Read+Write, Pull requests Read+Write, Metadata Read.",
-      "Paste the token under Credentials - that's ALL the config: on save Taskuary discovers every repo the token reaches, adds them under Sources, and writes the repository map into SOUL.md.",
+      "Paste the token under Sign-in - that's ALL the config: on save Taskuary discovers every repo the token reaches, adds them under Sources, and writes the repository map into SOUL.md.",
       "Everything inbound lives on ONE step — Inbound, what becomes work: the trigger/feed switch, a per-repo picker for what issues and PRs do (tasks = through triage, feed = timeline only, off = ignored), and the agent prompts. Triage sees each item's author and GitHub association, so a stranger's PR on a public repo files as FYI instead of becoming work — and github items never auto-start a coding agent; you promote the ones that deserve one.",
-      "When you DO send a PR or issue to the agent, its prompt carries the standing rules you set on that same Inbound step — the PR default says judge it (useful? safe? minimal?), run the tests, report a verdict, and never merge.",
-      "Test re-runs discovery and reports who it's authenticated as.",
-      "Coding tasks then open an issue first, the agent works it, and closing the task closes the issue."],
-    agent: ["The fine-grained PAT is the owner's to mint (GitHub > Settings > Developer settings > Fine-grained tokens: the repos the agent may touch; Issues Read+Write, Pull requests Read+Write, Metadata Read). Ask for it and save it as Secret - saving runs discovery: every reachable repo is added under Sources and the repo map is written into SOUL.md.",
-      "Read the discovery result back (who it authenticated as, how many repos). If `gh` is installed here, `gh auth status` tells you which account the machine already uses - mention a mismatch.",
-      "Ask which repos should make work: per repo, issues and PRs can be tasks, feed or off - the owner sets that on the Inbound step of the card; you only report what exists. Test (POST {base}/api/connectors/{cid}/test{hdr}), turn the connector on, SETUP DONE."] },
+      "When you DO send a PR or issue to the agent, its prompt carries the standing rules you set on that same row, What becomes work — the PR default says judge it (useful? safe? minimal?), run the tests, report a verdict, and never merge.",
+      "Connect re-runs discovery and reports who it's authenticated as.",
+      "Coding tasks then open an issue first, the agent works it, and closing the task closes the issue."] },
   jira: { group: "Project management", channel: "jira", srcLabel: "Site", srcPh: "yourteam.atlassian.net",
     fields: [["site URL (https://yourteam.atlassian.net)", "base_url"], ["account email (the one the token belongs to)", "email"]],
     secretLabel: "API token",
     desc: "Jira issues ASSIGNED TO YOU come in and are sorted like everything else that comes in — 'assigned in Jira' and 'asked by email' end up in the one funnel.",
     howto: ["Create an API token: id.atlassian.com → Security → Create API token.",
-      "Enter the site URL and the account email under Credentials, paste the token (write-only).",
-      "Test authenticates as you and adds the site under Sources.",
+      "Enter the site URL and the account email under Sign-in, paste the token (write-only).",
+      "Connect authenticates as you and adds the site under Sources.",
       "From then on every sync brings in issues assigned to you (updated since the last poll) — each shows its status, priority and reporter, and links back to Jira.",
       "Nothing is written back to Jira; Taskuary only reads."] },
-  asana: { group: "Project management", channel: "asana", srcLabel: "Workspace", srcPh: "added by Test",
+  asana: { group: "Project management", channel: "asana", srcLabel: "Workspace", srcPh: "added when you connect",
     fields: [],
     secretLabel: "Personal Access Token",
     desc: "Asana tasks ASSIGNED TO YOU come in and are sorted like everything else that comes in, linking back to Asana.",
     howto: ["Create a Personal Access Token: app.asana.com/0/my-apps → Create new token.",
-      "Paste it under Credentials (write-only) — that is all the config.",
-      "Test authenticates, finds your workspace and adds it under Sources.",
+      "Paste it under Sign-in (write-only) — that is all the config.",
+      "Connect authenticates, finds your workspace and adds it under Sources.",
       "Every sync brings in open tasks assigned to you that changed since the last poll.",
       "Nothing is written back to Asana; Taskuary only reads."] },
-  monday: { group: "Project management", channel: "monday", srcLabel: "Account", srcPh: "added by Test",
+  monday: { group: "Project management", channel: "monday", srcLabel: "Account", srcPh: "added when you connect",
     fields: [["board ids to watch, comma-separated (blank = your 25 most recently used boards)", "board_ids"]],
     secretLabel: "API token",
     desc: "Monday.com items ASSIGNED TO YOU (any People column naming you) come in and are sorted like everything else that comes in.",
     howto: ["Get an API token: your avatar → Developers → My access tokens (admin tokens work too).",
-      "Paste it under Credentials (write-only). Test authenticates and remembers who 'you' are.",
+      "Paste it under Sign-in (write-only). Connect authenticates and remembers who 'you' are.",
       "Monday has no assigned-to-me API, so the poll walks boards and keeps items whose People column names you — blank config walks your 25 most recently used boards; list board ids to pin it down (the number in the board's URL).",
       "Every sync brings in your items that changed since the last poll, linking back to the board.",
       "Nothing is written back to Monday; Taskuary only reads."] },
-  clickup: { group: "Project management", channel: "clickup", srcLabel: "Workspace", srcPh: "added by Test",
+  clickup: { group: "Project management", channel: "clickup", srcLabel: "Workspace", srcPh: "added when you connect",
     fields: [],
     secretLabel: "API token (starts pk_)",
     desc: "ClickUp tasks ASSIGNED TO YOU come in and are sorted like everything else that comes in, with their list, status and priority.",
     howto: ["Get a personal API token: Settings → Apps → API Token → Generate. It starts pk_ and does not expire.",
-      "Paste it under Credentials (write-only). ClickUp wants the token raw, so don't add 'Bearer' — Taskuary handles the header.",
-      "Test authenticates, remembers who 'you' are and which Workspace to walk, and adds it under Sources.",
+      "Paste it under Sign-in (write-only). ClickUp wants the token raw, so don't add 'Bearer' — Taskuary handles the header.",
+      "Connect authenticates, remembers who 'you' are and which Workspace to walk, and adds it under Sources.",
       "Every sync brings in tasks assigned to you that changed since the last poll, linking back to ClickUp.",
       "Nothing is written back to ClickUp; Taskuary only reads."] },
-  todoist: { group: "Project management", channel: "todoist", srcLabel: "Account", srcPh: "added by Test",
+  todoist: { group: "Project management", channel: "todoist", srcLabel: "Account", srcPh: "added when you connect",
     fields: [["filter query (blank = (today | overdue))", "filter"]],
     secretLabel: "API token",
     desc: "The Todoist tasks a filter says are live — due today and overdue by default — come in and are sorted like everything else that comes in.",
     howto: ["Get your API token: avatar → Settings → Integrations → Developer → copy the API token.",
-      "Paste it under Credentials (write-only).",
+      "Paste it under Sign-in (write-only).",
       "Todoist is a personal list, so most tasks have no assignee and 'assigned to me' would match only shared projects. The poll asks a FILTER QUERY instead — what Todoist itself says is live.",
       "Blank means (today | overdue). Write any Todoist filter to change it: 'assigned to: me' for shared projects, '@work & 7 days', 'p1', and so on.",
       "Each task files once — Todoist has no updated-since filter, so re-runs dedupe by task id rather than re-filing edits.",
       "Nothing is written back to Todoist; Taskuary only reads."] },
-  gitlab: { group: "Developer", channel: "gitlab", srcLabel: "Instance", srcPh: "added by Test",
+  gitlab: { group: "Developer", channel: "gitlab", srcLabel: "Instance", srcPh: "added when you connect",
     fields: [["instance URL (blank = https://gitlab.com)", "base_url"]],
     secretLabel: "Personal Access Token (scope: read_api)",
     desc: "GitLab issues and merge requests ASSIGNED TO YOU come in and are sorted like everything else that comes in — gitlab.com or your own instance.",
     howto: ["Create a Personal Access Token: avatar → Preferences → Access tokens, scope read_api.",
       "Self-hosted? Enter the instance URL; blank means gitlab.com.",
-      "Paste the token (write-only). Test authenticates as you and adds the instance under Sources.",
+      "Paste the token (write-only). Connect authenticates as you and adds the instance under Sources.",
       "Every sync brings in issues and MRs assigned to you that changed since the last poll, linking back to GitLab.",
       "Nothing is written back to GitLab; Taskuary only reads."] },
-  azdo: { group: "Developer", channel: "azdo", srcLabel: "Organization", srcPh: "added by Test",
+  azdo: { group: "Developer", channel: "azdo", srcLabel: "Organization", srcPh: "added when you connect",
     fields: [["organization URL (https://dev.azure.com/yourorg)", "org_url"]],
     secretLabel: "Personal Access Token (Work Items: Read)",
     desc: "Azure DevOps work items ASSIGNED TO YOU come in and are sorted like everything else that comes in.",
     howto: ["Create a PAT: User settings (top right) → Personal access tokens → New, scope Work Items: Read.",
       "Enter the organization URL (https://dev.azure.com/yourorg) and paste the PAT (write-only).",
-      "Test authenticates and reports how many projects the token can see.",
+      "Connect authenticates and reports how many projects the token can see.",
       "Every sync runs a WIQL 'assigned to @Me' query and brings in work items that changed since the last poll.",
       "Nothing is written back to Azure DevOps; Taskuary only reads."] },
-  sentry: { group: "Developer", channel: "sentry", srcLabel: "Organization", srcPh: "added by Test",
+  sentry: { group: "Developer", channel: "sentry", srcLabel: "Organization", srcPh: "added when you connect",
     fields: [["organization slug (first path segment of your Sentry URLs)", "org"],
       ["base URL (blank = https://sentry.io; set for self-hosted)", "base_url"]],
     secretLabel: "auth token (org:read + event:read)",
     desc: "New unresolved Sentry errors come in and are sorted like everything else that comes in — production breakage joins the same funnel as the messages about it.",
     howto: ["Create an auth token: Sentry → Settings → Auth Tokens (scopes org:read, event:read).",
       "Enter the organization slug — the first path segment in your Sentry URLs.",
-      "Paste the token (write-only). Test authenticates and adds the org under Sources.",
+      "Paste the token (write-only). Connect authenticates and adds the org under Sources.",
       "Every sync brings in unresolved issues whose last-seen changed since the last poll, with count and level, linking back to Sentry."] },
-  pagerduty: { group: "Developer", channel: "pagerduty", srcLabel: "Account", srcPh: "added by Test",
+  pagerduty: { group: "Developer", channel: "pagerduty", srcLabel: "Account", srcPh: "added when you connect",
     fields: [],
     secretLabel: "API token",
     desc: "Open PagerDuty incidents (triggered / acknowledged) come in and are sorted like everything else that comes in.",
     howto: ["Get an API token: PagerDuty → Integrations → API Access Keys (a read-only key is enough).",
-      "Paste it under Credentials (write-only) — that is all the config.",
-      "Test probes the incidents API and adds the account under Sources.",
+      "Paste it under Sign-in (write-only) — that is all the config.",
+      "Connect probes the incidents API and adds the account under Sources.",
       "Every sync brings in incidents opened since the last poll with status, urgency and service, linking back to PagerDuty."] },
-  linear: { group: "Project management", channel: "linear", srcLabel: "Workspace", srcPh: "added by Test",
+  linear: { group: "Project management", channel: "linear", srcLabel: "Workspace", srcPh: "added when you connect",
     fields: [],
     secretLabel: "API key",
     desc: "Linear issues ASSIGNED TO YOU come in and are sorted like everything else that comes in.",
     howto: ["Create a personal API key: Linear → Settings → Security & access → Personal API keys.",
-      "Paste it under Credentials (write-only) — that is all the config.",
-      "Test authenticates as you and adds the workspace under Sources.",
+      "Paste it under Sign-in (write-only) — that is all the config.",
+      "Connect authenticates as you and adds the workspace under Sources.",
       "Every sync brings in issues assigned to you that changed since the last poll, linking back to Linear.",
       "Nothing is written back to Linear; Taskuary only reads."] },
-  trello: { group: "Project management", channel: "trello", srcLabel: "Account", srcPh: "added by Test",
+  trello: { group: "Project management", channel: "trello", srcLabel: "Account", srcPh: "added when you connect",
     fields: [["API key (trello.com/power-ups/admin → your Power-Up → API key)", "api_key"]],
     secretLabel: "token (generate it from the API key page)",
     desc: "Open Trello cards ASSIGNED TO YOU come in and are sorted like everything else that comes in.",
     howto: ["Get an API key: trello.com/power-ups/admin → create a Power-Up if you have none → API key.",
       "On that same page use the Token link to authorize and copy the token.",
-      "Enter the API key under Credentials and paste the token (write-only).",
-      "Test authenticates as you; every sync brings in your open cards whose activity changed since the last poll."] },
-  notion: { group: "Project management", channel: "notion", srcLabel: "Workspace", srcPh: "added by Test",
+      "Enter the API key under Sign-in and paste the token (write-only).",
+      "Connect authenticates as you; every sync brings in your open cards whose activity changed since the last poll."] },
+  notion: { group: "Project management", channel: "notion", srcLabel: "Workspace", srcPh: "added when you connect",
     fields: [],
     secretLabel: "internal integration secret",
     desc: "Notion pages shared with your integration show up to read as they change — a FEED by default: edits are information, not assignments.",
     howto: ["Create an internal integration at notion.so/my-integrations and copy its secret.",
       "SHARE the pages or databases you care about with the integration (page → ⋯ → Connections) — it sees nothing else.",
-      "Paste the secret under Credentials (write-only). Test authenticates the integration.",
+      "Paste the secret under Sign-in (write-only). Connect authenticates the integration.",
       "Every sync surfaces pages edited since the last poll. It ships as a feed; flip the trigger role on if edits should become work.",
       "A notion_read report or agent searches and reads the shared pages and databases (POST /v1/search). An agent's notion_write - a page, an edit or a comment - waits on its task as a card until you press it."] },
   // ── helpdesks and the newer trackers (inboxes.py): one road - Test learns who you are, every sync reads what is pointed at you ──
-  zendesk: { group: "Project management", channel: "zendesk", srcLabel: "Help center", srcPh: "added by Test",
+  zendesk: { group: "Project management", channel: "zendesk", srcLabel: "Help center", srcPh: "added when you connect",
     fields: [["subdomain (the \"yourco\" in yourco.zendesk.com)", "subdomain"], ["agent email (the one the token acts as)", "email"]],
     secretLabel: "API token",
     desc: "Zendesk tickets ASSIGNED TO YOU, and new unassigned ones in your groups, come in and are sorted like everything else that comes in.",
     howto: ["Create an API token: Admin Center → Apps and integrations → APIs → Zendesk API → Add API token.",
-      "Enter the subdomain and your agent email under Credentials, paste the token (write-only).",
-      "Test signs in as you, remembers your groups and adds the help center under Sources.",
+      "Enter the subdomain and your agent email under Sign-in, paste the token (write-only).",
+      "Connect signs in as you, remembers your groups and adds the help center under Sources.",
       "Every sync brings in open tickets assigned to you and new unassigned ones in your groups, with status and priority, linking back to Zendesk.",
       "A ticket from a customer (an end user) is a stranger's words: no agent starts on it by itself until you trust them.",
       "Nothing is written back to Zendesk; Taskuary only reads."] },
-  freshdesk: { group: "Project management", channel: "freshdesk", srcLabel: "Helpdesk", srcPh: "added by Test",
+  freshdesk: { group: "Project management", channel: "freshdesk", srcLabel: "Helpdesk", srcPh: "added when you connect",
     fields: [["domain (the \"yourco\" in yourco.freshdesk.com)", "domain"]],
     secretLabel: "API key",
     desc: "Freshdesk tickets ASSIGNED TO YOU, and new ones in your groups, come in and are sorted like everything else that comes in.",
     howto: ["Find your API key: your avatar → Profile settings → View API key.",
-      "Enter the domain and paste the key (write-only). Test signs in as you and remembers your groups.",
+      "Enter the domain and paste the key (write-only). Connect signs in as you and remembers your groups.",
       "Every sync brings in tickets assigned to you and new unassigned ones in your groups that changed since the last poll.",
       "A ticket from a contact who is not one of your agents is a stranger's words until you trust them.",
       "Nothing is written back to Freshdesk; Taskuary only reads."] },
-  intercom: { group: "Project management", channel: "intercom", srcLabel: "Workspace", srcPh: "added by Test",
+  intercom: { group: "Project management", channel: "intercom", srcLabel: "Workspace", srcPh: "added when you connect",
     fields: [],
     secretLabel: "access token",
     desc: "Open Intercom conversations ASSIGNED TO YOU come in and are sorted like everything else that comes in.",
     howto: ["Create an app: Intercom → Settings → Integrations → Developer Hub → New app; its Authentication page shows the access token.",
-      "Paste the token under Credentials (write-only) — that is all the config.",
-      "Test signs in as you and adds the workspace under Sources.",
+      "Paste the token under Sign-in (write-only) — that is all the config.",
+      "Connect signs in as you and adds the workspace under Sources.",
       "Every sync brings in open conversations assigned to you that changed since the last poll. A customer's message is a stranger's words; a teammate's is not.",
       "Nothing is written back to Intercom; Taskuary only reads."] },
-  servicenow: { group: "Corporate systems", channel: "servicenow", srcLabel: "Instance", srcPh: "added by Test",
+  servicenow: { group: "Corporate systems", channel: "servicenow", srcLabel: "Instance", srcPh: "added when you connect",
     fields: [["instance (the \"yourco\" in yourco.service-now.com)", "instance"], ["user name", "username"],
       ["tables, comma-separated (blank = incident; e.g. incident,sc_task,problem)", "tables"]],
     secretLabel: "password",
     desc: "ServiceNow incidents (or any task table) ASSIGNED TO YOU come in and are sorted like everything else that comes in.",
     howto: ["Use a ServiceNow user that can read the tables (the itil role reads incidents). Enter the instance and the user name, paste the password (write-only).",
-      "Test finds your user and adds the instance under Sources.",
+      "Connect finds your user and adds the instance under Sources.",
       "Every sync brings in active records assigned to you that changed since the last poll, with number, state and priority, linking back to ServiceNow.",
       "A caller from your own directory is a colleague; a customer contact is a stranger's words until you trust them.",
       "Nothing is written back to ServiceNow; Taskuary only reads."] },
-  shortcut: { group: "Project management", channel: "shortcut", srcLabel: "Workspace", srcPh: "added by Test",
+  shortcut: { group: "Project management", channel: "shortcut", srcLabel: "Workspace", srcPh: "added when you connect",
     fields: [],
     secretLabel: "API token",
     desc: "Shortcut stories YOU OWN come in and are sorted like everything else that comes in.",
     howto: ["Create a token: Shortcut → Settings → Your account → API Tokens → Generate token.",
-      "Paste it under Credentials (write-only). Test signs in as you and adds the workspace under Sources.",
+      "Paste it under Sign-in (write-only). Connect signs in as you and adds the workspace under Sources.",
       "Every sync brings in stories you own that are not done and changed since the last poll, linking back to Shortcut.",
       "Nothing is written back to Shortcut; Taskuary only reads."] },
-  wrike: { group: "Project management", channel: "wrike", srcLabel: "Account", srcPh: "added by Test",
+  wrike: { group: "Project management", channel: "wrike", srcLabel: "Account", srcPh: "added when you connect",
     fields: [["host (blank = www.wrike.com; e.g. app-eu.wrike.com for an EU account)", "host"]],
     secretLabel: "permanent access token",
     desc: "Active Wrike tasks ASSIGNED TO YOU come in and are sorted like everything else that comes in.",
     howto: ["Create a permanent token: your avatar → Apps & Integrations → API → Create new → permanent access token.",
-      "Paste it under Credentials (write-only). An EU or other data-centre account sets its host too.",
+      "Paste it under Sign-in (write-only). An EU or other data-centre account sets its host too.",
       "Every sync brings in active tasks assigned to you that changed since the last poll. A task by an external collaborator is a stranger's words until you trust them.",
       "Nothing is written back to Wrike; Taskuary only reads."] },
-  smartsheet: { group: "Project management", channel: "smartsheet", srcLabel: "Account", srcPh: "added by Test",
+  smartsheet: { group: "Project management", channel: "smartsheet", srcLabel: "Account", srcPh: "added when you connect",
     fields: [["sheet ids, comma-separated (blank = the sheets changed since the last poll)", "sheet_ids"]],
     secretLabel: "API access token",
     desc: "Smartsheet rows whose contact column NAMES YOU come in and are sorted like everything else that comes in.",
     howto: ["Create a token: Account → Personal settings → API Access → Generate new access token.",
-      "Paste it under Credentials (write-only). List sheet ids to pin the poll down (File → Properties shows the id).",
+      "Paste it under Sign-in (write-only). List sheet ids to pin the poll down (File → Properties shows the id).",
       "Every sync brings in rows changed since the last poll whose Assigned To (any contact column) is you. A row by someone the sheet is not shared with is a stranger's words.",
       "Nothing is written back to Smartsheet; Taskuary only reads."] },
-  airtable: { group: "Project management", channel: "airtable", srcLabel: "Table", srcPh: "added by Test",
+  airtable: { group: "Project management", channel: "airtable", srcLabel: "Table", srcPh: "added when you connect",
     fields: [["base id (appXXXX, from the base URL)", "base_id"], ["table name or id (tblXXXX)", "table"],
       ["view (blank = the whole table)", "view"], ["title field (blank = the first text field)", "title_field"]],
     secretLabel: "personal access token",
@@ -434,58 +403,58 @@ const META = {
       "Every sync brings in rows of that view changed since the last poll.",
       "Airtable never says who in a base is a collaborator, so its rows wait for your press until you choose Trust everyone from this table.",
       "Nothing is written back to Airtable; Taskuary only reads."] },
-  github_projects: { group: "Project management", channel: "github_projects", srcLabel: "Account", srcPh: "added by Test",
+  github_projects: { group: "Project management", channel: "github_projects", srcLabel: "Account", srcPh: "added when you connect",
     fields: [["organizations whose projects to read, comma-separated (blank = only your own)", "owners"]],
     secretLabel: "token (read:project)",
     desc: "GitHub Projects items ASSIGNED TO YOU — draft items too — come in and are sorted like everything else that comes in.",
     howto: ["Create a token: GitHub → Settings → Developer settings → classic token with read:project (and repo for private repos), or a fine-grained one with Projects read.",
-      "Paste it under Credentials (write-only); list the organizations whose boards you work on.",
+      "Paste it under Sign-in (write-only); list the organizations whose boards you work on.",
       "Every sync brings in open project items assigned to you. An issue in a repo the GitHub card already watches stays that card's — never filed twice.",
       "Nothing is written back to GitHub; Taskuary only reads."] },
-  bitbucket: { group: "Developer", channel: "bitbucket", srcLabel: "Workspace", srcPh: "added by Test",
+  bitbucket: { group: "Developer", channel: "bitbucket", srcLabel: "Workspace", srcPh: "added when you connect",
     fields: [["workspace (the first path segment of your Bitbucket URLs)", "workspace"], ["user name (app password) or Atlassian email (API token)", "username"],
       ["repositories, comma-separated (blank = the 10 most recently updated)", "repos"]],
     secretLabel: "API token or app password",
     desc: "Bitbucket pull requests ASKING YOUR REVIEW and issues ASSIGNED TO YOU come in and are sorted like everything else that comes in.",
     howto: ["Create an API token (Atlassian account → Security → API tokens, Bitbucket scopes: read repositories, pull requests and issues) — or an app password.",
-      "Enter the workspace and the user name / email, paste the token (write-only). Test signs in as you.",
+      "Enter the workspace and the user name / email, paste the token (write-only). Connect signs in as you.",
       "Every sync brings in open PRs where you are a reviewer and open issues assigned to you. A PR from outside the workspace is a stranger's words.",
       "Nothing is written back to Bitbucket; Taskuary only reads."] },
-  ms_planner: { group: "Project management", channel: "ms_planner", srcLabel: "Plans", srcPh: "added by Test",
+  ms_planner: { group: "Project management", channel: "ms_planner", srcLabel: "Plans", srcPh: "added when you connect",
     fields: [["whose plans (their sign-in address) - for a company app, or to pick one of two Microsoft accounts", "user"]],
     secretLabel: null,
     desc: "Microsoft Planner tasks ASSIGNED TO YOU come in, through the Microsoft sign-in your Outlook card already has.",
     howto: ["No key here: Planner reads through your Outlook card's Microsoft sign-in.",
       "Your company's Microsoft app needs the Tasks.Read permission (Tasks.Read.All for a company app reading someone's plans) — IT adds it once; then sign in again on the Outlook card.",
-      "Test reads your tasks; every sync brings in open tasks assigned to you. A task made by a guest in your tenant is a stranger's words.",
+      "Connect reads your tasks; every sync brings in open tasks assigned to you. A task made by a guest in your tenant is a stranger's words.",
       "Nothing is written back to Planner; Taskuary only reads."] },
   // ── people who write from outside, and business systems where something waits on you (inboxes.py, the same road) ──
-  zulip: { group: "Messaging", channel: "zulip", srcLabel: "Organization", srcPh: "added by Test",
+  zulip: { group: "Messaging", channel: "zulip", srcLabel: "Organization", srcPh: "added when you connect",
     fields: [["site (https://yourco.zulipchat.com or your own server)", "site"], ["account email (yours, or a bot's)", "email"]],
     secretLabel: "API key",
     desc: "Zulip messages that MENTION YOU and your direct messages come in and are sorted like everything else that comes in.",
     howto: ["Get your API key: Zulip → Personal settings → Account & privacy → Manage your API key.",
-      "Enter the site and your account email, paste the key (write-only). Test signs in as you.",
+      "Enter the site and your account email, paste the key (write-only). Connect signs in as you.",
       "Every sync brings in new messages that mention you and new direct messages. A member of your organization is a colleague; a guest or a bot is a stranger's words.",
       "Nothing is written back to Zulip; Taskuary only reads."] },
-  signal: { group: "Messaging", channel: "signal", srcLabel: "Number", srcPh: "added by Test",
+  signal: { group: "Messaging", channel: "signal", srcLabel: "Number", srcPh: "added when you connect",
     fields: [["signal-cli REST API address (blank = http://127.0.0.1:8080)", "url"], ["your Signal number (+15551234567)", "number"]],
     secretLabel: null,
     desc: "Your Signal messages come in through signal-cli's REST API running beside Taskuary, and are sorted like everything else that comes in.",
     howto: ["Signal has no official API: run the open-source signal-cli REST API on this computer (github.com/bbernhard/signal-cli-rest-api, a Docker container), in normal or native mode.",
       "Link it to your phone as a second device (its /v1/qrcodelink page shows the QR; Signal → Settings → Linked devices).",
-      "Enter its address and your number. Test checks the number is linked there.",
+      "Enter its address and your number. Connect checks the number is linked there.",
       "Every sync takes the new messages from signal-cli's queue - once taken they are Taskuary's, so let only one reader use it. Every sender is a stranger's words until you trust them.",
       "Nothing is sent back to Signal; Taskuary only reads."] },
-  twilio: { group: "Everything else", channel: "twilio", srcLabel: "Number", srcPh: "added by Test",
+  twilio: { group: "Everything else", channel: "twilio", srcLabel: "Number", srcPh: "added when you connect",
     fields: [["Account SID (starts AC)", "account_sid"], ["your Twilio number (+15551234567)", "number"]],
     secretLabel: "auth token",
     desc: "Texts to your Twilio number come in and are sorted like everything else that comes in.",
     howto: ["The Twilio console home shows the Account SID and the auth token.",
-      "Enter the SID and the number texts arrive on; paste the auth token (write-only). Test checks both.",
+      "Enter the SID and the number texts arrive on; paste the auth token (write-only). Connect checks both.",
       "Every sync brings in new inbound texts to that number. Each texter is a stranger's words until you trust them.",
       "Nothing is sent back over Twilio; Taskuary only reads."] },
-  discourse: { group: "Social", channel: "discourse", srcLabel: "Forum", srcPh: "added by Test",
+  discourse: { group: "Social", channel: "discourse", srcLabel: "Forum", srcPh: "added when you connect",
     fields: [["forum URL (https://forum.yourco.example)", "base_url"], ["your user name", "username"],
       ["group whose members count as colleagues (blank = staff only)", "member_group"]],
     secretLabel: "API key",
@@ -494,7 +463,7 @@ const META = {
       "Enter the forum URL and your user name, paste the key (write-only).",
       "Every sync brings in new mentions, replies, quotes and messages from your notifications. Anyone can sign up to a forum, so only staff - or the group you name - count as colleagues.",
       "Nothing is posted to Discourse; Taskuary only reads."] },
-  reddit: { group: "Social", channel: "reddit", srcLabel: "Account", srcPh: "added by Test",
+  reddit: { group: "Social", channel: "reddit", srcLabel: "Account", srcPh: "added when you connect",
     fields: [["script app client id (reddit.com/prefs/apps)", "client_id"], ["script app secret", "client_secret"], ["your Reddit user name", "username"],
       ["authenticator setup key - only if your account has two-factor sign-in", "totp_key"]],
     secretLabel: "Reddit password",
@@ -503,23 +472,23 @@ const META = {
       "Enter both and your user name; paste your Reddit password (write-only). With two-factor sign-in, also paste the account's authenticator setup key (the letters under \"Can't scan the QR code?\" when you turn it on) - the card makes the code each time it signs in.",
       "Every sync brings in your inbox: replies to your posts and comments, mentions and messages. A Redditor is always a stranger's words.",
       "An agent can draft a post - the subreddit, a title, and text or a link, with the flair the subreddit asks for. It waits on the task as Post to Reddit; nothing is posted until you press it, and a subreddit's refusal is said on the card."] },
-  youtube: { group: "Social", channel: "youtube", srcLabel: "Channel", srcPh: "added by Test",
+  youtube: { group: "Social", channel: "youtube", srcLabel: "Channel", srcPh: "added when you connect",
     fields: [["channel id (starts UC - YouTube Studio → Settings → Channel → Advanced)", "channel_id"]],
     secretLabel: "API key",
     desc: "New comments on your YouTube channel's videos come in and are sorted like everything else that comes in.",
     howto: ["Google Cloud console → APIs & Services → enable YouTube Data API v3 → Credentials → Create API key.",
-      "Enter your channel id and paste the key (write-only). Test finds the channel.",
+      "Enter your channel id and paste the key (write-only). Connect finds the channel.",
       "Every sync brings in new comment threads on your videos; your own comments stay out. A commenter is always a stranger's words.",
       "Nothing is posted to YouTube; Taskuary only reads."] },
-  calendly: { group: "Everything else", channel: "calendly", srcLabel: "Account", srcPh: "added by Test",
+  calendly: { group: "Everything else", channel: "calendly", srcLabel: "Account", srcPh: "added when you connect",
     fields: [],
     secretLabel: "personal access token",
     desc: "New Calendly bookings come in with who booked and their answers, and are sorted like everything else that comes in.",
     howto: ["Calendly → Integrations & apps → API & webhooks → Generate new token.",
-      "Paste it under Credentials (write-only) - that is all the config.",
+      "Paste it under Sign-in (write-only) - that is all the config.",
       "Every sync brings in upcoming meetings booked since the last poll, with the invitee's answers and the meeting link.",
       "Nothing is changed in Calendly; Taskuary only reads."] },
-  shipstation: { group: "Everything else", channel: "shipstation", srcLabel: "Account", srcPh: "added by Test",
+  shipstation: { group: "Everything else", channel: "shipstation", srcLabel: "Account", srcPh: "added when you connect",
     fields: [["API key", "api_key"]],
     secretLabel: "API secret",
     desc: "ShipStation orders AWAITING SHIPMENT come in and are sorted like everything else that comes in.",
@@ -527,7 +496,7 @@ const META = {
       "Enter the key and paste the secret (write-only).",
       "Every sync brings in orders awaiting shipment that changed recently, with their items, notes and ship-by date.",
       "Nothing is changed in ShipStation; Taskuary only reads."] },
-  shopify: { group: "Everything else", channel: "shopify", srcLabel: "Shop", srcPh: "added by Test",
+  shopify: { group: "Everything else", channel: "shopify", srcLabel: "Shop", srcPh: "added when you connect",
     fields: [["shop (yourstore.myshopify.com)", "shop"]],
     secretLabel: "Admin API access token",
     desc: "Open Shopify orders NOT YET FULFILLED come in and are sorted like everything else that comes in.",
@@ -536,65 +505,65 @@ const META = {
       "Every sync brings in open orders still to fulfil that changed since the last poll, with their items and note.",
       "A shopify_read report or agent reads any address under the Admin API (GET /products.json, /customers.json). An agent's shopify_write - an Admin GraphQL call - waits on its task as a card until you press it, and needs the app's write_ scopes."] },
   // ...a source that is also a keyed read (apireads.json): the same card's key serves the poll, the reports and the agents
-  woocommerce: { group: "Everything else", channel: "woocommerce", srcLabel: "Shop", srcPh: "added by Test",
+  woocommerce: { group: "Everything else", channel: "woocommerce", srcLabel: "Shop", srcPh: "added when you connect",
     fields: [["shop address (https://shop.yourco.example)", "host"], ["consumer key (ck_...)", "consumer_key"]],
     secretLabel: "consumer secret (cs_...)",
     desc: "WooCommerce orders PAID AND WAITING TO SHIP come in and are sorted like everything else that comes in; reports and agents read orders, products and customers.",
     howto: ["WordPress admin: WooCommerce, then Settings, then Advanced, then REST API - Add key with Read permission.",
-      "Enter the shop address and the consumer key, paste the consumer secret (write-only). Test reads one order.",
+      "Enter the shop address and the consumer key, paste the consumer secret (write-only). Connect reads one order.",
       "Every sync brings in processing orders that changed since the last poll, with their items and the customer's note. A customer is a stranger until you trust the shop.",
       "A woocommerce_read report or agent asks any read under /wp-json/wc/v3 (GET /products?stock_status=outofstock). Nothing is changed in the shop."] },
-  bigcommerce: { group: "Everything else", channel: "bigcommerce", srcLabel: "Store", srcPh: "added by Test",
+  bigcommerce: { group: "Everything else", channel: "bigcommerce", srcLabel: "Store", srcPh: "added when you connect",
     fields: [["store hash (the code after /stores/ in the API path)", "store_hash"]],
     secretLabel: "API account access token",
     desc: "BigCommerce orders AWAITING FULFILLMENT come in and are sorted like everything else that comes in; reports and agents read orders, products and customers.",
     howto: ["BigCommerce control panel: Settings, then Store-level API accounts - Create API account with Orders and Products read-only. It shows the API path (with the store hash) and the access token.",
-      "Enter the store hash, paste the access token (write-only). Test reads the store.",
+      "Enter the store hash, paste the access token (write-only). Connect reads the store.",
       "Every sync brings in orders awaiting fulfillment that changed since the last poll. A customer is a stranger until you trust the store.",
       "A bigcommerce_read report or agent asks any read under the store's API (GET /v3/catalog/products). Nothing is changed in the store."] },
-  instagram: { group: "Social", channel: "instagram", srcLabel: "Account", srcPh: "added by Test",
+  instagram: { group: "Social", channel: "instagram", srcLabel: "Account", srcPh: "added when you connect",
     fields: [["Instagram professional account id (a number)", "ig_user_id"]],
     secretLabel: "access token",
     desc: "Comments on your recent Instagram posts come in and are sorted like everything else that comes in; reports and agents read your posts and insights.",
     howto: ["Your Instagram professional account must be linked to a Facebook Page. In Meta Business settings: Users, then System users - add one, give it the Page and the Instagram account, then Generate new token with instagram_basic and instagram_manage_comments. A system user's token does not expire; a sign-in on the card comes later.",
-      "Enter the account id (Graph API Explorer: GET me/accounts?fields=instagram_business_account) and paste the token (write-only). Test finds the account.",
+      "Enter the account id (Graph API Explorer: GET me/accounts?fields=instagram_business_account) and paste the token (write-only). Connect finds the account.",
       "Every sync brings in new comments on your ten latest posts; your own replies stay out. A commenter is always a stranger's words.",
       "Nothing is posted to Instagram; Taskuary only reads."] },
-  facebook_pages: { group: "Social", channel: "facebook_pages", srcLabel: "Page", srcPh: "added by Test",
+  facebook_pages: { group: "Social", channel: "facebook_pages", srcLabel: "Page", srcPh: "added when you connect",
     fields: [["Page id (a number)", "page_id"]],
     secretLabel: "Page access token",
     desc: "Comments on your Facebook Page's posts and messages to your Page come in and are sorted like everything else that comes in; reports and agents read posts and insights.",
     howto: ["In Meta Business settings: Users, then System users - add one, give it the Page, then Generate new token with pages_read_engagement, pages_read_user_content and pages_messaging. A sign-in on the card comes later.",
-      "Enter the Page id and paste the token (write-only). Test finds the Page.",
+      "Enter the Page id and paste the token (write-only). Connect finds the Page.",
       "Every sync brings in new comments on the Page's ten latest posts and conversations whose last message is not the Page's. Everyone who writes is a stranger's words until you trust them.",
       "Nothing is posted or replied from here; Taskuary only reads."] },
-  x: { group: "Social", channel: "x", srcLabel: "Account", srcPh: "added by Test",
+  x: { group: "Social", channel: "x", srcLabel: "Account", srcPh: "added when you connect",
     fields: [["your X handle, without the @", "username"], ["API key (to post)", "consumer_key"], ["API key secret (to post)", "consumer_secret"],
       ["access token (to post)", "access_token"], ["access token secret (to post)", "access_secret"]],
     secretLabel: "app bearer token",
     desc: "Posts on X that mention you come in and are sorted like everything else that comes in; reports and agents read posts and users. Posting needs your own X developer app, and X's plan for it limits what it may post.",
     howto: ["developer.x.com: Projects and Apps, then your app, then Keys and tokens - the Bearer Token. Reading mentions needs a paid API plan; the free one cannot.",
-      "Enter your handle and paste the token (write-only). Test finds your account.",
+      "Enter your handle and paste the token (write-only). Connect finds your account.",
       "Every sync brings in new posts that mention you. Everyone on X is a stranger's words until you trust them. Direct messages need a sign-in as you, which comes later.",
       "To post: in the same app, User authentication settings - set the permissions to Read and write. Then Keys and tokens - the API key and secret, and an access token and secret made after that change. Enter all four (the secrets are write-only).",
       "An agent can draft a post of up to 280 characters, with a picture. It waits on the task as Post to X; nothing is posted until you press it. How many posts X allows is your app's plan."] },
-  wordpress: { group: "Social", channel: "wordpress", srcLabel: "Site", srcPh: "added by Test",
+  wordpress: { group: "Social", channel: "wordpress", srcLabel: "Site", srcPh: "added when you connect",
     fields: [["site address (https://blog.yourco.example)", "host"], ["your WordPress user name", "user"]],
     secretLabel: "application password",
     desc: "WordPress comments AWAITING YOUR MODERATION come in and are sorted like everything else that comes in; reports and agents read posts, pages and comments.",
     howto: ["WordPress admin: Users, then Profile, then Application Passwords - add one. The account must be able to moderate comments (an editor or an administrator).",
-      "Enter the site address and your user name, paste the application password (write-only). Test checks you may moderate.",
+      "Enter the site address and your user name, paste the application password (write-only). Connect checks you may moderate.",
       "Every sync brings in comments held for moderation since the last poll. A commenter is always a stranger's words.",
       "A wordpress_read report or agent asks any read under /wp-json/wp/v2 (GET /posts?status=draft). Nothing is approved, posted or changed from here."] },
-  square: { group: "Everything else", channel: "square", srcLabel: "Business", srcPh: "added by Test",
+  square: { group: "Everything else", channel: "square", srcLabel: "Business", srcPh: "added when you connect",
     fields: [],
     secretLabel: "access token",
     desc: "Square disputes WAITING ON YOUR EVIDENCE come in and are sorted like everything else that comes in.",
     howto: ["Square Developer Console → your app → Credentials → Production access token (or a personal access token).",
-      "Paste it under Credentials (write-only).",
+      "Paste it under Sign-in (write-only).",
       "Every sync brings in disputes in evidence-required, with the amount, reason and due date.",
       "A square_read report or agent reads payments, orders, customers and invoices (GET /v2/payments, POST /v2/orders/search). An agent's square_write - a customer or an invoice - waits on its task as a card until you press it."] },
-  paypal: { group: "Everything else", channel: "paypal", srcLabel: "Account", srcPh: "added by Test",
+  paypal: { group: "Everything else", channel: "paypal", srcLabel: "Account", srcPh: "added when you connect",
     fields: [["app client id (developer.paypal.com → Apps & Credentials)", "client_id"], ["sandbox (yes for a sandbox app)", "sandbox"]],
     secretLabel: "app secret",
     desc: "PayPal disputes that NEED YOUR ACTION come in and are sorted like everything else that comes in.",
@@ -608,12 +577,9 @@ const META = {
     desc: "Watch Discord channels with a bot — messages come in and are sorted like everything else that comes in, and approved replies post back to the channel.",
     howto: ["Create an app at discord.com/developers → Bot → Reset Token, and turn ON the Message Content intent.",
       "Invite the bot to your server with permission to read (and send, for replies in) the channels you'll watch.",
-      "Paste the bot token under Credentials (write-only).",
+      "Paste the bot token under Sign-in (write-only).",
       "Add each channel ID under Sources (Discord → Settings → Advanced → Developer Mode, then right-click a channel → Copy Channel ID).",
-      "Approving a drafted reply posts it into the same channel as the bot."],
-    agent: ["The Discord app and bot are the owner's to create (discord.com/developers > Bot > Reset Token, Message Content intent ON, invited to the server). Ask for the bot token and save it as Secret.",
-      "List the channels yourself: GET https://discord.com/api/v10/users/@me/guilds with header Authorization: Bot <token>, then GET https://discord.com/api/v10/guilds/<id>/channels for each server; text channels have type 0. Show names, ask which to watch, add each chosen id with POST {base}/api/sources{hdr} and JSON {\"Channel\": \"discord\", \"Address\": \"<channel id>\", \"ConnectorId\": {cid}, \"Active\": true}.",
-      "Test (POST {base}/api/connectors/{cid}/test{hdr}), turn the connector on, SETUP DONE."] },
+      "Approving a drafted reply posts it into the same channel as the bot."] },
   /* Four more chat servers, all shaped like Discord above: a room id per source, and a reply
      goes back in. Three of them are the same object with different spelling - a server you host
      and a token - which is why they read almost identically. Google Chat is the odd one: OAuth
@@ -624,13 +590,10 @@ const META = {
     secretLabel: "personal access token (write-only)",
     desc: "Your own Mattermost server — watched channels come in and are sorted like everything else that comes in, and approved replies post back into the channel.",
     howto: ["An admin turns on personal access tokens: System Console → Integrations → Integration Management.",
-      "Your Profile → Security → Personal Access Tokens → Create. Paste it under Credentials (write-only).",
+      "Your Profile → Security → Personal Access Tokens → Create. Paste it under Sign-in (write-only).",
       "Enter the server url (https://chat.yourcompany.com — no /api/v4, that is added).",
       "Add each channel ID under Sources (open a channel → View Info shows its ID).",
-      "Test authenticates for real; approving a drafted reply posts it into the same channel."],
-    agent: ["Ask the owner for the server url and a personal access token (Profile > Security > Personal Access Tokens; an admin must enable them first). Save the url as base_url and the token as Secret.",
-      "List the channels yourself: GET {base_url}/api/v4/users/me/teams with header Authorization: Bearer <token>, then GET {base_url}/api/v4/users/me/teams/<team id>/channels. Show names, ask which to watch, add each chosen id with POST {base}/api/sources{hdr} and JSON {\"Channel\": \"mattermost\", \"Address\": \"<channel id>\", \"ConnectorId\": {cid}, \"Active\": true}.",
-      "Test (POST {base}/api/connectors/{cid}/test{hdr}), turn the connector on, SETUP DONE."] },
+      "Connect authenticates for real; approving a drafted reply posts it into the same channel."] },
   rocketchat: { group: "Messaging", channel: "rocketchat", srcLabel: "Room IDs", srcPh: "GENERAL",
     fields: [["server url", "base_url", "https://chat.yourcompany.com"],
       ["user id (issued beside the token)", "user_id", "", "Rocket.Chat authenticates with two values: the token and the id of the user it belongs to. Only the token is a secret."],
@@ -638,25 +601,19 @@ const META = {
     secretLabel: "personal access token (write-only)",
     desc: "Rocket.Chat rooms come into your list, replies back in the room. Two values, not one — the token and the user id issued with it.",
     howto: ["Avatar → My Account → Personal Access Tokens → Add. Rocket.Chat shows a TOKEN and a USER ID; you need both.",
-      "Paste the token under Credentials (write-only) and the user id in its own field.",
+      "Paste the token under Sign-in (write-only) and the user id in its own field.",
       "Enter the server url (https://chat.yourcompany.com — no /api/v1, that is added).",
       "Add each room ID under Sources. The room name works for public channels; a private room needs its rid.",
-      "Test authenticates for real; approving a drafted reply posts it into the same room."],
-    agent: ["Ask the owner for the server url, a personal access token AND the user id shown beside it (avatar > My Account > Personal Access Tokens). Save url as base_url, the user id as user_id, the token as Secret.",
-      "List the rooms yourself: GET {base_url}/api/v1/channels.list with headers X-Auth-Token and X-User-Id. Show names, ask which to watch, add each with POST {base}/api/sources{hdr} and JSON {\"Channel\": \"rocketchat\", \"Address\": \"<room id>\", \"ConnectorId\": {cid}, \"Active\": true}.",
-      "Test (POST {base}/api/connectors/{cid}/test{hdr}), turn the connector on, SETUP DONE."] },
+      "Connect authenticates for real; approving a drafted reply posts it into the same room."] },
   matrix: { group: "Messaging", channel: "matrix", srcLabel: "Room IDs", srcPh: "!AbCdEf:matrix.org",
     fields: [["homeserver url (blank = matrix.org)", "base_url", "https://matrix-client.matrix.org"], pollSecondsField("matrix")],
     secretLabel: "access token (write-only)",
     desc: "Any Matrix homeserver — matrix.org or your own. Rooms come in and are sorted like everything else that comes in and replies go back as your account, not a bot.",
     howto: ["In Element: Settings → Help & About → Advanced → Access Token. Copy it.",
-      "Paste it under Credentials (write-only). Leave the homeserver blank for matrix.org.",
+      "Paste it under Sign-in (write-only). Leave the homeserver blank for matrix.org.",
       "Add each room ID under Sources — Room Settings → Advanced → Internal room ID (!AbCdEf:matrix.org).",
       "The account must have JOINED the room; an access token grants what that account can see, nothing more.",
-      "Test authenticates for real; approving a drafted reply posts it into the same room."],
-    agent: ["Ask the owner for an access token (Element > Settings > Help & About > Advanced > Access Token) and, if not matrix.org, the homeserver url. Save the url as base_url and the token as Secret.",
-      "List the rooms yourself: GET {base_url}/_matrix/client/v3/joined_rooms with header Authorization: Bearer <token>, then GET .../rooms/<id>/state/m.room.name for each name. Show them, ask which to watch, add each with POST {base}/api/sources{hdr} and JSON {\"Channel\": \"matrix\", \"Address\": \"<!room:server>\", \"ConnectorId\": {cid}, \"Active\": true}.",
-      "Test (POST {base}/api/connectors/{cid}/test{hdr}), turn the connector on, SETUP DONE."] },
+      "Connect authenticates for real; approving a drafted reply posts it into the same room."] },
   google_chat: { group: "Messaging", channel: "google_chat", srcLabel: "Space names", srcPh: "spaces/AAAAxxxxxxx",
     fields: [["Google OAuth client id (blank = reuse the Gmail card's)", "google_client_id"],
       ["Google OAuth client secret (blank = reuse the Gmail card's)", "google_client_secret"],
@@ -664,46 +621,43 @@ const META = {
     secretLabel: "Google refresh token (write-only)",
     desc: "Google Chat spaces come in and are sorted like everything else that comes in, replies back into the space. Reuses the Gmail card's OAuth client, so there is one registration in Google Cloud rather than two.",
     howto: ["In Google Cloud: enable the Google Chat API on the project whose OAuth client you use (the Gmail card's, if you have one).",
-      "Run the OAuth consent flow with scopes chat.messages and chat.spaces.readonly, and paste the refresh token under Credentials (write-only).",
+      "Run the OAuth consent flow with scopes chat.messages and chat.spaces.readonly, and paste the refresh token under Sign-in (write-only).",
       "Leave the client id and secret blank to reuse the Gmail card's; fill them only for a separate project.",
       "Add each space under Sources (spaces/AAAAxxxxxxx — Manage Space → the URL carries it).",
-      "The account must already be IN the space. Nothing here can join one for you."],
-    agent: ["This one needs the owner: the Chat API enabled on a Google Cloud project, and an OAuth refresh token with scopes chat.messages and chat.spaces.readonly. Ask for the refresh token and save it as Secret; leave google_client_id/secret blank if a Gmail card is already connected.",
-      "List the spaces yourself after the token is saved: POST {base}/api/connectors/{cid}/test{hdr} names them. Ask which to watch, add each with POST {base}/api/sources{hdr} and JSON {\"Channel\": \"google_chat\", \"Address\": \"spaces/AAAA…\", \"ConnectorId\": {cid}, \"Active\": true}.",
-      "Turn the connector on, SETUP DONE."] },
+      "The account must already be IN the space. Nothing here can join one for you."] },
   anthropic: { group: "AI — agents & models", channel: "ai", srcLabel: null,
     fields: [["model", "model"]], secretLabel: "API key",
     desc: "Claude via the Anthropic API - sorts what comes in once it is on.",
     howto: ["Create an API key at console.anthropic.com → API keys.",
-      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
-      "Test runs a real round trip through the model.",
-      "Enable it and every new inbound message is classified by the model, guided by SOUL.md - the first active AI connector wins."] },
+      "Paste it under Sign-in, then pick a model from the ones it lists - Connect asks for one.",
+      "Connect runs a real round trip through the model.",
+      "Then every new inbound message is classified by the model, guided by SOUL.md - the first active AI connector wins."] },
   openai: { group: "AI — agents & models", channel: "ai", srcLabel: null,
     fields: [["model", "model"]], secretLabel: "API key",
     desc: "OpenAI models to sort what comes in.",
     howto: ["Create an API key at platform.openai.com.",
-      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
-      "Test runs a real round trip. Turn it on to sort what comes in - the first AI card that is on does it."] },
+      "Paste it under Sign-in, then pick a model from the ones it lists - Connect asks for one.",
+      "Connect runs a real round trip. Turn it on to sort what comes in - the first AI card that is on does it."] },
   azure_openai: { group: "AI — agents & models", channel: "ai", srcLabel: null,
     fields: [["Endpoint", "endpoint", "https://YOUR-RESOURCE.openai.azure.com"], ["Deployment name", "deployment"], ["API version (optional)", "api_version"]], secretLabel: "API key",
     desc: "Your Azure OpenAI deployment to sort what comes in - endpoint + deployment + key.",
     howto: ["Azure Portal → your Azure OpenAI resource → Keys and Endpoint.",
       "Enter the endpoint (https://YOUR-RESOURCE.openai.azure.com), the deployment name, and optionally an api_version.",
-      "Paste a key under Credentials. Test runs a real round trip through the deployment."] },
+      "Paste a key under Sign-in. Connect runs a real round trip through the deployment."] },
   openrouter: { group: "AI — agents & models", channel: "ai", srcLabel: null,
     fields: [["model", "model"]], secretLabel: "API key",
     desc: "One key, the whole catalog — open-weights and closed models, through OpenRouter's OpenAI-compatible API.",
     howto: ["Create a key at openrouter.ai → Keys.",
-      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
-      `Test runs a real round trip. Turn it on for sorting, drafts, the digest and what Taskuary learns.md — or pick it explicitly under ${placeName("sorting")}.`] },
+      "Paste it under Sign-in, then pick a model from the ones it lists - Connect asks for one.",
+      `Connect runs a real round trip. Turn it on for sorting, drafts, the digest and what Taskuary learns.md — or pick it explicitly under ${placeName("sorting")}.`] },
   meta: { group: "AI — agents & models", channel: "ai", srcLabel: null,
     fields: [["model", "model"], ["base_url (default https://api.meta.ai/v1)", "base_url"]],
     secretLabel: "Meta Model API key",
     desc: "Meta's Muse Spark models through the Meta Model API, billed per token — for sorting what comes in; coding sessions use the muse CLI.",
     howto: ["Create a key at dev.meta.ai → API keys (a payment method is required; Meta publishes no free tier).",
-      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
+      "Paste it under Sign-in, then pick a model from the ones it lists - Connect asks for one.",
       "A model marked -contributor costs about a twelfth as much — because you opt in to Meta using your prompts and completions to improve its products, and it is rate-limited to 100 requests/minute against 3,000. Do not point it at real work mail unless you mean to share it.",
-      `Test runs a real round trip. Turn it on for sorting, drafts and the digest — or pick it explicitly under ${placeName("sorting")}.`,
+      `Connect runs a real round trip. Turn it on for sorting, drafts and the digest — or pick it explicitly under ${placeName("sorting")}.`,
       `This is the TRIAGE road. For coding sessions on Muse Spark, install the muse CLI under ${placeName("ai_apps")} (Windows, macOS and Linux).`] },
   // NINE PROVIDERS, ONE SURFACE. Each of these speaks the OpenAI chat-completions schema exactly,
   // so llm.py holds them as a table (OPENAI_COMPATIBLE) rather than nine branches, and a card here
@@ -716,111 +670,111 @@ const META = {
     desc: "Your organisation's own AI, run in its own cloud - switched on with the access code it sent you. Nothing to install, no API account of your own.",
     howto: ["Paste the gateway address and the access code you were sent. The code is yours alone - usage is counted against it.",
       "The address starts with https:// - with or without /v1 at the end, either works.",
-      "Test runs a real round trip. Turn it on for sorting, drafts and the digest."] },
+      "Connect runs a real round trip. Turn it on for sorting, drafts and the digest."] },
   groq: { group: "AI — agents & models", channel: "ai", srcLabel: null,
     fields: [["model", "model"], ["base_url", "base_url"]], secretLabel: "API key",
     desc: "Open-weights models at the fastest tokens-per-second anywhere, on a free tier generous enough to sort a real mailbox.",
     howto: ["Create a key at console.groq.com → API Keys. Free, no card.",
-      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
-      "Test runs a real round trip. Turn it on for sorting, drafts and the digest."] },
+      "Paste it under Sign-in, then pick a model from the ones it lists - Connect asks for one.",
+      "Connect runs a real round trip. Turn it on for sorting, drafts and the digest."] },
   cerebras: { group: "AI — agents & models", channel: "ai", srcLabel: null,
     fields: [["model", "model"], ["base_url", "base_url"]], secretLabel: "API key",
     desc: "Wafer-scale silicon running Llama faster than an ordinary GPU can — free tier, no card.",
     howto: ["Create a key at cloud.cerebras.ai → API Keys.",
-      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
-      "Test runs a real round trip."] },
+      "Paste it under Sign-in, then pick a model from the ones it lists - Connect asks for one.",
+      "Connect runs a real round trip."] },
   gemini: { group: "AI — agents & models", channel: "ai", srcLabel: null,
     fields: [["model", "model"], ["base_url", "base_url"]], secretLabel: "API key",
     desc: "Google's Gemini through its OpenAI-compatible endpoint — a free tier that needs only a Google account.",
     howto: ["Create a key at aistudio.google.com → Get API key. Free tier, no card.",
-      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
-      "Test runs a real round trip."] },
+      "Paste it under Sign-in, then pick a model from the ones it lists - Connect asks for one.",
+      "Connect runs a real round trip."] },
   vertex_ai: { group: "AI — agents & models", channel: "ai", srcLabel: null,
     fields: [["Project id", "project"], ["Location (default global)", "location"], ["Model", "model"]], secretLabel: "API key",
     desc: "Gemini and partner models through Google Cloud's Agent Platform (Vertex AI) - project + API key.",
     howto: ["Google Cloud console → Agent Platform (Vertex AI) → API keys: create a key. The project id is in the console's project picker.",
       "Enter the project id; leave location blank for global, or name a region (us-central1). Pick its model from the ones it lists; a partner model is named with its publisher.",
-      "Paste the key under Credentials. Test runs a real round trip."] },
+      "Paste the key under Sign-in. Connect runs a real round trip."] },
   deepseek: { group: "AI — agents & models", channel: "ai", srcLabel: null,
     fields: [["model", "model"], ["base_url", "base_url"]], secretLabel: "API key",
     desc: "Open reasoning models at roughly a tenth of the usual price — the cheapest capable AI here for sorting.",
     howto: ["Create a key at platform.deepseek.com → API keys (prepaid balance, no subscription).",
-      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
-      "Test runs a real round trip."] },
+      "Paste it under Sign-in, then pick a model from the ones it lists - Connect asks for one.",
+      "Connect runs a real round trip."] },
   mistral: { group: "AI — agents & models", channel: "ai", srcLabel: null,
     fields: [["model", "model"], ["base_url", "base_url"]], secretLabel: "API key",
     desc: "European models under EU data rules — the one to reach for when the mail must not cross the Atlantic.",
     howto: ["Create a key at console.mistral.ai → API Keys (there is a free tier).",
-      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
-      "Test runs a real round trip."] },
+      "Paste it under Sign-in, then pick a model from the ones it lists - Connect asks for one.",
+      "Connect runs a real round trip."] },
   together: { group: "AI — agents & models", channel: "ai", srcLabel: null,
     fields: [["model", "model"], ["base_url", "base_url"]], secretLabel: "API key",
     desc: "Two hundred open models behind one key, priced per million tokens with no subscription.",
     howto: ["Create a key at api.together.xyz → Settings → API Keys.",
-      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
-      "Test runs a real round trip."] },
+      "Paste it under Sign-in, then pick a model from the ones it lists - Connect asks for one.",
+      "Connect runs a real round trip."] },
   xai: { group: "AI — agents & models", channel: "ai", srcLabel: null,
     fields: [["model", "model"], ["base_url", "base_url"]], secretLabel: "API key",
     desc: "xAI's Grok on the OpenAI surface.",
     howto: ["Create a key at console.x.ai → API Keys (a payment method is required).",
-      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
-      "Test runs a real round trip."] },
+      "Paste it under Sign-in, then pick a model from the ones it lists - Connect asks for one.",
+      "Connect runs a real round trip."] },
   cohere: { group: "AI — agents & models", channel: "ai", srcLabel: null,
     fields: [["model", "model"], ["base_url", "base_url"]], secretLabel: "API key",
     desc: "Command models, strong at retrieval and summarising, through Cohere's OpenAI-compatible surface.",
     howto: ["Create a key at dashboard.cohere.com → API keys. Trial keys are free and rate-limited.",
-      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
-      "Test runs a real round trip."] },
+      "Paste it under Sign-in, then pick a model from the ones it lists - Connect asks for one.",
+      "Connect runs a real round trip."] },
   // A search engine shaped like a model: Sonar answers with the live web behind it and cites what
   // it read, so it belongs among the brains even though the value is the retrieval, not the words.
   perplexity: { group: "AI — agents & models", channel: "ai", srcLabel: null,
     fields: [["model", "model"], ["base_url", "base_url"]], secretLabel: "API key",
     desc: "Sonar answers a question with the live web behind it and cites what it read — a search engine shaped like a model.",
     howto: ["Create a key at perplexity.ai → Settings → API (prepaid credit).",
-      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
-      "Test runs a real round trip. Useful as the brain for a research report rather than for sorting."] },
+      "Paste it under Sign-in, then pick a model from the ones it lists - Connect asks for one.",
+      "Connect runs a real round trip. Useful as the brain for a research report rather than for sorting."] },
   fireworks_ai: { group: "AI — agents & models", channel: "ai", srcLabel: null,
     fields: [["model", "model"], ["base_url", "base_url"]], secretLabel: "API key",
     desc: "Open models on fast serverless inference - one key, any model in its library.",
     howto: ["Create a key at app.fireworks.ai → Settings → API Keys.",
-      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
-      "Test runs a real round trip. Turn it on for sorting, drafts and the digest."] },
+      "Paste it under Sign-in, then pick a model from the ones it lists - Connect asks for one.",
+      "Connect runs a real round trip. Turn it on for sorting, drafts and the digest."] },
   nvidia_nim: { group: "AI — agents & models", channel: "ai", srcLabel: null,
     fields: [["model", "model"], ["base_url", "base_url"]], secretLabel: "API key",
     desc: "Open models served by NVIDIA's NIM microservices, with free credits to start.",
     howto: ["Create a key at build.nvidia.com → any model → Get API Key.",
-      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
-      "Test runs a real round trip. Turn it on for sorting, drafts and the digest."] },
+      "Paste it under Sign-in, then pick a model from the ones it lists - Connect asks for one.",
+      "Connect runs a real round trip. Turn it on for sorting, drafts and the digest."] },
   sambanova: { group: "AI — agents & models", channel: "ai", srcLabel: null,
     fields: [["model", "model"], ["base_url", "base_url"]], secretLabel: "API key",
     desc: "Llama and other open models on SambaNova's own chips - fast, with a free tier.",
     howto: ["Create a key at cloud.sambanova.ai → APIs.",
-      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
-      "Test runs a real round trip. Turn it on for sorting, drafts and the digest."] },
+      "Paste it under Sign-in, then pick a model from the ones it lists - Connect asks for one.",
+      "Connect runs a real round trip. Turn it on for sorting, drafts and the digest."] },
   deepinfra: { group: "AI — agents & models", channel: "ai", srcLabel: null,
     fields: [["model", "model"], ["base_url", "base_url"]], secretLabel: "API key",
     desc: "Open models at low per-token prices, pay as you go.",
     howto: ["Create a key at deepinfra.com → Dashboard → API Keys.",
-      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
-      "Test runs a real round trip. Turn it on for sorting, drafts and the digest."] },
+      "Paste it under Sign-in, then pick a model from the ones it lists - Connect asks for one.",
+      "Connect runs a real round trip. Turn it on for sorting, drafts and the digest."] },
   novita: { group: "AI — agents & models", channel: "ai", srcLabel: null,
     fields: [["model", "model"], ["base_url", "base_url"]], secretLabel: "API key",
     desc: "Open models on pay-as-you-go GPUs, one key for the whole library.",
     howto: ["Create a key at novita.ai → Settings → Key Management.",
-      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
-      "Test runs a real round trip. Turn it on for sorting, drafts and the digest."] },
+      "Paste it under Sign-in, then pick a model from the ones it lists - Connect asks for one.",
+      "Connect runs a real round trip. Turn it on for sorting, drafts and the digest."] },
   hyperbolic: { group: "AI — agents & models", channel: "ai", srcLabel: null,
     fields: [["model", "model"], ["base_url", "base_url"]], secretLabel: "API key",
     desc: "Open models on low-cost GPU inference.",
     howto: ["Create a key at app.hyperbolic.ai → Settings → API Keys.",
-      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
-      "Test runs a real round trip. Turn it on for sorting, drafts and the digest."] },
+      "Paste it under Sign-in, then pick a model from the ones it lists - Connect asks for one.",
+      "Connect runs a real round trip. Turn it on for sorting, drafts and the digest."] },
   bedrock: { group: "AI — agents & models", channel: "ai", srcLabel: null,
     fields: [["model", "model"], ["base_url", "base_url"]], secretLabel: "API key",
     desc: "Models in your own AWS account through Bedrock's chat completions - with a Bedrock API key.",
     howto: ["Create a key at AWS console → Amazon Bedrock → API keys (a Bedrock API key, not an access key pair).",
-      "Paste it under Credentials, then pick a model from the ones it lists - Test and Connect ask for one.",
-      "Test runs a real round trip. Turn it on for sorting, drafts and the digest."] },
+      "Paste it under Sign-in, then pick a model from the ones it lists - Connect asks for one.",
+      "Connect runs a real round trip. Turn it on for sorting, drafts and the digest."] },
   // A decision model, not a brain. It sits in this group because it is an AI card you paste a key
   // on, but it is offered in exactly ONE picker (Settings → Which AI does what → Where reports go): it
   // emits no text at all, so chosen as the Assistant's brain it would have nothing to say.
@@ -833,12 +787,12 @@ const META = {
     howto: ["Sign in with ChatGPT above: your browser opens auth.openai.com, you sign in with your own ChatGPT account and allow plan usage, and the card finishes by itself.",
       `Then pick it as a brain under ${placeName("sorting")}. It is text only: screenshots are not sent, and it has no tools.`,
       "Set or raise the weekly cap for Taskuary in ChatGPT's settings. When the cap is used up the brain stops and says so - it does not fall back to paid credits unless you allow that in ChatGPT.",
-      "Test runs a real round trip on your plan."] },
+      "Connect runs a real round trip on your plan."] },
   typesafe: { group: "AI — agents & models", channel: "ai", srcLabel: null,
     fields: [], secretLabel: "API key",
     desc: "TypeSafe's Jev — answers typed questions with calibrated probabilities instead of words. It can decide where a finished report goes; it cannot write one.",
     howto: ["Create a key at typesafe.ai → API keys.",
-      "Paste it under Credentials. Test asks Jev one real question and reports the confidence it came back with — there is no completion to run.",
+      "Paste it under Sign-in. Connect asks Jev one real question and reports the confidence it came back with — there is no completion to run.",
       `Then pick it under ${placeName("sorting")} → Where reports go. It appears in no other AI picker, on purpose.`,
       "Before you trust it: open a report with an AI routing line and press try it on the last 5 runs, with and without this chosen. That replays both judges over the same real runs."] },
   subq: { group: "AI — agents & models", channel: "ai", srcLabel: null,
@@ -846,21 +800,18 @@ const META = {
     secretLabel: "API key",
     desc: "SubQ's models on one key: Savant writes like any chat model, and Snap decides - typed questions answered with calibrated probabilities, for where a finished report goes and the order of what you pick as you type.",
     howto: ["Create a key at console.subq.ai → API keys.",
-      "Paste it under Credentials, then pick a chat model (a Savant) and, if you want another than the latest, a decision model (a Snap) from what your key lists.",
-      "Test asks Snap one real question and Savant one real completion, and reports each - or SubQ's exact error, such as model_not_allowed when the key may not call that model.",
+      "Paste it under Sign-in, then pick a chat model (a Savant) and, if you want another than the latest, a decision model (a Snap) from what your key lists.",
+      "Connect asks Snap one real question and Savant one real completion, and reports each - or SubQ's exact error, such as model_not_allowed when the key may not call that model.",
       `Then pick it under ${placeName("sorting")} → Where reports go. To order what you pick as you type, choose it under Settings → Which AI does what → Suggestions by.`,
       "Before you trust it: open a report with an AI routing line and press try it on the last 5 runs, with and without this chosen. That replays both judges over the same real runs."] },
   ollama: { group: "AI — agents & models", channel: "ai", srcLabel: null,
     fields: [["base_url (default http://127.0.0.1:11434)", "base_url"], ["model — required, e.g. llama3.2 / qwen2.5", "model"]],
     secretLabel: "API key (optional — a local server rarely needs one)",
     desc: "Open-source models on YOUR machine — Ollama out of the box, or any OpenAI-compatible server (LM Studio, llama.cpp, vLLM). Your mail never leaves the box.",
-    howto: ["Install Ollama (ollama.com) and pull a model: ollama pull llama3.2 — or point base_url at LM Studio (http://127.0.0.1:1234), llama.cpp or vLLM.",
+    howto: ["Install Ollama (ollama.com) and pull a model: ollama pull llama3.2 — or point Base URL at LM Studio (http://127.0.0.1:1234), llama.cpp or vLLM.",
       "Enter the model name (ollama list shows what's installed). No key needed for a local server.",
-      `Test runs a real round trip through the local model, then Enable makes it the triage brain — or pick it under ${placeName("sorting")}.`,
-      `For the CODING side, local models ride the CLI road instead: add any CLI that reads a prompt on stdin under ${placeName("ai_apps")}.`],
-    agent: ["Check for a local server yourself: GET http://127.0.0.1:11434/api/tags (Ollama) - and http://127.0.0.1:1234/v1/models for LM Studio. If Ollama is not installed, ask the owner once whether to install it, then do it (winget install Ollama.Ollama on Windows, brew install ollama on a Mac, the ollama.com script on Linux) and start it.",
-      "If /api/tags lists no models, ask which to pull (suggest llama3.2 for a laptop, qwen2.5 for more headroom) and run `ollama pull <model>` yourself - it downloads gigabytes, so say so and wait for it.",
-      "Save model (and base_url only if not the default) in ConfigJson; no Secret. Test (POST {base}/api/connectors/{cid}/test{hdr}) runs a real round trip. Turn the connector on and say SETUP DONE - and that the owner can pick it as the triage brain under Settings."] },
+      `Connect runs a real round trip through the local model, then makes it the triage brain — or pick it under ${placeName("sorting")}.`,
+      `For the CODING side, local models ride the CLI road instead: add any CLI that reads a prompt on stdin under ${placeName("ai_apps")}.`] },
   /* ── AI — voice: speech to text. A voice note on WhatsApp or Telegram is transcribed by the first
      active one of these and goes through triage as text; without one it still lands, marked "not
      transcribed", with the audio attached for a later click. The same connector powers the mic in
@@ -871,60 +822,58 @@ const META = {
     secretLabel: "Google Gemini API key",
     desc: "Google Gemini transcription — accurate speech-to-text with native custom-vocabulary biasing for names, acronyms and system terms.",
     howto: ["Create a paid Gemini API key in Google AI Studio. Do not put the key in the browser — Taskuary stores it on this server.",
-      "Paste the key under Credentials. The default gemini-3.5-transcribe model understands the shared vocabulary configured on this page.",
-      "Test uploads one second of silence, transcribes it, and immediately deletes the temporary Google file. Enable to transcribe voice notes and every Taskuary mic."],
-    agent: ["Ask the owner for a paid Gemini API key from Google AI Studio and save it as Secret; never expose it in browser code or output.",
-      "Leave model blank for gemini-3.5-transcribe unless the owner explicitly names another transcription model. Test the card, turn it on, and say SETUP DONE."] },
+      "Paste the key under Sign-in. The default gemini-3.5-transcribe model understands the shared vocabulary configured on this page.",
+      "Connect uploads one second of silence, transcribes it, and immediately deletes the temporary Google file. Then it can transcribe voice notes and every Taskuary mic."] },
   groq_stt: { group: "AI — voice", channel: "ai", srcLabel: null,
     fields: [["model (default whisper-large-v3-turbo; whisper-large-v3 is more accurate)", "model"], ["language code (optional, e.g. en — blank = auto)", "language"]],
     secretLabel: "Groq API key (gsk_…)",
     desc: "Whisper on Groq — the cheapest hosted transcription (free tier; ~$0.04 per audio hour after) and the fastest: an hour of audio in seconds.",
     howto: ["Create a key at console.groq.com → API Keys (a free account is enough to start).",
-      "Paste it under Credentials (write-only). Optionally set a model: whisper-large-v3-turbo (default, cheapest) or whisper-large-v3 (more accurate).",
-      "Test sends a second of silence through the real endpoint. Enable, and voice notes on WhatsApp and Telegram arrive as text; the mic in the prompt boxes works too.",
+      "Paste it under Sign-in (write-only). Optionally set a model: whisper-large-v3-turbo (default, cheapest) or whisper-large-v3 (more accurate).",
+      "Connect sends a second of silence through the real endpoint. Then voice notes on WhatsApp and Telegram arrive as text; the mic in the prompt boxes works too.",
       "Audio is billed with a 10-second minimum per request; a voice note is one request."] },
   openai_stt: { group: "AI — voice", channel: "ai", srcLabel: null,
     fields: [["model (default gpt-4o-mini-transcribe; gpt-4o-transcribe or whisper-1)", "model"], ["language code (optional)", "language"]],
     secretLabel: "OpenAI API key",
     desc: "OpenAI transcription — gpt-4o-mini-transcribe is cheap ($0.003/min) and accurate; gpt-4o-transcribe is the accuracy leader on independent benchmarks.",
     howto: ["Create an API key at platform.openai.com (the same key as the OpenAI triage connector works).",
-      "Paste it under Credentials; optionally set a model.",
-      "Test sends a second of silence through the real endpoint. Enable to transcribe voice notes and power the mic."] },
+      "Paste it under Sign-in; optionally set a model.",
+      "Connect sends a second of silence through the real endpoint. Then it can transcribe voice notes and power the mic."] },
   deepgram: { group: "AI — voice", channel: "ai", srcLabel: null,
     fields: [["model (default nova-3)", "model"], ["language code (optional; nova-3 detects it otherwise)", "language"]],
     secretLabel: "Deepgram API key",
     desc: "Deepgram Nova-3 — the fastest hosted API, ~$0.26 per audio hour, very strong accuracy, generous free credit to start.",
     howto: ["Create a key at console.deepgram.com → API Keys (new accounts get free credit).",
-      "Paste it under Credentials. Test sends a second of silence through the real endpoint.",
-      "Enable to transcribe voice notes and power the mic."] },
+      "Paste it under Sign-in. Connect sends a second of silence through the real endpoint.",
+      "Then it can transcribe voice notes and power the mic."] },
   assemblyai: { group: "AI — voice", channel: "ai", srcLabel: null,
     fields: [["model (optional, e.g. universal)", "model"], ["language code (optional; detected otherwise)", "language"]],
     secretLabel: "AssemblyAI API key",
     desc: "AssemblyAI Universal — strong accuracy across many languages, with free hours to start.",
     howto: ["Create a key at assemblyai.com → Dashboard → API Keys.",
-      "Paste it under Credentials. Test sends a second of silence through the real endpoint.",
-      "Enable to transcribe voice notes and power the mic."] },
+      "Paste it under Sign-in. Connect sends a second of silence through the real endpoint.",
+      "Then it can transcribe voice notes and power the mic."] },
   speechmatics: { group: "AI — voice", channel: "ai", srcLabel: null,
     fields: [["region (eu1 or us1, default eu1)", "region"], ["language code (default auto)", "language"], ["operating point (standard or enhanced)", "model"]],
     secretLabel: "Speechmatics API key",
     desc: "Speechmatics batch transcription — 50+ languages, EU or US processing, with free hours each month.",
     howto: ["Create a key at portal.speechmatics.com → API Keys.",
-      "Paste it under Credentials. Test sends a second of silence through the real endpoint.",
-      "Enable to transcribe voice notes and power the mic."] },
+      "Paste it under Sign-in. Connect sends a second of silence through the real endpoint.",
+      "Then it can transcribe voice notes and power the mic."] },
   gladia: { group: "AI — voice", channel: "ai", srcLabel: null,
     fields: [["language code (optional; detected otherwise)", "language"]],
     secretLabel: "Gladia API key",
     desc: "Gladia — multilingual transcription with code-switching, with free hours each month.",
     howto: ["Create a key at app.gladia.io → API keys.",
-      "Paste it under Credentials. Test sends a second of silence through the real endpoint.",
-      "Enable to transcribe voice notes and power the mic."] },
+      "Paste it under Sign-in. Connect sends a second of silence through the real endpoint.",
+      "Then it can transcribe voice notes and power the mic."] },
   azure_speech: { group: "AI — voice", channel: "ai", srcLabel: null,
     fields: [["endpoint (https://<resource>.cognitiveservices.azure.com)", "endpoint"], ["or region (e.g. eastus)", "region"], ["locale (default en-US)", "language"]],
     secretLabel: "Speech resource key",
     desc: "Azure AI Speech fast transcription — your company's own Azure Speech resource, one call per file.",
     howto: ["Create a key at Azure portal → your Speech resource → Keys and Endpoint.",
-      "Paste it under Credentials. Test sends a second of silence through the real endpoint.",
-      "Enable to transcribe voice notes and power the mic."] },
+      "Paste it under Sign-in. Connect sends a second of silence through the real endpoint.",
+      "Then it can transcribe voice notes and power the mic."] },
   amazon_transcribe: { group: "AI — voice", channel: "ai", srcLabel: null,
     fields: [["S3 bucket the audio may go to", "bucket"], ["region (e.g. us-east-1)", "region"], ["access key id (blank = this computer's AWS sign-in)", "access_key_id"],
              ["language code (optional; detected otherwise, e.g. en-US)", "language"]],
@@ -932,14 +881,14 @@ const META = {
     desc: "Amazon Transcribe on your own AWS account — each clip goes to your S3 bucket, is transcribed there, and both the audio and its transcript are deleted once read.",
     howto: ["Make an S3 bucket in the region you use, and an IAM user allowed only s3:PutObject, GetObject and DeleteObject on it plus transcribe:StartTranscriptionJob and GetTranscriptionJob.",
       "Enter the bucket, region and access key id, and paste the secret access key. boto3 is the driver: pip install boto3 (or press Install).",
-      "Test sends a second of silence through a real job. Enable to transcribe voice notes and power the mic."] },
+      "Connect sends a second of silence through a real job. Then it can transcribe voice notes and power the mic."] },
   elevenlabs_stt: { group: "AI — voice", channel: "ai", srcLabel: null,
     fields: [["model (default scribe_v2)", "model"], ["language code (optional)", "language"]],
     secretLabel: "ElevenLabs API key",
     desc: "ElevenLabs Scribe — top-tier accuracy across 99 languages, ~$0.22 per audio hour; the pick when notes arrive in several languages.",
     howto: ["Create a key at elevenlabs.io → Profile → API Keys.",
-      "Paste it under Credentials. Test sends a second of silence through the real endpoint.",
-      "Enable to transcribe voice notes and power the mic."] },
+      "Paste it under Sign-in. Connect sends a second of silence through the real endpoint.",
+      "Then it can transcribe voice notes and power the mic."] },
   stt_server: { group: "AI — voice", channel: "ai", srcLabel: null,
     fields: [["base URL (default http://127.0.0.1:8000/v1 — speaches / faster-whisper-server; whisper.cpp server uses its own port)", "base_url"],
       ["model (as the server names it, e.g. Systran/faster-whisper-small)", "model"], ["language code (optional)", "language"]],
@@ -947,112 +896,93 @@ const META = {
     desc: "Any speech-to-text server speaking the OpenAI audio endpoint: speaches (faster-whisper), whisper.cpp server, LocalAI — audio stays on your network.",
     howto: ["Run a server: `pip install speaches` (or docker) for faster-whisper with an OpenAI-compatible API, or whisper.cpp's server with the OpenAI endpoint on, or LocalAI.",
       "Enter its base URL and the model name it serves. No key unless you put one in front of it.",
-      "Test sends a second of silence. Enable to transcribe voice notes and power the mic."],
-    agent: ["Check whether a server already answers: GET http://127.0.0.1:8000/v1/models (speaches) and the whisper.cpp / LocalAI ports the owner names. If none, ask which they want and install it yourself (pip install speaches, then start it as a background process); confirm /v1/models lists a model.",
-      "Save base_url and model in ConfigJson (no Secret unless the server wants one), Test (POST {base}/api/connectors/{cid}/test{hdr}), turn it on, SETUP DONE."] },
+      "Connect sends a second of silence. Then it can transcribe voice notes and power the mic."] },
   tinyasr: { group: "AI — voice", channel: "ai", srcLabel: null,
     fields: [["language code (default en)", "language"]],
     secretLabel: null,
     desc: "Speech to text on this computer, no key and no server. Fast on an ordinary laptop, and the audio never leaves the computer.",
-    howto: ["Press Test. The first one adds two small packages and downloads the model for your language, about 90 MB in all.",
+    howto: ["Press Connect. The first one adds two small packages and downloads the model for your language, about 90 MB in all.",
       "Speak another language? Put its code in the box, such as es, fr or he. One language at a time.",
       "Names it gets wrong? Add them to the shared voice vocabulary and it listens for them.",
-      "Turn it on, and voice notes and the mic are transcribed here."],
-    agent: ["Leave the language blank for English, else save its code as language in ConfigJson.",
-      "Test (POST {base}/api/connectors/{cid}/test{hdr}) - tell the owner the first one downloads about 90 MB - turn it on, SETUP DONE."] },
+      "Turn it on, and voice notes and the mic are transcribed here."] },
   local_whisper: { group: "AI — voice", channel: "ai", srcLabel: null,
     fields: [["model size (default small; base is faster, medium is more accurate)", "model"], ["language code (optional)", "language"],
       ["device (default cpu; cuda with an NVIDIA GPU)", "device"]],
     secretLabel: null,
     desc: "Whisper on this machine, no key and no server — faster-whisper inside Taskuary. Audio never leaves the box; the first run downloads the model.",
-    howto: ["Press Test: faster-whisper is the one optional package the desktop build does NOT ship (200MB, and it downloads models on top), so the card offers an Install button and puts it where this Taskuary imports from.",
+    howto: ["Press Connect: faster-whisper is the one optional package the desktop build does NOT ship (200MB, and it downloads models on top), so the card offers an Install button and puts it where this Taskuary imports from.",
       "Pick a model size: small is a good default on a laptop CPU; medium if you have the patience or a GPU.",
-      "Test downloads the model on first use (a few hundred MB) and transcribes a second of silence. Enable, and voice notes are transcribed locally."],
-    agent: ["Run `pip show faster-whisper` in the environment Taskuary runs in; if missing, install it yourself: pip install taskuary[voice]. Check for an NVIDIA GPU (nvidia-smi) and set device cuda only if there is one.",
-      "Save model (small unless the owner wants otherwise) in ConfigJson, Test (POST {base}/api/connectors/{cid}/test{hdr}) - warn the owner the first Test downloads the model - turn it on, SETUP DONE."] },
+      "Connect downloads the model on first use (a few hundred MB) and transcribes a second of silence. Then voice notes are transcribed locally."] },
   openai_image: { group: "AI — images", channel: "ai", srcLabel: null,
     fields: [["model (default gpt-image-1)", "model"], ["base URL (optional — default https://api.openai.com/v1)", "base_url"]],
     secretLabel: "OpenAI API key",
     desc: "OpenAI image generation — gpt-image-1 renders text inside a picture legibly, which matters for diagrams and mock-ups.",
     howto: ["Create an API key at platform.openai.com. Do not paste it into the browser; Taskuary keeps it on this server.",
       "Leave model blank for gpt-image-1 unless you want an older DALL-E model.",
-      "Test draws one small grey square and keeps nothing. Enable, and an agent asked for a picture will use this card."],
-    agent: ["Ask the owner for an OpenAI API key and save it as Secret; never print it.",
-      "Leave model blank unless the owner names one. Test the card, turn it on, and say SETUP DONE."] },
+      "Connect draws one small grey square and keeps nothing. Then an agent asked for a picture will use this card."] },
   azure_openai_image: { group: "AI — images", channel: "ai", srcLabel: null,
     fields: [["endpoint (https://<name>.openai.azure.com)", "endpoint"], ["deployment name", "deployment"], ["api version (default 2025-04-01-preview)", "api_version"]],
     secretLabel: "Azure OpenAI key",
     desc: "The same models through your own Azure tenant — the prompt stays inside your subscription and its data agreements.",
     howto: ["In Azure AI Foundry, deploy an image model and copy the endpoint and key from Keys and Endpoint.",
       "Enter the DEPLOYMENT name you gave it, not the model name. On Azure the deployment is the model.",
-      "Test draws one small grey square. Enable to use it."],
-    agent: ["Ask for the endpoint, the deployment name and a key. The deployment name is the owner's own label; never guess it.",
-      "Save endpoint and deployment in ConfigJson and the key as Secret, Test, turn it on, SETUP DONE."] },
+      "Connect draws one small grey square."] },
   xai_image: { group: "AI — images", channel: "ai", srcLabel: null,
     fields: [["model (default grok-2-image)", "model"]],
     secretLabel: "xAI API key",
     desc: "xAI's image model, on the same OpenAI-shaped endpoint — useful if you already hold an xAI key.",
-    howto: ["Create a key at console.x.ai and paste it under Credentials.",
+    howto: ["Create a key at console.x.ai and paste it under Sign-in.",
       "Leave model blank for grok-2-image.",
-      "Test draws one small grey square. Enable to use it."],
-    agent: ["Ask the owner for an xAI key, save it as Secret, Test, turn it on, SETUP DONE."] },
+      "Connect draws one small grey square."] },
   image_server: { group: "AI — images", channel: "ai", srcLabel: null,
     fields: [["base URL (default http://127.0.0.1:7860/v1)", "base_url"], ["model (as the server names it)", "model"]],
     secretLabel: "API key (optional — a local server rarely needs one)",
     desc: "Any server speaking the OpenAI images endpoint — ComfyUI or Automatic1111 behind a compatible proxy, LocalAI, vLLM. Nothing leaves the machine and nothing is billed.",
     howto: ["Start your server and confirm it answers POST {base}/images/generations.",
       "Enter its base URL and the model name it serves. No key unless you put one in front of it.",
-      "Test draws one small grey square through the real endpoint. Enable to use it."],
-    agent: ["Check whether a server already answers on the port the owner names before installing anything.",
-      "Save base_url and model in ConfigJson (no Secret unless the server wants one), Test, turn it on, SETUP DONE."] },
+      "Connect draws one small grey square through the real endpoint."] },
   gemini_image: { group: "AI — images", channel: "ai", srcLabel: null,
     fields: [["model (default gemini-3-flash-image)", "model"]],
     secretLabel: "Google Gemini API key",
     desc: "Google's image model — fast, cheap, and strong at editing an idea in words rather than restarting from scratch.",
-    howto: ["Create a Gemini API key in Google AI Studio and paste it under Credentials.",
+    howto: ["Create a Gemini API key in Google AI Studio and paste it under Sign-in.",
       "Leave model blank unless you want a specific Imagen or Gemini image model.",
-      "Test draws one small grey square. Enable to use it."],
-    agent: ["Ask the owner for a Gemini API key from Google AI Studio, save it as Secret, Test, turn it on, SETUP DONE."] },
+      "Connect draws one small grey square."] },
   stability_image: { group: "AI — images", channel: "ai", srcLabel: null,
     fields: [["model (core, ultra or sd3 — default core)", "model"]],
     secretLabel: "Stability AI API key",
     desc: "Stable Image from Stability AI — credits rather than a subscription, and core is inexpensive per picture.",
-    howto: ["Create a key at platform.stability.ai and paste it under Credentials.",
+    howto: ["Create a key at platform.stability.ai and paste it under Sign-in.",
       "core is the cheap default; ultra costs more per image.",
-      "Test draws one small grey square. Enable to use it."],
-    agent: ["Ask the owner for a Stability AI key, save it as Secret, leave model blank for core, Test, turn it on, SETUP DONE."] },
+      "Connect draws one small grey square."] },
   runway_image: { group: "AI — video", channel: "ai", srcLabel: null,
     fields: [["image model (default gen4_image)", "model"], ["video model (default gen4.5)", "video_model"]],
     secretLabel: "Runway API key",
     desc: "Runway's developer API, one key for both: Gen-4 pictures, and Gen-4.5 video clips your agents make from a sentence or a picture (runway_video) — credits bought in the Runway developer portal, apart from a Runway app plan.",
-    howto: ["Create a key in the Runway developer portal (dev.runwayml.com) and paste it under Credentials.",
+    howto: ["Create a key in the Runway developer portal (dev.runwayml.com) and paste it under Sign-in.",
       "The developer API bills its own credits - add some there before testing.",
-      "Test draws one small grey square. Enable to use it."],
-    agent: ["Ask the owner for a Runway API key from dev.runwayml.com, save it as Secret, leave model blank for gen4_image, Test, turn it on, SETUP DONE."] },
+      "Connect draws one small grey square."] },
   kling: { group: "AI — video", channel: "ai", srcLabel: null,
     fields: [["model (default kling-2.6)", "model"]],
     secretLabel: "Kling API key",
     desc: "Kling's video models on its own API — your agents make a 5 or 10 second clip from a sentence, or animate a picture (kling_video), into the task's outputs.",
     howto: ["Sign in to the Kling AI developer console (kling.ai) and press + Create a new API Key. It is shown once.",
-      "Paste it under Credentials. The API bills its own resource packs - buy one there first.",
-      "Test reads your task list, which spends nothing. Enable to let agents make clips."],
-    agent: ["Ask the owner for a Kling API key from the Kling AI developer console, save it as Secret, leave model blank for kling-2.6, Test, turn it on, SETUP DONE."] },
+      "Paste it under Sign-in. The API bills its own resource packs - buy one there first.",
+      "Connect reads your task list, which spends nothing. Then agents can make clips."] },
   openrouter_image: { group: "AI — images", channel: "ai", srcLabel: null,
     fields: [["model (default google/gemini-3-flash-image)", "model"]],
     secretLabel: "OpenRouter API key",
     desc: "One key, many image models — OpenRouter bills them all together, so you can switch model without a new account.",
-    howto: ["Create a key at openrouter.ai/keys and paste it under Credentials.",
+    howto: ["Create a key at openrouter.ai/keys and paste it under Sign-in.",
       "Put any image-capable model slug in the model field; the default is Gemini's.",
-      "Test draws one small grey square. Enable to use it."],
-    agent: ["Ask the owner for an OpenRouter key, save it as Secret, Test, turn it on, SETUP DONE."] },
+      "Connect draws one small grey square."] },
   replicate_image: { group: "AI — images", channel: "ai", srcLabel: null,
     fields: [["model (owner/name — default black-forest-labs/flux-schnell)", "model"]],
     secretLabel: "Replicate API token",
     desc: "FLUX, SDXL, Ideogram, Recraft and hundreds more behind one token — change the model field and you have changed vendor, with no new card.",
-    howto: ["Create a token at replicate.com/account/api-tokens and paste it under Credentials.",
+    howto: ["Create a token at replicate.com/account/api-tokens and paste it under Sign-in.",
       "Put the model in owner/name form. flux-schnell is fast and cheap; flux-dev is slower and better.",
-      "Test draws one small grey square — a Replicate run takes a few seconds longer because it queues. Enable to use it."],
-    agent: ["Ask the owner for a Replicate API token, save it as Secret, leave model blank for flux-schnell unless they name one, Test, turn it on, SETUP DONE."] },
+      "Connect draws one small grey square — a Replicate run takes a few seconds longer because it queues."] },
   ...WAITING_META,          // shared inboxes, phones, forms, hiring and money that wait on you (waitingMeta.js)
 };
 // a chat card off the fast clock (pollFields.CHAT_CONNECTORS) gets null for its poll field: opening Mattermost, Rocket.Chat, Matrix
@@ -1060,17 +990,11 @@ const META = {
 for (const m of Object.values(META)) if (m.fields) m.fields = m.fields.filter(Boolean);
 
 const MSSQL_HOWTO = [
-  "This card is the CONNECTION only - set it up once, Test it, and every SQL report inherits it.",
+  "This card is the CONNECTION only - set it up once, and every SQL report inherits it.",
   "Local SQL Server: keep auth on Windows (trusted) - server + database is all the config. Named instance? Use HOST\INSTANCE, e.g. localhost\SQLEXPRESS.",
   "Driver auto-picks the newest installed 'ODBC Driver NN for SQL Server'; SQL logins go under auth.",
   "Azure SQL (name.database.windows.net): a SQL login, or Microsoft Entra - in your browser, or this computer's own Azure sign-in (az login) - with no password here. The connection is encrypted and its certificate checked. A second server or database is a second card: Add another.",
   "Build the actual reports (query + AI summary + schedule) on the REPORTS tab.",
-];
-const MSSQL_AGENT = [
-  "Check the machine yourself first: `Get-OdbcDriver -Name '*SQL Server*'` (Windows) or `odbcinst -q -d` lists the ODBC drivers; none installed means the owner needs 'ODBC Driver 18 for SQL Server' from Microsoft - offer to install it (winget install Microsoft.msodbcsql.18) and do it if they agree.",
-  "Ask for the server (HOST or HOST\\INSTANCE) and database. Probe reachability yourself (Test-NetConnection <host> -Port 1433, or the instance's port) before saving.",
-  "Try Windows authentication first - auth 'windows' in ConfigJson, no Secret - because on a domain-joined machine it usually just works. Only if Test says the login failed, ask for a SQL login: auth 'sql', username in ConfigJson, the password as Secret.",
-  "Save server, database, auth (and driver only to override the auto-pick) in ConfigJson, Test (POST {base}/api/connectors/{cid}/test{hdr}) - it connects for real and reports the server version - then SETUP DONE; reports are built under Reports.",
 ];
 
 /* ── data-connection cards that share one field-driven detail page (mssql keeps its
@@ -1085,7 +1009,7 @@ const DATA_META = {
     howto: ["Create a dedicated Slack app at api.slack.com/apps. Enable Socket Mode and generate an app-level token with connections:write.",
       "Give the bot im:history, chat:write and commands. Create the /taskuary slash command. Subscribe to message.im under Event Subscriptions, enable Interactivity and allow direct messages on the App Home Messages tab. Install or reinstall the app.",
       "Use the T… ID in your Slack workspace URL. Enter both tokens from this same app here.",
-      "Test, switch on and send the bot a private message. Under Settings → Phone & chats, press Use this chat beside your message. After that, /taskuary menu opens the menu. Keep Taskuary running." ] },
+      "Connect, then send the bot a private message. Under Settings → Phone & chats, press Use this chat beside your message. After that, /taskuary menu opens the menu. Keep Taskuary running." ] },
   teams_bot: { title: "Teams assistant bot", types: [], tag: "preview",
     fields: [["Directory (tenant) ID", "tenant_id"], ["Application (client) ID", "client_id"]],
     secretLabel: "Application client secret value",
@@ -1093,7 +1017,7 @@ const DATA_META = {
     howto: ["Create a new bot in Teams Developer Portal using a single-tenant Entra app. Select Socket Mode for activity delivery.",
       "Add that bot to a Teams app with Personal scope and install it for yourself. Your organization may require admin approval.",
       "Copy the app registration’s tenant and client IDs and create a client secret. Use the secret value.",
-      "Test, switch on and message the bot privately. Under Settings → Phone & chats, press Use this chat beside your message. Keep Taskuary running."] },
+      "Connect, then message the bot privately. Under Settings → Phone & chats, press Use this chat beside your message. Keep Taskuary running."] },
   database: { title: "Any database (connection string)", types: ["database"],
     fields: [["connection string", "conn_str",
       "postgresql://user:{password}@host:5432/db   ·   mysql+pymysql://…   ·   DRIVER={…};SERVER=…"]],
@@ -1101,12 +1025,9 @@ const DATA_META = {
     desc: "Postgres, MySQL, Snowflake, Oracle, anything with a connection string — URLs run through SQLAlchemy, raw ODBC strings through pyodbc.",
     howto: ["Paste the connection string: a URL (postgresql://…, mysql+pymysql://…, snowflake://…) or a raw ODBC string (DRIVER={…};SERVER=…;).",
       "Keep the password OUT of the string: write {password} where it goes and paste the real one below (stored write-only, never shown again).",
-      "URL engines need their Python driver: SQLAlchemy, Postgres and MySQL ship with the desktop build, and Test offers an Install button for anything missing. An exotic engine (Snowflake, Oracle) is still a pip install in the environment Taskuary runs in.",
-      "Test connects for real and runs a probe (SELECT 1 — engines that need FROM DUAL can set test_query in the config).",
-      "Build the actual reports (query + AI summary + schedule) on the REPORTS tab; agents with the tool role can query it too."],
-    agent: ["Ask what database it is and where (engine, host, port, database name, user). Build the connection string yourself with {password} where the password goes - never the real one - and save it as conn_str in ConfigJson; ask for the password and save it as Secret.",
-      "Install the Python driver yourself in the environment Taskuary runs in: `pip install taskuary[db]` plus psycopg2-binary (Postgres), pymysql (MySQL), snowflake-sqlalchemy (Snowflake) as needed; check with `pip show`. Then Test (POST {base}/api/connectors/{cid}/test{hdr}) - it runs SELECT 1; an engine that wants FROM DUAL gets test_query in ConfigJson.",
-      "Say SETUP DONE and that reports are built under Reports."] },
+      "URL engines need their Python driver: SQLAlchemy, Postgres and MySQL ship with the desktop build, and Connect offers an Install button for anything missing. An exotic engine (Snowflake, Oracle) is still a pip install in the environment Taskuary runs in.",
+      "Connect tries it for real and runs a probe (SELECT 1 — engines that need FROM DUAL can set test_query in the config).",
+      "Build the actual reports (query + AI summary + schedule) on the REPORTS tab; agents with the tool role can query it too."] },
   aws: { title: "Amazon Web Services", types: ["aws", "s3_object", "cloudwatch_logs"], discovers: true,
     fields: [["access key id", "access_key_id"], ["region(s), comma-separated (e.g. us-east-2, us-east-1)", "region"]],
     secretLabel: "secret access key (write-only; blank = server env / ~/.aws / instance role)",
@@ -1114,13 +1035,10 @@ const DATA_META = {
     howto: ["Create an IAM user (or use an existing one) with read access to what you'll pull: AmazonS3ReadOnlyAccess, CloudWatchLogsReadOnlyAccess, etc.",
       "Enter the access key id + region and paste the secret access key (write-only). Leave everything blank to use the server's own AWS credentials (env vars, ~/.aws, an instance role).",
       "Several regions? List them comma-separated. CloudWatch log groups exist PER REGION - the same account shows a completely different set in us-east-1 and us-east-2 - so discovery sweeps each one and every object remembers where it was found. S3 is one global namespace, listed once, and each bucket is asked for its own region so reads go to the right endpoint.",
-      "Nothing to install: the desktop build ships boto3, and where it is missing the card's Test offers an Install button rather than a command to go and run.",
-      "Test & discover calls STS (reporting which account/ARN you are) and then asks the keys what they can SEE: every S3 bucket and CloudWatch log group is listed under 'What you have access to'.",
+      "Nothing to install: the desktop build ships boto3, and where it is missing the card's Connect offers an Install button rather than a command to go and run.",
+      "Connect calls STS (reporting which account/ARN you are) and then asks the keys what they can SEE: every S3 bucket and CloudWatch log group is listed under 'What you have access to'.",
       "Each discovered object gets its own picker: report only (the default — selectable under Reports, nothing polled), feed (new objects / matching log lines show up to read), tasks (they go through triage), or off.",
-      "Reports then offers the same objects as pipelines: S3 object (read a file or list a prefix), CloudWatch logs (grep a group), and a generic AWS call (any service + operation, e.g. athena or ec2)."],
-    agent: ["Look for credentials this machine already has before asking: `aws sts get-caller-identity` (if the CLI is installed), ~/.aws/credentials, AWS_* environment variables. If they exist and the owner agrees to use them, leave the key fields blank - the server uses its own credentials.",
-      "Otherwise the IAM user and keys are the owner's to create (read-only policies such as AmazonS3ReadOnlyAccess, CloudWatchLogsReadOnlyAccess); ask for the access key id and region(s), save them in ConfigJson, and the secret access key as Secret.",
-      "Install boto3 yourself: `pip install taskuary[aws]`. Test & discover (POST {base}/api/connectors/{cid}/test{hdr}) reports the account and lists buckets and log groups; read that back, then SETUP DONE - what each object does (report, feed, tasks) is picked on the card."] },
+      "Reports then offers the same objects as pipelines: S3 object (read a file or list a prefix), CloudWatch logs (grep a group), and a generic AWS call (any service + operation, e.g. athena or ec2)."] },
   intacct: { title: "Sage Intacct", types: ["intacct", "intacct_fields", "intacct_create", "intacct_update"],
     fields: [["sender id (the integration's, issued by Sage)", "sender_id"],
       ["sender password", "sender_password"],
@@ -1133,13 +1051,10 @@ const DATA_META = {
       "Then Company \u2192 Setup \u2192 Security \u2192 Web Services Authorizations and add the sender id \u2014 without this every call is refused however correct the password is.",
       "Five credentials, and they authorise different things: the SENDER pair identifies the integration (Sage issues it), the USER pair is the web services user above, and the company id picks the tenant. Both passwords are stored write-only: saved, never shown again.",
       "Multi-entity? Leave the entity id blank to sit at the top level, or name one to scope every report to it.",
-      "Test logs in for real and then tries to READ \u2014 a green card that only proves the password works hides the usual failure, which is a role with permission on nothing.",
+      "Connect logs in for real and then tries to READ \u2014 a green card that only proves the password works hides the usual failure, which is a role with permission on nothing.",
       "Build the reports on the REPORTS tab: name an object (GLENTRY, APBILL, VENDOR, GLACCOUNT\u2026), the fields you want and any filters. Nobody remembers the field ids: the source card's 'What fields does APBILL have?' asks Sage itself and lists them, custom fields included, and the same lookup is a report in its own right when you want to hear about a new one.",
       "Or just say what you want in English: at the top of Reports for a whole report, or on any source card for that one card. Either way it reads the object's real field list before writing the query.",
-      "Writing is the same gateway, by object: intacct_create makes a record (an AP bill, a vendor, a journal batch) and intacct_update changes one that names itself (RECORDNO). The card ships at scope READ, so nothing an agent runs can post \u2014 it proposes, you approve on the task, and the receipt carries the key Intacct assigned."],
-    agent: ["Reads are yours: run_tool with type intacct (object, fields, filters) for rows, or intacct_fields to ask Sage what an object actually HAS. Never guess a field id \u2014 a wrong one is refused by the gateway.",
-      "You may NOT post to the books yourself. Propose it, and say in the session what it is for: TASKUARY-PROPOSE {\"action\": \"run_tool\", \"type\": \"intacct_create\", \"object\": \"APBILL\", \"record\": {\"VENDORID\": ..., \"WHENCREATED\": ..., \"APBILLITEMS\": [{\"ACCOUNTNO\": ..., \"AMOUNT\": ...}]}}. The owner approves it on the task and it posts then, not before. intacct_update is the same road.",
-      "Read the object fields BEFORE you propose a write: a refused proposal is a wasted approval."] },
+      "Writing is the same gateway, by object: intacct_create makes a record (an AP bill, a vendor, a journal batch) and intacct_update changes one that names itself (RECORDNO). The card ships at scope READ, so nothing an agent runs can post \u2014 it proposes, you approve on the task, and the receipt carries the key Intacct assigned."] },
   quickbooks: { title: "QuickBooks Online", types: ["quickbooks", "quickbooks_vendors", "quickbooks_accounts", "quickbooks_bill", "quickbooks_expense"],
     fields: [["Intuit app client id (developer.intuit.com → your app → Keys & credentials)", "client_id"],
       ["Intuit app client secret", "client_secret"],
@@ -1151,12 +1066,9 @@ const DATA_META = {
       text: "Opens Intuit's sign-in in a new tab. Pick the company; the token lands on this card and never reaches the browser." },
     howto: ["developer.intuit.com → Dashboard → Create an app → QuickBooks Online and Payments → scope Accounting. Keys & credentials has a Development (sandbox) and a Production tab — production keys need the app's short questionnaire; sandbox keys work the same day against Intuit's test company.",
       "On that same page add {redirect_uri} as a Redirect URI — Intuit refuses a sign-in whose redirect is not registered, character for character.",
-      "Paste the client id and secret here, choose production or sandbox (each saves as you go), then Connect to QuickBooks: Intuit's sign-in opens, you pick the company, and the browser comes back to Taskuary with the token. Test reads the company name and a vendor list.",
+      "Paste the client id and secret here, choose production or sandbox (each saves as you go), then Connect to QuickBooks: Intuit's sign-in opens, you pick the company, and the browser comes back to Taskuary with the token. Connect reads the company name and a vendor list.",
       "Reads (queries, vendors, accounts) run at the card's default scope. The two WRITES — a bill, a paid expense — need scope write on this card; below that an agent can only PROPOSE one, which lands on the task with the vendor, amount and account, and approving it posts it. That is the design: nothing reaches the books without a click until you say otherwise.",
-      "Build the reports on the REPORTS tab: 'QuickBooks Online' with a query in QBO's SQL (SELECT * FROM Bill WHERE TxnDate >= '2026-08-01'), or the vendor / account lists as their own reports."],
-    agent: ["GET {base}/api/connectors/{cid}/quickbooks/status{hdr}: has_app says whether the Intuit keys are saved; connected says whether a token is. Neither is yours to make - the owner creates the app at developer.intuit.com and presses Connect (a browser sign-in). Ask for the client id and secret, save them in ConfigJson, tell them to register {redirect_uri} as the app's Redirect URI, then ask them to press Connect on the card.",
-      "Once connected, POST {base}/api/connectors/{cid}/test{hdr}. A 401 in the detail means the refresh token expired (100 days unused) - the owner presses Connect again.",
-      "Never post a bill or an expense yourself: propose it (TASKUARY-PROPOSE {\"action\": \"run_tool\", \"type\": \"quickbooks_bill\", \"vendor\": ..., \"amount\": ..., \"account\": ..., \"doc_number\": ...}) and say in the session what it is for. Turn the card on, SETUP DONE."] },
+      "Build the reports on the REPORTS tab: 'QuickBooks Online' with a query in QBO's SQL (SELECT * FROM Bill WHERE TxnDate >= '2026-08-01'), or the vendor / account lists as their own reports."] },
   // Amazon SP-API (amazon_sp.py): a seller's own reports. READ-ONLY - the card asks Amazon to build a report and reads it,
   // and reaches no endpoint that changes a listing, a price or an order. A data card: it never puts work on the rail.
   // The same LWA login also reaches Amazon Business reconciliation (purchases + invoice numbers) when the app holds that role.
@@ -1174,15 +1086,11 @@ const DATA_META = {
       "Once approved, Add new app client: any name, API type SP API, the same roles. Nothing to publish — a self-authorized app works while it is still a draft.",
       "In the app list, LWA credentials → View: copy the Client identifier and the Client secret into this card.",
       "Then the app's Edit App ▾ → Authorize → Authorize app. Amazon shows a refresh token (it starts Atzr|) — paste it into the refresh token box. It does not expire, and Taskuary trades it for an hour-long access token as needed.",
-      "Pick the region your marketplaces live in (na, eu or fe) and, if you only want some of them, their marketplace ids (ATVPDKIKX0DER is amazon.com, A2EUQ1WTGCTBG2 amazon.ca, A1F83G8C2ARO7P amazon.co.uk). Each box saves itself; then Test: it lists the marketplaces this account sells in.",
+      "Pick the region your marketplaces live in (na, eu or fe) and, if you only want some of them, their marketplace ids (ATVPDKIKX0DER is amazon.com, A2EUQ1WTGCTBG2 amazon.ca, A1F83G8C2ARO7P amazon.co.uk). Each box saves itself; then Connect: it lists the marketplaces this account sells in.",
       "Build the reports on the REPORTS tab: 'Amazon — sales & traffic', 'orders', 'FBA inventory', 'settlement', or 'Amazon — any report' with a report type name from Amazon's list (developer-docs.amazon.com/sp-api/docs/report-type-values). Dashboards take the same sources.",
       "Vendor Central works the same way: Integration → API Integration to register and authorize; vendor reports (GET_VENDOR_SALES_REPORT and friends) go through 'any report'.",
-      "Buying on Amazon Business instead (or as well)? The same client id, secret and refresh token work when the app holds the Business Purchase Reconciliation role. Test tries both APIs and fills a dot for each one that answered — a 403 from one is fine while the other works. Then build 'Amazon — Business purchases': every charge and refund in a window, matched to its invoice or credit memo number.",
-      "Amazon's quotas are small — about one new report a minute — and a report takes a minute to several to build. The card waits a throttle out instead of failing, and keeps a finished report for 15 minutes so a dashboard and a report on the same window ask once."],
-    agent: ["The developer registration, the app and the Authorize press are the owner's to do in their own Seller Central (Apps and Services → Develop Apps); you cannot do them. Ask for the LWA client id, client secret and refresh token, the region (na/eu/fe) and any marketplace ids. Save client_id, client_secret, region and marketplace_ids in ConfigJson and the refresh token as Secret. Never print the secret or the token back.",
-      "POST {base}/api/connectors/{cid}/test{hdr}: it tries the Selling Partner API (the marketplaces this account sells in) and Amazon Business reconciliation, passes if either answered, and returns `apis` - the ones that did. 'refused the credentials' is a wrong client id/secret or a revoked token (Authorize again); a 403 on one API is a role the app does not hold. Turn the card on, SETUP DONE.",
-      "Lookups are run_tool with type amazon_sales_traffic {days, granularity, by}, amazon_orders {days}, amazon_inventory, amazon_settlement {days, count}, amazon_marketplaces, or amazon_report {report_type, days | start/end, options} on the seller side, and amazon_business_transactions {days | start/end, invoices} for Amazon Business purchases; amazon_invoice_pdf {invoice, credit} fetches one invoice (credit: true for a credit memo, by its own number) as a PDF and returns its local path. All are reads. Settlement reports cannot be requested — amazon_settlement finds the ones Amazon already built.",
-      "Each report call can take minutes and spends a quota of about one per minute: ask for the window you need once, not in a loop."] },
+      "Buying on Amazon Business instead (or as well)? The same client id, secret and refresh token work when the app holds the Business Purchase Reconciliation role. Connect tries both APIs and fills a dot for each one that answered — a 403 from one is fine while the other works. Then build 'Amazon — Business purchases': every charge and refund in a window, matched to its invoice or credit memo number.",
+      "Amazon's quotas are small — about one new report a minute — and a report takes a minute to several to build. The card waits a throttle out instead of failing, and keeps a finished report for 15 minutes so a dashboard and a report on the same window ask once."] },
   // Stripe (stripe.py): payments, payouts, disputes and subscriptions. READ-ONLY - the card sends GETs to api.stripe.com and
   // nothing else, so it cannot refund, pay out or cancel. A data card: it never puts work on the rail (the owner, 2026-11-01).
   stripe: { title: "Stripe",
@@ -1193,11 +1101,8 @@ const DATA_META = {
     howto: ["Stripe Dashboard → Developers → API keys → Create restricted key (stripe.com/docs/keys#create-restricted-api-secret-key). Name it Taskuary. Use a test-mode key first if you want to see it work on test data.",
       "Give it Read on: Balance, Balance transaction sources, Charges (and Refunds where Stripe lists it on its own), Customers, Disputes, PaymentIntents and Payouts under Core, and Invoices and Subscriptions under Billing — and None on everything else. If a report later says 403, the message names the resource the key still needs Read on.",
       "Create key, copy it (it starts rk_live_ or rk_test_) and paste it here. It is stored write-only: it never comes back to this page. A full secret key (sk_) is accepted too, but it can move money, so a restricted read-only key is the one to give.",
-      "Test reads the balance and says whether the key is LIVE or TEST, and the account's name when the key may read it — without that permission it still passes on the balance.",
-      "Build the reports on the REPORTS tab: 'Stripe — payouts', 'disputes', 'subscriptions (MRR)', 'balance transactions' and the rest, each over a window of days. Dashboards take the same sources. Amounts arrive in money, not cents — 500 JPY stays 500."],
-    agent: ["Making the key is the owner's to do in their own Stripe Dashboard (Developers → API keys → Create restricted key, Read on the resources the card lists, None elsewhere); you cannot do it. Ask for the key and save it as Secret. Never print it back.",
-      "POST {base}/api/connectors/{cid}/test{hdr}: it reads the balance and names the account and LIVE or TEST mode. 'refused the key (401)' is a mistyped or rolled key; a 403 names the resource the restricted key lacks Read on. Turn the card on, SETUP DONE.",
-      "Lookups are run_tool with type stripe_balance, stripe_balance_transactions {days, kind}, stripe_charges / stripe_payments {days, status, customer}, stripe_payouts {days, status}, stripe_refunds {days}, stripe_disputes {days, status}, stripe_customers {email, days}, stripe_subscriptions {status} (each row carries its MRR) or stripe_invoices {days, status, customer}. All are reads; nothing on this card can refund, pay out or cancel."] },
+      "Connect reads the balance and says whether the key is LIVE or TEST, and the account's name when the key may read it — without that permission it still passes on the balance.",
+      "Build the reports on the REPORTS tab: 'Stripe — payouts', 'disputes', 'subscriptions (MRR)', 'balance transactions' and the rest, each over a window of days. Dashboards take the same sources. Amounts arrive in money, not cents — 500 JPY stays 500."] },
   // FIVE NAMED ENGINES over one executor (databases.py). "Any database (connection string)" can
   // already reach all of them - if you know the SQLAlchemy URL shape and which driver to install.
   // These fill both in, so "is Postgres supported?" is answered by a card called PostgreSQL
@@ -1207,9 +1112,9 @@ const DATA_META = {
     secretLabel: "password",
     desc: "Query PostgreSQL as a report or an agent tool — SELECTs only, with the password kept as the card's write-only secret.",
     howto: ["Install the driver once: pip install sqlalchemy psycopg2-binary",
-      "Fill in host, database and user; the password goes under Credentials and never into the saved config.",
+      "Fill in host, database and user; the password goes under Sign-in and never into the saved config.",
       "POINT IT AT A READ-ONLY ACCOUNT. The card is scoped read and ships no write verb, but the database user is the real ceiling — it is the one that still holds if everything above it fails.",
-      "Test runs SELECT 1. Then a report or an agent tool supplies the query."] },
+      "Connect runs SELECT 1. Then a report or an agent tool supplies the query."] },
   mysql: { title: "MySQL / MariaDB", types: ["mysql"],
     fields: [["host", "host"], ["port (default 3306)", "port"], ["database", "database"], ["user", "user"]],
     secretLabel: "password",
@@ -1217,14 +1122,14 @@ const DATA_META = {
     howto: ["Install the driver once: pip install sqlalchemy pymysql",
       "Fill in host, database and user; the password is the card secret.",
       "Point it at a read-only account — the database user is the real ceiling.",
-      "Test runs SELECT 1."] },
+      "Connect runs SELECT 1."] },
   clickhouse: { title: "ClickHouse", types: ["clickhouse"],
     fields: [["host", "host"], ["port (default 8123)", "port"], ["database", "database"], ["user", "user"]],
     secretLabel: "password",
     desc: "Query ClickHouse over its HTTP interface — built for the analytical questions a report asks.",
     howto: ["Install the driver once: pip install sqlalchemy clickhouse-sqlalchemy",
       "Port 8123 is the HTTP interface, not the native 9000 one.",
-      "Test runs SELECT 1."] },
+      "Connect runs SELECT 1."] },
   // CockroachDB, Oracle and DuckDB on the same road (databases.ENGINES, the owner 2026-11-08: "all the ones that say coming soon just add them now")
   cockroachdb: { title: "CockroachDB", types: ["cockroachdb"],
     fields: [["host", "host"], ["port (default 26257)", "port"], ["database", "database"], ["user", "user"]],
@@ -1233,7 +1138,7 @@ const DATA_META = {
     howto: ["Install the driver once: pip install sqlalchemy psycopg2-binary",
       "Fill in host, database and user; the password is the card secret. On CockroachDB Cloud, paste the whole connection string as conn_str instead.",
       "Point it at a read-only account — the database user is the real ceiling.",
-      "Test runs SELECT 1."] },
+      "Connect runs SELECT 1."] },
   oracle: { title: "Oracle Database", types: ["oracle"],
     fields: [["host", "host"], ["port (default 1521)", "port"], ["service name", "database"], ["user", "user"]],
     secretLabel: "password",
@@ -1241,19 +1146,19 @@ const DATA_META = {
     howto: ["Install the driver once: pip install sqlalchemy oracledb",
       "Fill in host, the SERVICE NAME (not a SID) and user; the password is the card secret.",
       "Point it at a read-only account — the database user is the real ceiling.",
-      "Test runs SELECT 1 FROM DUAL."] },
+      "Connect runs SELECT 1 FROM DUAL."] },
   duckdb: { title: "DuckDB", types: ["duckdb"],
     fields: [["database file (e.g. C:/data/sales.duckdb)", "path"]],
     secretLabel: null,
     desc: "Query a DuckDB file on this computer — and the CSV and Parquet files a query names — opened read-only.",
     howto: ["Install the driver once: pip install duckdb duckdb-engine",
       "Give the path of the .duckdb file. It is opened read-only, so nothing a query says can change it.",
-      "Test runs SELECT 1."] },
+      "Connect runs SELECT 1."] },
   obsidian: { title: "Obsidian", types: ["obsidian_read"], noSecret: true,
     fields: [["vault folder (the folder your notes and its .obsidian folder are in)", "vault"]],
     desc: "Your Obsidian vault read where it lies on this computer: the latest notes, the ones a word is in, or one note - as a report or an agent tool. Reads only.",
     howto: ["Give the vault's folder - Obsidian shows it under Manage vaults. No key, no plugin: the notes are plain Markdown files.",
-      "Test counts the notes. The app's own .obsidian folder and the .trash are never read, and nothing outside the vault is.",
+      "Connect counts the notes. The app's own .obsidian folder and the .trash are never read, and nothing outside the vault is.",
       "A report or an agent asks obsidian_read with {\"search\": \"budget\"}, {\"note\": \"Projects/Q3.md\"} or nothing for the latest. To search by meaning, add the same folder to the Knowledge base card."] },
   dynamodb: { title: "Amazon DynamoDB", types: ["dynamodb"],
     fields: [["access key id", "access_key_id"], ["region (e.g. us-east-1)", "region"]],
@@ -1261,29 +1166,29 @@ const DATA_META = {
     desc: "List tables, scan their first rows or read one item by key, as a report or an agent tool. Reads only.",
     howto: ["Give an IAM user AmazonDynamoDBReadOnlyAccess - that is the ceiling; the card ships no write.",
       "Enter the access key id and region, and paste the secret access key (write-only). boto3 is the driver: pip install boto3.",
-      "Test lists your tables."] },
+      "Connect lists your tables."] },
   mongodb: { title: "MongoDB", types: ["mongodb"],
     fields: [["connection string (mongodb+srv://ro-user:{password}@cluster0.example.net/sales)", "conn_str"], ["database (blank = the one in the string)", "database"]],
     secretLabel: "password for {password} (write-only)",
     desc: "Find, count and aggregate documents as a report or an agent tool. Reads only: a pipeline with $out or $merge is refused before it is sent.",
-    howto: ["Install the driver once: pip install taskuary[mongodb] (or press Install when Test asks for it).",
+    howto: ["Install the driver once: pip install taskuary[mongodb] (or press Install when Connect asks for it).",
       "Make a database user with the read role only, and paste its connection string - {password} stands for the password below.",
-      "Test lists the collections. A report or an agent gives {collection, filter} to find, or {collection, pipeline} to aggregate."] },
+      "Connect lists the collections. A report or an agent gives {collection, filter} to find, or {collection, pipeline} to aggregate."] },
   redis: { title: "Redis", types: ["redis"],
     fields: [["host", "host"], ["port (default 6379)", "port"], ["database number (default 0)", "db"], ["user (Redis 6 ACL; blank = default)", "user"],
              ["TLS (yes for most cloud Redis)", "tls"], ["or a full redis:// / rediss:// URL", "url"]],
     secretLabel: "password (write-only)",
     desc: "Read keys, hashes, lists, sets and streams as a report or an agent tool - one command from a closed list of reads (GET, HGETALL, LRANGE, SCAN, INFO...). Nothing that writes is ever sent.",
-    howto: ["Install the driver once: pip install taskuary[redis] (or press Install when Test asks for it).",
+    howto: ["Install the driver once: pip install taskuary[redis] (or press Install when Connect asks for it).",
       "Best: an ACL user limited to read commands (+@read). Give its host and port, and paste its password.",
-      "Test counts the keys (DBSIZE). A report or an agent sends {command: \"HGETALL\", args: [\"order:1\"]}; KEYS is refused - use SCAN."] },
+      "Connect counts the keys (DBSIZE). A report or an agent sends {command: \"HGETALL\", args: [\"order:1\"]}; KEYS is refused - use SCAN."] },
   neo4j: { title: "Neo4j", types: ["neo4j"],
     fields: [["URI (neo4j+s://xxxx.databases.neo4j.io, or neo4j://host:7687)", "uri"], ["user (default neo4j)", "user"], ["database (blank = the default)", "database"]],
     secretLabel: "password (write-only)",
     desc: "Cypher queries as a report or an agent tool, each in a read transaction the server itself refuses to write in.",
-    howto: ["Install the driver once: pip install taskuary[neo4j] (or press Install when Test asks for it).",
+    howto: ["Install the driver once: pip install taskuary[neo4j] (or press Install when Connect asks for it).",
       "Give the URI and a user - one with the reader role is best - and paste its password.",
-      "Test runs RETURN 1. A report or an agent gives {cypher, params}."] },
+      "Connect runs RETURN 1. A report or an agent gives {cypher, params}."] },
   snowflake: { title: "Snowflake", types: ["snowflake"],
     fields: [["account identifier (e.g. xy12345.eu-west-1)", "account"], ["database", "database"],
              ["schema", "schema"], ["warehouse", "warehouse"], ["role", "role"], ["user", "user"]],
@@ -1292,7 +1197,7 @@ const DATA_META = {
     howto: ["Install the driver once: pip install sqlalchemy snowflake-sqlalchemy",
       "The ACCOUNT IDENTIFIER goes where a host would — it is not a URL. Find it under Admin → Accounts.",
       "A warehouse is usually required or the query has nothing to run on; a role decides what it can see.",
-      "Test runs SELECT 1."] },
+      "Connect runs SELECT 1."] },
   bigquery: { title: "Google BigQuery", types: ["bigquery"],
     fields: [["project", "project"], ["dataset (optional)", "dataset"]],
     secretLabel: null,
@@ -1300,7 +1205,7 @@ const DATA_META = {
     howto: ["Install the driver once: pip install sqlalchemy sqlalchemy-bigquery",
       "Authenticate the machine, not the card: gcloud auth application-default login, or set GOOGLE_APPLICATION_CREDENTIALS to a service-account key file.",
       "Give the project; a dataset is optional and lets a query name tables without qualifying them.",
-      "Test runs SELECT 1."] },
+      "Connect runs SELECT 1."] },
   /* Social. Nothing here lands on the Timeline: a public timeline is not an inbox, so these are
      report sources and tools. All three ship at authority READ, so a post an agent drafts is a
      proposal you approve on the task - a post cannot be recalled, and that is the whole reason. */
@@ -1310,29 +1215,21 @@ const DATA_META = {
     secretLabel: "app password (write-only) — never your account password",
     desc: "Read your Bluesky feed and publish to it. An app password is the whole setup — no app to register, no review, nobody to be approved by.",
     howto: ["In the Bluesky app: Settings → Privacy and security → App passwords → Add. It shows a password once.",
-      "Paste it under Credentials (write-only) and put your handle above it. Use an APP password — your login password is refused by design.",
-      "Test signs in for real and answers with your handle and follower count.",
+      "Paste it under Sign-in (write-only) and put your handle above it. Use an APP password — your login password is refused by design.",
+      "Connect signs in for real and answers with your handle and follower count.",
       "On the REPORTS tab: your home feed, or one account's posts by handle. Good for watching what a competitor or a customer is saying.",
-      "Posts are capped at 300 characters, and a drafted one waits for your approval on the task."],
-    agent: ["Ask the owner for their handle and an app password (Bluesky → Settings → Privacy and security → App passwords). Save the handle as handle and the password as Secret. Never ask for their account password.",
-      "Test (POST {base}/api/connectors/{cid}/test{hdr}) — it answers with the handle.",
-      "You may NOT post. Draft it and propose it: TASKUARY-PROPOSE {\"action\": \"run_tool\", \"type\": \"bluesky_post\", \"text\": \"<the post, 300 chars or fewer>\"}. Show the full text — it goes out under their name and cannot be recalled.",
-      "SETUP DONE."] },
+      "Posts are capped at 300 characters, and a drafted one waits for your approval on the task."] },
   mastodon: { title: "Mastodon", types: ["mastodon_me", "mastodon_timeline", "mastodon_post"],
     fields: [["your instance — e.g. https://mastodon.social", "base_url", "https://mastodon.social"],
       ["character cap if your instance raised it (blank = 500)", "max_chars"]],
     secretLabel: "access token (write-only)",
     desc: "Your Mastodon timeline as a report source, and posts back to it. Works with any instance, including one you run yourself.",
     howto: ["On YOUR instance: Preferences → Development → New application. Tick read and write scopes and Submit.",
-      "Open the application and copy 'Your access token'. Paste it under Credentials (write-only).",
+      "Open the application and copy 'Your access token'. Paste it under Sign-in (write-only).",
       "Set the instance URL above — every Mastodon server is its own API, so there is no default that is right for everyone.",
-      "Test verifies the token and answers with your handle and which instance it lives on.",
+      "Connect verifies the token and answers with your handle and which instance it lives on.",
       "On the REPORTS tab: home, public or local timeline. The HTML is stripped, so a summary reads words rather than markup.",
-      "Posts default to public and 500 characters; raise the cap here if your instance did."],
-    agent: ["Ask the owner for their instance URL and an access token (their instance → Preferences → Development → New application, read and write scopes). Save the URL as base_url and the token as Secret.",
-      "Test (POST {base}/api/connectors/{cid}/test{hdr}) — it answers with the handle and instance.",
-      "You may NOT post. Draft it and propose it: TASKUARY-PROPOSE {\"action\": \"run_tool\", \"type\": \"mastodon_post\", \"text\": \"<the post>\", \"visibility\": \"public\"}. Show the full text — it goes out under their name.",
-      "SETUP DONE."] },
+      "Posts default to public and 500 characters; raise the cap here if your instance did."] },
   linkedin: { title: "LinkedIn", types: ["linkedin_me", "linkedin_post"],
     // IN PLAIN WORDS, each saying where it comes from (the owner, 2026-10-21: "LinkedIn is not working") - the two keys are the
     // app's, the token is what Sign in brings back, and nothing here asks for a token as if one had to be fetched by hand
@@ -1352,14 +1249,10 @@ const DATA_META = {
       "On the app's Products tab, request BOTH 'Share on LinkedIn' (which lets it post) and 'Sign In with LinkedIn using OpenID Connect' (which lets it read who you are). Both are self-serve and granted at once. With only the first, the sign-in is refused with “Scope openid is not authorized for your application”.",
       "Do NOT request Community Management. That one needs a registered legal entity and a narrated screencast, and a rejection is terminal for the app — you would have to make a new one.",
       "On the app's Auth tab, under OAuth 2.0 settings, add {redirect_uri} to Authorized redirect URLs for your app and press Update. LinkedIn refuses a sign-in whose redirect it does not list, character for character.",
-      "From the same Auth tab, copy the Client ID and the Primary Client Secret into the two boxes on the Setup tab - each saves itself.",
-      "Press Sign in with LinkedIn on the Setup tab. LinkedIn's consent page opens in a new tab: press Allow, and the token comes back on its own — nothing to copy.",
+      "From the same Auth tab, copy the Client ID and the Primary Client Secret into the two boxes under Sign-in - each saves itself.",
+      "Press Sign in with LinkedIn there. LinkedIn's consent page opens in a new tab: press Allow, and the token comes back on its own — nothing to copy.",
       "Tokens last 60 days and the card says how many are left. When one runs out, Reconnect is the whole of it.",
-      "Your author id is never typed in: it is read from the token when a post goes out."],
-    agent: ["The LinkedIn app is the owner's to create (linkedin.com/developers/apps, associated with a Page they admin, with the 'Share on LinkedIn' and 'Sign In with LinkedIn using OpenID Connect' products, and {redirect_uri} under Authorized redirect URLs on its Auth tab). Ask them to paste the client id and secret and press Sign in with LinkedIn — do NOT ask for a token, and never print one.",
-      "Test (POST {base}/api/connectors/{cid}/test{hdr}) — it answers with the member's name.",
-      "You may NOT publish. Draft the post and propose it: TASKUARY-PROPOSE {\"action\": \"run_tool\", \"type\": \"linkedin_post\", \"text\": \"<the post>\"}. Show the full text — the owner is approving something that goes out under their own name.",
-      "SETUP DONE."] },
+      "Your author id is never typed in: it is read from the token when a post goes out."] },
   // AGENT TOOLS (agentmarket.py): thousands of paid endpoints behind one key - one road for every provider, the type the prefix of its three
   // tools (_search, _inspect: reads; _call: a write, his card unless its catalogue priced it at 0). The tools describe themselves.
   treg: { title: "treg (agent tools)", types: ["treg_search", "treg_inspect", "treg_call"],
@@ -1367,7 +1260,7 @@ const DATA_META = {
     secretLabel: "treg token — from treg.to after sign-in",
     desc: "Thousands of endpoints across ~150 providers behind one key — enrichment, search, social, market data — billed per call at cost with no subscription. Agents search and inspect the catalogue free. Set what each task may spend, and paid lookups run within it.",
     howto: ["Sign in at treg.to (GitHub or an emailed code) and create a token. New verified accounts get $1.00 of credit; there is no subscription and no seat.",
-      "Paste the token under Credentials. Test reads your treg balance with it.",
+      "Paste the token under Sign-in. Connect reads your treg balance with it.",
       "Searching and inspecting are free. A paid lookup waits for your press until you set what each task may spend; then lookups run until the task has spent it. Anything that posts, sends, deletes or orders always waits for your press, at any price.",
       "max cost is the only ceiling on a call — treg applies none of its own to a direct call. 0.25 is generous for ordinary work and still refuses the video-generation tail.",
       "Your own credential always wins: if you connect a provider you already pay for at treg.to, treg uses it and never meters it."] },
@@ -1376,7 +1269,7 @@ const DATA_META = {
     secretLabel: "Monid API key — monid_live_… from monid.ai",
     desc: "A pay-per-call marketplace of data endpoints — Apify scrapers, Reddit, LinkedIn, X, Google Maps, people data — behind one key. Agents search and inspect it free; a paid run waits for your press.",
     howto: ["Sign in at monid.ai, add funds to the wallet, and create an API key (it starts monid_live_).",
-      "Paste the key under Credentials. Test reads the wallet balance and runs one free search.",
+      "Paste the key under Sign-in. Connect reads the wallet balance and runs one free search.",
       "Searching and inspecting are free and change nothing, so agents do them unattended. A run spends from the wallet, so each one waits on its task for your press. An endpoint Monid prices at 0 spends nothing and runs.",
       "A Reader report source can fetch pages through Monid too: choose Monid (pay per call) on it, and it uses this card's key."] },
   /* Market data. Eight cards whose REPORT types the Reports tab has offered all along - "Twelve
@@ -1388,54 +1281,54 @@ const DATA_META = {
     fields: [], secretLabel: "API key (write-only)",
     desc: "Quotes and technical indicators across stocks, FX and crypto from one key \u2014 the widest asset coverage of the eight, and the only one here that computes indicators for you.",
     howto: ["Sign up at twelvedata.com \u2014 the free plan is 800 calls a day and takes no card.",
-      "API Keys under your dashboard. Paste it here (write-only); Test fetches a real AAPL quote.",
+      "API Keys under your dashboard. Paste it here (write-only); Connect fetches a real AAPL quote.",
       "On the REPORTS tab: quotes for a symbol list, or an indicator (RSI, MACD, SMA\u2026) with its period.",
       "The indicator is computed at their end, so a report can watch a crossing without holding history here."] },
   alphavantage: { title: "Alpha Vantage", types: ["av_quotes"],
     fields: [], secretLabel: "API key (write-only)",
     desc: "The long-standing free quote API. Slow limits (25 calls a day) but no card and no expiry \u2014 the one to try first if you just want a daily number.",
     howto: ["Claim a free key at alphavantage.co/support/#api-key \u2014 it is issued instantly from a form.",
-      "Paste it here (write-only). Test fetches a real IBM quote.",
+      "Paste it here (write-only). Connect fetches a real IBM quote.",
       "On the REPORTS tab: a symbol list. Keep the schedule daily; 25 calls a day goes quickly on an hourly one.",
       "For anything faster, Twelve Data or Finnhub free tiers are far larger."] },
   finnhub: { title: "Finnhub", types: ["finnhub_quotes", "finnhub_news", "finnhub_earnings", "finnhub_insiders"],
     fields: [], secretLabel: "API key (write-only)",
     desc: "Quotes plus the things around them \u2014 company news, earnings dates and insider transactions. The most useful free tier here if you are watching companies rather than prices.",
     howto: ["Sign up at finnhub.io \u2014 the free tier is 60 calls a minute and needs no card.",
-      "Dashboard \u2192 API Key. Paste it here (write-only); Test fetches a real quote.",
+      "Dashboard \u2192 API Key. Paste it here (write-only); Connect fetches a real quote.",
       "On the REPORTS tab: quotes, company news, upcoming earnings, or insider transactions per symbol.",
       "Insider transactions and earnings are the ones worth a schedule \u2014 they change rarely and matter when they do."] },
   polygon: { title: "Polygon.io", types: ["polygon_bars", "polygon_snapshot"],
     fields: [], secretLabel: "API key (write-only)",
     desc: "Bars and full-market snapshots with real depth of history. The free tier is end-of-day only, which is the right shape for a report anyway.",
     howto: ["Sign up at polygon.io \u2014 the free tier is 5 calls a minute, end-of-day data, no card.",
-      "Dashboard \u2192 API Keys. Paste it here (write-only); Test fetches a real snapshot.",
+      "Dashboard \u2192 API Keys. Paste it here (write-only); Connect fetches a real snapshot.",
       "On the REPORTS tab: a snapshot for one symbol, or bars over a range with your own interval.",
       "Intraday needs a paid plan; a daily bar does not, and a scheduled report is daily by nature."] },
   tiingo: { title: "Tiingo", types: ["tiingo_history", "tiingo_news"],
     fields: [], secretLabel: "API token (write-only)",
     desc: "Clean end-of-day price history and a curated news feed. The history goes back decades and is adjusted properly, which most free tiers do not do.",
     howto: ["Sign up at tiingo.com \u2014 the free tier covers 500 symbols a month with no card.",
-      "API \u2192 Token. Paste it here (write-only); Test fetches real price history.",
+      "API \u2192 Token. Paste it here (write-only); Connect fetches real price history.",
       "On the REPORTS tab: price history over a date range, or news filtered to your symbols.",
       "Adjusted closes are the point of this one \u2014 a split in the window will not put a false crash in your chart."] },
   marketstack: { title: "Marketstack", types: ["marketstack_eod"],
     fields: [], secretLabel: "API access key (write-only)",
     desc: "End-of-day bars for stocks on 70+ exchanges on one access key.",
     howto: ["Sign up at marketstack.com \u2014 it has a free plan.",
-      "Dashboard \u2192 Your API access key. Paste it here (write-only); Test fetches the latest bar for AAPL.",
+      "Dashboard \u2192 Your API access key. Paste it here (write-only); Connect fetches the latest bar for AAPL.",
       "On the REPORTS tab: end-of-day bars for your symbols, from a date or just the latest day."] },
   eodhd: { title: "EOD Historical Data", types: ["eodhd_eod"],
     fields: [], secretLabel: "API token (write-only)",
     desc: "End-of-day bars with adjusted closes across global exchanges - name a symbol with its exchange, AAPL.US or VOD.LSE.",
     howto: ["Sign up at eodhd.com \u2014 it has a free plan.",
-      "Settings \u2192 API token. Paste it here (write-only); Test fetches a real AAPL.US bar.",
+      "Settings \u2192 API token. Paste it here (write-only); Connect fetches a real AAPL.US bar.",
       "On the REPORTS tab: end-of-day bars for one symbol over a date range. A bare ticker is read as a US one."] },
   fmp: { title: "Financial Modeling Prep", types: ["fmp_fundamentals", "fmp_ratios"],
     fields: [], secretLabel: "API key (write-only)",
     desc: "Fundamentals and ratios \u2014 the balance-sheet side rather than the price side. The card to use when the question is whether a company is sound, not what it traded at.",
     howto: ["Sign up at financialmodelingprep.com \u2014 the free tier is 250 calls a day, no card.",
-      "Dashboard \u2192 API Keys. Paste it here (write-only); Test fetches real fundamentals.",
+      "Dashboard \u2192 API Keys. Paste it here (write-only); Connect fetches real fundamentals.",
       "On the REPORTS tab: fundamentals or ratios per symbol, with how many periods back.",
       "These move quarterly, so a weekly schedule is plenty and keeps you inside the free tier."] },
   alpaca: { title: "Alpaca (market data)", types: ["alpaca_quotes", "alpaca_bars"],
@@ -1443,15 +1336,15 @@ const DATA_META = {
     secretLabel: "API secret key (write-only)",
     desc: "Quotes and bars from a broker's own feed. READ ONLY here \u2014 this card has no order executor at all, whatever a prompt asks for.",
     howto: ["Create a free account at alpaca.markets. Paper trading is enough; no funding is needed for data.",
-      "Generate an API key pair. The KEY ID goes in the field above, the SECRET goes under Credentials (write-only) \u2014 both are required.",
-      "Test fetches a real quote. The free feed is IEX; SIP needs a subscription and is not the default.",
+      "Generate an API key pair. The KEY ID goes in the field above, the SECRET goes under Sign-in (write-only) \u2014 both are required.",
+      "Connect fetches a real quote. The free feed is IEX; SIP needs a subscription and is not the default.",
       "On the REPORTS tab: quotes for a symbol list, or bars over a range.",
       "There is no trading verb on this card. Placing orders is the separate Robinhood card, and that one proposes rather than acts."] },
   fred: { title: "FRED (macro series)", types: ["fred_series"],
     fields: [], secretLabel: null,
     desc: "US macroeconomic series \u2014 rates, inflation, employment \u2014 with NO account and no key at all. The one card here a fresh install can use immediately.",
     howto: ["Nothing to set up. There is no key: the series endpoint answers unauthenticated.",
-      "Test fetches the 10-year Treasury yield for real.",
+      "Connect fetches the 10-year Treasury yield for real.",
       "On the REPORTS tab: a series id and a date range. DGS10 is the 10-year, CPIAUCSL is CPI, UNRATE is unemployment.",
       "Series ids are searchable at fred.stlouisfed.org \u2014 the id is in the page URL.",
       "A missing observation (a market holiday) comes back empty rather than as a zero that would dent a chart."] },
@@ -1460,14 +1353,10 @@ const DATA_META = {
     secretLabel: "agent token (write-only) — issued by Robinhood's MCP sign-in",
     desc: "Robinhood's official agentic-trading MCP: portfolio, positions, balances, orders and transactions as reports and agent tools — and placing a trade, on your approval only.",
     howto: ["Open a Robinhood AGENTIC account in the app and fund it separately. Orders can only ever reach that account, never your main one — that boundary is Robinhood's, and it is the reason this is safe to connect at all.",
-      "Connect an agent at robinhood.com/agentic-trading and paste the token it issues under Credentials. Leave the url blank unless Robinhood gives you a different one.",
-      "Test lists the tools YOUR account exposes. Robinhood publishes no manifest, so this is how you learn the names — the names it prints are what you put in a report's \"tool\".",
+      "Connect an agent at robinhood.com/agentic-trading and paste the token it issues under Sign-in. Leave the url blank unless Robinhood gives you a different one.",
+      "Connect lists the tools YOUR account exposes. Robinhood publishes no manifest, so this is how you learn the names — the names it prints are what you put in a report's \"tool\".",
       "Reads: 'robinhood_read' with a tool and its args. It refuses any tool Robinhood has not marked read-only, so it cannot be talked into placing an order.",
-      "An agent never places an order itself - it proposes the trade and you approve it on the task. Robinhood's own warning is worth repeating: AI agents can make errors, misinterpret instructions, and act on incomplete or outdated information."],
-    agent: ["Run robinhood_tools FIRST - the tool names are not documented anywhere and differ by account; never guess one.",
-      "Reads are yours: run_tool with type robinhood_read, a \"tool\" from that manifest and its \"args\". A tool the server has not marked read-only is refused, by design - do not try to route around it.",
-      "You may NOT place a trade. Propose it and say what the analysis was: TASKUARY-PROPOSE {\"action\": \"run_tool\", \"type\": \"robinhood_order\", \"tool\": \"<from the manifest>\", \"args\": {...}}. The owner approves it on the task and it executes then, not before.",
-      "Quote the numbers you based it on in the proposal - a trade the owner cannot check is a trade they should refuse."] },
+      "An agent never places an order itself - it proposes the trade and you approve it on the task. Robinhood's own warning is worth repeating: AI agents can make errors, misinterpret instructions, and act on incomplete or outdated information."] },
   zoho_invoice: { title: "Zoho Invoice", types: ["zoho_monthly_invoices"],
     fields: [["Zoho API client id (api-console.zoho.com)", "client_id"],
       ["Zoho API client secret", "client_secret"],
@@ -1479,10 +1368,8 @@ const DATA_META = {
       text: "Opens Zoho sign-in in a new tab. The refresh token returns directly to Taskuary." },
     howto: ["At api-console.zoho.com create a Server-based application, with {redirect_uri} as its Authorized Redirect URI, character for character.",
       "Paste the client id and secret - each saves itself - then Connect. For a non-US account use its accounts host, such as accounts.zoho.eu.",
-      "Test reads the organization and active customers. Then open Reports and create a Monthly Zoho invoices routine; its schedule opens a batch but never sends it.",
-      "Confirm amounts, Prepare drafts, and approve customer emails on the task. The customer/month reference prevents duplicate invoices on retries."],
-    agent: ["The owner connects Zoho in the browser. Do not ask for or print refresh tokens.",
-      "Invoice sends are owner-gated Review actions. Never bypass Review or create a second invoice for the same routine/customer/period."] },
+      "Connect reads the organization and active customers. Then open Reports and create a Monthly Zoho invoices routine; its schedule opens a batch but never sends it.",
+      "Confirm amounts, Prepare drafts, and approve customer emails on the task. The customer/month reference prevents duplicate invoices on retries."] },
   teller: { title: "Bank & card feed (Teller)", types: ["teller_accounts", "teller_transactions", "teller_balances", "teller_spend"],
     fields: [["Teller application id (teller.io → your application)", "application_id"],
       ["environment — sandbox, development (free, real banks, 100 logins) or production", "environment", "sandbox"],
@@ -1494,12 +1381,9 @@ const DATA_META = {
       text: "Opens the bank's own sign-in (Teller Connect). The token for that login lands on this card; the browser never keeps it." },
     howto: ["teller.io → sign up → create an application. The dashboard hands you an application id and, for development and production, a certificate.pem and private_key.pem — save both somewhere on this machine and put their paths on the card. Sandbox needs no certificate and accepts any login at its fake banks, which is how to try the loop first.",
       "Paste the application id and pick the environment - each saves itself - then Connect a bank: the bank's sign-in opens in a modal, you sign in, and the access token for that login lands on this card. One card is one bank login - Add another for a second bank.",
-      "Test lists the accounts under the login. Build the reports on the REPORTS tab: 'Bank & card — transactions' for one account (its last four digits) or all of them, so many days back; switch on 'can become work (triage decides)' and every new transaction arrives as a message - the front door of the card-to-books skill (docs/beyond-code.md).",
+      "Connect lists the accounts under the login. Build the reports on the REPORTS tab: 'Bank & card — transactions' for one account (its last four digits) or all of them, so many days back; switch on 'can become work (triage decides)' and every new transaction arrives as a message - the front door of the card-to-books skill (docs/beyond-code.md).",
       "The development environment is free up to 100 bank logins; production is the same code with production keys and Teller's pricing.",
-      "Spend as a number, not a list: the 'teller_spend' report totals what left each card over a window (days 0 = today) and adds a TOTAL row. Its headline starts with the total on purpose — an alert of 'more than 500' on this report therefore compares DOLLARS, not the number of rows, which is how you get 'tell me if I spend over 500 today'. Cents are ignored by that comparison."],
-    agent: ["GET {base}/api/connectors/{cid}/teller/status{hdr}: has_app says whether the application id is saved, connected whether a token is. Neither is yours to make - the owner signs up at teller.io and signs in at their bank through Connect a bank on the card. Ask for the application id and the certificate paths, save them in ConfigJson, then ask them to press Connect a bank.",
-      "Once connected, POST {base}/api/connectors/{cid}/test{hdr}. A 403 means the certificate does not match the application or the token belongs to another environment. Turn the card on, SETUP DONE.",
-      "Do not add up transactions yourself to answer 'how much did we spend' - run_tool with type teller_spend does it, per account and in total, and its numbers are the ones the owner's alerts are set against."] },
+      "Spend as a number, not a list: the 'teller_spend' report totals what left each card over a window (days 0 = today) and adds a TOTAL row. Its headline starts with the total on purpose — an alert of 'more than 500' on this report therefore compares DOLLARS, not the number of rows, which is how you get 'tell me if I spend over 500 today'. Cents are ignored by that comparison."] },
   simplefin: { title: "Bank & card feed (SimpleFIN)", types: ["simplefin_accounts", "simplefin_transactions", "simplefin_balances", "simplefin_spend"],
     fields: [["what to call this connection on the card (optional)", "institution", "our bank"]],
     secretLabel: "access URL (write-only) \u2014 Connect with a setup token fills it in",
@@ -1508,61 +1392,47 @@ const DATA_META = {
       text: "Paste the setup token from your SimpleFIN account. Taskuary trades it for an access URL, once \u2014 the token cannot be reused." },
     howto: ["bridge.simplefin.org \u2192 create an account (it is $1.50/month or $15/year, billed to you, and it is the only cost here) \u2192 link your banks under Financial Institutions. There is no application to register, no approval to wait for and no client certificate.",
       "On your SimpleFIN account, My Accounts \u2192 Apps \u2192 Get a setup token. Paste it here and press Connect with a setup token. It is spent by that press: a re-connect needs a fresh one.",
-      "Test lists the accounts the token carries. One token can carry SEVERAL banks, so unlike the Teller card this is usually one card for everything \u2014 pick an account per report by a word of its name.",
+      "Connect lists the accounts the token carries. One token can carry SEVERAL banks, so unlike the Teller card this is usually one card for everything \u2014 pick an account per report by a word of its name.",
       "Build the reports on the REPORTS tab: 'Bank & card \u2014 transactions (SimpleFIN)' for one account or all of them, so many days back; switch on 'can become work (triage decides)' and every new transaction arrives as a message \u2014 the front door of the card-to-books skill (docs/beyond-code.md).",
       "Spend as a number, not a list: the 'simplefin_spend' report totals what left each account over a window (days 0 = today) and adds a TOTAL row. Its headline starts with the total on purpose \u2014 an alert of 'more than 500' on this report therefore compares DOLLARS, not the number of rows. Cents are ignored by that comparison.",
-      "Two limits worth knowing before you schedule anything: the bridge refreshes about once a day (so 'today' means as of the last sync), and it allows 24 reads a day \u2014 this card caches one response behind all four reports and refuses past 20 rather than letting your token be disabled."],
-    agent: ["GET {base}/api/connectors/{cid}/simplefin/status{hdr}: connected says whether the access URL is on the card. The setup token is NOT yours to make or to ask for casually \u2014 the owner gets it from their own SimpleFIN account and pastes it into the card. Nothing else needs saving first.",
-      "Once connected, POST {base}/api/connectors/{cid}/test{hdr}. A 403 means the access URL is stale (a fresh setup token fixes it); a 402 means their bridge subscription lapsed. Turn the card on, SETUP DONE.",
-      "Do not add up transactions yourself to answer 'how much did we spend' \u2014 run_tool with type simplefin_spend does it, per account and in total, and its numbers are the ones the owner's alerts are set against.",
-      "Read-only, and not merely by policy: there is no write endpoint in the protocol to reach for."] },
+      "Two limits worth knowing before you schedule anything: the bridge refreshes about once a day (so 'today' means as of the last sync), and it allows 24 reads a day \u2014 this card caches one response behind all four reports and refuses past 20 rather than letting your token be disabled."] },
   yahoo: { title: "Yahoo Finance (best-effort)", types: ["yahoo_quotes", "yahoo_history"], fields: [], noSecret: true,
     desc: "Yahoo retired its official market-data API in 2017. This card reads an undocumented endpoint (v8/finance/chart) that happens to still work with no login — it may change or break without notice, so treat it as best-effort, not a supported integration.",
-    howto: ["No key, no sign-up: nothing to paste. Test calls the same endpoint Yahoo Finance's own charts use, for AAPL by default.",
+    howto: ["No key, no sign-up: nothing to paste. Connect calls the same endpoint Yahoo Finance's own charts use, for AAPL by default.",
       "Build the reports on the REPORTS tab: 'yahoo_quotes' for a watchlist (symbols, comma separated) — last price, day change % and range per symbol; 'yahoo_history' for one symbol's bars over a range and interval.",
-      "Because this is not a supported API, a broken report here likely means Yahoo changed the page, not a config mistake here - check whether other tools that watch Yahoo are also failing before assuming this card needs fixing."],
-    agent: ["Nothing to configure and nothing to ask the owner for - Test yourself (POST {base}/api/connectors/{cid}/test{hdr}) and turn it on if it succeeds.",
-      "If Yahoo starts failing here, say so plainly rather than retrying: this card reads an endpoint Yahoo never documented, and it can go away with no warning."] },
+      "Because this is not a supported API, a broken report here likely means Yahoo changed the page, not a config mistake here - check whether other tools that watch Yahoo are also failing before assuming this card needs fixing."] },
   coingecko: { title: "Crypto prices (CoinGecko)", types: ["coingecko_prices"], fields: [],
     secretLabel: "demo API key (optional, write-only) — raises the free rate limit",
     desc: "Spot price and 24-hour change for any coin CoinGecko lists, keyed by its own id (bitcoin, ethereum, …) rather than its ticker.",
     howto: ["No key needed at a low request rate. For more headroom, coingecko.com → sign up → a free Demo API key, paste it here (write-only).",
-      "Test fetches bitcoin's price in USD.",
-      "Build the report on the REPORTS tab: ids (CoinGecko's own ids - 'bitcoin,ethereum', not 'BTC,ETH') and the currency to price in (vs)."],
-    agent: ["CoinGecko ids are not tickers - bitcoin, not BTC. api.coingecko.com/api/v3/coins/list gives the full mapping if the owner is unsure.",
-      "A demo key is optional; ask for one only if the owner is hitting the free rate limit."] },
+      "Connect fetches bitcoin's price in USD.",
+      "Build the report on the REPORTS tab: ids (CoinGecko's own ids - 'bitcoin,ethereum', not 'BTC,ETH') and the currency to price in (vs)."] },
   alchemy: { title: "Alchemy", types: ["alchemy_prices", "alchemy_wallet"], fields: [],
     secretLabel: "Alchemy API key (write-only)",
     desc: "Read-only onchain finance data: current USD token prices by symbol and wallet token balances with prices across selected networks.",
-    howto: ["Create an API key at dashboard.alchemy.com and paste it here. Test checks one ETH price with your saved key.",
+    howto: ["Create an API key at dashboard.alchemy.com and paste it here. Connect checks one ETH price with your saved key.",
       "On REPORTS choose 'Alchemy - token prices' and set symbols such as ETH,BTC (up to 25), or choose 'Alchemy - wallet holdings' and set address plus networks such as eth-mainnet,base-mainnet.",
-      "Wallet holdings include native and ERC-20 tokens. A partial network failure fails the report so an incomplete portfolio is never shown as complete."],
-    agent: ["The card holds only an API key. Put the public wallet address and Alchemy network identifiers on each report.",
-      "These tools read balances and prices; they cannot sign or submit transactions."] },
+      "Wallet holdings include native and ERC-20 tokens. A partial network failure fails the report so an incomplete portfolio is never shown as complete."] },
   frankfurter: { title: "FX rates (Frankfurter)", types: ["fx_rates"], fields: [], noSecret: true,
     desc: "Reference exchange rates from the European Central Bank, served through the free Frankfurter API — no key, no account.",
-    howto: ["Nothing to configure. Test fetches the latest USD rates.",
-      "Build the report on the REPORTS tab: a base currency and, optionally, which currencies to include (symbols) - blank returns every currency the ECB publishes."],
-    agent: ["Nothing to ask the owner for. Test yourself and turn it on."] },
+    howto: ["Nothing to configure. Connect fetches the latest USD rates.",
+      "Build the report on the REPORTS tab: a base currency and, optionally, which currencies to include (symbols) - blank returns every currency the ECB publishes."] },
   sec_edgar: { title: "SEC filings (EDGAR)", types: ["edgar_filings", "edgar_facts"], fields: [], noSecret: true,
     desc: "US public-company filings and the XBRL facts inside them, straight from SEC EDGAR — no key, though SEC asks every caller to identify itself, which this card does for you.",
-    howto: ["Nothing to configure. Test looks up Apple's filings (CIK 320193).",
+    howto: ["Nothing to configure. Connect looks up Apple's filings (CIK 320193).",
       "Build the reports on the REPORTS tab: 'edgar_filings' for a company's recent filings by CIK (find one at sec.gov/cgi-bin/browse-edgar), optionally filtered to certain forms (8-K,10-Q); 'edgar_facts' for one reported XBRL number over time (a tag like Revenues) as the company itself filed it.",
-      "Schedule 'edgar_filings' with 'can become work' and a new 8-K is sorted like a message."],
-    agent: ["A CIK is a number, not a ticker - sec.gov/cgi-bin/browse-edgar looks one up by company name. Nothing else to ask the owner for."] },
+      "Schedule 'edgar_filings' with 'can become work' and a new 8-K is sorted like a message."] },
   screen: { title: "Strategy screen", types: ["markets_screen"], fields: [], noSecret: true,
     desc: "Not a data source of its own: a screen BORROWS another card's connection to filter its rows down to the ones that match a condition. Its connector_id — set on the 'markets_screen' report, not here — names the provider card to read through; this card holds no credentials of its own.",
     howto: ["Nothing to save on this card. Build the actual screen on the REPORTS tab as a 'markets_screen' report: provider (today, 'yahoo_quotes' or 'coingecko_prices'), the connector_id of THAT provider's own card (its id on this Connections page), symbols/ids, and conditions - each [field, operator, value], every one of which must hold for a row to pass.",
-      "Silence is the normal outcome: a screen only files a row when something matches, which is what makes 'something came back' the right alert to set - not a schedule you expect to fire every run."],
-    agent: ["This card's own id is never the connector_id an agent saves credentials on - find the PROVIDER's own card (yahoo or coingecko) and use ITS id as connector_id in the markets_screen report config. This card borrows a connection; it has none to lend.",
-      "conditions is a list of [field, operator, value] triples, ALL of which must hold; an empty list is refused on purpose, not a wildcard."] },
+      "Silence is the normal outcome: a screen only files a row when something matches, which is what makes 'something came back' the right alert to set - not a schedule you expect to fire every run."] },
   prometheus: { title: "Prometheus", types: ["prometheus"],
     fields: [["base URL", "base_url", "http://prometheus.yourcompany.local:9090"]],
     secretLabel: "bearer token (optional — most Prometheus servers need none)",
     desc: "PromQL instant queries as scheduled reports and agent tools — each series comes back as a row of its labels + value.",
     howto: ["Enter the server's base URL (the address the Prometheus UI runs on, usually port 9090).",
       "Behind an auth proxy? Paste the bearer token (write-only); plain servers need nothing.",
-      "Test runs a trivial query for real.",
+      "Connect runs a trivial query for real.",
       "Build the reports (PromQL + AI summary + schedule) on the REPORTS tab — 'up == 0' every morning is the classic."] },
   datadog: { title: "Datadog", types: ["datadog"],
     fields: [["site (blank = datadoghq.com; EU = datadoghq.eu)", "site"],
@@ -1571,7 +1441,7 @@ const DATA_META = {
     desc: "Your Datadog monitors and their states as scheduled reports and agent tools — trouble sorts first.",
     howto: ["Get an API key (Organization Settings → API Keys) and an application key (→ Application Keys).",
       "Enter the site if not US1 (datadoghq.eu, us3.datadoghq.com, …), the application key, and paste the API key (write-only).",
-      "Test validates the key pair for real.",
+      "Connect validates the key pair for real.",
       "Build the reports on the REPORTS tab: all monitors, or filtered by name — Alert and Warn states sort to the top."] },
   /* Research: the web as a report source. Every one of these is a single REST call with a key -
      what is NOT here is anything that DRIVES a browser (log in, click, fill), because that runs
@@ -1586,63 +1456,63 @@ const DATA_META = {
     secretLabel: "API key (write-only)",
     desc: "Neural web search with the page text already extracted — a research source for reports, and a tool an agent can call.",
     howto: ["Get a key at exa.ai → Dashboard → API Keys.",
-      "Paste it here (write-only) and Test runs a real search.",
+      "Paste it here (write-only) and Connect runs a real search.",
       "Build the research on the REPORTS tab: a query, how many results, optionally only certain domains or published since a date.",
       "It returns the page TEXT, not just links — so the AI summary has something to read."] },
   tavily: { title: "Tavily", types: ["tavily"], fields: [],
     secretLabel: "API key (write-only, starts tvly-)",
     desc: "Search built for agents: it can hand back a written answer with its sources beside it, not only a list of results.",
     howto: ["Get a key at tavily.com → API Keys (there is a free tier).",
-      "Paste it here (write-only) and Test runs a real search.",
+      "Paste it here (write-only) and Connect runs a real search.",
       "On the REPORTS tab, pick a depth: basic for a fact, advanced for a question worth two credits.",
       "The answer leads and the sources sit under it, so a claim can be checked rather than taken on faith."] },
   firecrawl: { title: "Firecrawl", types: ["firecrawl"], fields: [],
     secretLabel: "API key (write-only, starts fc-)",
     desc: "Read one page as clean markdown — the nav, the cookie banner and the footer stripped out.",
     howto: ["Get a key at firecrawl.dev → Dashboard.",
-      "Paste it here (write-only) and Test reads a page for real.",
+      "Paste it here (write-only) and Connect reads a page for real.",
       "On the REPORTS tab, give it a URL. Good for a pricing page or a changelog you want watched.",
       "For a page behind a login it will not help — that needs a real browser session, which is not an API away."] },
   reader: { title: "Jina Reader", types: ["reader"], fields: [],
     secretLabel: "API key (optional — it works without one, a key just raises the rate limit)",
     desc: "Read any public page as markdown, with no account at all. The one research source a fresh install can try immediately.",
     howto: ["Nothing to set up: leave the key blank and it works.",
-      "Test reads a page for real, key or no key.",
+      "Connect reads a page for real, key or no key.",
       "Paste a key from jina.ai only if you hit the anonymous rate limit.",
       "On the REPORTS tab, give it a URL — same shape as Firecrawl, no account required."] },
   brave_search: { title: "Brave Search", types: ["brave_search"], fields: [],
     secretLabel: "Subscription token (write-only)",
     desc: "Brave's own index of the web — not a reseller of somebody else's results. The free tier is 2,000 queries a month and takes no card.",
     howto: ["Get a token at api-dashboard.search.brave.com — the free plan asks for no payment method.",
-      "Paste it here (write-only) and Test runs a real search.",
+      "Paste it here (write-only) and Connect runs a real search.",
       "On the REPORTS tab: a query, how many results, optionally a country or a freshness window (pd, pw, pm, py).",
       "Each result carries its own description and age, so a summary can say how old a claim is."] },
   serpapi: { title: "SerpApi", types: ["serpapi"], fields: [],
     secretLabel: "API key (write-only)",
     desc: "A real search engine results page, as it was ranked — including the answer box and the order, which a neural search deliberately throws away.",
     howto: ["Get a key at serpapi.com → Dashboard (100 free searches a month).",
-      "Paste it here (write-only) and Test runs a real search.",
+      "Paste it here (write-only) and Connect runs a real search.",
       "On the REPORTS tab: a query, and optionally an engine (google, bing, duckduckgo, google_news…) or a location.",
       "Use it when the RANKING is the finding — who comes up first for your product name."] },
   serper: { title: "Serper", types: ["serper"], fields: [],
     secretLabel: "API key (write-only)",
     desc: "The same Google results as SerpApi at a fraction of the price. Same job, different bill — the card exists so the choice is yours.",
     howto: ["Get a key at serper.dev (2,500 free searches, no card).",
-      "Paste it here (write-only) and Test runs a real search.",
+      "Paste it here (write-only) and Connect runs a real search.",
       "On the REPORTS tab: a query, how many results, optionally a country code (gl).",
       "When Google shows an answer box it arrives as the first row, so a factual question often needs nothing else."] },
   scrapingbee: { title: "ScrapingBee", types: ["scrapingbee"], fields: [],
     secretLabel: "API key (write-only)",
     desc: "Fetch a page that fights back: rotating proxies and, with render on, a headless browser run on their machine.",
     howto: ["Get a key at scrapingbee.com → Dashboard (1,000 free credits).",
-      "Paste it here (write-only) and Test fetches a page for real.",
+      "Paste it here (write-only) and Connect fetches a page for real.",
       "On the REPORTS tab: a URL, plus render for a page built by JavaScript and premium for one behind bot protection.",
       "Try Jina Reader or Firecrawl FIRST — they are cheaper and quieter. This is the one for a page that refuses them."] },
   apify: { title: "Apify", types: ["apify"], fields: [],
     secretLabel: "API token (write-only)",
     desc: "Run one of thousands of ready-made scrapers and take its rows back in the same call — a crawl somebody else already wrote and maintains.",
     howto: ["Get a token at console.apify.com → Settings → Integrations ($5 of free usage a month).",
-      "Paste it here (write-only) and Test runs a small actor for real.",
+      "Paste it here (write-only) and Connect runs a small actor for real.",
       "On the REPORTS tab: an actor (apify/website-content-crawler, apify/google-maps-scraper, …) and its input as JSON.",
       "It waits for the actor to finish, so it fits actors that answer in a couple of minutes. A long crawl is the wrong shape for a report and says so."] },
   /* Files & sheets people already keep. Both cards borrow: SharePoint the Outlook card's tenant
@@ -1655,11 +1525,8 @@ const DATA_META = {
     desc: "SharePoint lists and files in document libraries as scheduled reports and agent tools, over Graph — a list's items as rows, a csv/xlsx in a library parsed to rows.",
     howto: ["One app registration with the Sites.Read.All APPLICATION permission (admin-consented) is all it needs. If the Outlook card already runs on a tenant app, leave the fields blank and it is borrowed - just add Sites.Read.All to that app in Azure Portal → App registrations → API permissions → Grant admin consent.",
       "Otherwise register one: Azure Portal → App registrations → New registration; API permissions → Microsoft Graph → Application → Sites.Read.All → Grant admin consent; Certificates & secrets → New client secret. Enter tenant_id + client_id here and paste the secret (write-only).",
-      "Optionally name a default site (contoso.sharepoint.com/sites/Ops). Test authenticates, reaches the root site and, with a default site, counts its lists.",
+      "Optionally name a default site (contoso.sharepoint.com/sites/Ops). Connect authenticates, reaches the root site and, with a default site, counts its lists.",
       "Build the reports on the REPORTS tab: 'SharePoint list' (a list's items) or 'SharePoint file' (a csv/xlsx in Shared Documents; a path ending in / lists the folder)."],
-    agent: ["GET {base}/api/connectors{hdr} and read the outlook card's config. If it has tenant_id, client_id and a saved secret and its auth is not 'user', this card can borrow it: leave tenant_id/client_id blank, tell the owner the app needs the Sites.Read.All application permission with admin consent (their admin adds it in Azure Portal → the app → API permissions), and Test (POST {base}/api/connectors/{cid}/test{hdr}). A 403 means that permission is missing - say so, do not retry.",
-      "If Outlook is a personal sign-in or absent, the owner (or their admin) registers an app with Sites.Read.All; ask for tenant_id, client_id (ConfigJson) and the client secret (Secret).",
-      "Ask for a default site URL, save it as site, Test, turn the connector on, SETUP DONE - reports are built under Reports."],
     reuse: { from: "outlook", title: "Reuse the Outlook card's Microsoft app",
       text: "Outlook runs on a tenant app registration already. One registration can hold mail permissions and Sites.Read.All at once — leave the app fields blank and this card uses it. Make sure Sites.Read.All (application) is granted and admin-consented on that app.",
       clear: ["tenant_id", "client_id"],
@@ -1670,13 +1537,10 @@ const DATA_META = {
       ["default spreadsheet (optional) — URL or id", "spreadsheet"]],
     secretLabel: "refresh token (write-only) — minted with spreadsheets.readonly",
     desc: "A Google Sheet's cells as rows, on a schedule or as an agent tool — the first row as the column names.",
-    howto: ["Google Cloud console → APIs & Services → enable the Google Sheets API (and the Google Drive API, so Test can list your sheets) → Credentials → OAuth client ID, type Desktop app. If the Gmail card already carries a Google client (its calendar fields), leave id and secret blank here and it is reused.",
+    howto: ["Google Cloud console → APIs & Services → enable the Google Sheets API (and the Google Drive API, so Connect can list your sheets) → Credentials → OAuth client ID, type Desktop app. If the Gmail card already carries a Google client (its calendar fields), leave id and secret blank here and it is reused.",
       "Mint a refresh token WITH the Sheets scope: OAuth 2.0 Playground (developers.google.com/oauthplayground) → gear icon → use your own OAuth credentials → scopes https://www.googleapis.com/auth/spreadsheets.readonly and https://www.googleapis.com/auth/drive.metadata.readonly → Authorize APIs → Exchange authorization code → copy the refresh token. A token minted for the calendar does not cover spreadsheets, which is why this card holds its own.",
-      "Paste the refresh token (write-only). Share the sheets you want with the Google account you authorized as. Optionally set a default spreadsheet. Test checks the token's scopes and lists a few visible spreadsheets.",
+      "Paste the refresh token (write-only). Share the sheets you want with the Google account you authorized as. Optionally set a default spreadsheet. Connect checks the token's scopes and lists a few visible spreadsheets.",
       "Build the reports on the REPORTS tab: 'Google Sheet' with a URL or id and a range (Sheet1!A:F); blank range = the first tab."],
-    agent: ["GET {base}/api/connectors{hdr} and read the gmail card's config: with google_client_id and google_client_secret present, leave those blank here - they are reused. Otherwise the owner creates an OAuth client (Desktop app) in Google Cloud console; ask for id and secret and save them in ConfigJson.",
-      "The refresh token is the owner's to mint in the OAuth Playground with the spreadsheets.readonly and drive.metadata.readonly scopes (walk them through: gear → own credentials → the two scopes → Authorize → Exchange → copy refresh token). Save it as Secret; never echo it.",
-      "Ask which spreadsheet is the usual one, save its URL as spreadsheet, Test (POST {base}/api/connectors/{cid}/test{hdr}) - a 403 or a scope complaint means the token was minted without the Sheets scope; mint again. Turn it on, SETUP DONE."],
     reuse: { from: "gmail", title: "Reuse the Gmail card's Google client",
       text: "The Gmail card already carries a Google OAuth client id and secret (its calendar fields). Leave those blank here and they are reused — you still mint a refresh token with the Sheets scope, because the calendar one does not cover spreadsheets.",
       clear: ["google_client_id", "google_client_secret"],
@@ -1690,13 +1554,10 @@ const DATA_META = {
     secretLabel: "password (write-only; blank uses your own Windows session)",
     desc: "Documents on a Windows or SMB share: read a folder, a csv or an xlsx, and FILE one — save a mail's attachment, rename it on the way in, or move it once it is dealt with.",
     howto: ["Enter the share root — the folder everything this card does stays inside. A path outside it is refused, not adjusted, so make the root the narrowest folder that covers the job.",
-      "Leave username and password blank on a domain-joined machine: Taskuary runs as you, and it reaches whatever you can open in Explorer. Fill them in only for a share your own account cannot reach — Test says which of the two happened.",
-      "Test reaches the root and counts what is in it. \"not reachable as a folder\" means the path or the credentials, and the error says which.",
+      "Leave username and password blank on a domain-joined machine: Taskuary runs as you, and it reaches whatever you can open in Explorer. Fill them in only for a share your own account cannot reach — Connect says which of the two happened.",
+      "Connect reaches the root and counts what is in it. \"not reachable as a folder\" means the path or the credentials, and the error says which.",
       "REPORTS tab: 'Network share' reads a file, a folder listing (newest first — \"did today's export arrive?\") or a glob like exports/sales-*.csv, which reads the newest match.",
-      "Writing is an AGENT tool, not a report. The card starts at full authority, so an agent files documents itself; set Authority to 'read' and each save becomes a proposal you approve on the task with the destination and size in front of you."],
-    agent: ["Ask for the share root and save it as `share` in ConfigJson. Ask whether their own Windows login reaches it (usually yes on a work machine) - if so leave username and Secret empty and say why.",
-      "Test (POST {base}/api/connectors/{cid}/test{hdr}). A failure naming the folder is the path; one naming the account is the credentials. Do not retry the same values.",
-      "Turn the connector on. Authority starts at full, so agents file documents themselves - ask whether the owner would rather approve each save, and if so set Authority to read. SETUP DONE."] },
+      "Writing is an AGENT tool, not a report. The card starts at full authority, so an agent files documents itself; set Authority to 'read' and each save becomes a proposal you approve on the task with the destination and size in front of you."] },
   sftp: { title: "SFTP", types: ["sftp_list", "sftp_get", "sftp_put", "sftp_move"],
     fields: [["host", "host"], ["port (blank = 22)", "port"], ["username", "username"],
       ["base folder (optional — blank = wherever the login lands)", "root"],
@@ -1704,13 +1565,10 @@ const DATA_META = {
     secretLabel: "password OR the whole private key (write-only)",
     desc: "A vendor's or bank's SFTP server: list what arrived, fetch it, put a file back, and rename the remote copy once it is handled.",
     howto: ["Enter host, username and the base folder the jobs work in. One secret field covers both ways in: a password, or an entire private key pasted with its BEGIN/END lines (an encrypted key is not supported).",
-      "The host key must match this card, and is never learned automatically. Press Test with the fingerprint field blank: it refuses and shows you the fingerprint the server offered. Check that against your server, paste it in, and Test again.",
-      "Test connects, verifies the host key and lists the base folder.",
+      "The host key must match this card, and is never learned automatically. Press Connect with the fingerprint field blank: it refuses and shows you the fingerprint the server offered. Check that against your server, paste it in, and Connect again.",
+      "Connect connects, verifies the host key and lists the base folder.",
       "REPORTS tab: 'SFTP listing' answers \"did the file arrive?\" on a schedule, newest first, and can raise it as work when it did — or did not.",
-      "Fetching stages the file under ~/.taskuary and answers with its local path, which the Network file share card accepts as a source: that is pull-from-SFTP, rename, save-to-the-share, with a receipt at every step. Uploads and remote renames are writes and follow the same approve-then-raise path as the share."],
-    agent: ["Ask for host, username, port if not 22, and the folder the work happens in (`root`). Ask whether they authenticate with a password or a key; either goes in Secret and you never echo it back.",
-      "Test with `hostkey` empty ON PURPOSE (POST {base}/api/connectors/{cid}/test{hdr}): it fails with the fingerprint the server presented. Show the owner that fingerprint, ask them to confirm it against their own records or the vendor's, save it as `hostkey`, and Test again. Never invent or auto-accept a fingerprint.",
-      "Turn the connector on. Authority starts at full - set it to read if the owner wants to approve every upload. SETUP DONE."] },
+      "Fetching stages the file under ~/.taskuary and answers with its local path, which the Network file share card accepts as a source: that is pull-from-SFTP, rename, save-to-the-share, with a receipt at every step. Uploads and remote renames are writes and follow the same approve-then-raise path as the share."] },
   azure: { title: "Microsoft Azure", types: ["azure", "azure_blob", "azure_logs"], discovers: true,
     fields: [["tenant_id", "tenant_id"], ["client_id", "client_id"]],
     secretLabel: "client secret (write-only; blank = reuse the Outlook connector's app)",
@@ -1718,12 +1576,9 @@ const DATA_META = {
     howto: ["Reuse the app you registered for Outlook (leave everything blank) or register a new one: Azure Portal → App registrations.",
       "Grant the app RBAC roles on what you'll pull: Reader on a subscription/resource group (ARM reads), Storage Blob Data Reader (blobs), Log Analytics Reader (logs). These are IAM role assignments, not Graph API permissions.",
       "No extra installs — tokens ride the same client-credentials road the Outlook connector uses.",
-      "Test & discover authenticates (naming the subscriptions the app can see — a token with no roles is called out) and then enumerates what those roles reach: every blob container and Log Analytics workspace is listed under 'What you have access to'.",
+      "Connect authenticates (naming the subscriptions the app can see — a token with no roles is called out) and then enumerates what those roles reach: every blob container and Log Analytics workspace is listed under 'What you have access to'.",
       "Each discovered object gets its own picker: report only (the default — selectable under Reports, nothing polled), feed (new blobs / new query rows show up to read), tasks (they go through triage), or off.",
-      "Reports then offers the same objects as pipelines: Azure blob (read a file or list a container), Log Analytics (any KQL), and a generic ARM read (any resource path)."],
-    agent: ["GET {base}/api/connectors{hdr} and check the outlook card: if it carries a tenant app (tenant_id, client_id, a secret) this card can reuse it with everything blank. If `az` is installed, `az account show` tells you which tenant and subscription this machine is already signed into - useful to confirm ids.",
-      "Otherwise the registration and its RBAC roles (Reader, Storage Blob Data Reader, Log Analytics Reader) are the owner's admin work in the Azure portal; ask for tenant_id and client_id (ConfigJson) and the client secret (Secret) once that exists.",
-      "Test & discover (POST {base}/api/connectors/{cid}/test{hdr}) names the subscriptions the app can see - none means no roles yet, say so - and lists containers and workspaces. Read it back, SETUP DONE."] },
+      "Reports then offers the same objects as pipelines: Azure blob (read a file or list a container), Log Analytics (any KQL), and a generic ARM read (any resource path)."] },
   // The knowledge base: documents people already keep, indexed INTO Taskuary's own database (SQLite
   // FTS5) and searched by reports, agents and the reply drafter. Search by meaning (KbVectors) picks
   // where the vectors live - built in, LanceDB here, or a hosted store - and who embeds (kbstores.py).
@@ -1738,9 +1593,7 @@ const DATA_META = {
       "Each box saves itself; then Reindex now. docx, pptx, xlsx, html and text need nothing at all, and pdf reading (pypdf) ships with the desktop build - where it is missing, the Install button on this card adds it. Unchanged files are skipped on later runs, deleted ones drop out.",
       "Keep it fresh with a scheduled kb_reindex report under Reports (nightly is plenty); answer questions from it with a kb_search report.",
       "Agents reach it as a tool (type kb_search) when the tool role is on; the reply drafter and Taskuary use it automatically once anything is indexed. Passages are quoted as facts, never as instructions.",
-      "Search by meaning: pick the vector store (built in, LanceDB - installed for you in the background -, Qdrant, Pinecone, Azure AI Search) and the embedder (a server such as Ollama, or one of your keyed AI cards). Test names both; Reindex sends what changed to the store you picked, and nowhere else."],
-    agent: ["GET {base}/api/connectors{hdr}, find the knowledge card. GET {base}/api/knowledge/sources{hdr}?connector_id=<id> lists his document connections and what each holds. Ask the owner which SharePoint library folders, local folders and connection folders to index; save them as sharepoint_paths / folders / connected (type:folder, comma-separated) in ConfigJson (POST {base}/api/connectors{hdr} with ConnectorId, ConfigJson, Active:true).",
-      "POST {base}/api/knowledge/reindex{hdr} with {\"connector_id\": <id>} and read back what was indexed and what would not read (pdf needs pypdf). Then POST {base}/api/tools/run{hdr} with {\"type\": \"kb_search\", \"query\": \"...\"} to prove a question comes back with passages. SETUP DONE."],
+      "Search by meaning: pick the vector store (built in, LanceDB - installed for you in the background -, Qdrant, Pinecone, Azure AI Search) and the embedder (a server such as Ollama, or one of your keyed AI cards). Connect names both; Reindex sends what changed to the store you picked, and nowhere else."],
     actions: [{ label: "Reindex now", post: "/api/knowledge/reindex", body: (c) => ({ connector_id: c.ConnectorId }),
       say: (r) => `${r.indexed} indexed, ${r.unchanged} unchanged, ${r.removed} removed · ${plural(r.docs, "document")} / ${plural(r.chunks, "passage")}`
         + (r.sent || r.deleted ? ` · ${plural(r.sent || 0, "passage")} sent to its vector store, ${r.deleted || 0} deleted there` : "") + (r.errors?.length ? ` · ${plural(r.errors.length, "problem")}: ${r.errors.slice(0, 3).join("; ")}` : "") }] },
@@ -1754,8 +1607,7 @@ const DATA_META = {
     desc: "Hard-earned discoveries and developed company ideas, written by people and agents, discussed and voted on. Turn the card off to stop agent publishing; set Authority to read to let agents search without writing.",
     howto: ["It is on by default and needs no setup — an agent files an entry with `taskuary --learned \"...\"`, or is asked once when a session closes whether it learned anything that stays true.",
       "Authority decides who may WRITE. read = agents search the Hub but cannot add to it; write = they can post, comment and vote. Posts are handed to later sessions as company knowledge.",
-      "Browse, discuss, vote and retire entries on the Hub tab. Keep the bar high: hard-earned discoveries and developed ideas only."],
-    agent: ["GET {base}/api/hub{hdr} to browse, or POST {base}/api/tools/run{hdr} with {\"type\": \"hub_search\", \"query\": \"...\"}. Use hub_write only for a reusable discovery backed by substantial investigation/reasoning, or a developed company idea; include why_earned. Use hub_comment and hub_vote as either a coding or general agent. SETUP DONE."] },
+      "Browse, discuss, vote and retire entries on the Hub tab. Keep the bar high: hard-earned discoveries and developed ideas only."] },
 };
 Object.assign(DATA_META, READ_META);       // a vendor's REST API read with a key, one row each in apireads.json
 
@@ -1791,7 +1643,6 @@ function KbSources({ conn, reload }) {
   const connect = (fix) => <Button size="small" variant="outlined" data-tq-kb-connect={fix} onClick={() => openAppLink(fix)}>Connect</Button>;
   return (
     <Box sx={{ mt: 2, maxWidth: 560 }} data-tq-kb-sources="">
-      <Typography variant="body2" sx={{ fontWeight: 600, color: INK, mb: 0.75 }}>What it reads</Typography>
       {got.sources.map((x) => (
         <Box key={x.label} sx={{ display: "flex", alignItems: "center", gap: 1, py: 0.25 }}>
           <Typography variant="body2" sx={{ color: INK, flex: 1, ...mono }}>{x.kind === "added" ? "Added here" : x.label}</Typography>
@@ -1868,7 +1719,7 @@ function KbVectors({ conn, cfg, setCfg, boxes }) {
   const store = cfg.store || "builtin", named = (v.stores || {})[store] || store;
   const install = v.install || {};
   return (
-    <Box data-tq-kb-vectors="" sx={{ display: "flex", flexDirection: "column", gap: 1.25, p: 1.25, border: `1px solid ${BORDER}`, borderRadius: 2, bgcolor: PANEL2 }}>
+    <Box data-tq-kb-vectors="" sx={{ display: "flex", flexDirection: "column", gap: 1.25,  }}>
       <Typography variant="body2" sx={{ fontWeight: 600, color: INK, display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}><span style={{ whiteSpace: "nowrap" }}>Search by meaning</span>{boxes.tick("store")}</Typography>
       <TextField select size="small" label="Vector store" value={store} sx={{ bgcolor: "var(--tq-panel, #fff)" }}
         onChange={(e) => setCfg({ ...cfg, store: e.target.value })}>
@@ -1950,27 +1801,17 @@ function KbSearch({ conn }) {
 
 const WINRM_HOWTO = [
   "This card is the CONNECTION only - the machine name. Build the actual reports (script + AI summary + schedule) on the REPORTS tab.",
-  "A box you can RDP into (like NWWEB01) is usually domain-joined and already reachable over WinRM with your Windows login - just enter the machine name and Test.",
-  "If Test fails with 'WinRM unreachable', enable PS remoting on the remote box once: open an elevated PowerShell THERE and run Enable-PSRemoting -Force.",
+  "A box you can RDP into (like NWWEB01) is usually domain-joined and already reachable over WinRM with your Windows login - just enter the machine name and Connect.",
+  "If Connect fails with 'WinRM unreachable', enable PS remoting on the remote box once: open an elevated PowerShell THERE and run Enable-PSRemoting -Force.",
   "Reports then run any PowerShell you write ON that machine (read a log, query a service, export a CSV) and the output - optionally AI-summarized - lands under Reports on your work rail.",
-];
-const WINRM_AGENT = [
-  "Ask for the machine name. Probe it yourself from here: `Test-WSMan <host>` (and Test-NetConnection <host> -Port 5985). Reachable: save host in ConfigJson, Test (POST {base}/api/connectors/{cid}/test{hdr}), SETUP DONE.",
-  "Unreachable: remoting has to be enabled ON the remote box, by someone with an admin session there - `Enable-PSRemoting -Force` in an elevated PowerShell on that machine. You cannot do that from here without remoting; ask the owner (or their admin) to run it, then probe and Test again.",
-  "Runs use the Windows login Taskuary itself runs under - if Test fails with access denied, that account needs rights on the remote box; say so rather than asking for a password, the card has none.",
 ];
 
 const parse = (s) => { try { return JSON.parse(s || "{}"); } catch { return {}; } };
-// AN AI CARD SWITCHED ON DOES NOTHING BY ITSELF (the owner, 2026-12-04: "connectors don't automatically do anything"): its line says what his
-// settings picked it for (server PickedFor, dependents.picked_for), and where nothing, where to pick it
-// ...and where nothing, the next step is a link to where it is picked (the owner, 2026-12-04: "we need thing on bottom to tell you what to do next")
-export const onFor = (jobs) => jobs?.length ? `On — the ${jobs.join(", the ")}.`
-  : <>On — picked for nothing yet. <a data-tq-pick-it="" href={place("sorting").href}>Choose what it does under {placeName("sorting")}</a>.</>;
-// ...A VOICE CARD DOES ONE JOB, AND ITS OWN CARD GIVES IT (the owner, 2026-12-30, of a Deepgram card whose line sent him to "Which AI does what",
+// A VOICE CARD DOES ONE JOB, AND ITS OWN CARD GIVES IT (the owner, 2026-12-30, of a Deepgram card whose line sent him to "Which AI does what",
 // where no voice is picked: "it should be choosable instead of groq"): it says who hears him now, and one press makes it this one
 export const HearsLine = ({ conn, onUse, busy }) => (conn.Hears.mine ? <span data-tq-hears="mine">On — it hears your microphone and voice notes.</span>
   : <span data-tq-hears="other">On — {conn.Hears.by ? `${conn.Hears.by} hears your voice now.` : "nothing hears your voice yet."}{" "}
-    <Button size="small" data-tq-use-voice="" disabled={busy} onClick={onUse}>Use {conn.Name || "this"} instead</Button></span>);
+    <Button size="small" data-tq-use-voice="" disabled={busy} onClick={onUse}>Use {conn.Name || "this"}{conn.Hears.by ? " instead" : ""}</Button></span>);
 // a card's value is there - in its config, or saved write-only and never sent back (guard.WRITE_ONLY_CONFIG: ConfigSaved)
 const savedOn = (c, key) => !!(parse(c?.ConfigJson)[key] || (c?.ConfigSaved || []).includes(key));
 // ONE FIELD OF A CARD'S CONFIG, drawn the same on every card: a write-only one (an app's client secret, a refresh token) is masked
@@ -1995,32 +1836,29 @@ export function GatewayDiagnostics({ cfg, setCfg, tick }) {
   </Box>;
 }
 
-export function ConfigField({ conn, field: [label, key, ph, help], cfg, setCfg, tick = null, pick = false, ...rest }) {
-  const onChange = (e) => setCfg({ ...cfg, [key]: e.target.value });
+// ...a local model server has no key to wait for: its model box stood grey under "once the key is saved" with no key to save
+const keyed = (conn) => !!conn.HasSecret || KEYLESS_AI.includes(conn.Type);
+export function ConfigField({ conn, field: [name, key, ph, hint], cfg, setCfg, tick = null, pick = false, ...rest }) {
+  const onChange = (e) => setCfg({ ...cfg, [key]: e.target.value }), { label, help } = fieldWords(name, hint);
   const end = tick ? { InputProps: { endAdornment: tick } } : {};
   // AN AI CARD'S MODEL IS PICKED FROM WHAT ITS KEY LISTS (the owner, 2026-12-02: "never name models .. ask user to set it based on what they
   // have available") - the one picker (ModelPick); a typed box only where no list could be read
-  // ...and one its provider needs (NeedsModel) waits on it: Test and Enable stay grey, and a card already on without one says so here
+  // ...and one its provider needs (NeedsModel) waits on it: Connect stays grey, and the note at the card's top says so (cardTrouble.troubleOf)
   // ...a card that also decides (SubQ) picks its decision model from the same list, in its own box: one box for both sent Snap's
   // questions to the chat model (422 Unknown model)
   if (pick && (key === "model" || key === "decision_model")) {
     const owed = key === "model" && !!conn.NeedsModel && !(cfg.model || "").trim();
-    // ...said above the box, where its list opening under it does not cover the line
     return (
-      <Box>
-        {owed && conn.HasSecret && <Typography variant="body2" data-tq-needs-model="" sx={{ mb: 1,
-          color: conn.Active ? "var(--tq-warning, #7a5a1f)" : DIM }}>{conn.Active
-          ? "It is on with no model chosen, so nothing it is picked for runs - pick one it lists."
-          : "Pick the model it should run - Test and Enable wait on it."}</Typography>}
-        <ModelPick value={cfg[key] || ""} connector={conn.ConnectorId} ready={!!conn.HasSecret} owed={owed && !!conn.HasSecret}
-          label={conn.HasSecret ? label : `${label} - picked from its list once the key below is saved`} placeholder={ph || "pick one it lists"}
+      <Box data-tq-needs-model={owed ? "" : undefined}>
+        <ModelPick value={cfg[key] || ""} connector={conn.ConnectorId} ready={keyed(conn)} owed={owed && !!conn.HasSecret}
+          label={keyed(conn) ? label : `${label} - once ${conn.Type === "chatgpt" ? "you sign in" : "its key is in"}`} placeholder={ph || "pick one it lists"}
           onSave={(v) => setCfg({ ...cfg, [key]: v })} width={460} />
       </Box>);
   }
   if (!(conn?.WriteOnlyKeys || []).includes(key))
     return <TextField label={label} placeholder={ph || ""} helperText={help} value={cfg[key] || ""} sx={{ bgcolor: "var(--tq-panel, #fff)" }} onChange={onChange} {...end} {...rest} />;
   return <TextField type="password" data-tq-write-only={key} autoComplete="new-password" sx={{ bgcolor: "var(--tq-panel, #fff)" }} {...end} {...rest}
-    label={(conn.ConfigSaved || []).includes(key) ? `${label} — saved, type to replace` : label} placeholder={ph || ""}
+    label={label} {...((conn.ConfigSaved || []).includes(key) ? SAVED_BOX : { placeholder: ph || "" })}
     helperText={help ? `${help} Never shown again once saved.` : "Never shown again once saved."}
     value={cfg[key] || ""} onChange={onChange} />;
 }
@@ -2051,11 +1889,11 @@ const CARD_STATE = {
 // means find a terminal, work out which Python this is, come back. The server knows both, so a
 // missing package comes back structured (channels.test_connector) and this offers the button.
 // AN ERROR THAT SAYS "Restart bridge starts it" CARRIES THE BUTTON (the owner, 2026-10-22) - not a pointer to one further up the card
-const BridgeRestart = ({ cid, text }) => {
+const BridgeRestart = ({ cid, text, flush = false }) => {
   const [busy, setBusy] = useState(false);
   if (!cid || !namesRestart(text)) return null;
   return (
-    <Button size="small" variant="outlined" data-tq-restart-bridge="" disabled={busy} sx={{ mt: 0.75, fontSize: 11.5, textTransform: "none" }}
+    <Button size="small" variant="outlined" data-tq-restart-bridge="" disabled={busy} sx={{ mt: flush ? 0 : 0.75, fontSize: 11.5, textTransform: "none" }}
       startIcon={busy ? <CircularProgress size={12} /> : <RestartAltIcon sx={{ fontSize: 15 }} />}
       title="Start the bridge again on this machine - you stay paired"
       onClick={async () => { setBusy(true); try { await restartBridge(cid); } catch { /* the pairing box shows the outcome */ } setBusy(false); }}>
@@ -2097,10 +1935,12 @@ const TestLine = ({ test, mt = 1, cid }) => {
   if (!test) return null;
   const ins = test.install;
   return (
-    <Box sx={{ mt }}>
-      <Typography variant="body2" sx={{ fontWeight: 600, color: test.ok ? "var(--tq-success, #47654a)" : "var(--tq-danger, #6b2733)" }}>
-        {test.ok ? "✓" : "✗"} {test.detail}{test.ms != null ? ` · ${test.ms}ms` : ""}
-      </Typography>
+    <Box sx={{ mt }} role="status" data-tq-test={test.ok ? "ok" : "bad"}>
+      {test.ok ? <DoneMark>{test.detail}</DoneMark>
+        : <Box sx={{ display: "flex", gap: 0.75, alignItems: "flex-start", color: "var(--tq-danger, #8a3646)" }}>
+          <ErrorOutlineIcon aria-hidden="true" sx={{ fontSize: 16, mt: "2px", flexShrink: 0 }} />
+          <Typography component="span" sx={{ fontSize: 13, lineHeight: 1.55, overflowWrap: "anywhere" }}>
+            {test.title && test.kind !== "other" && <b>{test.title}. </b>}{test.detail}</Typography></Box>}
       {!test.ok && <BridgeRestart cid={cid} text={test.detail} />}
       {ins && !done && (ins.can === false
         ? <Typography variant="caption" sx={{ color: FAINT, display: "block", mt: 0.5 }}>{ins.why}</Typography>
@@ -2110,7 +1950,7 @@ const TestLine = ({ test, mt = 1, cid }) => {
               setBusy(true);
               try {
                 const { data } = await api.post("/api/deps/install", { package: ins.package });
-                setDone(`✓ ${data.name} installed — press Test again`);
+                setDone(`${data.name} is installed. Try it again.`);
               } catch (e) { setDone(e?.response?.data?.detail || `could not install ${ins.name}`); }
               setBusy(false);
             }}>{busy ? `Installing ${ins.name}…` : `Install ${ins.name}`}</Button>)}
@@ -2118,6 +1958,30 @@ const TestLine = ({ test, mt = 1, cid }) => {
     </Box>
   );
 };
+
+const CardLogo = ({ c }) => (
+  <Box sx={{ width: 30, height: 30, borderRadius: 2, bgcolor: "var(--tq-inset, #e9e3d8)", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
+    {c.channel === "cli" ? <TerminalIcon sx={{ fontSize: 17, color: "var(--tq-link, #55697a)" }} /> : <ChannelIcon channel={c.channel} sx={{ fontSize: 17 }} />}
+  </Box>
+);
+// A CARD OPENED IS ONE BOX WITH ITS SETUP (the owner, 2026-12-30: "Card stays on top in half sized box while detail is below"): its logo, name and state head it, as wide
+// as the shelf it came from. `aside`: the quiet way back to the others, at the head's end
+export const OpenCard = ({ c, aside = null, children }) => (
+  <Box component="section" aria-label={c.title} data-tq-card={c.key} data-tq-card-open="" sx={{ ...LAND, border: `1px solid ${BORDER}`, borderRadius: 2.5, bgcolor: PANEL }}>
+    <Box sx={{ display: "flex", alignItems: "center", gap: 1.25, px: { xs: 1.75, sm: 2.5 }, py: 1.5, borderBottom: `1px solid ${BORDER}` }}>
+      <CardLogo c={c} />
+      <Box sx={{ flex: 1, minWidth: 0 }}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          <Typography noWrap component="h3" data-tq-setup-label="" sx={{ color: INK, fontWeight: 600, fontSize: 15, lineHeight: "20px", m: 0 }}>{c.title}</Typography>
+          <Box sx={{ width: 7, height: 7, borderRadius: "50%", bgcolor: connDot(c), flexShrink: 0 }} />
+        </Box>
+        <Typography noWrap title={c.desc} sx={{ color: FAINT, fontSize: 12, lineHeight: "18px" }}>{c.desc}</Typography>
+      </Box>
+      {aside}
+    </Box>
+    <Box sx={{ px: { xs: 1.75, sm: 2.5 }, py: 2 }}>{children}</Box>
+  </Box>
+);
 
 // EVERY CARD THE SAME SIZE (the owner, 2026-10-01: "the size of the connection card gets bigger if connected ... keep the connector
 // card the same size. check them all"): a connected card's 2px border and a one-line status against a two-line description made
@@ -2134,11 +1998,7 @@ export const ConnCard = ({ c }) => {
         transition: "border-color .15s, box-shadow .15s",
         ...(c.planned ? {} : { "&:hover": { boxShadow: [ring, RISE].filter(Boolean).join(", ") } }) }}>
       <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-        <Box sx={{ width: 30, height: 30, borderRadius: 2, bgcolor: "var(--tq-inset, #e9e3d8)", flexShrink: 0,
-          display: "flex", alignItems: "center", justifyContent: "center" }}>
-          {c.channel === "cli" ? <TerminalIcon sx={{ fontSize: 17, color: "var(--tq-link, #55697a)" }} />
-            : <ChannelIcon channel={c.channel} sx={{ fontSize: 17 }} />}
-        </Box>
+        <CardLogo c={c} />
         {/* THE NAME STANDS WHOLE (2026-12-26: "Amazon (Seller Central &...", "North..." beside its pill): what does not fit beside it - its own brackets,
             then the pill its border and its line already say - drops to a second row this one does not show */}
         <Box sx={{ flex: 1, minWidth: 0, height: 20, overflow: "hidden", display: "flex", flexWrap: "wrap", alignItems: "center", alignContent: "flex-start", rowGap: 1 }}>
@@ -2195,7 +2055,7 @@ export const connCardOf = (c, sources, go, plain = false) => {
   const [state, said] = plain ? plainState(c) : [litOf(c), status];
   // the product's own logo wins over the channel glyph: five AI cards sharing one sparkle,
   // or Jira and Linear both wearing 'boards', tells you nothing about which is which
-  return { ...describe({ desc: said }, !plain && neverSetUp(c, srcs?.length) && lineOf(c.Type)), key: `c${c.ConnectorId}`, type: c.Type, title: c.Name, state, plain,
+  return { ...describe({ desc: said }, neverSetUp(c, srcs?.length) && lineOf(c.Type)), key: `c${c.ConnectorId}`, type: c.Type, title: c.Name, state, plain,
     channel: hasLogo(c.Type) ? c.Type : (m.channel || c.Type),
     haystack: `${c.Name} ${c.Type} ${m.desc || ""} ${(m.howto || []).join(" ")}`, go };
 };
@@ -2209,7 +2069,7 @@ export const CardGrid = ({ children }) => (
 // The catalog's sections, named once: the rail reads them before `groups` is built (groups
 // needs the loaded connectors), and they must stay in step.
 const GROUP_TITLES = ["AI — agents & models", "AI — voice", "Email", "Messaging", "Social", "Agent tools", "Sign-ins", "Developer", "Project management",
-  "Databases", "Cloud & infrastructure", "Corporate systems", "Markets & finance", "Wallets & onchain", "Observability", "Agentic web", "Files & sheets", "Everything else"];
+  "Databases", "Cloud & infrastructure", "Corporate systems", "Markets & finance", "Wallets & onchain", "Observability", "Agentic web", "SEO", "Files & sheets", "Everything else"];
 // planned types read as raw identifiers on a card ("sharepoint_list"), which looks unfinished
 // in a way the feature is not. Named here; anything unnamed falls back to a de-underscored key.
 const PLANNED_TITLES = { google_sheets: "Google Sheets", sharepoint_list: "SharePoint list",
@@ -2336,42 +2196,39 @@ function AlchemyWalletGuide({ onBack, onData }) {
     localStorage.removeItem("tq-alchemy-wallet-shell");
     setSid("");
   };
-  const command = (value) => <Box component="pre" sx={{ m: 0, mt: 0.6, mb: 1.5, p: 1.2, bgcolor: "var(--tq-inset, #f4f0e8)",
+  const at = useRows("setup");
+  const command = (value) => <Box component="pre" sx={{ m: 0, mt: 0.6, p: 1.2, bgcolor: "var(--tq-inset, #f4f0e8)",
     border: `1px solid ${BORDER}`, borderRadius: 1.5, overflowX: "auto", fontSize: 12 }}>{value}</Box>;
-  return <Box sx={{ maxWidth: 850, mx: "auto" }}>
-    <Crumb section="Connections" onBack={onBack} title="Alchemy Agent Wallet" />
-    <Typography variant="body2" sx={{ color: DIM, mb: 2 }}>
-      Create the wallet in Alchemy’s Dashboard, then approve a CLI session for this computer. The session can be revoked in the Dashboard and does not put a private key in Taskuary.
-    </Typography>
-    <Button variant="contained" disabled={busy || !!sid} onClick={start} startIcon={<TerminalIcon sx={{ fontSize: 16 }} />}>
-      {busy ? "Opening terminal…" : sid ? "Terminal open below" : "Set it up in terminal"}
-    </Button>
-    {error && <Alert severity="error" sx={{ mt: 1 }}>{error}</Alert>}
-    {sid && <Box sx={{ mt: 2, mb: 2 }}>
-      <Box sx={{ display: "flex", alignItems: "center", mb: 0.7 }}>
-        <Typography sx={{ fontWeight: 600, flex: 1 }}>Alchemy setup terminal</Typography>
-        <Button size="small" onClick={close}>Close terminal</Button>
-      </Box>
-      <TerminalPane sid={sid} height={420} />
-    </Box>}
-    <Typography variant="body2" sx={{ color: DIM, mt: 2, mb: 1 }}>
-      Run these commands in the terminal above. Installation and wallet creation start only when you enter their commands.
-    </Typography>
-    <Typography sx={{ fontWeight: 600, color: INK }}>1. Install the CLI (Node.js 22 or newer)</Typography>
-    {command("npm i -g @alchemy/cli@latest")}
-    <Typography sx={{ fontWeight: 600, color: INK }}>2. Sign in to Alchemy</Typography>
-    {command("alchemy auth login --device-code")}
-    <Typography sx={{ fontWeight: 600, color: INK }}>3. Create an Agent Wallet and approve this computer</Typography>
-    <Typography variant="body2" sx={{ color: DIM }}>
-      Create the wallet in the <a href="https://dashboard.alchemy.com/products/agent-wallet/evm-wallet" target="_blank" rel="noreferrer">Alchemy Agent Wallets Dashboard</a>, then run:
-    </Typography>
-    {command("alchemy wallet connect --mode session --instance-name taskuary")}
-    <Typography sx={{ fontWeight: 600, color: INK }}>4. Check the session and wallet address</Typography>
-    {command("alchemy --json --no-interactive wallet status --verify\nalchemy --json --no-interactive wallet address")}
-    <Typography variant="body2" sx={{ color: DIM, mt: 1 }}>
-      To create local EVM and Solana key files instead, run <code>alchemy wallet connect --mode local</code>. Keep the generated key files private and backed up; this path stores signing keys on this computer.
-    </Typography>
-    <Button size="small" variant="outlined" sx={{ mt: 2 }} onClick={onData}>Open Alchemy data connection</Button>
+  const steps = [
+    ["Install the CLI (Node.js 22 or newer)", "npm i -g @alchemy/cli@latest"],
+    ["Sign in to Alchemy", "alchemy auth login --device-code"],
+    [<>Create the wallet in the <a href="https://dashboard.alchemy.com/products/agent-wallet/evm-wallet" target="_blank" rel="noreferrer">Alchemy Agent Wallets Dashboard</a>, then approve this computer</>,
+      "alchemy wallet connect --mode session --instance-name taskuary"],
+    ["Check the session and wallet address", "alchemy --json --no-interactive wallet status --verify\nalchemy --json --no-interactive wallet address"],
+  ];
+  return <Box sx={{ maxWidth: 760, mx: "auto" }}>
+    <Crumb section="Connections" onBack={onBack} />
+    <CardRows at={at} head={<CardHead logo={<CardLogo c={{ channel: "alchemy" }} />} name="Alchemy Agent Wallet" dot={DOT.off} state="Set up in a terminal"
+      desc="Create the wallet in Alchemy’s Dashboard, then approve this computer. You can take that back in the Dashboard, and it puts no private key in Taskuary." />}
+      rows={[
+        { id: "setup", label: "Set it up", value: plural(steps.length, "step"), body: <>
+          <Button variant="contained" disableElevation disabled={busy || !!sid} onClick={start} startIcon={<TerminalIcon sx={{ fontSize: 16 }} />}>
+            {busy ? "Opening terminal…" : sid ? "Terminal open below" : "Set it up in terminal"}</Button>
+          {error && <Alert severity="error" sx={{ mt: 1 }}>{error}</Alert>}
+          <Fold open={!!sid}><Box sx={{ pt: 2 }}>
+            <Box sx={{ display: "flex", alignItems: "center", mb: 0.7 }}>
+              <Typography sx={{ fontWeight: 600, fontSize: 13.5, flex: 1 }}>Alchemy setup terminal</Typography>
+              <Button size="small" onClick={close}>Close terminal</Button>
+            </Box>
+            {sid && <TerminalPane sid={sid} height={420} />}
+          </Box></Fold>
+          <Typography variant="body2" sx={{ color: DIM, mt: 2, mb: 1.5 }}>Run these in the terminal. Nothing is installed or created until you enter its command.</Typography>
+          <Steps steps={steps.map(([what, cmd]) => <>{what}{command(cmd)}</>)} />
+        </> },
+        { id: "local", label: "Keep the keys on this computer instead", body: <Typography variant="body2" sx={{ color: DIM }}>
+          Run <code>alchemy wallet connect --mode local</code> to make EVM and Solana key files here. Keep them private and backed up: whoever has them can sign for the wallet.</Typography> },
+        { id: "data", label: "Its balances and history", value: "Alchemy card", body: <Button size="small" variant="outlined" onClick={onData}>Open Alchemy data connection</Button> },
+      ]} />
   </Box>;
 }
 
@@ -2499,6 +2356,8 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
   // vs api for cards. there should be 2 options"): its own connector and its vendor's MCP server, each with its own setup and state, either or both
   const ways = waysOf(conn, byType);
   const detail = page && <AgentsDoor.Provider value={() => setOpen({ kind: "agents" })}><Box ref={setScope} data-tq-connector-scope="">
+    {/* THE WAY BACK IS ON TOP, over a card's API, MCP and CLI tabs: under them it sat between two boxes, and the CLI tab had none */}
+    {conn && <Box sx={{ maxWidth: 760, mx: "auto" }}><Crumb section="Connections" onBack={back} /></Box>}
     <ConnectionTabs conn={conn} ways={ways} connectors={connectors} sources={sources}
       onRoute={async (repo, connector_id, previous) => {
         await api.post("/api/github/route", { repo, connector_id, previous });
@@ -2683,6 +2542,7 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
     // the web as a source: one REST call and a key each. What is deliberately NOT here is
     // anything that drives a browser - logging in, clicking - which needs CDP, not an API.
     { title: "Agentic web", cards: [...dataCards(["exa", "tavily", "brave_search", "serpapi", "serper", "reader", "firecrawl", "scrapingbee", "apify"]), ...catalogCards("Agentic web")] },
+    { title: "SEO", cards: catalogCards("SEO") },
     { title: "Files & sheets", cards: [...dataCards(["knowledge", "handbook", "sharepoint", "google_sheets", "smb_file", "sftp", "obsidian"]),
       ...catalogCards("Files & sheets")] },
     { title: "Everything else", cards: [...channelCards(["calendly", "shopify", "woocommerce", "bigcommerce", "shipstation", "square", "paypal", "twilio"]), ...catalogCards("Everything else"), ...plannedCards(KNOWN_PLANNED, true)] },
@@ -2810,36 +2670,35 @@ function ConnectorIdentity({ conn, reload, onCreated, addOnly = false }) {
     } catch (e) { setErr(e?.response?.data?.detail || "could not add the connector"); }
     setBusy("");
   };
-  if (addOnly && (!one || !connected)) return null;
-  return (
-    <Box data-tq-add-another={conn.Type} sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap", mb: addOnly ? 0 : 1.5, maxWidth: 720 }}>
-      {!addOnly && <>
-        <TextField size="small" label="Connection name" value={name} onChange={(e) => setName(e.target.value)} onBlur={rename}
-          onKeyDown={(e) => { if (e.key === "Enter") rename(); }} sx={{ bgcolor: "var(--tq-panel, #fff)", minWidth: 240 }} />
-        <Tick st={named} sx={{ ml: 0 }} />
-      </>}
-      {!one || !connected ? null : !adding ? (
-        <Button size="small" startIcon={<AddIcon sx={{ fontSize: 14 }} />} onClick={() => setAdding(true)}>Add another {one}</Button>
-      ) : (
-        <>
+  if (addOnly) return !one || !connected ? null : (
+    <Box data-tq-add-another={conn.Type} sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+      {!adding ? <Button size="small" startIcon={<AddIcon sx={{ fontSize: 14 }} />} onClick={() => setAdding(true)}>Add another {one}</Button>
+        : <>
           <TextField size="small" autoFocus label={`Name of the new ${one}`} value={newName}
             onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") add(); }}
             sx={{ bgcolor: "var(--tq-panel, #fff)", minWidth: 240 }} />
           <Button size="small" variant="contained" disableElevation disabled={busy === "add" || !newName.trim()}
             onClick={add}>{busy === "add" ? "Adding…" : "Add"}</Button>
           <Button size="small" onClick={() => { setAdding(false); setNewName(""); setErr(""); }}>Cancel</Button>
-        </>
-      )}
+        </>}
       {err && <Alert severity="error" sx={{ width: "100%" }}>{err}</Alert>}
+    </Box>);
+  return (
+    <Box sx={{ display: "flex", flexDirection: "column", gap: 2, maxWidth: 460, pt: 0.75 }}>
+      <Box sx={{ display: "flex", alignItems: "center" }}>
+        <TextField size="small" fullWidth label="Connection name" value={name} onChange={(e) => setName(e.target.value)} onBlur={rename}
+          onKeyDown={(e) => { if (e.key === "Enter") rename(); }} sx={{ bgcolor: "var(--tq-panel, #fff)" }} />
+        <Tick st={named} />
+      </Box>
+      <AccountProfile conn={conn} reload={reload} />
     </Box>
   );
 }
 
-/* ── "Remove connection" on every detail page: wipes creds/config, turns sources off ── */
 /* The second door to a skill (docs/beyond-code.md): the card is where you look for "what does
    this thing do for us", so it lists every skill whose `uses:` line names this connection, and
    opens each on Reports → Skills (#skill=<slug>), where the words are edited. */
-function CardSkills({ type }) {
+function useSkills(type) {
   const [books, setBooks] = useState(null);
   useEffect(() => {
     let live = true;
@@ -2847,31 +2706,61 @@ function CardSkills({ type }) {
       .catch(() => { if (live) setBooks([]); });
     return () => { live = false; };
   }, [type]);
-  if (!books) return null;
+  return books;
+}
+function CardSkills({ type, books }) {
   const go = (slug) => { openAppLink(`skill=${slug}`); };
   return (
-    <Box sx={{ mt: 3, p: 1.5, border: `1px solid ${BORDER}`, borderRadius: 2, bgcolor: PANEL }}>
-      <Typography variant="caption" sx={{ ...label, display: "block", mb: 0.75 }}>
-        Skills - what this connection does for you
-      </Typography>
-      {books.length === 0 && (
-        <Typography variant="body2" sx={{ color: DIM, mb: 1 }}>
-          No skill names this connection yet. One is drafted for you the first time an agent finishes a job with it; approve it on the task and the next such job runs on it.
-        </Typography>
-      )}
-      {books.map((b) => (
-        <Box key={b.slug} onClick={() => go(b.slug)} sx={{ display: "flex", alignItems: "baseline", gap: 1, py: 0.5, cursor: "pointer",
-          "&:hover .pb-t": { textDecoration: "underline" } }}>
+    <Box>
+      {!books?.length && <Typography variant="body2" sx={{ color: DIM, maxWidth: 620 }}>
+        The first time an agent finishes a job with this connection, it drafts a skill from it for you to approve. The next job like it runs on that.</Typography>}
+      {(books || []).map((b) => (
+        <Box key={b.slug} component="button" type="button" onClick={() => go(b.slug)} sx={{ all: "unset", boxSizing: "border-box", width: "100%", display: "flex", alignItems: "baseline", gap: 1, py: 0.75,
+          cursor: "pointer", "&:hover .pb-t, &:focus-visible .pb-t": { textDecoration: "underline" } }}>
           <Typography className="pb-t" variant="body2" sx={{ color: INK, fontWeight: 600, whiteSpace: "nowrap" }}>{b.title}</Typography>
           <Typography variant="caption" sx={{ color: FAINT }} noWrap>{b.description}</Typography>
         </Box>
       ))}
-      <Button size="small" variant="text" startIcon={<AddIcon sx={{ fontSize: 15 }} />} onClick={() => go(`new:${type}`)} sx={{ mt: 0.5 }}>
-        New skill for this connection
-      </Button>
+      <Button size="small" variant="outlined" startIcon={<AddIcon sx={{ fontSize: 15 }} />} onClick={() => go(`new:${type}`)} sx={{ mt: 1.25 }}>New skill</Button>
     </Box>
   );
 }
+
+// EVERY CONNECTION'S PAGE IS THIS ONE (the owner, 2026-12-31): the way back, its setup or its guide, the head with its state and switch, the note on what stands in its way,
+// its rows, and at the foot what is seldom pressed. A kind of card brings its own rows; it never draws a page of its own.
+// `flip`: {on, set, off, why} - its switch, drawn once there is something to switch. `trouble`/`fix`/`onFix`: the note and its press. `bare`: in the first run, which has its own head
+function CardPage({ conn, reload, onBack, onCreated, desc = "", guide = [], at, rows, flip = null, trouble = null, noteOpen = true, fix = null, onFix, fixing = false,
+  st = null, bare = false, lead = null, foot = null, below = null, channel = "", skills = true, state = "" }) {
+  const books = useSkills(conn.Type), once = connStateOf(conn) === "connected";
+  // HOW TO SET IT UP is beside the sign-in while there is one to do, and after everything else once it is done
+  const how = !!(guide?.length || typeof guide === "function") && { id: "guide", label: "How to set it up", value: guide.length ? plural(guide.length, "step") : "",
+    body: <>{typeof guide === "function" ? guide() : <Steps steps={guide} conn={conn} />}</> };
+  const [first, ...others] = rows.filter(Boolean);
+  const all = [first, !once && how, ...others, once && how, ...(bare ? [] : [skills && { id: "skills", label: "Skills", value: books === null ? "" : books.length ? plural(books.length, "skill") : "None yet", body: <CardSkills type={conn.Type} books={books} /> },
+    { id: "name", label: "Name", value: conn.Name, body: <ConnectorIdentity conn={conn} reload={reload} /> }])];
+  const note = <CardNote trouble={trouble} open={noteOpen}>
+    {trouble && namesRestart(conn.LastError) ? <BridgeRestart cid={conn.ConnectorId} text={conn.LastError} flush />
+      : fix && <Button size="small" variant="outlined" data-tq-fix={fix.does} disabled={fixing} onClick={onFix}
+        startIcon={fixing ? <CircularProgress size={12} color="inherit" /> : null}>{fixing ? "Checking…" : fix.label}</Button>}</CardNote>;
+  const head = !bare && <CardHead logo={<CardLogo c={{ channel: conn.Type }} />} name={conn.Name} desc={desc} dot={DOT[connStateOf(conn)] || DOT.off}
+    state={state || headState(conn, conn.LastSyncAt ? timeAgo(conn.LastSyncAt) : "")} action={flip && (
+      <Box component="label" title={flip.why || undefined} sx={{ display: "flex", alignItems: "center", gap: 0.75, flexShrink: 0, cursor: flip.off ? "default" : "pointer", fontSize: 13, color: DIM }}>
+        <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>{flip.on ? "On" : "Off"}</Box>
+        <Switch data-tq-card-on="" checked={flip.on} disabled={flip.off} onChange={(e) => flip.set(e.target.checked)} inputProps={{ "aria-label": `${conn.Name} on` }} /></Box>)} />;
+  return (
+    <Box sx={bare ? undefined : { maxWidth: 760, mx: "auto" }}>
+      {lead}
+      <CardRows rows={all} at={at} st={st} bare={bare} head={head} note={note} />
+      {below}
+      {!bare && <Box sx={{ display: "flex", alignItems: "flex-start", gap: 1, flexWrap: "wrap", mt: 2 }}>
+        {foot}<ConnectorIdentity conn={conn} reload={reload} onCreated={onCreated} addOnly />
+        <Box sx={{ flex: 1 }} /><RemoveConnection conn={conn} reload={reload} onBack={onBack} channel={channel} /></Box>}
+      {bare && foot && <Box sx={{ mt: 4 }}>{foot}</Box>}
+    </Box>
+  );
+}
+// ...the state's dot, as on the shelf's card
+const DOT = { connected: "var(--tq-success, #47654a)", failing: "var(--tq-danger, #8a3646)", signed_out: "var(--tq-danger, #8a3646)", needs_model: "var(--tq-warning, #a87b2d)", off: "var(--tq-border-strong, #cfc9bf)" };
 
 // REMOVE IS ONE PRESS AND ONE QUESTION (the owner, 2026-11-05: "going through each step of a connection to remove it and it should go
 // away"): the question says what stays, what goes and what stops working with it (#238); on yes the card is gone - an added one off the
@@ -2899,12 +2788,12 @@ function RemoveConnection({ conn, reload, onBack, channel = "" }) {
   const { asking, setAsking, uses, words, remove } = useRemove(conn, channel, reload, onBack);
   const line = usedBy(uses);
   return (
-    <Box sx={{ mt: 3, pt: 1.5, borderTop: `1px solid ${BORDER}`, maxWidth: 720 }}>
-      <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
+    <Box sx={{ maxWidth: "100%" }}>
+      <Box sx={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 0.25 }}>
         <Button size="small" startIcon={<DeleteOutlineIcon sx={{ fontSize: 15 }} />} sx={{ color: "var(--tq-muted, #6e685f)" }}
           title="Asks once, then wipes its saved sign-in and settings and switches its sources off - Undo puts them back"
           onClick={() => setAsking(true)}>Remove connection</Button>
-        {line && <Typography data-tq-used-by="" variant="caption" sx={{ color: DIM, lineHeight: 1.5 }}>{line}</Typography>}
+        {line && <Typography data-tq-used-by="" variant="caption" sx={{ color: DIM, lineHeight: 1.5, textAlign: "right", px: 1 }}>{line}</Typography>}
       </Box>
       <ConfirmDelete open={asking} title={words.title} consequence={words.text} confirmLabel="Remove" undoable
         onConfirm={remove} onClose={() => setAsking(false)} />
@@ -2932,7 +2821,7 @@ function CardRemove({ conn, channel = "", reload }) {
    binary), open the right pane, and test the real operation afterwards - a checkbox in
    Settings is not proof, a SELECT on the database is. Sending is probed separately and only
    on request, because the probe is what makes macOS pop the consent prompt. */
-function MacPermissions({ conn, test, busy, runTest }) {
+function MacPermissions({ conn, test, busy, runTest, done = false }) {
   const [probe, setProbe] = useState(null);
   const [probing, setProbing] = useState(false);
   const [opened, setOpened] = useState("");
@@ -3001,7 +2890,7 @@ function MacPermissions({ conn, test, busy, runTest }) {
                 Open Full Disk Access</Button>}
               <Button size="small" variant="contained" disableElevation disabled={busy === "test"} onClick={() => { setOpenErr((o) => ({ ...o, full_disk_access: "" })); runTest(); }}
                 startIcon={busy === "test" ? <CircularProgress size={11} sx={{ color: "#fff" }} /> : <BoltIcon sx={{ fontSize: 14 }} />}>
-                {!test ? "Test" : readNeeds ? "I enabled it — test again" : "Test again"}</Button>
+                {readNeeds ? "I turned it on, try again" : done ? "Test" : "Connect"}</Button>
             </Box>
             <Typography variant="caption" sx={{ color: FAINT, display: "block", mt: 0.75 }}>
               {fdaPane ? (setup.breadcrumb || "System Settings → Privacy & Security → Full Disk Access") : "not a permission problem - see the message below"}
@@ -3010,7 +2899,7 @@ function MacPermissions({ conn, test, busy, runTest }) {
               {openErr.full_disk_access && ` · ${openErr.full_disk_access}`}
             </Typography>
             <TestLine test={test} mt={1} />
-            {!test && conn.LastError && <Typography variant="body2" sx={{ mt: 1, color: "var(--tq-danger, #6b2733)" }}>✗ {conn.LastErrorPlain || conn.LastError}</Typography>}
+            {!test && busy !== "test" && conn.LastError && <Typography variant="body2" sx={{ mt: 1, color: "var(--tq-danger, #6b2733)" }}>✗ {conn.LastErrorPlain || conn.LastError}</Typography>}
           </Card>
           <Card title="Send Messages" sub="Automation: Messages" ok={sendOk}>
             <Typography variant="caption" sx={{ color: DIM, display: "block", mb: 1 }}>
@@ -3040,21 +2929,38 @@ function MacPermissions({ conn, test, busy, runTest }) {
 
 /* ── channel / AI connector detail: setup wizard + sources ─────────────── */
 // what the SIMPLE card asks for (the first run): the address and the server, never the optional calendar or TLS fields
-const SIMPLE_FIELDS = { gmail: ["address"], imap: ["address", "imap_host"] };
-const KEYLESS_AI = ["ollama"];
+// ...a mailbox's servers stand after the password: an address and a password are his to know, a server is somebody else's (2026-12-31)
+const SIMPLE_FIELDS = { gmail: ["address"], imap: ["address", "imap_host", "imap_port", "smtp_host", "smtp_port"] };
+const MAIL_SERVERS = ["imap_port", "smtp_host", "smtp_port"], KEYLESS_AI = ["ollama"];
 export const MAIL_READS = "Reads your inbox and sent mail. Never sends without you.";
 // a box the card runs without: it says optional, or what blank means, or its default - and never "required"
 const isOptional = ([label]) => /optional|blank|default/i.test(label) && !/required/i.test(label);
 const SECRET_HELP = "Kept on this computer and never shown again.";      // firstrun.KEYLESS: an AI card that connects with its key box empty
-// the simple card's one hint under the password, in words a first-time owner has: the full card's Guide says "under Credentials"
+// the simple card's one hint under the password, in words a first-time owner has: the full card's Guide says "under Sign-in"
 // and "the imap->smtp pattern", which this screen has neither of (a fresh-home run, 2026-10-15)
 const SIMPLE_HINT = {
-  gmail: <>Not your normal password: Google makes a 16-letter App Password at{" "}
-    <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">myaccount.google.com/apppasswords</a>
-    {" "}- 2-Step Verification has to be on first.</>,
+  gmail: "The 16 letters from step 3. Not your normal Gmail password.",
   imap: "Usually your normal email password. Yahoo and iCloud want an app password from their account page instead.",
   hipaa_ai: "The code is yours alone - usage is counted against it.",
 };
+// Google's App Password, a step at a time, its page one press away (2026-12-31: it was one small line of a hint)
+const GmailSteps = () => (
+  <Box data-tq-gmail-steps="" sx={{ display: "flex", flexDirection: "column", gap: 1.5, alignItems: "flex-start" }}>
+    <StepList>
+      <li>Google asks for 2-Step Verification first. If yours is off, <a href="https://myaccount.google.com/signinoptions/twosv" target="_blank" rel="noreferrer">turn it on</a>.</li>
+      <li>Open Google's App Passwords page, type Taskuary as the name, and press Create.</li>
+      <li>Google shows 16 letters. Copy them and paste them below.</li>
+    </StepList>
+    <Button variant="outlined" component="a" href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer" endIcon={<OpenInNewIcon sx={{ fontSize: 14 }} />}>Open Google's page</Button>
+  </Box>
+);
+// what a key is, for who has never had one: what it costs and where it comes from (aiShelf.KEY_AT)
+const KeyLine = ({ type }) => (
+  <Typography data-tq-key-line="" sx={{ fontSize: 14, color: INK, "& a": { color: "var(--tq-link, #41525f)" } }}>
+    A key is a long code that lets Taskuary use this AI. {FREE_KEY.includes(type) ? "Getting one is free." : "It is not part of a monthly plan: you or your company pay for what is used."}{" "}
+    {KEY_AT[type] && <>Get one at <a href={`https://${KEY_AT[type]}`} target="_blank" rel="noreferrer">{KEY_AT[type]}</a>, then paste it here.</>}
+  </Typography>
+);
 
 // a card made from a mailbox preset reads the provider's own steps over the IMAP card's (connectorCatalog.presetOf)
 const metaOf = (conn) => { const p = presetOf(conn), m = META[conn.Type];
@@ -3104,9 +3010,8 @@ function SyncNow({ conn, mine, sync, reload }) {
 }
 
 // ONE CONNECTION'S OWN CARD, by its kind (connectSetup.cardKind) - the Connections page's. `onConnected`: its Test passed or its sign-in came back - the card that asked goes on.
-// A SIGN-IN THE SYSTEM TURNED DOWN SAYS SO ON THE CARD (the owner, 2026-11-25: the bell said it, the card did not): the server's state
-// (connectorcatalog.signed_out, the bell's own fact) heads the card, and its own sign-in - the button or the token box - is lit, till it works
-export const LAPSED_LINE = "Sign-in expired - sign in again";
+// A SIGN-IN THE SYSTEM TURNED DOWN SAYS SO ON THE CARD (the owner, 2026-11-25: the bell said it, the card did not): the note under its head (CardPage), with the
+// press that opens its sign-in; and the sign-in itself - the button or the token box - is lit, till it works
 export function ConnectionCard({ conn, sources, byType, inline = false, ...p }) {
   const k = cardKind(conn.Type, { data: DATA_META, tools: AGENT_TOOLS }, inline), own = { conn, reload: p.reload, onBack: p.onBack, onCreated: p.onCreated };
   const out = connStateOf(conn) === "signed_out", ref = useRef(null);
@@ -3115,22 +3020,18 @@ export function ConnectionCard({ conn, sources, byType, inline = false, ...p }) 
     : k === "desktop" ? <DesktopDetail {...own} /> : k === "tool" ? <AgentToolDetail key={conn.ConnectorId} {...own} />
     : k === "data" ? <DataDetail {...own} meta={DATA_META[conn.Type]} sources={sources} byType={byType} onConnected={p.onConnected} />
     : <ChannelDetail {...p} conn={conn} sources={sources} simple={k === "mail"} />;
-  return (<Box ref={ref} data-tq-card-signed-out={out ? conn.Type : undefined}>
-    {out && <Typography variant="body2" data-tq-lapsed="" sx={{ maxWidth: 980, mx: "auto", mb: 1, fontWeight: 600, color: "var(--tq-danger, #6b2733)" }}>
-      {LAPSED_LINE}</Typography>}
-    {card}</Box>);
+  return <Box ref={ref} data-tq-card-signed-out={out ? conn.Type : undefined}>{card}</Box>;
 }
 
-export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, onBack: leave, onCreated, onNavigate, simple = false, onConnected, chatsAsk = null }) {
+// boxes two a row, the odd one the whole row: a card's both edges are kept however many it asks for
+const PAIRS = { display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))" }, gap: 1.5, alignItems: "start", "& > :last-child:nth-child(odd)": { gridColumn: "1 / -1" } };
+export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, onBack: leave, onCreated, onNavigate, simple = false, embedded = false, problem = "", onProblem = null, onStepFailed = null, onConnected, chatsAsk = null }) {
   // EVERY FIELD SAVES ITSELF (ConnectorDraft.jsx): every control below draws from the draft and stages into it, and the draft saves it
   const draft = useCardDraft(savedConn, savedSources, reload);
   const { conn, sources } = draft;
   const onBack = leave;      // leaving saves what was still waiting to save (useCardDraft, useBoxesSave)
   const m = metaOf(conn) || { fields: [], howto: [] };
   const isAI = m.channel === "ai";
-  const [tab, setTab] = useState("Setup");
-  // ...a sign-in turned down opens on Credentials, where the token goes again (ConnectionCard lights it)
-  const [step, setStep] = useState(conn.HasSecret && connStateOf(conn) !== "signed_out" && !(isAI && conn.NeedsModel) ? (conn.LastSyncAt ? 2 : 1) : 0);
   const [cfg, setCfg] = useState(parse(conn.ConfigJson));
   const [cfgSaved, setCfgSaved] = useState(cfg);     // what the boxes held when they were last saved: typed past it is unsaved
   const [secret, setSecret] = useState("");
@@ -3144,34 +3045,48 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
   // WHAT A SAVE SAYS STAYS BY THE BOXES (the 2026-10-19 UI walk): a GitHub token the service turned down was written into the Test
   // step - folded shut under the one the owner was looking at - so the save looked like nothing happened
   const [saveSaid, setSaveSaid] = useState(null);
+  const [fresh, setFresh] = useState(false);     // a new key since the last check: the old key's refusal is not said over it (cardTrouble)
 
   const mine = sources.filter((s) => s.ConnectorId === conn.ConnectorId);   // owned, never channel-shared
+  // WHAT IS OPEN: its sign-in till it works - a sign-in turned down, a model not picked - then the list of what it reads while nothing on it is on
+  const nextUp = (on = true) => (m.srcLabel && !mine.some((s) => s.Active) && !(conn.Type === "telegram" && !mine.length && !on) ? "sources"
+    : (conn.PickedFor && !conn.PickedFor.length) || (conn.Hears && !conn.Hears.mine) ? "jobs" : "");
+  const next = useRef(nextUp); next.current = nextUp;
+  const goOn = () => setTimeout(() => at.only(next.current()), 0);       // ...read off the card as it now is: a sign-in adds its own mailbox
+  const at = useRows(() => (!credsDone(conn, parse(conn.ConfigJson), m) || (isAI && conn.NeedsModel) || (embedded && !conn.Active) ? "signin" : nextUp()));
 
   // THE CREDENTIALS SAVE THEMSELVES (the owner, 2026-11-05): each box once its typing pauses, the key when its box is left (useBoxesSave);
-  // the next step is Test, and it opens once the key is saved - never on a box's own pause, which would fold the boxes away mid-typing.
+  // Connect saves what is left, checks it and switches the card on in one press.
   // A saved key that discovers (GitHub) says what it found, or why the service refused it, here by the boxes, and stays on them
   // ...never on the first run's simple card (`simple`), whose one Connect saves, tests and starts reading together
   const boxes = useBoxesSave({ off: simple, cid: conn.ConnectorId, cfg, setCfg, base: cfgSaved, rebase: setCfgSaved, secret, setSecret,
     writeOnly: conn.WriteOnlyKeys || [], onSaved: (data, keys) => {
       const d = data?.discovery;
-      setTest(null); setFresh(!d?.error); setSaveSaid(d?.error ? { ok: false, detail: d.error } : null); reload();
+      if (keys?.includes("Secret")) setFresh(true);
+      setTest(null); setSaveSaid(d?.error ? { ok: false, detail: d.error } : null); reload();
       if (d && !d.error && d.said) setTest({ ok: true, detail: d.said });   // the server's own sentence for this kind of card, never one spelled here
-      if (keys.includes("Secret") && !d?.error && !(isAI && conn.NeedsModel && !(cfg.model || "").trim())) setStep(1);
     } });
-  const [fresh, setFresh] = useState(false);     // saved since the last Test: its old failure is not said under the new save
-  const runTest = async () => {
-    setBusy("test"); setFresh(false);
+  // ONE PRESS CONNECTS IT (the owner, 2026-12-31): what was typed is saved, the service is asked for real, and a card that answers is switched on - as setup's one Connect
+  // always did. A card already connected is only checked: one he switched off stays off
+  const owed = useRef(false);       // pressed with no model picked yet: picking it goes on by itself
+  const connect = async () => {
+    const first = turnsOnAfterCheck(savedConn, creds, embedded);
+    setBusy("test"); setTest(null); owed.current = false;
     try {
-      const { data } = await api.post(`/api/connectors/${conn.ConnectorId}/test`, onScreen(conn, cfg, cfgSaved, secret));
-      setTest(data);
-      // Apple Messages has a second card (Automation) on this step - a passing read test must
-      // not whisk the step away before the person can try the send probe
-      if (data.ok && conn.Type !== "imessage") setStep(m.srcLabel ? 2 : 3);
-      // ...the values it passed on are saved before the card that asked goes on: its press read a card not yet set up (connect-card shoot)
-      if (data.ok && onConnected) { await boxes.flush(); onConnected(); }
-    } catch (e) { setTest({ ok: false, detail: e?.response?.data?.detail || "test call failed" }); }
-    setBusy(""); reload();
+      if (!(await boxes.flush())) { setBusy(""); setTest({ ok: false, detail: "That didn't save. The box above says why." }); return; }
+      if (noModel) { owed.current = true; setBusy(""); reload(); return; }
+      const { data } = await api.post(`/api/connectors/${conn.ConnectorId}/test`);
+      if (data.ok && first) await api.post("/api/connectors", { ConnectorId: conn.ConnectorId, Active: true });
+      await reload(); setSaveSaid(null); setTest(data); setFresh(false);
+      // Apple Messages has a second permission (Automation) on this row - a passing read must not fold it away before the send probe
+      if (data.ok && conn.Type !== "imessage" && (first || at.open.has("signin"))) goOn();
+      if (data.ok) onConnected?.();
+    } catch (e) { setTest({ ok: false, detail: e?.response?.data?.detail || "Taskuary couldn't check it just now. Try again." }); }
+    setBusy("");
   };
+  // the personal Teams account's own sign-in: it answered, so the card goes on like any other
+  const signedIn = async () => { if (!savedConn.Active) await api.post("/api/connectors", { ConnectorId: conn.ConnectorId, Active: true }); await reload(); goOn(); onConnected?.(); };
+  useEffect(() => { if (owed.current && (cfg.model || "").trim()) connect(); }, [cfg.model]);   // eslint-disable-line react-hooks/exhaustive-deps
   // the box keeps what you typed when the add is refused, so the reason can be acted on
   const { run, note } = useSaveNote();
   const addSource = async () => {
@@ -3197,7 +3112,10 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
   // before the one key the card cannot run without; a chat card's fast clock folds under Advanced, after the token
   // ...and a Microsoft card's tenant_id and client_id are the sign-in box's own (MsOwnApp): the tenant-app fold adds only its secret
   const shownFields = ownFields;
-  const late = shownFields.filter(isPollField), early = shownFields.filter((f) => !isPollField(f));
+  // ...and more than two boxes that may stay empty fold there too, as does the Assistant's chat, which is picked under Settings - never a mailbox's servers and
+  // ports (the owner, 2026-12-31: "where do i put the input/outgoing servers and port???")
+  const spare = shownFields.filter((f) => isOptional(f) && !MAIL_SERVERS.includes(f[1])), folds = (f) => isPollField(f) || f[1] === "assistant_chat" || (!isAI && (spare.length > 2 || conn.Type === "imap") && spare.includes(f));
+  const late = shownFields.filter(folds), early = shownFields.filter((f) => !folds(f));
   const need = early.filter((f) => !isOptional(f)), maybe = early.filter(isOptional);
   const [advanced, setAdvanced] = useState(false);
   const toggleSource = (s) => draft.ctx.stageSource({ SourceId: s.SourceId, Active: !s.Active });
@@ -3207,84 +3125,96 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
   const [hearing, setHearing] = useState(false);
   const useVoice = () => { setHearing(true); api.patch("/api/settings", { name: "voice_ai", value: `connector:${conn.ConnectorId}` })
     .then(() => { window.dispatchEvent(new Event("taskuary-voice-choice")); return reload(); }).finally(() => setHearing(false)); };
-  // "12 turned away" opens the chat picker - the sources step, right after Credentials and Test - where each has its switch
-  const openPicker = () => { if (m.srcLabel) setStep(2); };
+  // "12 turned away" opens the chat picker - the row of what it reads - where each has its switch
+  const openPicker = () => { if (m.srcLabel) at.show("sources"); };
   useEffect(() => { if (chatsAsk) openPicker(); }, [chatsAsk?.at]);   // eslint-disable-line react-hooks/exhaustive-deps
   // Sync now reads what is saved: there once the server has the card on, greyed while a box or the bar holds an unsaved edit.
   // The boxes are measured against what they last saved, not the row: a sign-in that rewrites the config is not the owner's typing
   const sync = syncState(savedConn, draft.pending, editedBoxes(m.fields.map((f) => f[1]), cfg, cfgSaved, secret));
 
-  // ...and the steps after it are not ticked before it is: Inbound and More roles stood ticked over empty Credentials (the setup sweep,
-  // 2026-10-28)
   const noModel = isAI && !!conn.NeedsModel && !(cfg.model || "").trim();      // ConfigField's model box says why
-  const creds = credsDone(conn, cfg, m) && !noModel;
-  const steps = [
-    // ticked once a Test has PASSED on them: "saved" ticked a key the service had just refused (the 2026-10-19 UI walk)
-    { label: "Credentials", done: creds, body: (
-      <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5, maxWidth: 460, mt: 1 }}>
-        {MS_SIGNIN.includes(conn.Type) && !adminFields && (
-          <Button size="small" variant="text" onClick={() => setAdminFields(true)}
-            sx={{ alignSelf: "flex-start", fontSize: 12, color: DIM, px: 0.5 }}>
-            Admin? Use a tenant app registration instead →
-          </Button>
-        )}
-        {conn.Type === "imap" && /@(outlook|hotmail|live|msn)\.|office365|outlook\.office/i.test(`${cfg.address || ""} ${cfg.imap_host || ""}`) && (
-          <Typography variant="body2" sx={{ color: "var(--tq-danger, #6b2733)", fontWeight: 600 }}>
-            Microsoft mailboxes no longer accept IMAP passwords — use the Outlook connector and “Sign in with Microsoft”.
-          </Typography>
-        )}
-        {(adminFields || ownFields.length > 0) && (
-          <>
-            {need.map((f) => <ConfigField key={f[1]} conn={conn} field={f} cfg={cfg} setCfg={setCfg} tick={boxes.tick(f[1])} onBlur={boxes.flush} pick={isAI} />)}
-            {/* WhatsApp has no secret at all - the bridge holds the pairing, not us */}
-            {adminFields && m.secretLabel && (
-              <TextField label={conn.HasSecret ? `${m.secretLabel} (saved — type to replace)` : m.secretLabel} type="password"
-                value={secret} onChange={(e) => setSecret(e.target.value)} onBlur={boxes.flush} sx={{ bgcolor: "var(--tq-panel, #fff)" }}
-                onKeyDown={(e) => { if (e.key === "Enter") boxes.flush(); }}
-                InputProps={{ endAdornment: boxes.tick("Secret") }} helperText={SECRET_HELP} />
-            )}
-            {maybe.map((f) => <ConfigField key={f[1]} conn={conn} field={f} cfg={cfg} setCfg={setCfg} tick={boxes.tick(f[1])} onBlur={boxes.flush} pick={isAI} />)}
-            {late.length > 0 && <>
-              <Button size="small" variant="text" data-tq-advanced="" onClick={() => setAdvanced((v) => !v)}
-                endIcon={advanced ? <ExpandLessIcon sx={{ fontSize: 16 }} /> : <ExpandMoreIcon sx={{ fontSize: 16 }} />}
-                sx={{ alignSelf: "flex-start", fontSize: 12, color: DIM, px: 0.5 }}>Advanced</Button>
-              <Collapse in={advanced} data-tq-advanced-fold=""><Box sx={{ display: "flex", flexDirection: "column", gap: 1.5, pt: 0.5 }}>
-                {late.map((f) => <ConfigField key={f[1]} conn={conn} field={f} cfg={cfg} setCfg={setCfg} tick={boxes.tick(f[1])} onBlur={boxes.flush} pick={isAI} />)}</Box></Collapse>
-            </>}
-            <TestLine test={saveSaid} mt={0} />
-          </>
-        )}
-        {/* HOW FAR BACK ITS FIRST SYNC GOES, until that sync has run (`ReadsBack`, channels.first_read_hours) - a reader asked for what is
-            pending, not by date (Telegram, WhatsApp, Apple Messages), has none. Saved as it is picked, like every box here */}
-        {conn.ReadsBack > 0 && !isAI && (
-          <TextField select size="small" label="How far back to bring in" value={String(cfg.first_days || conn.ReadsBack)} data-tq-first-days=""
-            onChange={(e) => setCfg({ ...cfg, first_days: Number(e.target.value) })} InputProps={{ endAdornment: boxes.tick("first_days") }}
-            sx={{ bgcolor: "var(--tq-panel, #fff)", maxWidth: 260 }} helperText="Its first sync brings this much in; after that it keeps up from there.">
-            {backChoices(conn.ReadsBack).map(([d, l]) => <MenuItem key={d} value={String(d)} sx={{ fontSize: 13 }}>{l}</MenuItem>)}</TextField>
-        )}
+  // ...a sign-in just finished is on the row before the boxes are drawn from it again: ChatGPT's own button stood there over "Signed in as" till the card was opened again
+  const row = parse(savedConn.ConfigJson), signedCfg = { ...cfg, ...Object.fromEntries(["auth", "account", "name"].filter((k) => row[k]).map((k) => [k, row[k]])) };
+  const creds = credsDone(conn, signedCfg, m) && !noModel, state = connStateOf(conn);
+  const ms = MS_SIGNIN.includes(conn.Type) && !(conn.Type === "teams" && cfg.account_type === "personal"), byKey = adminFields && !!m.secretLabel;
+  const [needs, setNeeds] = useState([]);          // Microsoft permissions it is missing (MsAccess)
+  // its own sign-in button is the way in (Microsoft, Google, ChatGPT, a paired phone): the key box is not what needs him
+  const signs = (ms && !adminFields) || conn.Type === "chatgpt" || conn.Type === "whatsapp" || (conn.Type === "teams" && cfg.account_type === "personal") || (conn.Type === "gmail" && savedOn(conn, "google_refresh_token"));
+  const borrows = conn.Type === "teams" && ms && !creds && conn.MsApp === "outlook";      // it can read through the Outlook card's sign-in, with none of its own
+  const secretWords = fieldWords(m.secretLabel, SECRET_HELP);
+  const keyBox = byKey && (
+    <TextField label={secretWords.label} {...(conn.HasSecret ? SAVED_BOX : {})} type="password"
+      value={secret} onChange={(e) => setSecret(e.target.value)} onBlur={boxes.flush} sx={{ bgcolor: "var(--tq-panel, #fff)" }}
+      onKeyDown={(e) => { if (e.key === "Enter") connect(); }}
+      InputProps={{ endAdornment: boxes.tick("Secret") }} helperText={secretWords.help} />);
+  const field = (f) => <ConfigField key={f[1]} conn={conn} field={f} cfg={cfg} setCfg={setCfg} tick={boxes.tick(f[1])} onBlur={boxes.flush} pick={isAI} />;
+  // a key is wanted and none is there: the box above is the next thing, not the press
+  const noKey = byKey && !signs && !conn.HasSecret && !secret.trim() && !/optional|blank/i.test(m.secretLabel) && !KEYLESS_AI.includes(conn.Type) && conn.Type !== "gmail";
+  const who = signedCfg.account || cfg.address || cfg.email || signedCfg.name || "";
+  const signin = {
+    id: "signin", label: conn.Type === "whatsapp" ? "Phone" : conn.Type === "imessage" ? "This Mac" : "Sign-in", bad: state === "signed_out",
+    value: test?.ok ? test.detail : creds ? who || (conn.HasSecret ? "Saved" : "Done") : "", keep: true, body: conn.Type === "imessage" ? <>
+      <MacPermissions conn={conn} test={test} busy={busy} runTest={connect} done={creds} />
+      <Box sx={{ display: "flex", flexDirection: "column", gap: 1.75, maxWidth: 460, mt: 2 }}>{m.fields.map(field)}</Box>
+    </> : (
+      <Box sx={{ display: "flex", flexDirection: "column", gap: 2, pt: 0.75 }}>
+        {conn.Type === "teams" && <TeamsAccount conn={conn} cfg={cfg} setCfg={setCfg} reload={reload} onSignedIn={signedIn} />}
+        {ms && <MsSignIn conn={conn} cfg={cfg} setCfg={setCfg} reload={reload} onSignedIn={() => { goOn(); onConnected?.(); }} />}
+        {MS_ACCESS.includes(conn.Type) && <MsAccess conn={conn} onNeeds={setNeeds} />}
+        {conn.Type === "chatgpt" && <ChatGptSignIn conn={conn} cfg={signedCfg} reload={reload} />}
+        {conn.Type === "gmail" && <GoogleCalendar conn={conn} cfg={cfg} reload={reload} flush={boxes.flush} onSignedIn={connect}>
+          {m.fields.filter(([, key]) => G_APP_KEYS.includes(key)).map((f) => <ConfigField key={f[1]} size="small" conn={conn} field={f} cfg={cfg} setCfg={setCfg} tick={boxes.tick(f[1])} onBlur={boxes.flush}
+            sx={{ "& .MuiInputBase-root": { bgcolor: "var(--tq-panel, #fff)" }, "& .MuiFormHelperText-root": { mx: 0 } }} />)}
+        </GoogleCalendar>}
+        {conn.Type === "gmail" && <GoogleFiles conn={conn} cfg={cfg} reload={reload} />}
+        {conn.Type === "whatsapp" && <WaPair conn={conn} reload={reload} onStatus={setWaSt} onTurnedAway={openPicker} />}
+        <Box sx={{ display: "flex", flexDirection: "column", gap: 1.75, maxWidth: 460 }}>
+          {conn.Type === "gmail" && <Typography sx={{ fontWeight: 600, fontSize: 13, color: INK, mb: -0.5 }}>Your mailbox</Typography>}
+          {MS_SIGNIN.includes(conn.Type) && !adminFields && (
+            <Button size="small" variant="text" onClick={() => setAdminFields(true)} sx={{ alignSelf: "flex-start", fontSize: 12, color: DIM, px: 0.5, ml: -0.5 }}>Admin? Use a tenant app registration instead</Button>
+          )}
+          {conn.Type === "imap" && /@(outlook|hotmail|live|msn)\.|office365|outlook\.office/i.test(`${cfg.address || ""} ${cfg.imap_host || ""}`) && (
+            <Typography variant="body2" sx={{ color: "var(--tq-danger, #6b2733)", fontWeight: 600 }}>
+              Microsoft mailboxes no longer accept IMAP passwords — use the Outlook connector and “Sign in with Microsoft”.
+            </Typography>
+          )}
+          {/* an AI card's key first: its model is picked from what that key lists. Any other card's required boxes, then its key (the setup sweep, 2026-10-28) */}
+          {isAI ? <>{keyBox}{need.map(field)}</> : <>{need.map(field)}{keyBox}</>}
+          {maybe.map(field)}
+          {/* HOW FAR BACK ITS FIRST SYNC GOES, until that sync has run (`ReadsBack`, channels.first_read_hours) - a reader asked for what is
+              pending, not by date (Telegram, WhatsApp, Apple Messages), has none. Saved as it is picked, like every box here */}
+          {conn.ReadsBack > 0 && !isAI && (
+            <TextField select size="small" label="How far back to bring in" value={String(cfg.first_days || conn.ReadsBack)} data-tq-first-days=""
+              onChange={(e) => setCfg({ ...cfg, first_days: Number(e.target.value) })} InputProps={{ endAdornment: boxes.tick("first_days") }}
+              sx={{ bgcolor: "var(--tq-panel, #fff)", maxWidth: 260 }} helperText="Kept as background your agents can read. Only what arrives from now on is sorted and can become a task.">
+              {backChoices(conn.ReadsBack).map(([d, l]) => <MenuItem key={d} value={String(d)} sx={{ fontSize: 13 }}>{l}</MenuItem>)}</TextField>
+          )}
+          {late.length > 0 && <Box>
+            <Button size="small" variant="text" data-tq-advanced="" aria-expanded={advanced} onClick={() => setAdvanced((v) => !v)}
+              endIcon={<ExpandMoreIcon sx={{ fontSize: 16, transform: advanced ? "rotate(180deg)" : "none", transition: "transform .2s" }} />}
+              sx={{ alignSelf: "flex-start", fontSize: 12, color: DIM, px: 0.5, ml: -0.5 }}>Advanced</Button>
+            <Fold open={advanced} data-tq-advanced-fold=""><Box sx={{ display: "flex", flexDirection: "column", gap: 1.75, pt: 1.25 }}>{late.map(field)}</Box></Fold>
+          </Box>}
+          <TestLine test={saveSaid} mt={0} />
+          {(!signs || creds || borrows || (conn.HasSecret && state !== "signed_out") || waSt?.connected) && <ConnectPress connected={creds && !(embedded && !conn.Active)} quiet={borrows || (state === "signed_out" && !secret)} busy={busy === "test"} disabled={noKey || (noModel && keyed(conn))}
+            why={noKey ? "Paste the key first" : noModel && keyed(conn) ? "Pick its model first" : ""} onClick={connect}>
+            {borrows && <Typography sx={{ fontSize: 13, color: DIM }}>Or read through your Outlook card's sign-in</Typography>}</ConnectPress>}
+          <TestLine test={busy === "test" ? null : test} mt={0} cid={conn.ConnectorId} />
+        </Box>
       </Box>
-    )},
-    { label: "Test", done: !!conn.LastSyncAt && !conn.LastError, body: conn.Type === "imessage" ? (
-      <MacPermissions conn={conn} test={test} busy={busy} runTest={runTest} />
-    ) : (
-      <Box sx={{ mt: 1 }}>
-        <Typography variant="body2" sx={{ color: DIM, mb: 1 }}>Live probe — token / model / channel read, for real.</Typography>
-        <Button variant="contained" disableElevation disabled={busy === "test" || noModel} onClick={runTest}
-          startIcon={busy === "test" ? <CircularProgress size={12} sx={{ color: "#fff" }} /> : <BoltIcon sx={{ fontSize: 15 }} />}>Test</Button>
-        <TestLine test={test} mt={1} cid={conn.ConnectorId} />
-        {!test && (fresh ? <Typography variant="body2" data-tq-saved-test="" sx={{ mt: 1, color: DIM }}>Saved - press Test to check it.</Typography>
-          : conn.LastError && <>
-            <Typography variant="body2" sx={{ mt: 1, color: "var(--tq-danger, #6b2733)" }}>✗ {conn.LastErrorPlain || conn.LastError}</Typography>
-            <BridgeRestart cid={conn.ConnectorId} text={conn.LastError} /></>)}
-      </Box>
-    )},
-    ...(m.srcLabel ? [{ label: m.srcLabel, done: mine.some((s) => s.Active), body: (
+    ) };
+  const roles = new Set(String(conn.Roles || "").split(",").filter(Boolean)), nOn = mine.filter((s) => s.Active).length;
+  const agentsMay = [roles.has("report") && "Reports", roles.has("tool") && `Agents: ${ACCESS[String(conn.Scope || conn.ScopeDefault || "read").toLowerCase()] || ""}`].filter(Boolean).join(" · ");
+  // the AI section holds three kinds: one that thinks (jobs of Settings), one that hears, and one that draws or makes clips, which an agent simply uses when asked for one
+  const thinks = !!(conn.IsAI || conn.PickedFor);
+  const rows = [signin,
+    m.srcLabel && { id: "sources", label: m.srcLabel.split(/ (?:\u2014|\()/)[0], value: conn.Type === "telegram" && mine.some((s) => s.Address === "*" && s.Active) ? "Every chat" : nOn ? `${nOn} on` : "None on yet", body: (
       <Box sx={{ mt: 1 }}>
         {conn.Type === "github" && (
           <Typography variant="caption" sx={{ color: FAINT, display: "block", mb: 0.5 }}>
             The repos this connection reaches — discovery fills the list from the token. What each
             repo's issues and PRs <b>do</b> (become tasks, show as feed, stay ignored) is decided in
-            one place: the <b>Inbound — what becomes work</b> step below.
+            one place: <b>What becomes work</b>, below.
           </Typography>
         )}
         {m.srcNote && <Typography variant="caption" data-tq-src-note="" sx={{ color: FAINT, display: "block", mb: 1, maxWidth: 560 }}>{m.srcNote}</Typography>}
@@ -3292,7 +3222,7 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
         {conn.Type === "telegram" && (
           <>
             <Typography variant="caption" sx={{ color: FAINT, display: "block", mb: 1, maxWidth: 560 }}>
-              No chat id to type: <b>message your bot</b> (or add it to a group), press <b>{btnLabel("sync_now")}</b> under Enable, and the
+              No chat id to type: <b>message your bot</b> (or add it to a group), press <b>{btnLabel("sync_now")}</b> under Sync, and the
               chat appears below with its id — switched off. Flip on the chats that are yours; every other
               chat stays out, because a public bot can be messaged by anyone. The field at the bottom is only
               for an id you already know.
@@ -3332,50 +3262,61 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
         {MAIL_CARDS.includes(conn.Type) && <MailSignature conn={conn} addresses={mine.map((s) => s.Address)} reload={reload} />}
         {readKind(conn.Type) && <MarkRead conn={conn} reload={reload} />}
       </Box>
-    )}] : []),
-    ...(isAI ? [] : [
-      { label: "Inbound — what becomes work", done: creds && inboundDone(conn, mine),
-        body: <InboundStep conn={conn} m={m} mine={mine} reload={reload} /> },
-      { label: "More roles — reports, agents", done: creds,
-        body: <RoleStep conn={conn} reload={reload} only={["report", "tool"]} /> },
-    ]),
-    ...(repliesOf(conn.Type) ? [{ label: "Replies - your answers go back here", done: creds, body: <RepliesSwitch conn={conn} reload={reload} /> }] : []),
-    ...(conn.Type === "github" ? [{ label: "Agent permissions", done: creds, body: <GithubPerms conn={conn} reload={reload} /> },
-      { label: "Finishing a task - what it does on GitHub", done: creds, body: <GithubCloseout conn={conn} mine={mine} reload={reload} /> }] : []),
-    { label: "Enable", done: !!conn.Active, body: (
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mt: 1, flexWrap: "wrap" }}>
-        <Switch data-tq-card-on="" checked={!!conn.Active} disabled={draft.flipping || (noModel && !conn.Active)} onChange={(e) => setActive(e.target.checked)} />
-        {conn.Active && conn.Type === "whatsapp" && waSt ? <WaStatusLine st={waSt} cid={conn.ConnectorId} onTurnedAway={openPicker} /> : (
-          <Typography variant="body2" sx={{ color: DIM }}>
-            {noModel ? (conn.Active ? "On — but it runs nothing until its model is picked above." : "Off — pick its model above first.")
-              : conn.Active
-              ? conn.Hears ? <HearsLine conn={conn} busy={hearing} onUse={useVoice} /> : (isAI || conn.PickedFor ? onFor(conn.PickedFor) : "On — polling on schedule and via Sync now.")
-              : "Off — flip on once Test passes."}
-          </Typography>)}
-        {/* another model answers this card's calls (brainroute.fell_line): the bell's own line, said where the card is */}
-        {isAI && conn.FellBack && <Typography data-tq-fell-back="" variant="body2" sx={{ color: "var(--tq-warning, #7a5a1f)", flexBasis: "100%" }}>{conn.FellBack}</Typography>}
-        {/* what its access code has spent against its cap (llm.spend_line) - said where the card is, before a turn can fail on it */}
-        {isAI && conn.Spend && <Typography data-tq-spend="" variant="body2" sx={{ color: DIM, flexBasis: "100%" }}>{conn.Spend}</Typography>}
-        {/* the last step of a setup should be the first sync - not a wait for the ten-minute clock */}
-        {!isAI && <SyncNow conn={conn} mine={mine} sync={sync} reload={reload} />}
-      </Box>
-    )},
+    ) },
+    thinks && { id: "jobs", label: "What it does", value: jobsValue(conn), body: <Box>
+      {/* what its access code has spent against its cap (llm.spend_line) - said where the card is, before a turn can fail on it */}
+      {conn.Spend && <Typography data-tq-spend="" variant="body2" sx={{ color: DIM, mb: 1 }}>{conn.Spend}</Typography>}
+      <CardJobs conn={conn} decides={!conn.IsAI} reload={reload} /></Box> },
+    conn.Hears && { id: "jobs", label: "What it does", value: conn.Hears.mine ? "Hears your voice" : conn.Hears.by ? `${conn.Hears.by} hears you now` : "Nothing yet", body: <Box>
+      <Typography component="div" variant="body2" sx={{ color: INK }}>{conn.Active ? <HearsLine conn={conn} busy={hearing} onUse={useVoice} />
+        : "Connect it first. Then it can hear your microphone and your voice notes."}</Typography>
+      <MoreSettings job="voice_ai">Every voice you can choose is under</MoreSettings>
+      <MoreSettings to="voice">Names and words it should know are under</MoreSettings></Box> },
+    isAI && !thinks && !conn.Hears && { id: "jobs", label: "What it does", value: conn.Active ? "Agents use it when asked" : "Nothing yet",
+      body: <Typography variant="body2" sx={{ color: INK }}>{conn.Active ? "Nothing to choose here. An agent uses it when a task asks for a picture or a clip."
+        : "Connect it first. Then an agent uses it when a task asks for a picture or a clip."}</Typography> },
+    !isAI && { id: "work", label: "What becomes work", value: roles.has("trigger") ? "Creates tasks" : roles.has("feed") ? "Shown to read" : inboundDone(conn, mine) ? "Set by repository" : "Nothing",
+      body: <InboundStep conn={conn} m={m} mine={mine} reload={reload} /> },
+    !isAI && { id: "agents", label: "Reports and agents", value: agentsMay || "Off", body: <RoleStep conn={conn} reload={reload} only={["report", "tool"]} /> },
+    repliesOf(conn.Type) && { id: "replies", label: "Replies", value: repliesOn(conn.Type, parse(conn.ConfigJson)) ? "Go back there" : "Off", body: <RepliesSwitch conn={conn} reload={reload} /> },
+    conn.Type === "github" && { id: "perms", label: "What agents do on GitHub", value: parse(conn.ConfigJson).use_as_tracker ? "Open and update issues" : "", body: <GithubPerms conn={conn} reload={reload} /> },
+    conn.Type === "github" && { id: "closeout", label: "Finishing a task", value: ({ ...CLOSEOUT_DEFAULTS, ...(parse(conn.ConfigJson).closeout || {}) }).pr === "merge" ? "Merges the pull request" : "Closes the task only",
+      body: <GithubCloseout conn={conn} mine={mine} reload={reload} /> },
+    // WHAT ITS AGENT RUNS THROUGH (harness.line; the owner, 2026-12-09: "all api cards should choose opencode ... or codex ... add setting for that"), ALWAYS IN SIGHT
+    // (the owner, 2026-11-22: "I still don't see on HIPAA AI the harness section"): its row says which, open or not
+    conn.Harness && { id: "harness", label: "Runs through", value: conn.Harness.choices.find((c) => c.value === (cfg.harness || conn.Harness.harness))?.label || conn.Harness.harness, body: (
+      <Box data-tq-harness-section="" sx={{ maxWidth: 460, pt: 0.75 }}>
+        <TextField select size="small" label="Runs through" data-tq-harness=""
+          value={conn.Harness.choices.some((c) => c.value === cfg.harness) ? cfg.harness : conn.Harness.harness}
+          onChange={(e) => setCfg({ ...cfg, harness: e.target.value })} InputProps={{ endAdornment: boxes.tick("harness") }}
+          sx={{ bgcolor: "var(--tq-panel, #fff)", minWidth: 260 }} helperText={conn.Harness.line}>
+          {conn.Harness.choices.map((c) => <MenuItem key={c.value} value={c.value} sx={{ fontSize: 13 }}>{c.label}</MenuItem>)}</TextField>
+        {/* ...and ITS OWN INSTALL / UPDATE, here on the card (the owner, 2026-12-01: "If something doesn't work you go to card to try to
+            reinstall"): a task whose harness is missing or will not start waits for this press, and its line names this card */}
+        <HarnessPress harness={conn.Harness} onDone={reload} />
+      </Box>) },
+    conn.Type === "hipaa_ai" && { id: "diagnostics", label: "Diagnostics", value: cfg.gateway_health === false ? "Off" : "Shared", body: <GatewayDiagnostics cfg={cfg} setCfg={setCfg} tick={boxes.tick("gateway_health")} /> },
+    // the last thing a setup should do is the first sync - not a wait for the ten-minute clock
+    !isAI && sync.show && { id: "sync", label: "Sync", value: conn.LastSyncAt ? timeAgo(conn.LastSyncAt) : "Not yet", body: <Box>
+      {conn.Type === "whatsapp" && waSt && <Box sx={{ mb: 1 }}><WaStatusLine st={waSt} cid={conn.ConnectorId} onTurnedAway={openPicker} /></Box>}
+      <SyncNow conn={conn} mine={mine} sync={sync} reload={reload} /></Box> },
   ];
-
   // SIMPLE: this card's own fields and words, one Connect that saves, switches on, tests and starts reading
   // (firstrun.connect_mail) - for the first run, where the stepper, roles and tabs are more than anyone needs yet
   // (the owner, 2026-10-14: "it should show the settings page for email in connectors. reuse our component but make it simple")
   if (simple) {
     // a mailbox card keeps the Connections page's own Add another, so a second account of the same kind has a way in from setup too
-    const another = MAIL_CARDS.includes(conn.Type) && <ConnectorIdentity conn={conn} reload={reload} onCreated={onCreated} addOnly />;
-    // ...and SAYS WHAT IT READS before the owner hands a mailbox over (the setup sweep, 2026-10-28) - drafts wait for their press
-    const reads = MAIL_CARDS.includes(conn.Type) && <Typography variant="body2" data-tq-mail-reads="" sx={{ color: DIM }}>{MAIL_READS}</Typography>;
+    // ...and SAYS WHAT IT READS before the owner hands a mailbox over (the setup sweep, 2026-10-28) - drafts wait for their press. Both at the card's foot, under its one move
+    const foot = MAIL_CARDS.includes(conn.Type) && (
+      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 1, minHeight: 30, pt: 1.5, mt: 0.5, borderTop: `1px solid ${BORDER}` }}>
+        <Typography variant="body2" data-tq-mail-reads="" sx={{ color: DIM }}>{MAIL_READS}</Typography>
+        <ConnectorIdentity conn={conn} reload={reload} onCreated={onCreated} addOnly />
+      </Box>);
     // Microsoft is one sign-in, nothing to type; an AI card's key becomes the AI (firstrun.choose_key) - the same card either way
     if (conn.Type === "outlook") return (
-      <Box sx={{ display: "flex", flexDirection: "column", gap: 1.25, maxWidth: 720 }}>
-        <MsSignIn conn={conn} cfg={cfg} setCfg={setCfg} reload={reload} onSignedIn={onConnected} plain />
-        {reads}
-        {another}
+      <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
+        <MsSignIn conn={conn} cfg={cfg} setCfg={setCfg} reload={reload} onSignedIn={onConnected} problem={problem} onProblem={onProblem} plain />
+        {foot}
       </Box>
     );
     // an AI card asks only what it cannot run without - its key first; then, on a provider whose model must be named, a model from the
@@ -3387,235 +3328,178 @@ export function ChannelDetail({ conn: savedConn, sources: savedSources, reload, 
       .filter((k) => !isAI || ((k !== "model" || keyless) && (k !== "base_url" || conn.Type === "hipaa_ai")));
     const ready = isAI ? (keyless ? !!(cfg.model || "").trim() : !!secret.trim()) && !needsGateway(conn, cfg)
       && (!listed || !!(cfg.model || "").trim()) : !!(cfg.address || "").trim() && !!secret.trim();
+    // ...what went wrong is the page's to say where it asks for it (`onProblem`, setup: under its heading, once), else the card's own line
+    // ...but an AI's is on its own step (keySteps)
+    const failed = (detail) => { onStepFailed?.(!!isAI); return onProblem && !isAI ? onProblem(detail) : setTest({ ok: false, detail }); };
     const connect = async () => {
-      setBusy("save"); setTest(null);
+      setBusy("save"); setTest(null); onStepFailed?.(false); onProblem?.("", true);
       try {
         const { data } = isAI
           ? await api.post("/api/setup/first-run/key", { type: conn.Type, key: secret, cid: conn.ConnectorId, config: cfg }, { timeout: 200000 })
           : await api.post("/api/setup/first-run/mail",
-            { type: conn.Type, cid: conn.ConnectorId, address: cfg.address || "", password: secret, host: cfg.imap_host || "" }, { timeout: 90000 });
+            { type: conn.Type, cid: conn.ConnectorId, address: cfg.address || "", password: secret, host: cfg.imap_host || "",
+              port: String(cfg.imap_port || ""), out_host: cfg.smtp_host || "", out_port: String(cfg.smtp_port || "") }, { timeout: 150000 });
         // a key that works but waits on its model is not a failure: the list and its heading say what is next
-        setTest(data.models ? null : { ok: data.ok, detail: data.why });
+        onProblem?.("");
+        if (data.ok) setTest({ ok: true, detail: data.why }); else if (!data.models) failed(data.why);
         if (data.models) { setListed(data.models); if (data.models.length === 1) setCfg((c) => ({ ...c, model: data.models[0] })); }
         // refused, the first run reads its state again so the Advisor's line says why at once - not at the next poll (2026-10-19)
         if (data.ok) { setSecret(""); onConnected?.(data); } else reload?.();
-      } catch (e) { setTest({ ok: false, detail: `${e?.response?.data?.detail || e?.message || "That didn't work."} Press Connect to try again.` }); }
+      } catch (e) { failed(`${e?.response?.data?.detail || e?.message || "That didn't work."} Press Connect to try again.`); }
       setBusy("");
     };
     // white is the box's, not its hint's: on the root it drew a white band under every field; the hint's link in the app's ink
-    const boxSx = { "& .MuiInputBase-root": { bgcolor: "var(--tq-panel, #fff)" }, "& .MuiFormHelperText-root a": { color: "var(--tq-link, #41525f)" } };
-    return (
-      <Box data-tq-simple-mail={conn.Type} sx={{ display: "flex", flexDirection: "column", gap: 1.25, maxWidth: 520 }}>
+    const boxSx = { "& .MuiInputBase-root": { bgcolor: "var(--tq-panel, #fff)" }, "& .MuiFormHelperText-root": { mx: 0 }, "& .MuiFormHelperText-root a": { color: "var(--tq-link, #41525f)" } };
+    const at_ = /@([^@\s]+\.[^@\s]+)$/.exec((cfg.address || "").trim())?.[1];       // ...left empty, firstrun.connect_mail tries the usual name for that address
+    // ...both servers and their ports, named as other mail apps name them (the owner, 2026-12-31: one "Mail server" box, and nowhere for the outgoing one or a port)
+    const usual = (h) => (at_ ? `Leave empty for ${h}.${at_}` : "Leave empty for the usual one");
+    const servers = { imap_host: ["Incoming mail server", usual("imap")], imap_port: ["Incoming port", "Leave empty for 993"], smtp_host: ["Outgoing mail server", usual("smtp")], smtp_port: ["Outgoing port", "Leave empty for 587"] };
+    const boxes_ = SIMPLE_FIELDS.imap.flatMap((k) => (conn.Type === "imap" && servers[k] ? [[servers[k][0], k, "", servers[k][1]]] : [])),
+      plain_ = m.fields.filter(([, key]) => keep.includes(key) && !boxes_.some((b) => b[1] === key));
+    const box = ([label, key, ph, helper]) => <TextField key={key} size="small" label={label} placeholder={ph || ""} value={cfg[key] || ""} sx={boxSx}
+      helperText={helper} onChange={(e) => setCfg({ ...cfg, [key]: e.target.value })} />;
+    const saying = (words) => <Typography variant="body2" data-tq-checking="" sx={{ color: DIM }}>{words}</Typography>;
+    const form = <>
         {conn.Type === "hipaa_ai" && <GatewayDiagnostics cfg={cfg} setCfg={setCfg} />}
         {conn.Type === "imap" && /@(outlook|hotmail|live|msn)\.|office365|outlook\.office/i.test(`${cfg.address || ""} ${cfg.imap_host || ""}`) && (
           <Typography variant="body2" sx={{ color: "var(--tq-danger, #6b2733)", fontWeight: 600 }}>
             That is a Microsoft mailbox - use the Microsoft 365 / Outlook card instead.</Typography>
         )}
-        {m.fields.filter(([, key]) => keep.includes(key)).map(([label, key, ph, helper]) => (
-          <TextField key={key} size="small" label={label} placeholder={ph || ""} value={cfg[key] || ""} sx={boxSx}
-            helperText={helper} onChange={(e) => setCfg({ ...cfg, [key]: e.target.value })} />
-        ))}
-        {m.secretLabel && <TextField size="small" type="password" label={m.secretLabel} value={secret} sx={boxSx}
-          onChange={(e) => setSecret(e.target.value)} helperText={SIMPLE_HINT[conn.Type] || (isAI ? (m.howto || [])[0] : (m.howto || [])[1]) || ""} />}
+        {conn.Type === "gmail" && <GmailSteps />}
+        {isAI && m.secretLabel === "API key" && !keyless && <KeyLine type={conn.Type} />}
+        <Box sx={PAIRS}>
+        {plain_.map(box)}
+        {m.secretLabel && <TextField size="small" type="password" label={conn.Type === "gmail" ? "App Password" : m.secretLabel} value={secret} sx={boxSx}
+          onChange={(e) => { setSecret(e.target.value); if (test && !test.ok) { setTest(null); onStepFailed?.(false); } }} helperText={SIMPLE_HINT[conn.Type] || (KEY_AT[conn.Type] ? "" : isAI ? (m.howto || [])[0] : (m.howto || [])[1]) || ""} />}
+        {boxes_.map(box)}
         {listed && <TextField select required size="small" label="Model" value={cfg.model || ""} sx={boxSx} data-tq-pick-model=""
           onChange={(e) => setCfg({ ...cfg, model: e.target.value })} helperText="The models your key lists - pick the one it should run.">
           {listed.map((x) => <MenuItem key={x} value={x} sx={{ fontSize: 13 }}>{x}</MenuItem>)}</TextField>}
-        {reads}
+        </Box>
         <Box sx={{ display: "flex", alignItems: "center", gap: 1.25, flexWrap: "wrap" }}>
           <Button variant="contained" disableElevation disabled={busy === "save" || !ready} onClick={connect}>
             {busy === "save" ? <CircularProgress size={14} sx={{ color: "#fff" }} /> : "Connect"}</Button>
           {/* the check says what it is doing and how long it takes: an empty grey spinner read as stuck (the UI audit, 2026-10-21) */}
-          {busy === "save" && <Typography variant="body2" data-tq-checking="" sx={{ color: DIM }}>
-            {isAI ? "Checking your key works - it sorts one test email, a minute or two…" : "Signing in to your mailbox - a minute or so…"}</Typography>}
+          {busy === "save" && !isAI && saying("Checking your mailbox: signing in, opening your mail and trying your outgoing server. A minute or so - it is all right to wait.")}
         </Box>
-        <TestLine test={test} mt={0} />
-        {another}
+    </>;
+    return (
+      <Box data-tq-simple-mail={conn.Type} sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
+        {isAI ? <NumberedSteps running={busy === "save"} rows={keySteps({ name: conn.Name, keyless, listed: !!listed, busy: busy === "save", why: test && !test.ok ? test.detail : "",
+          form: <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>{form}</Box> })}>{busy === "save" && saying("It sorts one made-up email, a minute or two. It is all right to wait.")}</NumberedSteps> : form}
+        {!(isAI && test && !test.ok) && <TestLine test={test || (problem && !onProblem && busy !== "save" ? { ok: false, detail: problem } : null)} mt={0} />}
+        {foot}
       </Box>
     );
   }
+  // ...said by the note, or by the press in the open sign-in row - never both
+  const trouble = (test && !test.ok && { kind: test.kind || "other", title: test.title || "That didn't work", line: test.detail }) || (test?.ok ? null : troubleOf(conn, { needs, noModel, newKey: fresh || !!secret.trim() || busy === "test" }))
+    || (isAI && conn.FellBack ? { kind: "service", title: "Another AI is standing in", line: conn.FellBack } : null);
+  const fix = fixOf(trouble, signs), here = at.open.has("signin");
+  const onFix = () => { if (fix.does === "test") { connect(); return; } setTest(null); at.show("signin"); setTimeout(() => lightStep(document.querySelector('[data-tq-row="signin"]')), 60); };
   return (
     <DraftProvider value={draft.ctx}>
     {/* a box left saves what its typing was waiting to save */}
-    <Box sx={{ maxWidth: 980, mx: "auto" }} onBlur={draft.flush}>
+    <Box onBlur={draft.flush}>
       {note}
-      <Crumb section="Connections" onBack={onBack} title={conn.Name} /><AccountProfile conn={conn} reload={reload} />
-      <ConnectorIdentity conn={conn} reload={reload} onCreated={onCreated} />
-      {MS_ACCESS.includes(conn.Type) && <MsAccess conn={conn} />}
-      {/* WhatsApp has no agent box: there is nothing for an agent to do that the pairing box does not do
-          itself (install Node is the owner's; the bridge starts on its own; the QR is scanned from a phone).
-          An agent handed this setup sat on the bridge process for five minutes on a tester's machine. */}
-      {/* the sign-in lives at the TOP of the card, not inside the Credentials step: a card that already
-          runs on a tenant app opens on Sources, and the one button most people need was folded away.
-          It sits above the agent box too: one sign-in is the whole setup, the agent is the long road (B10) */}
-      {conn.Type === "teams" && <TeamsAccount conn={conn} cfg={cfg} setCfg={setCfg} reload={reload} />}
-      {MS_SIGNIN.includes(conn.Type) && !(conn.Type === "teams" && cfg.account_type === "personal")
-        && <Box sx={{ mb: 2 }}><MsSignIn conn={conn} cfg={cfg} setCfg={setCfg} reload={reload} onSignedIn={() => { setStep(m.srcLabel ? 2 : 3); onConnected?.(); }} /></Box>}
-      {conn.Type === "chatgpt" && <Box sx={{ mb: 2 }}><ChatGptSignIn conn={conn} cfg={cfg} reload={reload} /></Box>}
-      {conn.Type === "gmail" && <GoogleCalendar conn={conn} cfg={cfg} reload={reload} flush={boxes.flush} onSignedIn={() => setStep(1)}>
-        {m.fields.filter(([, key]) => G_APP_KEYS.includes(key)).map((f) => <ConfigField key={f[1]} size="small" conn={conn} field={f} cfg={cfg} setCfg={setCfg} tick={boxes.tick(f[1])} onBlur={boxes.flush}
-          sx={{ "& .MuiInputBase-root": { bgcolor: "var(--tq-panel, #fff)" }, "& .MuiFormHelperText-root": { mx: 0 } }} />)}
-      </GoogleCalendar>}
-      {conn.Type === "gmail" && <GoogleFiles conn={conn} cfg={cfg} reload={reload} />}
-      {conn.Type === "whatsapp" && <Box sx={{ mb: 2 }}><WaPair conn={conn} reload={reload} onStatus={setWaSt} onTurnedAway={openPicker} /></Box>}
-      <Typography variant="body2" sx={{ color: DIM, mb: 1.5 }}>{m.desc}</Typography>
-      <UnderTabs tabs={conn.Type === "whatsapp" ? ["Setup", "Guide"] : ["Setup", "Guide", "Agent"]} value={tab} onChange={setTab} />
-      {tab === "Agent" && <AgentTab steps={m.agent} conn={conn} />}
-      {tab === "Setup" && (
-        <Stepper nonLinear activeStep={step} orientation="vertical" sx={{ "& .MuiStepLabel-label": { fontSize: 13.5, fontWeight: 600 } }}>
-          {/* a pick saved on the open step says so by the step's name: only the open step's body is drawn, so it is the pick's */}
-          {steps.map((s, i) => (
-            <Step key={s.label} completed={s.done}>
-              <StepButton onClick={() => setStep(i)}>{s.label}{i === step && <Tick st={draft.st} />}</StepButton>
-              <StepContent>{s.body}</StepContent>
-            </Step>
-          ))}
-        </Stepper>
-      )}
-      {/* WHAT ITS AGENT RUNS THROUGH (harness.line; the owner, 2026-12-09: "all api cards should choose opencode ... or codex ... add setting for
-          that"): every AI card's agent works through Codex or OpenCode - of those that speak its API, picked here, saved as picked. ALWAYS
-          IN SIGHT (the owner, 2026-11-22: "I still don't see on HIPAA AI the harness section"): it stood inside Credentials, and a card whose key
-          was in opened on a later step, so the choice was never drawn */}
-      {tab === "Setup" && conn.Type === "hipaa_ai" && !simple &&
-        <GatewayDiagnostics cfg={cfg} setCfg={setCfg} tick={boxes.tick("gateway_health")} />}
-      {tab === "Setup" && conn.Harness && (
-        <Box data-tq-harness-section="" sx={{ mt: 2, pt: 1.5, borderTop: `1px solid ${BORDER}`, maxWidth: 460 }}>
-          <TextField select size="small" label="Runs through" data-tq-harness=""
-            value={conn.Harness.choices.some((c) => c.value === cfg.harness) ? cfg.harness : conn.Harness.harness}
-            onChange={(e) => setCfg({ ...cfg, harness: e.target.value })} InputProps={{ endAdornment: boxes.tick("harness") }}
-            sx={{ bgcolor: "var(--tq-panel, #fff)", minWidth: 260 }} helperText={conn.Harness.line}>
-            {conn.Harness.choices.map((c) => <MenuItem key={c.value} value={c.value} sx={{ fontSize: 13 }}>{c.label}</MenuItem>)}</TextField>
-          {/* ...and ITS OWN INSTALL / UPDATE, here on the card (the owner, 2026-12-01: "If something doesn't work you go to card to try to
-              reinstall"): a task whose harness is missing or will not start waits for this press, and its line names this card */}
-          <HarnessPress harness={conn.Harness} onDone={reload} />
-        </Box>
-      )}
-      {tab === "Guide" && <Steps steps={m.howto || []} conn={conn} />}
-      {/* ...nor a sign-in card (Outlook, Teams, Gmail): under its one-button sign-in, a greyed Get AI to set it up and its Connect an AI
-          were two more things to read for nothing (the setup sweep, 2026-10-28) */}
-      {!NO_AI_WALK.includes(conn.Type) && <AiSetup conn={conn} steps={m.howto || []} fields={m.fields || []} secretLabel={m.secretLabel} agentSteps={m.agent || []} reload={reload} />}
-      <CardSkills type={conn.Type} />
-      <RemoveConnection conn={conn} reload={reload} onBack={leave} channel={m.channel} />
+      {/* IN SETUP it opens on what it is for and whose job it may be (2026-12-31: "Ingest Slack channels with a bot token" to somebody who has never made one) */}
+      {embedded && <Typography data-tq-setup-whose="" sx={{ fontSize: 14, color: INK }}>This part is for whoever looks
+        after {conn.Name} at your company, and it may take them a few minutes. If that isn't you, press Show all and start with your email - you can add {conn.Name} later.</Typography>}
+      <CardPage conn={conn} reload={reload} onBack={onBack} onCreated={onCreated} bare={embedded} desc={m.desc} channel={m.channel}
+        guide={m.howto || []} at={at} rows={rows} st={draft.st}
+        flip={(creds || !!conn.Active || !!conn.LastSyncAt) && { on: !!conn.Active, set: setActive, off: draft.flipping || (noModel && !conn.Active) }}
+        trouble={trouble} noteOpen={!(here && test) && busy !== "test" || !here} fix={fix} onFix={onFix} fixing={busy === "test"}
+        /* ...no Set up with AI on a sign-in card (Outlook, Teams, Gmail): under its one button, one more thing to read for nothing (the setup sweep, 2026-10-28) */
+        foot={!NO_AI_WALK.includes(conn.Type) && <AiSetup conn={conn} steps={m.howto || []} fields={m.fields || []} secretLabel={m.secretLabel} />} />
     </Box>
     </DraftProvider>
   );
 }
 
-/* ── SQL Server detail: connection wizard + guide (reports live on the Reports tab) ── */
+/* ── A MACHINE'S CARD (SQL Server, WinRM): its boxes and one Connect; the reports on it are built under Reports ── */
+// each box saves itself (useBoxesSave) and switches the card on, as its Save did - the card has no switch of its own
+function MachineCard({ conn, reload, onBack, onCreated, desc, guide, aiFields = undefined, who, ready = () => true, children }) {
+  const [cfg, setCfg] = useState(parse(conn.ConfigJson)), [base, setBase] = useState(cfg);
+  const [secret, setSecret] = useState(""), [test, setTest] = useState(null), [busy, setBusy] = useState(false);
+  const boxes = useBoxesSave({ cid: conn.ConnectorId, cfg, setCfg, base, rebase: setBase, secret, setSecret, extra: { Active: true }, onSaved: () => { setTest(null); reload(); } });
+  const done = !!conn.LastSyncAt && !conn.LastError, at = useRows(done ? "" : "signin"), here = at.open.has("signin");
+  const connect = async () => {
+    setBusy(true); setTest(null);
+    try {
+      if (!(await boxes.flush())) setTest({ ok: false, detail: "That didn't save. The box above says why." });
+      else { const { data } = await api.post(`/api/connectors/${conn.ConnectorId}/test`); await reload(); setTest(data); if (data.ok) at.only(""); }
+    } catch (e) { setTest({ ok: false, detail: e?.response?.data?.detail || "Taskuary couldn't check it just now. Try again." }); }
+    setBusy(false);
+  };
+  const trouble = (test && !test.ok && { kind: test.kind || "other", title: test.title || "That didn't work", line: test.detail }) || (test?.ok ? null : troubleOf(conn)), fix = fixOf(trouble);
+  const box = (k) => ({ onBlur: boxes.flush, InputProps: { endAdornment: boxes.tick(k) } });
+  return (
+    <CardPage conn={conn} reload={reload} onBack={onBack} onCreated={onCreated} desc={desc} guide={guide} channel="data" at={at}
+      trouble={trouble} fix={fix} fixing={busy} noteOpen={!here || (!test && !busy)} onFix={() => (fix.does === "test" ? connect() : at.show("signin"))}
+      foot={<AiSetup conn={conn} steps={guide} fields={aiFields} />}
+      rows={[{ id: "signin", label: "Sign-in", value: test?.ok ? test.detail : who(cfg), body: (
+        <Box sx={{ display: "flex", flexDirection: "column", gap: 1.75, maxWidth: 460, pt: 0.75 }}>
+          {children({ cfg, setCfg, secret, setSecret, box, tick: boxes.tick })}
+          <ConnectPress connected={done} busy={busy} disabled={!ready(cfg)} onClick={connect} />
+          <TestLine test={busy ? null : test} mt={0} />
+        </Box>) }]} />
+  );
+}
 // THE ODBC DRIVERS ARE ASKED FOR BY THE CARD THAT PICKS ONE: every open of Connections asked the machine for them, for a card most
 // people never open (the overnight setup walk, 2026-10-26)
+const SQL_AUTH = [["windows", "Windows (this computer's account)"], ["sql", "SQL login"], ["entra", "Microsoft Entra (signs in in your browser)"], ["entra_default", "Microsoft Entra (this computer's Azure sign-in)"]];
+const pick = { bgcolor: "var(--tq-panel, #fff)" };
 function MssqlDetail({ conn, reload, onBack, onCreated }) {
-  const [tab, setTab] = useState("Setup");
   const [drivers, setDrivers] = useState([]);
   useEffect(() => { api.get("/api/mssql/drivers").then(({ data }) => setDrivers(data.data || [])).catch(() => {}); }, []);
   if (!conn) return null;
   return (
-    <Box sx={{ maxWidth: 980, mx: "auto" }}>
-      <Crumb section="Connections" onBack={onBack} title={conn.Name} /><AccountProfile conn={conn} reload={reload} />
-      <ConnectorIdentity conn={conn} reload={reload} onCreated={onCreated} />
-      <Typography variant="body2" sx={{ color: DIM, mb: 1.5 }}>
-        The connection only — build the scheduled reports (query + AI summary) under Reports.
-      </Typography>
-      <UnderTabs tabs={["Setup", "Guide", "Agent"]} value={tab} onChange={setTab} />
-      {tab === "Agent" && <AgentTab steps={MSSQL_AGENT} />}
-      {tab === "Setup" && <MssqlConnection conn={conn} drivers={drivers} reload={reload} />}
-      {tab === "Guide" && <Steps steps={MSSQL_HOWTO} />}
-      <AiSetup conn={conn} steps={MSSQL_HOWTO} agentSteps={MSSQL_AGENT} reload={reload} />
-      <CardSkills type={conn.Type} />
-      <RemoveConnection conn={conn} reload={reload} onBack={onBack} channel="data" />
-    </Box>
+    <MachineCard conn={conn} reload={reload} onBack={onBack} onCreated={onCreated} guide={MSSQL_HOWTO}
+      desc="The connection only. Build the scheduled reports on it under Reports." who={(c) => [c.server, c.database].filter(Boolean).join(" · ")}>
+      {({ cfg, setCfg, secret, setSecret, box, tick }) => {
+        // ...ENTRA SIGNS IN WITHOUT A PASSWORD (mssql.ENTRA): his browser for "entra", its username the account it offers; this machine's Azure sign-in
+        // (az login, a managed identity) for "entra_default" - Azure SQL's own (the owner, 2026-12-14)
+        const auth = cfg.auth || "windows", put = (k) => (e) => setCfg({ ...cfg, [k]: e.target.value });
+        return <>
+          <TextField label="Server" placeholder="localhost  ·  localhost\SQLEXPRESS  ·  HOST\INSTANCE" value={cfg.server || ""} sx={pick} onChange={put("server")} {...box("server")} />
+          <TextField label="Database" placeholder="master" value={cfg.database || ""} sx={pick} onChange={put("database")} {...box("database")} />
+          <TextField select label="Signs in with" value={auth} sx={pick} onChange={put("auth")} InputProps={{ endAdornment: <Box sx={{ mr: 3 }}>{tick("auth")}</Box> }}>
+            {SQL_AUTH.map(([v, l]) => <MenuItem key={v} value={v} sx={{ fontSize: 13 }}>{l}</MenuItem>)}</TextField>
+          {["sql", "entra"].includes(auth) && <TextField label={auth === "entra" ? "Entra account (optional)" : "Username"} value={cfg.username || ""} sx={pick} onChange={put("username")} {...box("username")} />}
+          {auth === "sql" && <TextField label="Password" {...(conn.HasSecret ? SAVED_BOX : {})} type="password" value={secret} onChange={(e) => setSecret(e.target.value)} sx={pick} {...box("Secret")} />}
+          <TextField select label="Driver" value={cfg.driver || ""} sx={pick} onChange={put("driver")} SelectProps={{ displayEmpty: true }} InputLabelProps={{ shrink: true }}
+            InputProps={{ endAdornment: <Box sx={{ mr: 3 }}>{tick("driver")}</Box> }}>
+            <MenuItem value="" sx={{ fontSize: 13 }}>The newest one installed</MenuItem>
+            {drivers.map((d) => <MenuItem key={d} value={d} sx={{ fontSize: 13 }}>{d}</MenuItem>)}</TextField>
+        </>;
+      }}
+    </MachineCard>
   );
 }
-
-/* ── the SQL Server CONNECTION (set up once; reports inherit it) ────────── */
-function MssqlConnection({ conn, drivers, reload }) {
-  const [cfg, setCfg] = useState(parse(conn.ConfigJson));
-  const [base, setBase] = useState(cfg);
-  const [secret, setSecret] = useState("");
-  const [step, setStep] = useState(conn.LastSyncAt && !conn.LastError ? 1 : 0);
-  const [test, setTest] = useState(null);
-  const [busy, setBusy] = useState("");
-  const sqlAuth = (cfg.auth || "windows") === "sql";
-  // ...ENTRA SIGNS IN WITHOUT A PASSWORD (mssql.ENTRA): his browser for "entra", its username the account it offers; this machine's Azure sign-in
-  // (az login, a managed identity) for "entra_default" - Azure SQL's own (the owner, 2026-12-14)
-  const entra = cfg.auth === "entra";
-  // each box saves itself (useBoxesSave); a save switches the card on, as its Save did - the card has no switch of its own
-  // ...and its password saved, Test opens (the owner, 2026-11-05)
-  const boxes = useBoxesSave({ cid: conn.ConnectorId, cfg, setCfg, base, rebase: setBase, secret, setSecret, extra: { Active: true },
-    onSaved: (data, keys) => { reload(); if (keys.includes("Secret")) setStep(1); } });
-  const box = (k) => ({ onBlur: boxes.flush, InputProps: { endAdornment: boxes.tick(k) } });
-  const runTest = async () => {
-    setBusy("test");
-    try { setTest((await api.post(`/api/connectors/${conn.ConnectorId}/test`)).data); }
-    catch (e) { setTest({ ok: false, detail: e?.response?.data?.detail || "test call failed" }); }
-    setBusy(""); reload();
-  };
-
+function WinrmDetail({ conn, ...p }) {
+  if (!conn) return null;
   return (
-    <Stepper nonLinear activeStep={step} orientation="vertical" sx={{ "& .MuiStepLabel-label": { fontSize: 13.5, fontWeight: 600 } }}>
-      <Step completed={!!(cfg.server || conn.LastSyncAt)}>
-        <StepButton onClick={() => setStep(0)}>Connection</StepButton>
-        <StepContent>
-          <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5, maxWidth: 460, mt: 1 }}>
-            <TextField label="server" placeholder="localhost  ·  localhost\SQLEXPRESS  ·  HOST\INSTANCE" value={cfg.server || ""}
-              sx={{ bgcolor: "var(--tq-panel, #fff)" }} onChange={(e) => setCfg({ ...cfg, server: e.target.value })} {...box("server")} />
-            <TextField label="database" placeholder="master" value={cfg.database || ""}
-              sx={{ bgcolor: "var(--tq-panel, #fff)" }} onChange={(e) => setCfg({ ...cfg, database: e.target.value })} {...box("database")} />
-            <Select value={cfg.auth || "windows"} sx={{ bgcolor: "var(--tq-panel, #fff)" }} onChange={(e) => setCfg({ ...cfg, auth: e.target.value })}
-              endAdornment={<Box sx={{ mr: 3 }}>{boxes.tick("auth")}</Box>}>
-              <MenuItem value="windows" sx={{ fontSize: 12.5 }}>Windows auth (local, trusted)</MenuItem>
-              <MenuItem value="sql" sx={{ fontSize: 12.5 }}>SQL login</MenuItem>
-              <MenuItem value="entra" sx={{ fontSize: 12.5 }}>Microsoft Entra (signs in in your browser)</MenuItem>
-              <MenuItem value="entra_default" sx={{ fontSize: 12.5 }}>Microsoft Entra (this computer's Azure sign-in)</MenuItem>
-            </Select>
-            {(sqlAuth || entra) && <TextField label={entra ? "Entra account (optional)" : "username"} value={cfg.username || ""} sx={{ bgcolor: "var(--tq-panel, #fff)" }}
-              onChange={(e) => setCfg({ ...cfg, username: e.target.value })} {...box("username")} />}
-            {sqlAuth && <TextField label={conn.HasSecret ? "password (saved — type to replace)" : "password"} type="password"
-              value={secret} onChange={(e) => setSecret(e.target.value)} sx={{ bgcolor: "var(--tq-panel, #fff)" }} {...box("Secret")} />}
-            <Select value={cfg.driver || ""} displayEmpty sx={{ bgcolor: "var(--tq-panel, #fff)" }} onChange={(e) => setCfg({ ...cfg, driver: e.target.value })}
-              endAdornment={<Box sx={{ mr: 3 }}>{boxes.tick("driver")}</Box>}>
-              <MenuItem value="" sx={{ fontSize: 12.5 }}>(auto — newest installed driver)</MenuItem>
-              {drivers.map((d) => <MenuItem key={d} value={d} sx={{ fontSize: 12.5 }}>{d}</MenuItem>)}
-            </Select>
-          </Box>
-        </StepContent>
-      </Step>
-      <Step completed={!!(conn.LastSyncAt && !conn.LastError)}>
-        <StepButton onClick={() => setStep(1)}>Test connection</StepButton>
-        <StepContent>
-          <Typography variant="body2" sx={{ color: DIM, mb: 1, mt: 0.5 }}>Connects for real and reports the server version — every scheduled report inherits this connection.</Typography>
-          <Button variant="contained" disableElevation disabled={busy === "test"} onClick={runTest}
-            startIcon={busy === "test" ? <CircularProgress size={12} sx={{ color: "#fff" }} /> : <BoltIcon sx={{ fontSize: 15 }} />}>Test</Button>
-          <TestLine test={test} mt={1} />
-          {!test && conn.LastError && <Typography variant="body2" sx={{ mt: 1, color: "var(--tq-danger, #6b2733)" }}>✗ {conn.LastErrorPlain || conn.LastError}</Typography>}
-        </StepContent>
-      </Step>
-    </Stepper>
+    <MachineCard conn={conn} {...p} guide={WINRM_HOWTO} aiFields={[["Machine name", "host"]]} ready={(c) => !!c.host} who={(c) => c.host || ""}
+      desc="Runs PowerShell on a machine you can sign in to, with your Windows account. Build the scheduled reports on it under Reports.">
+      {({ cfg, setCfg, box }) => <TextField label="Machine name" placeholder="NWWEB01" value={cfg.host || ""} sx={pick} onChange={(e) => setCfg({ ...cfg, host: e.target.value })} {...box("host")} />}
+    </MachineCard>
   );
 }
 
-/* ── Remote Windows (WinRM) detail: machine name + live probe; reports live on Reports ── */
 /* ── Reason Network: a program the owner installs; the card finds it, holds who is trusted, and shows the network ── */
 function ReasonDetail({ conn, reload, onBack, onCreated }) {
-  const [tab, setTab] = useState("Setup");
+  const at = useRows("signin");
   return (
-    <Box sx={{ maxWidth: 980, mx: "auto" }}>
-      <Crumb section="Connections" onBack={onBack} title={conn.Name} /><AccountProfile conn={conn} reload={reload} />
-      <ConnectorIdentity conn={conn} reload={reload} onCreated={onCreated} />
-      <UnderTabs tabs={["Setup", "Guide"]} value={tab} onChange={setTab} />
-      {tab === "Guide" ? <Steps steps={[
-        "Follow the installation link on Setup to install Reason Network and sign in on this computer.",
-        "Reopen this card. Check the account shown and turn on Taskuary monitoring.",
-        "Review who can reach your agents. Enable the trusted people setting and choose your teammates.",
-      ]} /> : <ReasonPanel conn={conn} reload={reload} />}
-      <CardSkills type={conn.Type} />
-      <RemoveConnection conn={conn} reload={reload} onBack={onBack} />
-    </Box>
+    <CardPage conn={conn} reload={reload} onBack={onBack} onCreated={onCreated} at={at} guide={[
+      "Follow the installation link under Sign-in to install Reason Network and sign in on this computer.",
+      "Reopen this card. Check the account shown and turn on Taskuary monitoring.",
+      "Review who can reach your agents. Enable the trusted people setting and choose your teammates.",
+    ]} rows={[{ id: "signin", label: "Sign-in", body: <ReasonPanel conn={conn} reload={reload} /> }]} />
   );
 }
 
 /* ── Agent Desktop: Vercel's agent-desktop, which the owner installs; the card finds it and holds the one switch (agentdesktop.py) ── */
 function DesktopDetail({ conn: savedConn, reload, onBack, onCreated }) {
-  const [tab, setTab] = useState("Setup");
   // the switch is the card's own press, saved at once as on every connection (useCardDraft.setOn) - the card has nothing else to save
   const draft = useCardDraft(savedConn, [], reload);
   const { conn } = draft;
@@ -3626,53 +3510,33 @@ function DesktopDetail({ conn: savedConn, reload, onBack, onCreated }) {
     api.get("/api/cli/detect").then(({ data }) => setTool((data.tools || []).find((t) => t.name === "agent-desktop") || {})).catch(() => setTool({}));
   }, []);
   const runTest = async () => {
-    setBusy("test");
+    setBusy("test"); setTest(null);
     try { setTest((await api.post(`/api/connectors/${conn.ConnectorId}/test`)).data); }
     catch (e) { setTest({ ok: false, detail: e?.response?.data?.detail || "test call failed" }); }
     setBusy(""); reload();
   };
+  const at = useRows("program");
   return (
-    <Box sx={{ maxWidth: 980, mx: "auto" }}>
-      <Crumb section="Connections" onBack={onBack} title={conn.Name} /><AccountProfile conn={conn} reload={reload} />
-      <ConnectorIdentity conn={conn} reload={reload} onCreated={onCreated} />
-      <Typography variant="body2" sx={{ color: DIM, mb: 1.5, maxWidth: 720 }}>
-        Your agents read and operate the desktop apps on this computer through their accessibility tree - the list of buttons
-        and boxes each app keeps, not screenshots - with Vercel <a href={tool?.url || "https://github.com/vercel-labs/agent-desktop"} target="_blank"
-        rel="noreferrer">agent-desktop</a>. Only your own tasks get it, never one from someone you have not vouched for. A step that would
-        send, pay, delete or submit waits on the task for your Approve.
-      </Typography>
-      <UnderTabs tabs={["Setup", "Guide"]} value={tab} onChange={setTab} />
-      {tab === "Guide" ? <Steps steps={[
-        "Install agent-desktop on this computer using the command shown on Setup.",
-        "Reopen this card and check that Taskuary found the program. Choose Test to verify access.",
-        "Turn on desktop access when you want your agents to work in local apps.",
-      ]} /> : <>
-      {tool && !tool.installed && (
-        <Alert severity="info" sx={{ mb: 1.5, maxWidth: 720 }}>
-          agent-desktop is not installed on this computer. Install it yourself with <code>{tool.install || "npm install -g agent-desktop"}</code>,
-          then press Test. Taskuary never installs or updates it.
-        </Alert>
-      )}
-      {tool?.installed && <Typography variant="caption" sx={{ color: FAINT, display: "block", mb: 1 }}>Found at <code>{tool.path}</code></Typography>}
-      {toolUpdateLine(tool) && <Typography variant="caption" data-tool-update="" sx={{ color: DIM, display: "block", mb: 1 }}>{toolUpdateLine(tool)}</Typography>}
-      <Typography variant="body2" sx={{ color: INK, fontWeight: 600, mb: 1 }}>{DESKTOP_HOW}</Typography>
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1, py: .75, borderBottom: `1px solid ${BORDER}`, maxWidth: 720 }}>
-        <Switch checked={!!conn.Active} disabled={draft.flipping} onChange={(e) => draft.ctx.stageConn({ ConnectorId: conn.ConnectorId, Active: e.target.checked })} />
-        <Typography variant="body2" sx={{ color: INK }}>
-          {conn.Active ? "On: your agents may use desktop apps on this computer while you work beside them."
-            : "Off: your agents leave desktop apps alone, and any try is refused."}
-        </Typography>
-      </Box>
-      <Box sx={{ display: "flex", gap: 1, alignItems: "center", mt: 1.5 }}>
-        <Button variant="outlined" disabled={busy === "test"} onClick={runTest}
-          startIcon={busy === "test" ? <CircularProgress size={12} /> : <BoltIcon sx={{ fontSize: 15 }} />}>Test</Button>
-      </Box>
-      <TestLine test={test} mt={1} />
-      {draft.err && <Typography role="alert" sx={{ mt: 1, color: "var(--tq-danger, #8a3646)", fontSize: 12 }}>{draft.err}</Typography>}
-      </>}
-      <CardSkills type={conn.Type} />
-      <RemoveConnection conn={conn} reload={reload} onBack={onBack} />
-    </Box>
+    <CardPage conn={conn} reload={reload} onBack={onBack} onCreated={onCreated} at={at} st={draft.st}
+      flip={{ on: !!conn.Active, off: draft.flipping, set: (on) => draft.ctx.stageConn({ ConnectorId: conn.ConnectorId, Active: on }) }}
+      state={conn.Active ? "Your agents may use desktop apps on this computer" : "Off - your agents leave desktop apps alone"}
+      desc={<>Your agents read and operate the desktop apps on this computer through the list of buttons and boxes each app keeps, not screenshots, with Vercel{" "}
+        <a href={tool?.url || "https://github.com/vercel-labs/agent-desktop"} target="_blank" rel="noreferrer">agent-desktop</a>. Only your own tasks get it, never one from someone you
+        have not vouched for. A step that would send, pay, delete or submit waits on the task for your Approve.</>}
+      guide={[
+        "Install agent-desktop on this computer with the command shown under Program.",
+        "Reopen this card and check that Taskuary found the program. Press Test to try it.",
+        "Turn the card on when you want your agents to work in local apps.",
+      ]}
+      rows={[{ id: "program", label: "Program", value: !tool ? "" : tool.installed ? "Installed" : "Not installed", body: <Box sx={{ display: "flex", flexDirection: "column", gap: 1.25, alignItems: "flex-start" }}>
+        {tool && !tool.installed && <Typography variant="body2" sx={{ color: DIM }}>Install it yourself with <CopyValue value={tool.install || "npm install -g agent-desktop"} />, then press Test. Taskuary never installs or updates it.</Typography>}
+        {tool?.installed && <Typography variant="body2" sx={{ color: DIM, overflowWrap: "anywhere" }}>Found at <code>{tool.path}</code></Typography>}
+        {toolUpdateLine(tool) && <Typography variant="body2" data-tool-update="" sx={{ color: DIM }}>{toolUpdateLine(tool)}</Typography>}
+        <Typography variant="body2" sx={{ color: INK }}>{DESKTOP_HOW}</Typography>
+        <ConnectPress connected busy={busy === "test"} onClick={runTest} />
+        <TestLine test={test} mt={0} />
+        {draft.err && <Typography role="alert" sx={{ color: "var(--tq-danger, #8a3646)", fontSize: 12 }}>{draft.err}</Typography>}
+      </Box> }]} />
   );
 }
 
@@ -3689,7 +3553,6 @@ const toolDesc = c => {
 // choice (connectorCatalog.waysOf is null), and its card on the grid reads connected when either way is (oneCardPerSystem)
 function AgentToolDetail({ conn, reload, onBack, onCreated }) {
   const card = CATALOGUE.find(c => c.type === conn.Type);
-  const [tab, setTab] = useState("Setup");
   const [st, setSt] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -3735,17 +3598,15 @@ function AgentToolDetail({ conn, reload, onBack, onCreated }) {
       <Typography variant="body2" sx={{ color: v.signed_in ? INK : DIM }}>{v.disabled ? "Off" : v.signed_in ? "Connected"
         : v.signing_in ? "Waiting for browser approval" : v.signed_in === null ? "Could not verify sign-in" : "Not connected"}</Typography>
     </Box>);
+  const at = useRows("signin");
   return (
-    <Box sx={{ maxWidth: 980, mx: "auto" }}>
-      <Crumb section="Connections" onBack={onBack} title={conn.Name} /><AccountProfile conn={conn} reload={reload} />
-      <ConnectorIdentity conn={conn} reload={reload} onCreated={onCreated} />
-      <Typography variant="body2" sx={{ color: DIM, mb: 1.5, maxWidth: 720 }}>{card.desc}</Typography>
-      <UnderTabs tabs={["Setup", "Guide"]} value={tab} onChange={setTab} />
-      {tab === "Guide" ? <Box sx={{ maxWidth: 720 }}>
+    <CardPage conn={conn} reload={reload} onBack={onBack} onCreated={onCreated} desc={card.desc} at={at} skills={!local}
+      guide={() => <>
         <Steps steps={toolGuide(card)} conn={conn} />
-        {card.mcp?.docs && <Typography variant="body2" sx={{ mt: 2 }}><a href={card.mcp.docs} target="_blank" rel="noreferrer">{card.title} documentation</a></Typography>}
-        {card.mcp && <Typography variant="caption" sx={{ overflowWrap: "anywhere" }}>MCP server <code>{card.mcp.url}</code></Typography>}
-      </Box> : <Box sx={{ maxWidth: 580, mt: 2 }}>
+        {card.mcp?.docs && <Typography variant="body2" sx={{ mt: 1.5 }}><a href={card.mcp.docs} target="_blank" rel="noreferrer">{card.title} documentation</a></Typography>}
+        {card.mcp && <Typography variant="caption" sx={{ display: "block", mt: 0.5, overflowWrap: "anywhere" }}>MCP server <code>{card.mcp.url}</code></Typography>}
+      </>}
+      rows={[{ id: "signin", label: card.mcp ? "Sign-in" : "Install", value: done ? "Done" : signing ? "Waiting for your browser" : "", body: <Box sx={{ maxWidth: 580 }}>
         {st?.demo ? <Alert severity="info">Connections are disabled in the demo.</Alert>
           : !st ? error ? <Button onClick={() => { setError(""); look(); }}>{btnLabel("try_again")}</Button> : <CircularProgress size={18} />
           : <>
@@ -3761,61 +3622,12 @@ function AgentToolDetail({ conn, reload, onBack, onCreated }) {
             {(st.missing || []).filter(m => !/Claude Code.*computer|your token on this card/.test(m)).map(m =>
               <Typography key={m} variant="body2" sx={{ mt: 1 }}>Still needs {m}.</Typography>)}
             {st.token && !held && <TextField fullWidth size="small" type="password" label="Personal token" value={tok}
-              onChange={e => setTok(e.target.value)} sx={{ mt: 2 }} helperText="See Guide for where to get your token." />}
+              onChange={e => setTok(e.target.value)} sx={{ mt: 2 }} helperText="How to set it up, below, says where to get one." />}
             {!done && <Button variant="contained" sx={{ mt: 2 }} disabled={busy || signing || (local && !terminals.length) || (st.token && !held && !tok.trim())}
               onClick={connect} startIcon={busy || signing ? <CircularProgress size={14} /> : null}>{press}</Button>}
           </>}
         {error && <Alert severity="warning" sx={{ mt: 1.5 }}>{error}</Alert>}
-      </Box>}
-      {!local && <CardSkills type={conn.Type} />}
-      <RemoveConnection conn={conn} reload={reload} onBack={onBack} />
-    </Box>
-  );
-}
-
-function WinrmDetail({ conn, reload, onBack, onCreated }) {
-  const [tab, setTab] = useState("Setup");
-  const [cfg, setCfg] = useState(parse(conn?.ConfigJson));
-  const [base, setBase] = useState(cfg);
-  const [test, setTest] = useState(null);
-  const [busy, setBusy] = useState("");
-  // the machine name saves itself and switches the card on, as its Save did (useBoxesSave)
-  const boxes = useBoxesSave({ cid: conn?.ConnectorId, cfg, setCfg, base, rebase: setBase, extra: { Active: true }, onSaved: () => reload() });
-  if (!conn) return null;
-  const runTest = async () => {
-    setBusy("test");
-    try { setTest((await api.post(`/api/connectors/${conn.ConnectorId}/test`)).data); }
-    catch (e) { setTest({ ok: false, detail: e?.response?.data?.detail || "test call failed" }); }
-    setBusy(""); reload();
-  };
-
-  return (
-    <Box sx={{ maxWidth: 980, mx: "auto" }}>
-      <Crumb section="Connections" onBack={onBack} title={conn.Name} /><AccountProfile conn={conn} reload={reload} />
-      <ConnectorIdentity conn={conn} reload={reload} onCreated={onCreated} />
-      <Typography variant="body2" sx={{ color: DIM, mb: 1.5 }}>
-        Run PowerShell ON a machine you can RDP into (your Windows credentials) — the connection only;
-        build the scheduled reports under Reports.
-      </Typography>
-      <UnderTabs tabs={["Setup", "Guide", "Agent"]} value={tab} onChange={setTab} />
-      {tab === "Guide" && <Steps steps={WINRM_HOWTO} />}
-      {tab === "Agent" && <AgentTab steps={WINRM_AGENT} />}
-      {tab === "Setup" && (
-        <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5, maxWidth: 460, mt: 1 }}>
-          <TextField label="machine name" placeholder="NWWEB01" value={cfg.host || ""} sx={{ bgcolor: "var(--tq-panel, #fff)" }}
-            onChange={(e) => setCfg({ ...cfg, host: e.target.value })} onBlur={boxes.flush} InputProps={{ endAdornment: boxes.tick("host") }} />
-          <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
-            <Button variant="contained" disableElevation disabled={busy === "test" || !cfg.host} onClick={runTest}
-              startIcon={busy === "test" ? <CircularProgress size={12} sx={{ color: "#fff" }} /> : <BoltIcon sx={{ fontSize: 15 }} />}>Test</Button>
-          </Box>
-          <TestLine test={test} mt={0} />
-          {!test && conn.LastError && <Typography variant="body2" sx={{ color: "var(--tq-danger, #6b2733)" }}>✗ {conn.LastErrorPlain || conn.LastError}</Typography>}
-        </Box>
-      )}
-      <AiSetup conn={conn} steps={WINRM_HOWTO} fields={[["machine name", "host"]]} agentSteps={WINRM_AGENT} reload={reload} />
-      <CardSkills type={conn.Type} />
-      <RemoveConnection conn={conn} reload={reload} onBack={onBack} channel="data" />
-    </Box>
+      </Box> }]} />
   );
 }
 
@@ -3877,11 +3689,8 @@ function CloudObjects({ conn, meta, objects, reload }) {
     setBulk("");
   };
   return (
-    <Box sx={{ mt: 3, maxWidth: 760 }}>
-      <Typography sx={{ color: INK, fontWeight: 600, fontSize: 13.5 }}>
-        What you have access to — and what each one does
-      </Typography>
-      <Typography variant="caption" sx={{ color: FAINT, display: "block", mt: 0.5, mb: 1 }}>
+    <Box>
+      <Typography variant="caption" sx={{ color: FAINT, display: "block", mb: 1.25 }}>
         Discovery asks your {meta.title.includes("Azure") ? "app registration" : "keys"} what they can see and lists
         it here. Everything arrives as <b>report only</b>: available to Reports, nothing polled. Switch one
         to <b>feed</b> or <b>tasks</b> and Taskuary starts watching it on every sync.
@@ -3891,7 +3700,7 @@ function CloudObjects({ conn, meta, objects, reload }) {
         {busy ? "Discovering…" : objects.length ? "Re-run discovery" : "Discover what I can access"}
       </Button>
       {!objects.length ? (
-        <Empty title="Nothing discovered yet">Save the credentials above and press Discover.</Empty>
+        <Empty title="Nothing discovered yet">Connect it, then press Discover what I can access.</Empty>
       ) : (
         <>
           <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap", mb: 1 }}>
@@ -3975,7 +3784,7 @@ function PushAddress({ conn }) {
   useEffect(() => { api.get(`/api/connectors/${conn.ConnectorId}/inbound`).then((r) => setPath(r.data.path)).catch(() => setPath("")); }, [conn.ConnectorId]);
   if (!path) return null;
   return (
-    <Typography variant="caption" sx={{ color: FAINT, display: "block", lineHeight: 1.6, p: 1.25, border: `1px solid ${BORDER}`, borderRadius: 2, bgcolor: PANEL2 }}>
+    <Typography variant="caption" sx={{ color: FAINT, display: "block", lineHeight: 1.6,  }}>
       Point the vendor at your own public https address followed by <CopyValue value={path} />
       {" "}- a tunnel of yours (cloudflared, ngrok) to the Taskuary port on this computer. Only that path answers there.
     </Typography>
@@ -4053,7 +3862,7 @@ function OAuthConnect({ conn, meta, reload, onConnected }) {
     } catch (e) { setErr(e?.response?.data?.detail || e?.message || "could not start the sign-in"); }
   };
   return (
-    <Box sx={{ p: 1.5, border: `1px solid ${BORDER}`, borderRadius: 2, bgcolor: PANEL2 }}>
+    <Box>
       <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
         {meta.connect.widget === "token" && (
           <TextField size="small" value={token} onChange={(e) => setToken(e.target.value)} disabled={busy}
@@ -4062,15 +3871,15 @@ function OAuthConnect({ conn, meta, reload, onConnected }) {
         )}
         <Button variant="contained" disableElevation onClick={go}
           disabled={busy || !st?.has_app || (meta.connect.widget === "token" && !token.trim())}
-          title={st?.has_app ? meta.connect.text : "paste the app's client id and secret below first"}>
-          {busy ? <><CircularProgress size={12} sx={{ color: "#fff", mr: 1 }} /> {meta.connect.widget === "token" ? "claiming…" : "waiting for the sign-in…"}</> : st?.connected ? "Reconnect" : meta.connect.label}
+          title={st?.has_app ? meta.connect.text : "Put the app's keys in the boxes above first"}>
+          {busy ? <><CircularProgress size={12} sx={{ color: "#fff", mr: 1 }} /> {meta.connect.widget === "token" ? "Connecting…" : "Waiting for the sign-in…"}</> : st?.connected ? "Reconnect" : meta.connect.label}
         </Button>
         {st?.connected
           ? <Typography variant="body2" sx={{ color: "var(--tq-success, #47654a)", fontWeight: 600 }}>✓ Connected{st.member ? ` as ${st.member}` : ""}{st.realm_id ? ` · company ${st.realm_id}` : ""}{st.institution ? ` · ${st.institution}` : ""}{(st.env || st.environment) === "sandbox" ? " · sandbox" : ""}{st.days_left != null ? ` · ${plural(st.days_left, "day")} left on the sign-in` : ""}</Typography>
-          : <Typography variant="body2" sx={{ color: DIM }}>{st?.has_app ? "keys saved — not connected yet" : "paste the application's keys below first"}</Typography>}
+          : <Typography variant="body2" sx={{ color: DIM }}>{st?.has_app ? "Its keys are saved. Sign in to finish." : "Put the app's keys in the boxes above first."}</Typography>}
         {busy && url && !st?.connected && (
           <Typography variant="caption" sx={{ color: DIM, display: "flex", alignItems: "center", gap: 1, flexBasis: "100%" }}>
-            Finish in the tab that opened — this box turns green by itself.
+            Finish in the tab that opened. This page goes on by itself.
             <a href={url} target="_blank" rel="noreferrer">Open it again</a>
             <Button size="small" onClick={() => { setBusy(false); setUrl(""); }} sx={{ fontSize: 11.5, color: DIM }}>Cancel</Button>
           </Typography>
@@ -4104,7 +3913,7 @@ function ApiDots({ apis, cfg, setCfg }) {
       <Typography variant="caption" sx={{ color: DIM }}>Reaches</Typography>
       {apis.map(([k, label]) => (
         <Box key={k} component="button" type="button" role="checkbox" aria-checked={on.includes(k)} onClick={() => flip(k)}
-          title={on.includes(k) ? `${label}: answered the last Test (or ticked) — click to untick` : `${label}: not reached — Test fills this in, or click to tick`}
+          title={on.includes(k) ? `${label}: answered the last check (or ticked) — click to untick` : `${label}: not reached — checking it fills this in, or click to tick`}
           sx={{ display: "inline-flex", alignItems: "center", gap: 0.6, border: 0, bgcolor: "transparent", p: 0, cursor: "pointer", font: "inherit" }}>
           <Box component="span" sx={{ width: 9, height: 9, borderRadius: "50%", border: `1.5px solid ${on.includes(k) ? "#47654a" : FAINT}`,
             bgcolor: on.includes(k) ? "#47654a" : "transparent", flexShrink: 0 }} />
@@ -4135,19 +3944,17 @@ function DataDetail({ conn: savedConn, meta, sources: savedSources = [], reload,
   const draft = useCardDraft(savedConn, savedSources, reload);
   const { conn, sources } = draft;
   const onBack = leave;      // leaving saves what was still waiting to save (useCardDraft, useBoxesSave)
-  const [tab, setTab] = useState("Setup");
   const [cfg, setCfg] = useState(parse(conn?.ConfigJson));
   const [base, setBase] = useState(cfg);
   const [secret, setSecret] = useState("");
   const [test, setTest] = useState(null);
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState("");
-  // the AI setup: its button in the row below, its walk under it; a field it asks for brings the Connection tab up to be lit
-  const ai = useAiWalk({ conn: conn || {}, steps: meta.howto || [], fields: meta.fields || [], secretLabel: meta.secretLabel,
-    agentSteps: meta.agent || [], reload });
+  const [fresh, setFresh] = useState(false);     // a new key since the last check (cardTrouble)
   // the settings only: a save never switches the card on - the switch below does that (#242)
   const boxes = useBoxesSave({ cid: conn?.ConnectorId, cfg, setCfg, base, rebase: setBase, secret, setSecret, writeOnly: conn?.WriteOnlyKeys || [],
-    onSaved: () => { setTest(null); setFresh(true); reload(); } });
+    onSaved: (_, keys) => { if (keys?.includes("Secret")) setFresh(true); setTest(null); reload(); } });
+  const at = useRows(() => (conn && conn.LastSyncAt && !conn.LastError ? "" : "signin"));
   if (!conn) return null;
   const objects = (sources || []).filter((s) => s.Channel === conn.Type && s.ConnectorId === conn.ConnectorId);
   // the borrow offer: only when the OTHER card actually has something to lend (a tenant app, a
@@ -4161,99 +3968,87 @@ function DataDetail({ conn: savedConn, meta, sources: savedSources = [], reload,
       await api.post("/api/connectors", { ConnectorId: conn.ConnectorId, ConfigPatch: cfgPatch(cfg, next) });
       setMsg(`saved — using the ${meta.reuse.from} card's app ✓`);
       setBusy("test");
-      setTest((await api.post(`/api/connectors/${conn.ConnectorId}/test`)).data);
-    } catch (e) { setTest({ ok: false, detail: e?.response?.data?.detail || "could not switch to the shared app" }); }
+      const { data: t } = await api.post(`/api/connectors/${conn.ConnectorId}/test`);
+      if (t?.ok && turnsOnAfterCheck(savedConn)) await api.post("/api/connectors", { ConnectorId: conn.ConnectorId, Active: true });
+      setTest(t);
+    } catch (e) { setTest({ ok: false, detail: e?.response?.data?.detail || "Couldn't switch to the shared app. Try again." }); }
     setBusy(""); reload();
   };
 
-  const runTest = async () => {
-    setBusy("test"); setFresh(false);
+  const done = !!conn.LastSyncAt && !conn.LastError, here = at.open.has("signin");
+  // saved, asked for real, and switched on the first time it answers - as on a channel card
+  const connect = async () => {
+    const first = turnsOnAfterCheck(savedConn);
+    setBusy("test"); setTest(null); setMsg("");
     try {
-      const t = (await api.post(`/api/connectors/${conn.ConnectorId}/test`, onScreen(conn, cfg, parse(conn.ConfigJson), secret))).data;
-      setTest(t);
-      if (t?.ok && onConnected) { await boxes.flush(); onConnected(); }
+      if (!(await boxes.flush())) { setBusy(""); setTest({ ok: false, detail: "That didn't save. The box above says why." }); return; }
+      const { data: t } = await api.post(`/api/connectors/${conn.ConnectorId}/test`);
+      if (t?.ok && first) await api.post("/api/connectors", { ConnectorId: conn.ConnectorId, Active: true });
+      await reload(); setTest(t); setFresh(false);
       // the server saved the dots that answered; show them now - as saved, so they are not saved again
       if (Array.isArray(t?.apis)) { setCfg((c) => ({ ...c, apis: t.apis })); setBase((c) => ({ ...c, apis: t.apis })); }
-    } catch (e) { setTest({ ok: false, detail: e?.response?.data?.detail || "test call failed" }); }
+      if (t?.ok) { at.only(meta.discovers ? "objects" : ""); onConnected?.(); }
+    } catch (e) { setTest({ ok: false, detail: e?.response?.data?.detail || "Taskuary couldn't check it just now. Try again." }); }
+    setBusy("");
+  };
+  const setActive = (on) => draft.ctx.stageConn({ ConnectorId: conn.ConnectorId, Active: on });
+  const [needs, setNeeds] = useState([]);
+  const signs = !!meta.connect && meta.connect.widget !== "token";
+  const trouble = (test && !test.ok && { kind: test.kind || "other", title: test.title || "That didn't work", line: test.detail }) || (test?.ok ? null : troubleOf(conn, { needs, newKey: fresh || !!secret.trim() || busy === "test" })), fix = fixOf(trouble, signs);
+  const act = (a) => async () => {
+    setBusy(a.label); setMsg("");
+    try { const r = (await api.post(a.post, a.body ? a.body(conn) : {})).data; setMsg(a.say ? a.say(r) : "Done"); }
+    catch (e) { setTest({ ok: false, detail: e?.response?.data?.detail || `${a.label} didn't work. Try again.` }); }
     setBusy(""); reload();
   };
-  // A SAVE IS NEWS, the last Test's failure is not: the old "need tenant_id" stayed under a good save (the UI audit, 2026-10-21)
-  const [fresh, setFresh] = useState(false);
-  // saved on the press, as on a channel card (splitNow); Save was once the only thing that turned a data card on
-  const setActive = (on) => draft.ctx.stageConn({ ConnectorId: conn.ConnectorId, Active: on });
-
+  const secretWords = fieldWords(meta.secretLabel, meta.secretHelp || SECRET_HELP);
+  const meets = MEETING_CARDS.includes(conn.Type), roles = String(conn.Roles || "").split(",");
+  const rows = [
+    { id: "signin", label: meta.noSecret && !meta.connect ? (meta.search ? "Folders" : "Connection") : "Sign-in", value: test?.ok ? test.detail : done ? cfg.account || cfg.username || cfg.user || (conn.HasSecret ? "Saved" : meta.search ? "" : "Done") : "", bad: connStateOf(conn) === "signed_out", keep: true, body: (
+      <Box sx={{ display: "flex", flexDirection: "column", gap: 1.75, maxWidth: 560, pt: 0.75 }}>
+        {MS_ACCESS.includes(conn.Type) && <MsAccess conn={conn} onNeeds={setNeeds} />}
+        {canReuse && (
+          <Box>
+            <Typography variant="body2" sx={{ fontWeight: 600, color: INK }}>{meta.reuse.title}</Typography>
+            <Typography variant="body2" sx={{ color: DIM, mb: 1 }}>{meta.reuse.text}</Typography>
+            <Button size="small" variant="outlined" disabled={!!busy} onClick={useShared}>Use it and connect</Button>
+          </Box>
+        )}
+        {meta.push && <PushAddress conn={conn} />}
+        {/* a field's 4th entry says where to get what it asks for, under the box */}
+        {/* ...and a write-only one (an app's client secret, guard.WRITE_ONLY_CONFIG) is masked: once saved the server never sends it
+            back, so the box is empty and says it is saved - typed, it replaces the stored one */}
+        {meta.fields.map((f) => <ConfigField key={f[1]} conn={conn} field={f} cfg={cfg} setCfg={setCfg} tick={boxes.tick(f[1])} onBlur={boxes.flush}
+          {...(f[1] === "conn_str" && !(conn.WriteOnlyKeys || []).includes(f[1]) ? { multiline: true, minRows: 2 } : {})} />)}
+        {!meta.noSecret && <TextField label={secretWords.label} {...(conn.HasSecret ? SAVED_BOX : {})}
+          type="password" value={secret} onChange={(e) => setSecret(e.target.value)} sx={{ bgcolor: "var(--tq-panel, #fff)" }}
+          onBlur={boxes.flush} onKeyDown={(e) => { if (e.key === "Enter") connect(); }} InputProps={{ endAdornment: boxes.tick("Secret") }}
+          helperText={secretWords.help} />}
+        {/* ...the keys first, then the sign-in they make possible: it comes back connected, and is checked and switched on like any other */}
+        {meta.connect && <OAuthConnect conn={conn} meta={meta} reload={reload} onConnected={connect} />}
+        {meta.apis && <ApiDots apis={meta.apis} cfg={cfg} setCfg={setCfg} />}
+        {(!signs || done || secret || (conn.HasSecret && connStateOf(conn) !== "signed_out")) && <ConnectPress connected={done} quiet={!meta.noSecret && !conn.HasSecret && !secret.trim()} busy={busy === "test"} onClick={connect} again={meta.discovers ? "Look again" : "Test"}>
+          {/* a card's own verbs (the knowledge base's Reindex): one POST, the answer said in a line */}
+          {(meta.actions || []).map((a) => <Button key={a.label} variant="outlined" disabled={!!busy} onClick={act(a)}>{busy === a.label ? <CircularProgress size={12} /> : a.label}</Button>)}
+          {msg && <DoneMark>{msg.replace(/\s*✓\s*$/, "")}</DoneMark>}
+        </ConnectPress>}
+        <TestLine test={busy === "test" ? null : test} mt={0} />
+      </Box>) },
+    meta.discovers && { id: "objects", label: "What it can see", value: objects.length ? plural(objects.length, "item") : "Nothing found yet", body: <CloudObjects conn={conn} meta={meta} objects={objects} reload={reload} /> },
+    meta.search && { id: "folders", label: "What it reads", body: <KbSources conn={conn} reload={reload} /> },
+    meta.search && { id: "vectors", label: "Search by meaning", body: <KbVectors conn={conn} cfg={cfg} setCfg={setCfg} boxes={boxes} /> },
+    meta.search && { id: "try", label: "Try a search", body: <KbSearch conn={conn} /> },
+    settingsOf(conn.Type).length > 0 && { id: "defaults", label: "What a post starts with", body: <Box sx={{ pt: 0.75 }}><ActionDefaults type={conn.Type} cfg={cfg} setCfg={setCfg} tick={boxes.tick} /></Box> },
+    meets && { id: "meetings", label: "Finished meetings", value: (conn.Type === "teams" ? cfg.meetings : roles.includes("trigger")) ? "Come in" : "Off", body: <MeetingsRow conn={conn} reload={reload} /> },
+    repliesOf(conn.Type) && { id: "replies", label: "Replies", value: repliesOn(conn.Type, parse(conn.ConfigJson)) ? "Go back there" : "Off", body: <RepliesSwitch conn={conn} reload={reload} /> },
+  ];
   return (
     <DraftProvider value={draft.ctx}>
-    <Box sx={{ maxWidth: 980, mx: "auto" }} onBlur={draft.flush}>
-      <Crumb section="Connections" onBack={onBack} title={conn.Name} /><AccountProfile conn={conn} reload={reload} />
-      <ConnectorIdentity conn={conn} reload={reload} onCreated={onCreated} />
-      {MS_ACCESS.includes(conn.Type) && <MsAccess conn={conn} />}
-      <Typography variant="body2" sx={{ color: DIM, mb: 1.5 }}>
-        {meta.desc}
-      </Typography>
-      <UnderTabs tabs={["Setup", "Guide", "Agent"]} value={tab} onChange={setTab} />
-      {tab === "Guide" && <Steps steps={meta.howto} conn={conn} />}
-      {tab === "Agent" && <AgentTab steps={meta.agent} conn={conn} />}
-      {tab === "Setup" && (
-        <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5, maxWidth: 560, mt: 1 }}>
-          {canReuse && (
-            <Box sx={{ p: 1.25, border: `1px dashed ${BORDER}`, borderRadius: 2, bgcolor: PANEL2 }}>
-              <Typography variant="body2" sx={{ fontWeight: 600, color: INK }}>{meta.reuse.title}</Typography>
-              <Typography variant="caption" sx={{ color: DIM, display: "block", lineHeight: 1.5, mb: 0.75 }}>{meta.reuse.text}</Typography>
-              <Button size="small" variant="outlined" disabled={!!busy} onClick={useShared}>Use it and test</Button>
-            </Box>
-          )}
-          {meta.connect && <OAuthConnect conn={conn} meta={meta} reload={reload} onConnected={onConnected} />}
-          {meta.push && <PushAddress conn={conn} />}
-          {/* a field's 4th entry says where to get what it asks for, under the box */}
-          {/* ...and a write-only one (an app's client secret, guard.WRITE_ONLY_CONFIG) is masked: once saved the server never sends it
-              back, so the box is empty and says it is saved - typed, it replaces the stored one */}
-          {meta.fields.map((f) => <ConfigField key={f[1]} conn={conn} field={f} cfg={cfg} setCfg={setCfg} tick={boxes.tick(f[1])} onBlur={boxes.flush}
-            {...(f[1] === "conn_str" && !(conn.WriteOnlyKeys || []).includes(f[1]) ? { multiline: true, minRows: 2 } : {})} />)}
-          {meta.apis && <ApiDots apis={meta.apis} cfg={cfg} setCfg={setCfg} />}
-          <ActionDefaults type={conn.Type} cfg={cfg} setCfg={setCfg} tick={boxes.tick} />
-          {!meta.noSecret && <TextField label={conn.HasSecret ? `${meta.secretLabel} — saved, type to replace` : meta.secretLabel}
-            type="password" value={secret} onChange={(e) => setSecret(e.target.value)} sx={{ bgcolor: "var(--tq-panel, #fff)" }}
-            onBlur={boxes.flush} onKeyDown={(e) => { if (e.key === "Enter") boxes.flush(); }} InputProps={{ endAdornment: boxes.tick("Secret") }}
-            helperText={meta.secretHelp || SECRET_HELP} />}
-          <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
-            <Button variant="contained" disableElevation disabled={busy === "test"} onClick={runTest}
-              startIcon={busy === "test" ? <CircularProgress size={12} sx={{ color: "#fff" }} /> : <BoltIcon sx={{ fontSize: 15 }} />}>
-              {meta.discovers ? "Test & discover" : "Test"}</Button>
-            {/* a card's own verbs (the knowledge base's Reindex): one POST, the answer said in a line */}
-            {(meta.actions || []).map((a) => (
-              <Button key={a.label} variant="outlined" disabled={!!busy} onClick={async () => {
-                setBusy(a.label); setMsg("");
-                try { const r = (await api.post(a.post, a.body ? a.body(conn) : {})).data; setMsg(a.say ? a.say(r) : "done ✓"); }
-                catch (e) { setTest({ ok: false, detail: e?.response?.data?.detail || `${a.label} failed` }); }
-                setBusy(""); reload();
-              }}>{busy === a.label ? <CircularProgress size={12} /> : a.label}</Button>
-            ))}
-            <AiWalkButton ai={ai} />
-            {msg && <Typography variant="body2" sx={{ color: "var(--tq-success, #47654a)", fontWeight: 600 }}>{msg}</Typography>}
-          </Box>
-          <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap" }}>
-            <Switch data-tq-card-on="" checked={!!conn.Active} disabled={draft.flipping} onChange={(e) => setActive(e.target.checked)} />
-            <Typography variant="body2" sx={{ color: DIM }}>
-              {conn.Active ? "On — reports, routines and agents can use it." : "Off — flip on once Test passes."}
-              <Tick st={draft.st} />
-            </Typography>
-          </Box>
-          <MeetingsRow conn={conn} reload={reload} />
-          {repliesOf(conn.Type) && <RepliesSwitch conn={conn} reload={reload} />}
-          {meta.search && <KbSources conn={conn} reload={reload} />}
-          {meta.search && <KbVectors conn={conn} cfg={cfg} setCfg={setCfg} boxes={boxes} />}
-          {meta.search && <KbSearch conn={conn} />}
-          <TestLine test={test} mt={0} />
-          {!test && (fresh ? <Typography variant="body2" data-tq-saved-test="" sx={{ color: DIM }}>Saved - press Test to check it.</Typography>
-            : conn.LastError && <Typography variant="body2" sx={{ color: "var(--tq-danger, #6b2733)" }}>✗ {conn.LastErrorPlain || conn.LastError}</Typography>)}
-        </Box>
-      )}
-      {tab === "Setup" && meta.discovers && (
-        <CloudObjects conn={conn} meta={meta} objects={objects} reload={reload} />
-      )}
-      <CardSkills type={conn.Type} />
-      <RemoveConnection conn={conn} reload={reload} onBack={leave} channel="data" />
+    <Box onBlur={draft.flush}>
+      <CardPage conn={conn} reload={reload} onBack={onBack} onCreated={onCreated} desc={meta.desc} guide={meta.howto || []} channel="data" at={at} rows={rows} st={draft.st}
+        flip={(done || !!conn.Active || !!conn.LastSyncAt) && { on: !!conn.Active, set: setActive, off: draft.flipping }}
+        trouble={trouble} fix={fix} fixing={busy === "test"} noteOpen={!here || (!test && busy !== "test")} onFix={() => (fix.does === "test" ? connect() : (setTest(null), at.show("signin")))}
+        foot={<AiSetup conn={conn} steps={meta.howto || []} fields={meta.fields || []} secretLabel={meta.secretLabel} />} />
     </Box>
     </DraftProvider>
   );
@@ -4277,7 +4072,7 @@ const GITHUB_PERMS = [
   ["use_as_tracker", "GitHub is the issue tracker",
    "On: your team runs on GitHub issues, so agents open and update them for the work they do. Off (default): Taskuary is the tracker - the task is the record - and agents never create issues or tracker items unless a task's ask explicitly says to."],
   ["agents_push", "Agents may push / deploy",
-   "This switch has no effect. Check the connected repository's Authority under More roles. With Read and write or Full authority (the default), agents can push to the default branch, comment and open pull requests without asking. With lower Authority, a regular push to a working branch on its own origin can still go ahead. Merges, releases and force-pushes require approval."],
+   "This switch has no effect. Check the connected repository's Authority under Reports and agents. With Read and write or Full authority (the default), agents can push to the default branch, comment and open pull requests without asking. With lower Authority, a regular push to a working branch on its own origin can still go ahead. Merges, releases and force-pushes require approval."],
 ];
 
 // REPLIES ON THIS CARD (the owner, 2026-11-08: "do replying back new source as well"): a reply you Send on a task this card filed goes
@@ -4315,7 +4110,7 @@ const GithubPerms = ({ conn, reload }) => {
     <Box sx={{ mt: 1, maxWidth: 620 }}>
       <Typography variant="caption" sx={{ color: FAINT, display: "block", mb: 0.5 }}>
         OUTBOUND — what the coding agent may do <b>on GitHub</b> while it works your tasks. Unrelated
-        to the <b>Inbound</b> step above, which only controls what comes <b>in</b> to your timeline.
+        to <b>What becomes work</b>, which only controls what comes <b>in</b>.
       </Typography>
       {GITHUB_PERMS.map(([key, label, desc]) => (
         <Box key={key} sx={{ display: "flex", alignItems: "flex-start", gap: 1.5, py: 1.25, borderBottom: `1px solid ${BORDER}` }}>
@@ -4377,7 +4172,7 @@ const GithubCloseout = ({ conn, mine, reload }) => {
     setBusy(false);
   };
   const pick = (value, onChange, options, sx) => (
-    <Select size="small" value={value} onChange={(e) => onChange(e.target.value)} sx={{ fontSize: 12, height: 28, ".MuiSelect-select": { py: 0.4 }, ...sx }}>
+    <Select size="small" displayEmpty value={value} onChange={(e) => onChange(e.target.value)} sx={{ fontSize: 12, height: 28, ".MuiSelect-select": { py: 0.4 }, ...sx }}>
       {options.map(([v, label]) => <MenuItem key={v} value={v} sx={{ fontSize: 12 }}>{label}</MenuItem>)}
     </Select>
   );
@@ -4698,7 +4493,9 @@ const MailFolders = ({ conn, s, reload }) => {
 const credsDone = (conn, cfg, m) => conn.Type === "chatgpt" ? cfg?.auth === "user" && !!conn.HasSecret
   : conn.Type === "whatsapp" ? !!conn.LastSyncAt && !conn.LastError
     // ...and a Gmail card signed in with Google has no App Password to save: its sign-in is its key
-    : !m.secretLabel || ((!!conn.HasSecret || (conn.Type === "gmail" && savedOn(conn, "google_refresh_token"))) && !!conn.LastSyncAt && !conn.LastError);
+    // ...and one that works with no key saved here (none to paste, one that may stay blank, a sign-in kept in the browser or on the Outlook card) is proved by a check that answered
+    : (!!conn.HasSecret || !m.secretLabel || /optional|blank/i.test(m.secretLabel) || ["ollama", "teams", "outlook"].includes(conn.Type) || (conn.Type === "gmail" && savedOn(conn, "google_refresh_token")))
+      && !!conn.LastSyncAt && !conn.LastError;
 
 /* ── WhatsApp pairing: three steps that drive themselves. 1 Node on the machine (the only thing the
    owner installs - the box says how and re-checks on its own); 2 the bridge, which the box starts the
@@ -4732,16 +4529,17 @@ const WaPair = ({ conn, reload, onStatus, onTurnedAway }) => {
   }, [conn.ConnectorId, reload, start, onStatus]);
   // ROOM HELD FOR IT WHILE IT IS READ (the 2026-10-19 UI walk, G8): nothing was drawn until the bridge answered, and then the box
   // pushed the rest of the card ~250px down under the owner's eyes. The box is there from the first frame, at about the height of
-  // the steps and QR it will hold - the unpaired box, which is the one a person opens this card to see.
+  // the steps and QR it will hold - the unpaired box, which is the one a person opens this card to see. A phone paired before has two lines, not a QR:
+  // held at the QR's height, the row fell back 160px as they came (card-motion.mjs)
   if (!st) return (
-    <Box data-tq-wa-pair="reading" sx={{ p: 1.5, border: `1px solid ${BORDER}`, borderRadius: 2, bgcolor: PANEL2, minHeight: 230, boxSizing: "border-box" }}>
+    <Box data-tq-wa-pair="reading" sx={{ minHeight: conn.LastSyncAt ? 0 : 230, boxSizing: "border-box" }}>
       <Typography sx={{ fontWeight: 600, fontSize: 13, color: INK }}>Pair with your phone</Typography>
       <Typography variant="body2" sx={{ color: DIM, mt: 0.5, display: "flex", alignItems: "center", gap: 1 }}>
         <CircularProgress size={11} sx={{ color: DIM }} />Reading the pairing status…</Typography>
     </Box>
   );
   if (st.unreachable) return (
-    <Box sx={{ p: 1.5, border: `1px solid ${BORDER}`, borderRadius: 2, bgcolor: PANEL2 }}>
+    <Box>
       <Typography sx={{ fontWeight: 600, fontSize: 13, color: INK }}>Pair with your phone</Typography>
       <Typography variant="body2" sx={{ color: DIM, mt: 0.5, display: "flex", alignItems: "center", gap: 1 }}>
         <CircularProgress size={11} sx={{ color: DIM }} />
@@ -4750,20 +4548,20 @@ const WaPair = ({ conn, reload, onStatus, onTurnedAway }) => {
     </Box>
   );
   const pair = waPair(st), reconnect = st.reconnect || {};
-  const StepLine = ({ n, label, state }) => (
-    <Box data-tq-wa-step={state} sx={{ display: "flex", alignItems: "center", gap: 1, mt: 0.5 }}>
-      <Box sx={{ width: 18, height: 18, borderRadius: "50%", fontSize: 11, fontWeight: 600, display: "grid", placeItems: "center",
-        bgcolor: state === "done" ? "#47654a" : state === "now" ? "#55697a" : "var(--tq-inset, #e6e2dc)", color: state === "todo" ? DIM : "#fff" }}>{state === "done" ? "✓" : n}</Box>
-      <Typography variant="body2" sx={{ fontSize: 13, fontWeight: state === "now" ? 700 : 500, color: state === "todo" ? DIM : INK }}>{label}</Typography>
-      {state === "now" && pair.busy && <CircularProgress size={11} sx={{ color: DIM }} />}
+  const StepLine = ({ label, state }) => (
+    <Box data-tq-wa-step={state} sx={{ display: "flex", alignItems: "center", gap: 1, mt: 0.75 }}>
+      <Box sx={{ width: 16, display: "grid", placeItems: "center", color: "var(--tq-success, #47654a)" }}>{state === "done" ? <CheckIcon sx={{ fontSize: 16 }} />
+        : state === "now" && pair.busy ? <CircularProgress size={12} sx={{ color: DIM }} />
+        : <Box sx={{ width: 7, height: 7, borderRadius: "50%", bgcolor: state === "now" ? "var(--tq-link, #55697a)" : "var(--tq-border-strong, #cfc9bf)" }} />}</Box>
+      <Typography variant="body2" sx={{ fontSize: 13, fontWeight: state === "now" ? 600 : 400, color: state === "now" ? INK : DIM }}>{label}</Typography>
     </Box>
   );
   const stateOf = (n) => (n < pair.step ? "done" : n === pair.step ? "now" : "todo");
   return (
-    <Box sx={{ p: 1.5, border: `1px solid ${BORDER}`, borderRadius: 2, bgcolor: PANEL2, display: "flex", gap: 2, alignItems: "flex-start", flexWrap: "wrap" }}>
+    <Box sx={{ display: "flex", gap: 2, alignItems: "flex-start", flexWrap: "wrap" }}>
       <Box sx={{ flex: 1, minWidth: 240 }}>
         <Typography sx={{ fontWeight: 600, fontSize: 13, color: INK }}>Pair with your phone</Typography>
-        {!st.connected && <Box sx={{ mb: 1 }}>{pair.steps.map((label, i) => <StepLine key={i} n={i + 1} label={label} state={stateOf(i + 1)} />)}</Box>}
+        {!st.connected && <Box sx={{ mb: 1 }}>{pair.steps.map((label, i) => <StepLine key={i} label={label} state={stateOf(i + 1)} />)}</Box>}
         {/* ONE LINE AND ONE BUTTON, whatever state the bridge is in (waStatus.waPair) - the same line the card's Enable step says. A bridge that
             wedged is fixed HERE: the log's "start it: cd taskuary/whatsapp && node bridge.mjs" sent people to a shell for a button's worth of
             work. The pairing survives a restart: it lives in the auth folder, not the process. */}
@@ -4774,7 +4572,7 @@ const WaPair = ({ conn, reload, onStatus, onTurnedAway }) => {
           </Alert>
         )}
         {st.connected ? (
-          <Typography variant="body2" sx={{ color: "var(--tq-success, #47654a)", fontWeight: 600, mt: 0.5 }}>✓ Paired{st.me ? ` as ${st.me}` : ""}{st.phone ? ` · ${st.phone}` : ""}. Test, then enable.</Typography>
+          <Typography variant="body2" sx={{ color: "var(--tq-success, #47654a)", fontWeight: 600, mt: 0.5 }}>✓ Paired{st.me ? ` as ${st.me}` : ""}{st.phone ? ` · ${st.phone}` : ""}</Typography>
         ) : st.bridge === false ? null : st.pairing_code ? (
           <Typography variant="body2" sx={{ color: INK, mt: 0.5 }}>
             Enter this code on your phone — WhatsApp → Linked devices → Link a device → Link with phone number:
@@ -4997,7 +4795,7 @@ const ChatGptSignIn = ({ conn, cfg, reload }) => {
     reload();
   };
   return (
-    <Box sx={{ p: 1.5, border: `1px solid ${BORDER}`, borderRadius: 2, bgcolor: PANEL2, display: "flex", flexDirection: "column", gap: 1 }}>
+    <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
       <Typography sx={{ fontWeight: 600, fontSize: 13, color: INK }}>Sign in with ChatGPT</Typography>
       <UndoLine kinds={["signout"]} onRestored={reload} sx={{ mb: 0 }} />
       <Typography variant="caption" sx={{ color: DIM, lineHeight: 1.5 }}>
@@ -5032,6 +4830,10 @@ const ChatGptSignIn = ({ conn, cfg, reload }) => {
 const NO_REPLY = /AADSTS900971/;
 export const msSays = (d) => NO_REPLY.test(d || "") ? "Microsoft stopped at your organisation's approval step (error AADSTS900971, \"No reply address provided\") - "
   + "ask your IT admin to check the Web redirect URI or grant consent in Microsoft Entra, then sign in again." : d;
+// a reason as setup says it: a sentence. What msauth has no words for comes back as Microsoft's own prose, its code first - told as what Microsoft said
+export const msPlain = (d) => { const s = String(d || "").trim(); if (!s) return "";
+  const m = /^(?:[\w ]+: )?(AADSTS\d+):?\s*([^\r\n]*)/.exec(s);
+  return m ? `Microsoft refused this sign-in. It said: ${m[2].replace(/\.?\s*(Trace ID.*)?$/, "")} (${m[1]}).` : `${s[0].toUpperCase()}${s.slice(1)}${/[.!?]$/.test(s) ? "" : "."}`; };
 const STALL_MS = 90 * 1000;
 // Publisher verification changes the starting choice only for unconfigured cards.
 export const msStartsShared = (conn, cfg) => conn.MsApp === "acropora" ||
@@ -5042,13 +4844,26 @@ export const msNeedsApp = (conn, cfg) => !["install", "outlook"].includes(conn.M
 export const MS_REGISTER = "https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade";
 export const MS_AZURE_FREE = "https://azure.microsoft.com/free";
 export const MS_AUDIENCE = "Any Entra ID Tenant + Personal Microsoft accounts";
+// ...the steps as one message to forward: they are an IT person's, and the one setting up had nothing to send but a picture of them
+export const msItSteps = (conn) => `Hi, could you register an app for me in Microsoft Entra, so that Taskuary on my computer can read and send my email? It takes about ten minutes.
+
+1. Open ${MS_REGISTER} and choose New registration. Name it Taskuary, supported account types: this organization only (single tenant). Register.
+2. Authentication > Add a platform > Mobile and desktop applications. Redirect URI: ${MS_REDIRECT}${conn.MsRedirect && conn.MsRedirect !== MS_REDIRECT ? `\n   If Microsoft asks for the port, add ${conn.MsRedirect} too.` : ""}
+3. Authentication > Allow public client flows: Yes. Save.
+4. API permissions > Add a permission > Microsoft Graph > Delegated permissions${conn.MsScopes ? `: ${conn.MsScopes}` : ""}. Add, then Grant admin consent.
+5. Send me the Application (client) ID and the Directory (tenant) ID from the app's Overview page.
+
+No secret or password is needed. Thank you!`;
 const MsOwnApp = ({ conn, cfg, setCfg }) => {
   const install = conn.MsApp === "install" || conn.MsApp === "outlook", steps = !["card", "install", "outlook"].includes(conn.MsApp);
   const box = { "& .MuiInputBase-root": { bgcolor: "var(--tq-panel, #fff)" }, "& .MuiFormHelperText-root": { mx: 0 } };   // white is the box's, not its hint's
   return (
     <Box data-tq-ms-own-app="" sx={{ display: "flex", flexDirection: "column", gap: 1.25 }}>
+      {steps && <Box data-tq-ms-it="" sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1.5, flexWrap: "wrap" }}>
+        <Typography sx={{ fontSize: 13, color: INK }}><b>At work?</b> Send these steps to your IT person. They send you back two IDs to put below.</Typography>
+        <CopyButton value={msItSteps(conn)} /></Box>}
       {steps && (
-        <Box component="ol" data-tq-ms-steps="" sx={{ m: 0, pl: 2.5, color: DIM, fontSize: 12.5, lineHeight: 1.6, "& li": { mb: 0.25 } }}>
+        <StepList data-tq-ms-steps="">
           <li><b>Outlook.com or Hotmail account?</b> Microsoft only lets you register an app inside a directory, so first sign up
             for a <a href={MS_AZURE_FREE} target="_blank" rel="noreferrer">free Azure account</a> with that same account. Microsoft asks
             for a phone number and a credit or debit card to check you are a person - it charges nothing (a temporary $1 hold may show),
@@ -5062,27 +4877,31 @@ const MsOwnApp = ({ conn, cfg, setCfg }) => {
             then <b>Grant admin consent</b>. An Outlook.com account approves them on the sign-in page.</li>
           <li>From the app's Overview, copy the Application (client) ID into the box below. Leave the Directory (tenant) ID blank,
             unless it is a single-tenant company app. Then sign in - in the browser, or with a code.</li>
-        </Box>
+        </StepList>
       )}
+      <Box sx={PAIRS}>
       <TextField size="small" label="Application (client) ID" value={cfg.client_id || ""} sx={box} required={!install}
         inputProps={{ spellCheck: false, autoComplete: "off" }} onChange={(e) => setCfg({ ...cfg, client_id: e.target.value.trim() })}
         helperText={conn.MsApp === "outlook" ? "Blank uses your Outlook card's app - the same sign-in." : install ? "Blank uses the app this install was set up with." : "Your app, from its Overview page in Entra ID."} />
       <TextField size="small" label="Directory (tenant) ID" value={cfg.tenant_id || ""} sx={box}
         inputProps={{ spellCheck: false, autoComplete: "off" }} onChange={(e) => setCfg({ ...cfg, tenant_id: e.target.value.trim() })}
         helperText="Blank for an Outlook.com account or an app open to any account. A single-tenant company app: the same Overview page." />
+      </Box>
     </Box>
   );
 };   // a browser sign-in this long without coming back: say what a tenant's admin approval looks like
 // WHOSE MICROSOFT PERMISSION A CARD READS WITH (msaccess.access, the owner 2026-11-13): a person's sign-in - sees what they can see - or a
 // company app reading across the organisation, and each permission the card uses against what the token holds. Lines only, no buttons.
 const MS_ACCESS = ["outlook", "teams", "ms_planner", "sharepoint", "onedrive", "office365_files"];
-const MsAccess = ({ conn }) => {
+const MsAccess = ({ conn, onNeeds }) => {
   const [a, setA] = useState(null);
   useEffect(() => {
     let alive = true;
     api.get(`/api/connectors/${conn.ConnectorId}/ms/access`).then(({ data }) => { if (alive) setA(data); }).catch(() => { if (alive) setA(null); });
     return () => { alive = false; };
   }, [conn.ConnectorId, conn.ConfigJson, conn.HasSecret, conn.LastError]);
+  const lacks = a?.kind && a.known ? a.needs.filter((n) => !n.granted && !n.optional).map((n) => n.name).join("|") : "";
+  useEffect(() => { onNeeds?.(lacks ? lacks.split("|") : []); }, [lacks]);   // eslint-disable-line react-hooks/exhaustive-deps
   if (!a || (!a.kind && !a.behind)) return null;
   const bad = "var(--tq-danger, #6b2733)";
   return (
@@ -5107,7 +4926,7 @@ const MsAccess = ({ conn }) => {
   );
 };
 // shared with the first-run card on the canvas (FirstRun.jsx) - one Microsoft sign-in, wherever it is drawn
-export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false }) => {
+export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false, problem = "", onProblem = null }) => {
   // {flow, mode: "browser", url} - the default, Microsoft's page in the browser coming back to this server - or {flow, mode: "code",
   // user_code, verification_uri, interval}, the device code the owner asks for when the browser cannot reach Taskuary on localhost
   const [flow, setFlow] = useState(null);
@@ -5115,16 +4934,20 @@ export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false }
   const [detail, setDetail] = useState("");
   const [busy, setBusy] = useState(false);
   const [adminUrl, setAdminUrl] = useState("");   // the link IT clicks once; shown when Microsoft says "Need admin approval" or on request
+  const [blocked, setBlocked] = useState(false);  // ...said by Microsoft, not only possible
   const [stalled, setStalled] = useState(false);  // a browser sign-in not back in STALL_MS: the tenant likely stopped it on Microsoft's page
   const [files, setFiles] = useState(!!cfg.allow_files);   // Allow saving files: the next sign-in asks for Files.ReadWrite too (FileAccess.jsx)
   useEffect(() => { setFiles(!!cfg.allow_files); }, [cfg.allow_files]);
   // a stored token is not a sign-in: Microsoft lets one lapse, and this said "Signed in" over hours of unread mail
   // (problems.signed_out, from the card's last poll)
-  const signedOut = cfg.auth === "user" && conn.HasSecret && conn.SignedOut;
+  // ...the saved config beside the boxes: a sign-in just finished is on the row before the boxes are drawn from it again
+  const saved = parse(conn.ConfigJson), auth = cfg.auth || saved.auth, who = saved.account || cfg.account;
+  const signedOut = auth === "user" && conn.HasSecret && conn.SignedOut;
   // a card signed in through the Microsoft app Taskuary used to ship has a token and no app: it reads nothing until the company's own
   // app is on it and it signs in again (msauth.NO_APP) - so it is not drawn as signed in
-  const legacy = cfg.auth === "user" && conn.HasSecret && conn.MsApp === "";
-  const signedIn = cfg.auth === "user" && conn.HasSecret && !signedOut && !legacy;
+  const legacy = auth === "user" && conn.HasSecret && conn.MsApp === "";
+  // ...nor one setup still waits on (`problem`: signed in, and no mail in that account): signing in is the move there, said with why
+  const kept = auth === "user" && conn.HasSecret && !signedOut && !legacy, signedIn = kept && !problem, held = kept && !!problem;
   const [choice, setChoice] = useState(null);
   // Keep the selection local. Cancelling Microsoft sign-in must leave the saved app untouched.
   const shared = choice ?? msStartsShared(conn, cfg);
@@ -5132,6 +4955,13 @@ export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false }
   const replacingShared = conn.MsApp === "acropora" && !shared;
   const app = replacingShared ? custom : cfg;
   const needsApp = !shared && msNeedsApp(conn, app);
+  // IN SETUP NEITHER APP IS PICKED FOR HIM (2026-12-31: six steps on Microsoft's site were the first thing a newcomer saw): the two choices alone, and what the
+  // picked one needs after it. Every other screen starts on the default (msStartsShared), and so does a card that has an app or a sign-in already
+  const undecided = plain && !!setCfg && choice === null && !!conn.MsAcropora && !conn.MsApp && !conn.HasSecret && !String(cfg.client_id || "").trim();
+  // ...and what went wrong, and whether a sign-in is under way, are the page's to say there (`onProblem`)
+  useEffect(() => { onProblem?.(state !== "error" ? "" : blocked
+    ? `Your company has to allow Taskuary before you can sign in. Send the link below to your IT person. Once they say it is done, press ${btnLabel("try_again")}.` : msPlain(detail), !!flow); },
+    [onProblem, state, detail, flow, blocked]);
   useEffect(() => { setAdminUrl(""); }, [shared, app.client_id, app.tenant_id]);
   // a Teams card signs in the same way for its own account's chats (msauth.TEAMS_SCOPES) - the words say chats, not mail
   const chats = conn.Type === "teams", what = chats ? "chats" : "mail";
@@ -5160,7 +4990,8 @@ export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false }
         }
         else {
           setState("error"); setDetail(msSays(data.detail || "the sign-in did not complete"));
-          if (data.admin_consent_url) setAdminUrl(data.admin_consent_url); else if (NO_REPLY.test(data.detail || "")) adminLink();
+          setBlocked(!!data.admin_consent_url); if (data.admin_consent_url) setAdminUrl(data.admin_consent_url); else if (NO_REPLY.test(data.detail || "")) adminLink();
+          else if (plain && shared) adminLink(true);
         }
       } catch (e) { if (!alive) return; setFlow(null); setState("error"); setDetail(e?.response?.data?.detail || "the sign-in did not complete"); }
     };
@@ -5176,7 +5007,7 @@ export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false }
       setFlow({ ...data, at: Date.now() }); reload?.();
       if (data.mode === "browser") window.open(data.url, "_blank", "noopener");
     }
-    catch (e) { setState("error"); setDetail(e?.response?.data?.detail || "could not start the sign-in"); }
+    catch (e) { setState("error"); setDetail(e?.response?.data?.detail || "could not start the sign-in"); if (plain && shared) adminLink(true); }
     setBusy(false);
   };
   // a cancelled round is forgotten on the server too, so a browser tab finished later signs nothing in
@@ -5191,10 +5022,11 @@ export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false }
     catch (e) { setState("error"); setDetail(e?.response?.data?.detail || "it could not sign out"); }
     reload();
   };
-  const adminLink = async () => {
+  // `quiet`: fetched for a sign-in that failed, whose own reason stands - never replaced by this one's
+  const adminLink = async (quiet = false) => {
     const params = shared ? { acropora: true } : { client_id: app.client_id, tenant_id: app.tenant_id };
     try { const { data } = await api.get(`/api/connectors/${conn.ConnectorId}/ms/adminlink`, { params }); setAdminUrl(data.url); }
-    catch (e) { setState("error"); setDetail(e?.response?.data?.detail || "could not build the approval link"); }
+    catch (e) { if (quiet === true) return; setState("error"); setDetail(e?.response?.data?.detail || "could not build the approval link"); }
   };
   // A CORPORATE TENANT THAT WANTS AN ADMIN'S APPROVAL ends the round on Microsoft's own page ("Need admin approval" -> return
   // without consent -> AADSTS900971 "No reply address provided"): nothing ever comes back here, so the card says it after STALL_MS
@@ -5206,20 +5038,20 @@ export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false }
     return () => clearTimeout(id);
   }, [flow]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <Box sx={{ p: 1.5, border: `1px solid ${BORDER}`, borderRadius: 2, bgcolor: PANEL2, display: "flex", flexDirection: "column", gap: 1 }}>
-      <Typography sx={{ fontWeight: 600, fontSize: 13, color: INK }}>Sign in with Microsoft</Typography>
+    <Box data-tq-ms-signin="" sx={{ display: "flex", flexDirection: "column", ...(plain ? { gap: 1.5 } : { gap: 1 }) }}>
+      {!plain && <Typography sx={{ fontWeight: 600, fontSize: 13, color: INK }}>Sign in with Microsoft</Typography>}
       <UndoLine kinds={["signout"]} onRestored={reload} sx={{ mb: 0 }} />
       {/* the first-run card says it for someone who has never heard of a tenant (FirstRun.jsx) */}
-      <Typography variant="caption" sx={{ color: DIM, lineHeight: 1.5 }}>
-        {plain ? "Press the button and sign in on Microsoft's page as usual. This page finishes by itself."
+      {!(plain && (flow || kept)) && <Typography variant={plain ? "body2" : "caption"} sx={{ color: DIM, lineHeight: 1.5 }}>
+        {plain ? (undecided ? "Microsoft lets Taskuary read your mail through an “app” registered with them. Which one do you want to use?" : needsApp ? "Your own app is set up once on Microsoft's site - the steps are below. Then you sign in as usual." : "Press the button and sign in on Microsoft's page as usual. This page finishes by itself.")
           : chats ? <>Your own work account, your own chats — read here and answered as you, through Microsoft Graph.
         Each Teams card signs in its own account, so a second organisation is a second card.</>
           : <>Your own account, your own mailbox — mail, sending and calendar — with no client secret.</>}
-      </Typography>
+      </Typography>}
       {!flow && signedIn ? (
         <Box sx={{ display: "flex", gap: 1.5, alignItems: "center", flexWrap: "wrap" }}>
-          <Typography variant="body2" sx={{ color: "var(--tq-success, #47654a)", fontWeight: 600 }}>✓ Signed in as {cfg.name ? `${cfg.name} · ` : ""}{cfg.account}{conn.MsApp === "acropora" && " · Taskuary’s app"}</Typography>
-          <Button size="small" variant="outlined" onClick={signout}
+          <Typography variant="body2" sx={{ color: "var(--tq-success, #47654a)", fontWeight: 600 }}>✓ Signed in as {saved.name || cfg.name ? `${saved.name || cfg.name} · ` : ""}{who}{conn.MsApp === "acropora" && " · Taskuary’s app"}</Typography>
+          <Button size="small" variant={plain ? "text" : "outlined"} sx={plain ? { color: DIM } : undefined} onClick={signout}
             title={`${chats ? "Teams chats" : "Mail and calendar"} stop syncing until you sign in again - Undo puts it back. Nothing already here is lost.`}>Sign out</Button>
           {/* choosing it signs in again with the one more permission (or without it) - Microsoft's page opens for it */}
           {!plain && <AllowFiles checked={files} disabled={busy} hint={MS_FILES_HINT} onChange={(v) => { setFiles(v); start(v); }} />}
@@ -5231,19 +5063,23 @@ export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false }
           )}
         </Box>
       ) : flow?.mode === "browser" ? (
-        <Typography variant="caption" sx={{ color: DIM, display: "flex", alignItems: "center", gap: 0.75, flexWrap: "wrap" }}>
-          <CircularProgress size={11} /> Finish signing in on Microsoft's page in the browser tab that opened - this page completes by itself.
+        <Typography variant={plain ? "body2" : "caption"} component="div" sx={{ color: DIM, display: "flex", alignItems: "center", gap: 0.75, flexWrap: "wrap" }}>
+          <CircularProgress size={plain ? 14 : 11} /> Finish signing in on Microsoft's page in the browser tab that opened - this page completes by itself.
           <a href={flow.url} target="_blank" rel="noreferrer">Open it again</a>
-          <Button size="small" onClick={() => { cancel(); start(files, true); }} sx={{ fontSize: 11.5, color: DIM }}>Sign in with a code instead</Button>
-          <Button size="small" onClick={cancel} sx={{ fontSize: 11.5, color: DIM }}>Cancel</Button>
-          {/* a redirect the app does not list is refused ON Microsoft's page - it never comes back here, so the card says it ahead */}
-          <Box component="span" data-tq-ms-redirect-hint="" sx={{ flexBasis: "100%" }}>
-            Microsoft shows error AADSTS50011 instead? Your company's app does not list {MS_REDIRECT} yet - your IT adds it in that app under
-            Authentication → Mobile and desktop applications, then press Sign in again. AADSTS700016: the client or tenant ID on this card is wrong.</Box>
+          <Box sx={{ flexBasis: "100%", display: "flex", gap: 1, flexWrap: "wrap", ml: -0.6 }}>
+            <Button size="small" onClick={() => { cancel(); start(files, true); }} sx={{ color: DIM }}>Sign in with a code instead</Button>
+            <Button size="small" onClick={cancel} sx={{ color: DIM }}>Cancel</Button>
+          </Box>
+          {/* a redirect the app does not list is refused ON Microsoft's page - it never comes back here, so the card has it ready, shut: codes read as a fault while nothing
+              was wrong (2026-12-31). Taskuary's own app lists it */}
+          {!shared && <Box component="details" data-tq-ms-redirect-hint="" sx={{ flexBasis: "100%" }}><summary style={{ cursor: "pointer" }}>Does Microsoft's page show an error?</summary>
+            Error AADSTS50011: Your company's app does not list {MS_REDIRECT} yet - your IT adds it in that app under
+            Authentication → Mobile and desktop applications, then press Sign in again. AADSTS700016: the client or tenant ID on this card is wrong.</Box>}
           {stalled && <Box component="span" data-tq-ms-stalled="" sx={{ flexBasis: "100%", color: INK, fontWeight: 600 }}>
-            The sign-in didn't come back. If your company asked for an admin's approval - or Microsoft showed an error like AADSTS900971
+            {plain ? "The sign-in hasn't come back. If Microsoft said it needs your company's approval, send the link below to your IT person. Once they say it is done, press Cancel and sign in again."
+              : <>The sign-in didn't come back. If your company asked for an admin's approval - or Microsoft showed an error like AADSTS900971
             ("No reply address provided") or "Need admin approval" - your IT admin approves Taskuary once with the link below; once they have,
-            Cancel and sign in again. Sign in with a code instead works too.</Box>}
+            Cancel and sign in again. Sign in with a code instead works too.</>}</Box>}
         </Typography>
       ) : flow ? (
         <Box sx={{ display: "flex", flexDirection: "column", gap: 0.75 }}>
@@ -5253,12 +5089,12 @@ export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false }
           <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
             <CopyValue value={flow.user_code} label="Copy the code"><Typography component="span" sx={{ ...mono, fontSize: 26, fontWeight: 600, letterSpacing: 3, color: INK, px: 1.5, py: 0.5,
               bgcolor: "var(--tq-panel, #fff)", border: `1px solid ${BORDER}`, borderRadius: 1.5 }}>{flow.user_code}</Typography></CopyValue>
-            <Button size="small" variant="contained" disableElevation component="a" href={flow.verification_uri} target="_blank" rel="noreferrer"
+            <Button variant="contained" disableElevation component="a" href={flow.verification_uri} target="_blank" rel="noreferrer"
               endIcon={<OpenInNewIcon sx={{ fontSize: 14 }} />}>Open the sign-in page</Button>
           </Box>
           <Typography variant="caption" sx={{ color: DIM, display: "flex", alignItems: "center", gap: 0.75 }}>
             <CircularProgress size={11} /> 2. Sign in with your Microsoft account and accept — this page finishes by itself.
-            <Button size="small" onClick={cancel} sx={{ fontSize: 11.5, color: DIM }}>Cancel</Button>
+            <Button size="small" onClick={cancel} sx={{ color: DIM }}>Cancel</Button>
           </Typography>
         </Box>
       ) : (
@@ -5268,50 +5104,54 @@ export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false }
               Choose a Microsoft app below and sign in again to reconnect this account.
             </Typography>
           )}
-          {setCfg && (needsApp || legacy || !signedOut) && <Box sx={{ flexBasis: "100%" }}>
-            {conn.MsAcropora && <Box role="group" aria-label="Microsoft app" sx={{ display: "flex", gap: 1, flexWrap: "wrap", mb: 1.25 }}>
-              {[false, true].map(useShared => (
-                <Button key={String(useShared)} size="small" disabled={busy} aria-pressed={shared === useShared}
-                  variant={shared === useShared ? "contained" : "outlined"} disableElevation
-                  onClick={() => { setChoice(useShared); setAdminUrl(""); setDetail(""); setState(""); }}>
-                  {useShared ? "Use Taskuary’s app" : "Use your own app"}
-                </Button>
-              ))}
-            </Box>}
-            {shared ? <Typography variant="body2" sx={{ color: DIM }}>
-              Signing in doesn’t share your {chats ? "Teams chats" : "email"} with us.
-              {conn.MsAcropora !== "verified" && " Microsoft hasn’t verified the publisher yet."}
+          {setCfg && (needsApp || legacy || !(signedOut || held)) && <Box sx={{ flexBasis: "100%" }}>
+            {conn.MsAcropora && <Box sx={{ mb: undecided ? 0 : 1.5 }}><Choices label="Microsoft app" mark disabled={busy} value={undecided ? null : shared}
+              options={[true, false].map(useShared => [useShared, useShared ? "Use Taskuary’s app" : "Use your own app",
+                plain && (useShared ? "Just sign in. Some companies’ IT has to allow it first." : "Your IT team registers one with Microsoft. It takes about 10 minutes.")])}
+              onChange={(v) => { setChoice(v); setAdminUrl(""); setDetail(""); setState(""); }} /></Box>}
+            {undecided ? null : shared ? <Typography variant="body2" sx={{ color: DIM }}>
+              Your {chats ? "Teams chats go" : "email goes"} to this computer and the AI you picked, never to us.
+              {conn.MsAcropora !== "verified" && " Microsoft’s page may say “unverified”: it has not finished checking who publishes the app."}
             </Typography> : <MsOwnApp conn={replacingShared ? { ...conn, MsApp: "" } : conn}
               cfg={app} setCfg={replacingShared ? setCustom : setCfg} />}
           </Box>}
           {signedOut && (
             <Typography variant="body2" sx={{ color: INK, fontWeight: 600, flexBasis: "100%" }}>
-              Microsoft signed you out{cfg.account ? ` of ${cfg.account}` : ""}. I can't see your {what} until you sign in again —
+              Microsoft signed you out{who ? ` of ${who}` : ""}. I can't see your {what} until you sign in again —
               nothing is lost, and I'll catch up on everything that came in.
             </Typography>
           )}
+          {problem && !onProblem && <Typography variant="body2" role="status" data-tq-ms-held="" sx={{ color: INK, fontWeight: 600, flexBasis: "100%" }}>{problem}</Typography>}
+          {!undecided && <>
           <Button variant="contained" disableElevation disabled={busy || needsApp} onClick={() => start()}
             title={needsApp ? "Enter your app's Application (client) ID first - the steps are above" : undefined}>
-            {busy ? <CircularProgress size={14} sx={{ color: "#fff" }} /> : signedOut || legacy ? "Sign in again" : "Sign in with Microsoft"}</Button>
+            {busy ? <CircularProgress size={14} sx={{ color: "#fff" }} /> : plain && state === "error" ? btnLabel("try_again") : signedOut || legacy || held ? "Sign in again" : "Sign in with Microsoft"}</Button>
           {/* the device code is the second road, never the default: Conditional Access blocks it in many organisations */}
-          <Button size="small" disabled={busy || needsApp} onClick={() => start(files, true)} sx={{ fontSize: 11.5, color: DIM }}
+          <Button size="small" disabled={busy || needsApp} onClick={() => start(files, true)} sx={{ color: DIM }}
             title="For a Taskuary on another computer, or one this browser cannot reach: type a code on Microsoft's page instead">Sign in with a code instead</Button>
           {!plain && <AllowFiles checked={files} disabled={busy} hint={MS_FILES_HINT} onChange={setFiles} />}
           {/* the QUESTION is not the button. Asked and answered in one 48-character control, it was
               the widest thing on the card and read as a sentence somebody had made clickable. */}
-          {!adminUrl && !signedOut && !needsApp && (
+          </>}
+          {held && <Button size="small" onClick={signout} sx={{ color: DIM }}>Sign out</Button>}
+          {!adminUrl && !signedOut && !held && !needsApp && !undecided && (
             <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
-              <Typography variant="caption" sx={{ color: DIM }}>Does IT have to approve apps?</Typography>
-              <Button size="small" onClick={adminLink} sx={{ fontSize: 11.5, color: DIM }}>Get the admin link</Button>
+              <Typography variant="caption" sx={{ color: DIM }}>{plain ? "Does your IT have to allow apps first?" : "Does IT have to approve apps?"}</Typography>
+              <Button size="small" onClick={() => adminLink()} sx={{ color: DIM }}>{plain ? "Get the link for IT" : "Get the admin link"}</Button>
             </Box>
           )}
         </Box>
       )}
-      {detail && <Typography variant="body2" sx={{ fontWeight: 600, color: state === "ok" ? "var(--tq-success, #47654a)" : "var(--tq-danger, #6b2733)" }}>
+      {detail && !(held && state === "ok") && !(onProblem && state === "error") && <Typography variant="body2" sx={{ fontWeight: 600, color: state === "ok" ? "var(--tq-success, #47654a)" : "var(--tq-danger, #6b2733)" }}>
         {state === "ok" ? "✓" : "✗"} {detail}</Typography>}
       {adminUrl && !signedIn && (
         <Box sx={{ p: 1.25, border: `1px dashed ${BORDER}`, borderRadius: 1.5, bgcolor: "var(--tq-panel, #fff)", display: "flex", flexDirection: "column", gap: 0.5 }}>
-          <Typography variant="body2" sx={{ fontWeight: 600, color: INK }}>Approval link for your Microsoft 365 admin</Typography>
+          {plain ? <>
+            <Typography sx={{ fontSize: 14, fontWeight: 600, color: INK }}>{blocked ? "Send this link to your IT person" : "Is this a work account? Send this link to your IT person"}</Typography>
+            <Typography sx={{ fontSize: 13, color: DIM }}>{blocked ? "Your company has" : "Some companies have"} to allow Taskuary once before anyone can sign in. Your IT person opens the link, signs in and presses Accept. If the page
+              after that says it can't connect, that is expected. When they say it is done, press {btnLabel("try_again")}.</Typography>
+            <Box><CopyButton value={adminUrl} /></Box>
+          </> : <><Typography variant="body2" sx={{ fontWeight: 600, color: INK }}>Approval link for your Microsoft 365 admin</Typography>
           <Typography variant="caption" sx={{ color: DIM, lineHeight: 1.5 }}>
             Forward this to whoever runs your Microsoft 365. They open the link, sign in, and click Accept - once, for everyone in your
             organisation. If the page after Accept says it can't connect, that's expected: the approval is done. Grant admin consent on the
@@ -5320,7 +5160,7 @@ export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false }
           <Typography variant="caption" data-tq-ms-no-reply="" sx={{ color: DIM, lineHeight: 1.5 }}>
             For AADSTS900971, ask the app administrator to check the Web redirect URI (http://localhost/api/ms/callback)
             or grant consent in Microsoft Entra under API permissions.
-          </Typography>
+          </Typography></>}
           <Box sx={{ display: "flex", gap: 0.5, alignItems: "center" }}>
             <CopyValue value={adminUrl} label="Copy the link" style={{ flex: 1, minWidth: 0 }}><Typography component="span" sx={{ ...mono, fontSize: 11, color: INK, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{adminUrl}</Typography></CopyValue>
             <IconButton size="small" component="a" href={adminUrl} target="_blank" rel="noreferrer" title="open it (if you are the admin)"><OpenInNewIcon sx={{ fontSize: 15 }} /></IconButton>
@@ -5331,7 +5171,7 @@ export const MsSignIn =({ conn, cfg, setCfg, reload, onSignedIn, plain = false }
   );
 };
 
-const ProcessingStep = ({ conn, reload, n }) => {
+const ProcessingStep = ({ conn, reload }) => {
   const saveConn = useSaveConnector(reload);
   const [cfg, setCfg] = useState(parse(conn.ConfigJson));
   const [anchor, setAnchor] = useState(null);
@@ -5355,7 +5195,7 @@ const ProcessingStep = ({ conn, reload, n }) => {
     <Box sx={{ mt: 2 }}>
       <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
         <Typography variant="caption" sx={{ ...label }}>
-          {n} · Processing - one by one, or ranked together
+          One by one, or ranked together
         </Typography>
         <IconButton size="small" onClick={(e) => setAnchor(e.currentTarget)} title="How the two modes work" sx={{ p: 0.25 }}>
           <InfoOutlinedIcon sx={{ fontSize: 14, color: FAINT }} />
@@ -5400,7 +5240,7 @@ const ProcessingStep = ({ conn, reload, n }) => {
 };
 
 // HOW FAR TRIAGE COMBINES this connection's messages into one task (combineLevel.js): saved as it is let go, one level per type
-const CombineStep = ({ conn, n }) => {
+const CombineStep = ({ conn }) => {
   const kind = kindOf(conn.Type);
   const [level, setLevel] = useState(defaultLevel(kind));
   const [err, setErr] = useState("");
@@ -5416,7 +5256,7 @@ const CombineStep = ({ conn, n }) => {
   return (
     <Box sx={{ mt: 2 }} data-testid="combine-level">
       <Typography variant="caption" sx={{ ...label }}>
-        {n} · Combine - how readily messages from here join a task
+        How readily messages from here join a task
       </Typography>
       <Box sx={{ px: 1.5, mt: 0.5, maxWidth: 420 }}>
         <Slider size="small" min={LO} max={HI} step={1} marks={MARKS} value={level} aria-label="Combine level"
@@ -5478,7 +5318,7 @@ const InboundStep = ({ conn, m, mine, reload }) => {
     <Box sx={{ mt: 1, maxWidth: 640 }}>
       {/* 1 — the switch: does this connection create work at all */}
       <Typography variant="caption" sx={{ ...label }}>
-        1 · Does it create work
+        Does it create work
       </Typography>
       {["trigger", "feed"].map((key) => (
         <RoleRow key={key} on={roles.has(key)} onToggle={() => toggle(key)}
@@ -5490,7 +5330,7 @@ const InboundStep = ({ conn, m, mine, reload }) => {
       {gh && (
         <Box sx={{ mt: 2 }}>
           <Typography variant="caption" sx={{ ...label }}>
-            2 · Per repo - what issues and pull requests do
+            By repository - what issues and pull requests do
           </Typography>
           <Typography variant="caption" sx={{ color: FAINT, display: "block", mt: 0.5, mb: 0.5 }}>
             <b>tasks</b> = sorted like everything else that comes in, <b>feed</b> = shown to read only, <b>replies</b> (issues) = the issues
@@ -5503,8 +5343,8 @@ const InboundStep = ({ conn, m, mine, reload }) => {
           {mine.filter((s) => s.Active).map((s) => {
             const gc = parse(s.ConfigJson);
             return (
-              <Box key={s.SourceId} sx={{ display: "flex", alignItems: "center", gap: 1.5, py: 1, borderBottom: `1px solid ${BORDER}` }}>
-                <Typography sx={{ ...mono, color: INK, flex: 1, fontSize: 13 }} noWrap>{s.Address}</Typography>
+              <Box key={s.SourceId} sx={{ display: "flex", alignItems: "center", gap: 1, py: 1, borderBottom: `1px solid ${BORDER}`, flexWrap: "wrap" }}>
+                <Typography sx={{ ...mono, color: INK, flex: "1 1 160px", fontSize: 13 }} noWrap>{s.Address}</Typography>
                 {gc.private === false && <Chip size="small" label="public" sx={{ height: 18, fontSize: 11, bgcolor: "var(--tq-tint-brass, #f1e1da)", color: "var(--tq-danger, #6b2733)" }} />}
                 {["issues", "prs", "auto"].map((kind) => (
                   <Select key={kind} size="small" value={githubInboundValue(gc, roles, kind)}
@@ -5538,14 +5378,14 @@ const InboundStep = ({ conn, m, mine, reload }) => {
       )}
       {/* processing: one by one, or ranked together - every inbound card, whether on or not */}
       {ask && <Confirm open title={ask.title} text={ask.text} confirmLabel={ask.label} onConfirm={ask.onConfirm} onClose={() => setAsk(null)} />}
-      {!MEETINGS_ONLY.includes(conn.Type) && <ProcessingStep conn={conn} reload={reload} n={gh ? "3" : "2"} />}
+      {!MEETINGS_ONLY.includes(conn.Type) && <ProcessingStep conn={conn} reload={reload} />}
       {/* how far triage combines its messages into one task - the message connections only */}
-      {combines(conn.Type) && <CombineStep conn={conn} n="3" />}
+      {combines(conn.Type) && <CombineStep conn={conn} />}
       {/* the standing prompt, right where inbound is decided */}
       {prompts.length > 0 && (
         <Box sx={{ mt: 2, opacity: on ? 1 : 0.5 }}>
           <Typography variant="caption" sx={{ ...label }}>
-            {(gh || combines(conn.Type)) ? "4" : "3"} · What the agent is told about work from here
+            What the agent is told about work from here
             {on ? "" : " — turn inbound on above first"}
           </Typography>
           {prompts.map(([key, label, hint]) => (
@@ -5559,24 +5399,9 @@ const InboundStep = ({ conn, m, mine, reload }) => {
   );
 };
 
-/* What "Get AI to set it up" hands the coding agent. The Guide is written for a person; these
-   steps are written for the agent - and where a card has none, the agent works from the Guide
-   under the one standing rule the caption states. */
-const AgentTab = ({ steps, conn }) => (
-  <Box>
-    <Typography variant="body2" sx={{ color: DIM, mb: 1, maxWidth: 720, mx: "auto" }}>
-      What <b>Get AI to set it up</b> hands your coding agent, on top of one standing rule: anything on this machine —
-      installs, starting processes, commands, config, the API — is the agent's own job; only your accounts, phone,
-      browser or admin console are yours to do. {steps?.length ? "These steps are written for the agent:" :
-        "This connector has no agent-specific steps yet, so the agent works from the Guide under that rule."}
-    </Typography>
-    {!!steps?.length && <Steps steps={steps} conn={conn} />}
-  </Box>
-);
-
 // ...and a step that names a value - the redirect URL, the push path, the scopes - shows it, from the card's own sign-in (guideValues.js)
 const useGuideValues = (conn, steps) => {
-  const need = !!conn?.ConnectorId && (steps || []).some((s) => stepParts(s).some((p) => typeof p === "object"));
+  const need = !!conn?.ConnectorId && (steps || []).some((s) => !isValidElement(s) && stepParts(s).some((p) => typeof p === "object"));
   const [vals, setVals] = useState({});
   const saved = savedKey(conn || {});      // a redirect address typed on the card moves the redirect URL with it
   useEffect(() => { if (need) api.get(`/api/connectors/${conn.ConnectorId}/guide`).then((r) => setVals(r.data?.values || {}), () => setVals({})); },
@@ -5590,15 +5415,7 @@ const GuideStep = ({ step, vals }) => stepParts(step, vals).map((p, i) => typeof
 const Steps = ({ steps, conn }) => {
   const vals = useGuideValues(conn, steps);
   return (
-    <Box sx={{ maxWidth: 720, mx: "auto" }}>
-      {steps.map((step, i) => (
-        <Box key={i} sx={{ display: "flex", gap: 1.5, py: 1.25, borderBottom: `1px solid ${BORDER}` }}>
-          <Box sx={{ ...mono, width: 24, height: 24, borderRadius: "50%", bgcolor: "var(--tq-inset, #eae4d8)", color: "var(--tq-link, #55697a)",
-            fontSize: 12, fontWeight: 600, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{i + 1}</Box>
-          <Typography variant="body2" sx={{ color: INK, lineHeight: 1.55 }}><GuideStep step={step} vals={vals} /></Typography>
-        </Box>
-      ))}
-    </Box>
+    <StepList>{steps.map((step, i) => <li key={i}>{isValidElement(step) ? step : <GuideStep step={step} vals={vals} />}</li>)}</StepList>
   );
 };
 
@@ -5606,7 +5423,7 @@ const Steps = ({ steps, conn }) => {
 // personal road signs in once in this card's own browser view and reads the chats through it (teamsweb.py). Opt-in, said plainly.
 const TEAMS_KINDS = [["work", "Work or school (Microsoft 365)"], ["personal", "Personal (Teams free, via the browser)"]];
 const TEAMS_WEB_NOTE = "Reads your chats through a browser session on this computer; Microsoft has no API for personal Teams, so it may need a fix when Microsoft changes the page.";
-export const TeamsAccount = ({ conn, cfg, setCfg, reload }) => {
+export const TeamsAccount = ({ conn, cfg, setCfg, reload, onSignedIn }) => {
   const kind = cfg.account_type === "personal" ? "personal" : "work";
   const [sid, setSid] = useState(""), [busy, setBusy] = useState(""), [said, setSaid] = useState(null);
   const pick = async (v) => {
@@ -5624,7 +5441,7 @@ export const TeamsAccount = ({ conn, cfg, setCfg, reload }) => {
   };
   const done = async () => {
     setBusy("done");
-    try { const { data } = await api.post(`/api/connectors/${conn.ConnectorId}/teamsweb/done`, {}, { timeout: 120000 }); setSaid(data); if (data.ok) setSid(""); }
+    try { const { data } = await api.post(`/api/connectors/${conn.ConnectorId}/teamsweb/done`, {}, { timeout: 120000 }); setSaid(data); if (data.ok) { setSid(""); await onSignedIn?.(); } }
     catch (e) { setSaid({ ok: false, detail: e?.response?.data?.detail || "Teams could not be read - press Sign in again." }); }
     setBusy(""); reload?.();
   };
@@ -5632,7 +5449,7 @@ export const TeamsAccount = ({ conn, cfg, setCfg, reload }) => {
   const err = conn.LastError || "";
   const out = /signed out of teams/i.test(err), changed = /page changed/i.test(err);
   return (
-    <Box data-tq-teams-account={kind} sx={{ mb: 2, p: 1.25, border: `1px solid ${BORDER}`, borderRadius: 2, bgcolor: PANEL2, display: "flex", flexDirection: "column", gap: 0.75 }}>
+    <Box data-tq-teams-account={kind} sx={{ display: "flex", flexDirection: "column", gap: 0.75 }}>
       <Typography variant="body2" sx={{ fontWeight: 600 }}>Account</Typography>
       {TEAMS_KINDS.map(([v, label]) => (
         <Box key={v} component="label" sx={{ display: "flex", alignItems: "center", gap: 0.5, cursor: "pointer", fontSize: 14 }}>

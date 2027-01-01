@@ -22,11 +22,9 @@ const signIn = (t, r) => ({
   connect: { label: `Sign in with ${r.title}`, status: (cid) => `/api/connectors/${cid}/oauth/status`, start: (cid) => `/api/connectors/${cid}/oauth/start`, post: true,
     text: `Opens ${r.title}'s consent screen in a new tab. The sign-in returns directly to Taskuary on this computer.` },
   howto: [`Register an app of your own at ${r.oauth.console}. Taskuary has no shared app: the sign-in is between you and ${r.title}.`,
-    `Add {redirect_uri} to the app's redirect URLs, character for character.${r.oauth.https ? ` ${r.title} wants an https one: point a tunnel of your own at this computer and give its address under redirect address on the Setup tab - the URL here follows it.` : ""}`,
+    `Add {redirect_uri} to the app's redirect URLs, character for character.${r.oauth.https ? ` ${r.title} wants an https one: point a tunnel of your own at this computer and give its address under redirect address under Sign-in - the URL here follows it.` : ""}`,
     "Paste the app's Client ID and Client Secret - each saves itself - then press Sign in. The tokens come back here, sealed, and renew themselves.",
-    `Test says which account signed in${r.desc.includes("work rail") ? " and starts the sync" : ""}. Agents and reports read with the same sign-in (GET ${r.probe} and any path under the API) - nothing but reads is sent.`],
-  agent: [`The ${r.title} app is the owner's to register and the Sign in is the owner's to press. Never ask for a token, and never print one.`,
-    `Reads are yours: run_tool with type ${t}_read and a "path" under the API (GET only).`],
+    `Connect says which account signed in${r.desc.includes("work rail") ? " and starts the sync" : ""}. Agents and reports read with the same sign-in (GET ${r.probe} and any path under the API) - nothing but reads is sent.`],
 });
 // a row names its own fields (NetSuite's account and consumer key, Plaid's environment, Looker's client id); one with no base asks its
 // address too unless its fields already do, and a basic one with neither a user nor fields asks the user name
@@ -34,8 +32,8 @@ const ownHost = (r) => !r.base && !r.service_host && !(r.fields || []).some((f) 
 const fieldsOf = (r) => [...(ownHost(r) ? [[`address (${r.host_hint})`, "host", r.default_host || ""]] : []),
   ...(r.fields || (r.auth === "basic" && !r.user ? [["user name", "user"]] : []))];
 const verb = (r) => r.probe_body !== undefined || r.post_only ? "POST" : "GET";
-const reads1 = (r) => r.probe ? `Test makes one cheap read (${verb(r)} ${r.probe.replace(/\{(\w+)\}/g, "<$1>")}).`
-  : `Test signs in; a read names what it looks up (${r.example}).`;
+const reads1 = (r) => r.probe ? `Connect makes one cheap read (${verb(r)} ${r.probe.replace(/\{(\w+)\}/g, "<$1>")}).`
+  : `Connect signs in; a read names what it looks up (${r.example}).`;
 const bare = (r) => (borrowed[r.auth] && !r.key) || !!r.keyless;
 const keyed = (t, r) => ({
   fields: fieldsOf(r),

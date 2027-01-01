@@ -71,7 +71,7 @@ def arm(home) -> None:
     if left is not None:
         head, _, stack = left.partition('\n')
         logger.warning(f"the last run ({head or 'unknown'}) ended without an orderly stop - "
-                       + ((f'it froze, every thread where it stood:\n{stack[:8000]}' if stack.lstrip().startswith('Timeout') else f'a native crash, its stacks:\n{stack[-8000:]}') if stack.strip() else 'killed, its window closed, or a crash that left no stack'))
+                       + ((f'it froze, every thread where it stood:\n{stack[-60000:]}' if stack.lstrip().startswith('Timeout') else f'a native crash, its stacks:\n{stack[-8000:]}') if stack.strip() else 'killed, its window closed, or a crash that left no stack'))
     _calm()
     if _RUN: _RUN[0].close()                         # ...one run per process: a second folder taken (tests) takes the marker over
     try:

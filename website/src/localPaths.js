@@ -35,6 +35,30 @@ export function links(bit) {
   }
   return got.sort((a, b) => a[0] - b[0]);
 }
+// ...AND A LINK THE AGENT WROTE TO ONE ("[Open the PDF](C:/Users/alex/Downloads/form.pdf)") IS ITS LINK: the markdown's own address check knows only the
+// web, so it was emptied and drew as plain words. "/reports" stays the app's own address: a bare / is a path only where a home or temp folder starts it
+const ON_DISK = new RegExp(`^(?:[A-Za-z]:[\\\\/]|~[\\\\/]|/(?:Users|home|tmp|private|var)/|(?:${HOMES})[\\\\/])`);
+export const linkedPath = (href) => {
+  let s = String(href ?? "").trim();
+  try { s = decodeURIComponent(s); } catch { /* a stray % - read it as written */ }
+  const file = /^file:\/+/i.test(s);
+  if (file) s = s.replace(/^file:\/+/i, "").replace(/^(?![A-Za-z]:)/, "/");
+  // ...with the line it means ("app.py:12", "app.py#L12") the file is still the file
+  s = s.replace(/(\.[A-Za-z0-9]+)(?::\d+(?:[:-]\d+)?|#L\d+(?:-L?\d+)?)$/, "$1");
+  return s.length > 3 && !/[\r\n]/.test(s) && (file || ON_DISK.test(s)) ? s : null;
+};
+// ...and an address with a space, a bracket or a backslash in it is no link to markdown ("[form](C:\\Users\\alex\\the form (1).pdf)" stood in the chat as
+// typed): it is put in the <> markdown asks for, its words untouched, and nothing inside code is read
+const LINKED = /(\[[^\]\n]*\]\()[ \t]*((?:file:\/+|[A-Za-z]:[\\/]|~[\\/]|\/|\.{0,2}[\\/]?[\w-])(?:[^()<>\n]|\([^()<>\n]*\))*?)[ \t]*\)/g;
+export const bracketed = (text) => String(text ?? "").split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/).map((x, i) => (i % 2 ? x
+  : x.replace(LINKED, (all, head, to) => (/[ \\()]/.test(to) && !/["']$/.test(to) && (linkedPath(to) || besideIt(to)) ? `${head}<${to.replace(/\\/g, "/")}>)` : all)))).join("");
+// a file named with no folder of its own ("report.pdf", "./charts/may.png"): the task's own, where its agent saves what it makes
+export const besideIt = (href) => {
+  let s = String(href ?? "").trim();
+  try { s = decodeURIComponent(s); } catch { /* as written */ }
+  s = s.replace(/\\/g, "/").replace(/^\.\//, "");
+  return /^[\w(][^:#?<>|*\n]*\.[A-Za-z0-9]{1,5}$/.test(s) && !/(?:^|\/)\.\.?(?:\/|$)/.test(s) && !linkedPath(s) ? s : null;
+};
 export const PATH_SCHEME = "tq-path:";
 export const pathOf = (href) => { const h = String(href ?? ""); if (!h.startsWith(PATH_SCHEME)) return null;
   try { return decodeURIComponent(h.slice(PATH_SCHEME.length)); } catch { return null; } };

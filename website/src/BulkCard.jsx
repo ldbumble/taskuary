@@ -132,7 +132,7 @@ export default function BulkReview({ rows = [], run: served = null, tid, onChang
 // ...AND THAT ROOM IS THE BAR AT NOTHING, never a blank band (the card gallery, 2026-12-11: 37 px of nothing under the card's note read as a gap
 // in the card): its empty track and "0 of 3", quiet, until the run fills it
 export const processBar = (bar) => <Box {...(bar.shown ? { "data-tq-bulk-progress": "" } : { "data-tq-bulk-room": "" })} sx={{ mb: 1 }}>
-  <LinearProgress variant={bar.value == null ? "indeterminate" : "determinate"} value={bar.value ?? 0} sx={{ height: 6, borderRadius: 3, ...(bar.shown ? {} : { opacity: 0.6 }) }} />
+  <LinearProgress variant={bar.value == null ? "indeterminate" : "determinate"} value={bar.value ?? 0} sx={bar.shown ? undefined : { opacity: 0.6 }} />
   <Typography variant="caption" sx={{ color: DIM }}>{bar.said}</Typography></Box>;
 
 function CommandDetail({ row }) {

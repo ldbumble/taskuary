@@ -21,7 +21,9 @@ import { chatCard } from "./chatCard.jsx";
 import { closeoutOf } from "./reviewProposal.js";
 import { VIEW_PLACED } from "./chatStream.js";
 import { onLive } from "./live.js";
-import { began, adviceOf, agentsOf, askIn, cameOf, chose, cardIn, firstOf, headline, heard, isDown, isOver, keepChose, laid, landedOver, newsBy, receiptOf, retryIn, saidOf, settledIn, slotsOf, taskOf, titleOf, wants, wordStands } from "./metachat.js";
+import { began, adviceOf, agentsOf, askIn, cameOf, chose, choicesSaid, cardIn, firstOf, headline, heard, isDown, isOver, keepChose, laid, landedOver, newsBy, receiptOf, retryIn, saidOf, settledIn, slotsOf, taskOf, titleOf, wants, wordStands } from "./metachat.js";
+import { Md } from "./md.jsx";
+import { looksMd } from "./mdText.js";
 import { useNewest } from "./newest.js";
 import { latest } from "./singleFlight.js";
 import { usePromptImages } from "./promptImages.jsx";
@@ -86,7 +88,7 @@ function useBrought(focus, at) {
   return { box, head, near };
 }
 // WHAT IT SAYS AS IT BRINGS ONE: whose it is, then what it is, why now and what he decides - its words in the chat, over the thing itself
-const Words = ({ at, title, why, whose }) => <p ref={at} tabIndex={-1} className="tq-mt-words" data-tq-meta-why="">{(whose || !why) && <b>{title}</b>}{whose && why && <br />}{why}</p>;          // ...`whose`: of one thing its name is always said - he comes to it from other work
+const Words = ({ at, title, why, whose }) => <div ref={at} tabIndex={-1} className="tq-mt-words" data-tq-meta-why="">{(whose || !why) && <b>{title}</b>}{whose && why && <br />}{looksMd(why) ? <Md text={why} /> : why}</div>;          // ...`whose`: of one thing its name is always said - he comes to it from other work
 // A BUTTON HERE IS THE REGULAR ROW'S OWN (ActionRow): its classes, its word and its hint, so a press looks and reads the same on both pages (the owner, 2026-12-30)
 const Press = ({ tone = "s", way, word, state, children, ...on }) => <button type="button" className={`tq-ab ${tone}${way ? " next" : ""}`} title={word ? hint(word, state) || undefined : undefined} {...on}>{children || label(word, state)}</button>;
 const Group = ({ nav, children }) => <div className={nav ? "tq-cl tq-cl-next" : "tq-cl"} role="group"><div className="tq-cl-b">{children}</div></div>;
@@ -183,7 +185,7 @@ function Sweep({ r, focus, at, move, onWord, onSettle, onReopen, onOpenTask }) {
           options={[{ value: "wanted", label: "Keep it open" }, { value: "over", label: label("close") }, { value: "later", label: label("defer") }]} />
           {w.is === "later" && <input type="date" aria-label={`The day ${x.title} comes back`} value={w.until} disabled={off} onChange={(e) => set(x.tid, { until: e.target.value })} style={field} />}
         {r.came && <Came beside r={{ id: r.id, came }} onReopen={() => onReopen(r, x.tid)} />}</Box>; })}
-    <Press tone="p" word="approve" state="action" disabled={off || !wordStands(word)} data-tq-meta-settle="" onClick={settle} style={{ marginTop: 8 }} />
+    <Press tone="p" word="approve" state="sweep" disabled={off || !wordStands(word)} data-tq-meta-settle="" onClick={settle} style={{ marginTop: 8 }} />
     <Moves r={r} move={move} />
   </Box>;
 }
@@ -237,11 +239,11 @@ function Decision({ d, why, does, open, active: shows, onSettled, onOpenTask, fo
 // ...before a word is said here: what needs him, by name, and the one way in
 const Hello = ({ head, first, more, old, works, begin }) => <div className="tq-mt-hello" data-tq-meta-hello=""><h2>{head.needs || (old ? "MetaChat" : begin ? "You have updates" : works ? "Your agents are on it" : "All clear")}</h2>{first.length ? <ul>{first.map((x) => <li key={x}>{x}</li>)}{more > 0 && <li>and {more} more</li>}</ul> : <p>Ask about any of your work, or say what you want done.</p>}{begin}</div>;
 // A DECISION HE WENT PAST UNPRESSED is one line where it stood, still waiting, until it is brought up again (rule 10)
-const Passed = ({ d, why, onShow }) => <>{why && <p className="tq-mt-words">{why}</p>}<p className="tq-mt-words tq-mt-past" data-tq-meta-down={d.id}>{d.title} still waits for you. <Box component="button" type="button" data-tq-meta-show={d.id} onClick={() => onShow(d.kind === "question" ? label("answer_agent") : "Look")} sx={{ ...link, fontSize: "inherit" }}>{d.kind === "question" ? label("answer_agent") : "Look"}</Box></p></>;
+const Passed = ({ d, why, onShow }) => <>{why && <div className="tq-mt-words">{looksMd(why) ? <Md text={why} /> : why}</div>}<p className="tq-mt-words tq-mt-past" data-tq-meta-down={d.id}>{d.title} still waits for you. <Box component="button" type="button" data-tq-meta-show={d.id} onClick={() => onShow(d.kind === "question" ? label("answer_agent") : "Look")} sx={{ ...link, fontSize: "inherit" }}>{d.kind === "question" ? label("answer_agent") : "Look"}</Box></p></>;
 
 // WHAT STANDS BEFORE HIM STAYS WHERE IT WAS BROUGHT UP while he asks and is answered under it (rule 10: nothing in a chat moves): under the newest words, one line back to it and its way on
 const Standing = ({ r, move, onGo }) => <div data-tq-meta-standing={r.id}>
-  <p className="tq-mt-words tq-mt-past">{titleOf(r)} {r.d ? "still waits for you" : "is still open here"}. <Box component="button" type="button" data-tq-meta-back="" onClick={onGo} sx={{ ...link, fontSize: "inherit" }}>Go to it</Box></p>
+  {(r.d || r.item || r.sweep || r.news?.length > 0) && <p className="tq-mt-words tq-mt-past">{titleOf(r)} {r.d ? "still waits for you" : "is still open here"}. <Box component="button" type="button" data-tq-meta-back="" onClick={onGo} sx={{ ...link, fontSize: "inherit" }}>Go to it</Box></p>}
   {r.d?.kind !== "question" && <Moves r={{}} move={move} done={r.item?.kind === "agent"} />}</div>;
 
 const HERE = { TaskId: "metachat" };          // the one chat's name for this conversation: what is typed and not sent, and where he scrolled to, are kept by it
@@ -295,7 +297,7 @@ export default function MetaChatView({ onOpenTask, active = true }) {
         : x.again ? <>{x.again.why && <p className="tq-mt-words">{x.again.why}</p>}<p className="tq-mt-words tq-mt-past" data-tq-meta-up-again={x.again.d?.id || x.again.id}>{titleOf(x.again)} came up again further down.</p></>
         : x.shown.news && !x.shown.news.length ? <Says r={x.shown} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onClear={(r) => go1("clear_old", r.id, { said: `Clear ${r.old.n}` })} />
         : x.shown.news ? <News r={x.shown} active={active} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onReopen={(r) => go1("reopen", r.id)} onOpenTask={onOpenTask} />
-        : x.shown.sweep ? <Sweep r={x.shown} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onWord={(r, word) => tell(r.id, "word", { word }).then(async (ok) => ok && (await go(), true))} onSettle={(r, word) => go1("settle", r.id, { word, said: label("approve", "action") })} onReopen={(r, tid) => go1("reopen", r.id, { tid })} onOpenTask={onOpenTask} />
+        : x.shown.sweep ? <Sweep r={x.shown} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onWord={(r, word) => tell(r.id, "word", { word }).then(async (ok) => ok && (await go(), true))} onSettle={(r, word) => go1("settle", r.id, { word, said: choicesSaid(r, word) })} onReopen={(r, tid) => go1("reopen", r.id, { tid })} onOpenTask={onOpenTask} />
         : x.shown.item ? <Item r={x.shown} active={active} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onDid={(r) => did(r.id)} onReopen={(r) => go1("reopen", r.id)} onOpenTask={onOpenTask} />
         : isDown(x.shown, table?.id, waits, settled) ? <Passed d={x.shown.d} why={x.shown.why} onShow={(said) => show(x.shown.d, said)} />
         : <Decision d={x.shown.d} why={x.shown.why} does={waits.find((w) => w.id === x.shown.d.id)} open={waits.some((w) => w.id === x.shown.d.id)} active={active} focus={x.shown.id === table?.id} at={place} move={moves(x.shown)} onSettled={settle} onOpenTask={onOpenTask} onSend={send} />);
@@ -318,6 +320,6 @@ export default function MetaChatView({ onOpenTask, active = true }) {
         {late && <span>{head.rest}</span>}{missed && <NotRead what={lost ? "What is waiting" : "Some of what is waiting"} onRetry={go} />}{lag && rest && <NotRead what="What comes next" onRetry={comes} />}
         {stuck && <Typography role="alert" data-tq-meta-stuck="" sx={{ fontSize: 12.5, color: ALERT_INK }}>{stuck}</Typography>}</div>} />
     </div>
-    <Agents rows={agents.work} asks={agents.asks} done={agents.done} doneAll={data?.done_n} inbox={data?.inbox} />
+    <Agents rows={agents.work} asks={agents.asks} done={agents.done} doneAll={data?.done_n} inbox={data?.inbox} onYou={data?.on_you} />
   </Box>;
 }

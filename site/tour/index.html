@@ -3,7 +3,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>The release desk · A Taskuary tour</title>
-<meta name="description" content="Follow two AI agents through one real release review in a scrollable 3D studio.">
+<meta name="description" content="Follow two AI agents through a release review in Taskuary’s interactive 3D tour. See how a request becomes a task and how the team reviews the result.">
+<link rel="canonical" href="https://taskuary.com/tour/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="The release desk · A Taskuary tour">
+<meta property="og:description" content="Follow two AI agents through a release review in Taskuary’s interactive 3D tour.">
+<meta property="og:url" content="https://taskuary.com/tour/">
+<meta property="og:image" content="https://taskuary.com/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="The release desk · A Taskuary tour">
+<meta name="twitter:description" content="Follow two AI agents through a release review in Taskuary’s interactive 3D tour.">
+<meta name="twitter:image" content="https://taskuary.com/og.png">
 <link rel="icon" href="../icon.png">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#101725;color:#fffaf0;font:16px system-ui;height:640vh}
@@ -14,7 +24,7 @@ header img{width:29px;border-radius:7px}header a:last-child{margin-left:auto;bac
 button{border:0;background:none;padding:0}#play{border-radius:50%;width:46px;height:46px;border:1px solid #ffffff80;background:#151a2280;flex:none}
 nav{display:flex;gap:7px;flex:1}nav button{flex:1;height:40px;position:relative;font:12px system-ui;text-align:left;padding-top:10px;text-shadow:0 1px 3px #000}nav button:before,nav button:after{content:'';position:absolute;top:5px;left:0;width:100%;height:3px;background:#ffffff55;border-radius:8px}nav button:after{width:var(--progress,0);background:#ffe0a2}
 nav [aria-current=true]{color:#ffe0a2}small{font-size:12px}#error{position:absolute;inset:35% 10%;text-align:center}#error a{text-decoration:underline}
-#read{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.sr-only{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 :focus-visible{outline:3px solid #ffe0a2;outline-offset:4px}
 @media(max-width:800px){small{display:none}nav button{font-size:0}nav button:before,nav button:after{top:20px}header a:first-child{font-size:19px} header a:last-child{padding:9px 13px}}
 #sound{font-size:13px;white-space:nowrap;min-width:70px;padding:12px 0}
@@ -24,7 +34,12 @@ nav [aria-current=true]{color:#ffe0a2}small{font-size:12px}#error{position:absol
 <main>
 <canvas aria-hidden="true"></canvas>
 <header><a href="../"><img src="../icon.png" alt="">Taskuary</a><a href="../demo/">Try the inbox ↗</a></header>
-<div id="read" aria-live="polite"></div>
+<h1 class="sr-only">The release desk · A Taskuary tour</h1>
+<div id="read" class="sr-only" aria-live="polite"></div>
+<noscript><div style="position:absolute;inset:20% 10%;z-index:1;background:#101725">
+  <p>Follow a release review from the incoming request to the final decision. The tour shows two agents working through the available evidence and preparing the outcome for a person to review.</p>
+  <p>Enable JavaScript for the interactive studio, or read <a href="/docs/tour"><u>A day with Taskuary</u></a> for a step-by-step walkthrough.</p>
+</div></noscript>
 <div id="error">Opening the studio…<br><a href="../demo/">Skip to the sample inbox</a></div>
 <audio preload="none" src="score.mp3"></audio>
 <footer><button id="play" aria-label="Play tour">▶</button><nav aria-label="Chapters"></nav><small>Scroll to explore ↓</small><button id="sound" aria-pressed="false">Sound off</button></footer>

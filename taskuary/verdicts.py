@@ -285,12 +285,17 @@ _QUEUED: dict = {}                                      # task id -> [(review id
 _OVER = contextvars.ContextVar('turn_over', default=None)  # the task whose turn has ended: its queued presses run now (after_turn)
 
 
+def queued(rid) -> bool:
+    "Is his press on review `rid` waiting for its agent's turn to end - pressed, and nothing running yet? Its card says that (card.did)."
+    return any(q[0] == rid for held in list(_QUEUED.values()) for q in list(held))
+
+
 def _queue(store, rv, verb, final_text, actor, fields) -> dict:
     rid = rv['ReviewId']
     if not _claim_act(store, rid): return _act_busy(store, rid)
     with _RUNNING_LOCK: _QUEUED.setdefault(int(rv['TaskId']), []).append((rid, verb, final_text, actor, fields))
     store.audit('review', rid, 'act_queued', actor, detail=_sealed(rv['TaskId'], rid, verb, final_text, fields))
-    store._review_changed(rid)                         # ...said on its card at once: working (card.state_of reads the claim)
+    store._review_changed(rid)                         # ...said on its card at once: pressed, and queued (card.view)
     return {'ok': True, 'status': 'pending', 'sent': None, 'queued': QUEUED, 'send_error': None}
 
 
@@ -1189,7 +1194,8 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
         if verb in ('approve', 'edit') and proposals._action(rv) == 'shell_act' and (p_ := json.loads(rv.get('DraftText') or '{}') or {}).get('command'):
             from . import shellgate
             from . import presswait          # ...a call that waits for this press is the turn: his press is what it waits on
-            if not presswait.live(p_.get('wait')) and _OVER.get() != rv['TaskId'] and shellgate.mid_turn(store, rv['TaskId'], p_.get('sid')):
+            # ...and a turn that stands at a card works in no folder: nothing to wait out (presswait.hold)
+            if not presswait.live(p_.get('wait')) and _OVER.get() != rv['TaskId'] and shellgate.mid_turn(store, rv['TaskId'], p_.get('sid')) and not presswait.holding(at=(store, rv['TaskId'])):
                 return _queue(store, rv, verb, final_text, actor, fields)
         # ...AN ACT ON A NETWORK NOT CONNECTED runs nothing (the walk, 2026-11-18): Post to LinkedIn on a card never connected went out to LinkedIn
         # and came back in developer words, the card set aside. Refused before it runs, in the card's own Connect words; the card waits with its Connect
@@ -1202,8 +1208,9 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
         # ...AND LET GO HOWEVER THE PRESS ENDS, from the moment it is claimed: a raise between the claim and the act left it held for good, and
         # every later press of that card answered "already being done" with nothing running (a dead end)
         try:
+            began = None
             if runs:
-                store.audit('review', rid, ACT_STARTED, actor)      # ...and written down before it runs, so a restart under it is known (cut_acts)
+                began = store.audit('review', rid, ACT_STARTED, actor)      # ...and written down before it runs, so a restart under it is known (cut_acts)
                 # ...AND SAID ON ITS CARD AS IT STARTS (eval round 2, both engines: a held Submit pressed after a restart opened its page again first,
                 # and its card stood lit 18 s until the act came back): the claim is the card's `pressed` (card.state_of), told to every surface now
                 store._review_changed(rid)
@@ -1220,7 +1227,7 @@ def _decide(store, rv: dict, verb_in: str, final_text: str = None, note: str = N
                 return {'ok': True, 'status': 'rejected', 'sent': None, 'send_error': None, 'result': out}
             if verb in ('approve', 'edit', 'merge_anyway'):
                 try:
-                    out = proposals.execute(store, rv, actor, final, skip_checks=verb == 'merge_anyway', fields=fields)
+                    out = proposals.execute(store, rv, actor, final, skip_checks=verb == 'merge_anyway', fields=fields, began=began)
                 except Exception as e:
                     if getattr(e, 'unconfirmed', False):
                         from . import cardqueue

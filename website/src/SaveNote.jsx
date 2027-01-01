@@ -5,6 +5,7 @@
 import React, { useCallback, useState } from "react";
 import { Button, Snackbar } from "@mui/material";
 import { plainError } from "./apiError.js";
+import { noticed } from "./theme.jsx";
 
 export function useSaveNote() {
   const [note, setNote] = useState(null);
@@ -17,8 +18,7 @@ export function useSaveNote() {
   const el = (
     <Snackbar key={note?.n || "none"} open={!!note} onClose={(_e, why) => why !== "clickaway" && setNote(null)}
       autoHideDuration={note?.bad ? 9000 : note?.undo ? 7000 : 2200} anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
-      message={note?.text}
-      ContentProps={{ sx: note?.bad ? { borderLeft: "4px solid var(--tq-danger, #6b2733)" } : {} }}
+      message={note && noticed(note.bad ? "error" : "success", note.text)}
       action={note?.undo ? <Button size="small" onClick={() => { const u = note.undo; setNote(null); u(); }}>Undo</Button> : null} />
   );
   return { run, say, note: el };

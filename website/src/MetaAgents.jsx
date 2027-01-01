@@ -34,7 +34,7 @@ const Lane = ({ x, i }) => { const trail = (x.trail || []).slice(-ROOM);
       <g transform={`translate(${END} ${H / 2})`} className="tq-mt-head"><circle className="tq-mt-call" r="13" /><circle r="13" /><Pic key={x.icon} d={x.icon} size={14} /></g>
     </svg></li>; };
 // ...as many as there is room for, and how many more
-const Part = ({ kind, word, rows, most, draw }) => rows.length > 0 && <section data-tq-meta-kind={kind}><h2>{word}</h2><ul>{rows.slice(0, most).map(draw)}{rows.length > most && <li className="tq-mt-more">{rows.length - most} more</li>}</ul></section>;
+const Part = ({ kind, word, rows, most, draw, all = rows.length }) => rows.length > 0 && <section data-tq-meta-kind={kind}><h2>{word}</h2><ul>{rows.slice(0, most).map(draw)}{all > Math.min(rows.length, most) && <li className="tq-mt-more">{all - Math.min(rows.length, most)} more</li>}</ul></section>;
 // ...the day, up to now at its right edge: a mark for each thing done, in its hour, as many as there is room for one on another
 const TALL = 5, ROW = 13;
 function Day({ done }) {
@@ -45,13 +45,14 @@ function Day({ done }) {
   </svg>;
 }
 
-export function Agents({ rows, asks = [], done, doneAll, inbox }) {
-  const kinds = [["work", rows.length, "working"], ["asks", asks.length, "need you"], ["done", Math.max(doneAll || 0, done.length), "done"]], holds = Object.entries(inbox || {});
+export function Agents({ rows, asks = [], done, doneAll, inbox, onYou = 0 }) {
+  const need = Math.max(onYou, asks.length);          // ...the number every surface says: a reply he owes is in it, with no card of its own
+  const kinds = [["work", rows.length, "working"], ["asks", need, "need you"], ["done", Math.max(doneAll || 0, done.length), "done"]], holds = Object.entries(inbox || {});
   return <aside className="tq-mt-agents" data-tq-meta-now={rows.length} aria-label="All your agents">
     <Sky rows={rows} asks={asks} done={done} />
     <ul className="tq-mt-key">{kinds.map(([k, n, w]) => <li key={k} data-kind={k} data-none={n ? undefined : ""}><i aria-hidden /><b>{n}</b> {w}</li>)}</ul>
     <div className="tq-mt-lanes">
-      <Part kind="asks" word="Need you" rows={asks} most={4} draw={(x, i) => <li key={x.tid} className="tq-mt-ask" data-tq-meta-agent={x.tid} data-kind="asks" style={{ "--i": i }}><i aria-hidden /><b>{x.title}</b></li>} />
+      <Part kind="asks" word="Need you" rows={asks} all={need} most={4} draw={(x, i) => <li key={x.tid} className="tq-mt-ask" data-tq-meta-agent={x.tid} data-kind="asks" style={{ "--i": i }}><i aria-hidden /><b>{x.title}</b></li>} />
       <Part kind="work" word="Working now" rows={rows} most={4} draw={(x, i) => <Lane key={x.tid} x={x} i={i} />} />
     </div>
     <section className="tq-mt-last"><h2>Done in the last 24 hours</h2><Day done={done} /><p aria-hidden><span>24h ago</span><span>now</span></p></section>

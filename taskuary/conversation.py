@@ -65,18 +65,6 @@ def uncited(text) -> str:
     return _CITE_BARE.sub('', re.sub('[\ue200-\ue202]', '', t))
 
 
-# ...A CLI'S OWN PLUMBING IS NO STEP, by the one list the page reads too (the walks, 2026-11-17: a stopped turn whose only step was ToolSearch
-# was kept here for that step and drawn as nothing there - a "1 step" trail for 100 ms, then head and trail gone)
-_KINDS = json.loads(Path(__file__).with_name('stepkinds.json').read_text(encoding='utf-8'))
-MACHINERY, _OWN_LINE = frozenset(_KINDS['machinery']), re.compile(_KINDS['commands'], re.I)
-def _line(x) -> str: return ' '.join(map(str, x)) if isinstance(x, list) else str(x or '')
-def machinery(s: dict) -> bool:
-    a = s.get('args') if isinstance(s.get('args'), dict) else {}
-    # ...and its refusal too (design round 5, 2026-11-19: a tick refused for a missing argument stood in the chat as its schema dump)
-    return s.get('k') in ('tool', 'error') and (re.sub(r'[^a-z0-9]', '', str(s.get('name') or '').split('__')[-1].lower()) in MACHINERY
-                                     or bool(_OWN_LINE.search(_line(a.get('command') or a.get('cmd')))))
-
-
 _PARA = re.compile(r'\n\s*\n')
 
 
@@ -100,12 +88,11 @@ def spoken(s: dict) -> dict: return {**s, 'k': 'said'} if s.get('k') == 'thought
 
 
 def _said(steps: list) -> list:
-    """A turn's steps with its words as it said them, without what it wrote for the app (clean) - a step that says nothing, its machinery and
-    its bare headings left out. Nothing it said is trimmed, deduplicated or reflowed (the owner, 2026-12-10: "never reinterpret or mess with
+    """A turn's steps with its words as it said them, without what it wrote for the app (clean) - a step that says nothing and its bare headings
+    left out, and every call it made kept (the owner, 2026-12-31: "we should not hide anything the model is doing"). Nothing it said is trimmed, deduplicated or reflowed (the owner, 2026-12-10: "never reinterpret or mess with
     agent output"): a sentence it said twice stands twice."""
     out = []
     for s in steps:
-        if machinery(s): continue
         if (s := spoken(s)).get('k') == 'thought': continue
         if s.get('k') != 'said': out.append(s); continue
         if (w := clean(s.get('text'))).strip(): out.append({**s, 'text': w})

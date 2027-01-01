@@ -1,6 +1,7 @@
 // AN ANSWER TYPED IN A TASK'S BOX, LOOKED AT (not a test: nothing here runs in CI). node browser/answers.mjs <out folder>
 // Invented tasks in a disposable home: a terminal agent's question answered from the box - on its way, delivered, one that did not get there with its
 // Try again - and a chat's question whose turn could not start, which comes back. The shots, and what each step found, are kept in <out folder>.
+import { inTheme } from "./harness.mjs";
 import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -39,6 +40,6 @@ try {
   const pick = () => page.evaluate(() => { const b = [...document.querySelectorAll("[data-tq-task-page] button")].find((x) => /lake house/.test(x.innerText)); b?.click(); return !!b; });
   say("picked", await pick()); await sleep(700); say("just pressed", await see()); await shot("6b-pressed"); await sleep(6000);
   say("7 it could not start: asked again", await see()); await shot("7-comes-back");
-  await page.setViewport({ width: 430, height: 860 }); await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "dark" }]); await sleep(900); await shot("8-comes-back-phone-dark");
+  await page.setViewport({ width: 430, height: 860 }); await inTheme(page, "dark"); await sleep(900); await shot("8-comes-back-phone-dark");
 } catch (e) { say("STOPPED", String(e.stack || e).slice(0, 900)); await shot("stopped").catch(() => {}); }
 say("page errors", errors); if (process.env.LOG) await writeFile(path.join(OUT, "server.log"), h.log()); await writeFile(path.join(OUT, "README.txt"), said.join("\n") + "\n"); await h.close(); process.exit(0);

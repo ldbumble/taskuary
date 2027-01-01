@@ -186,11 +186,13 @@ def _mailbox_rows(store, days: int) -> list:
     except Exception as e:
         logger.info(f'workstreams: no mailbox history read - {e}'); return []
     def addr(p): return (((p or {}).get('emailAddress') or {}).get('address') or '').lower()
+    def at(m): return str(m.get('receivedDateTime') or '')[:19].replace('T', ' ')
     rows = [{'MessageId': f's{i}', 'ConversationId': m.get('conversationId'), 'Channel': 'email', 'SourceName': m.get('mailbox'),
-             'Subject': m.get('subject'), 'Direction': 'out', 'Status': 'context', 'RecipientsJson': json.dumps([addr(r) for r in m.get('toRecipients') or []]),
+             'Subject': m.get('subject'), 'SentAt': at(m), 'Direction': 'out', 'Status': 'context', 'RecipientsJson': json.dumps([addr(r) for r in m.get('toRecipients') or []]),
              'BodyText': cut_quoted(str((m.get('body') or {}).get('content') or ''))[:300]} for i, m in enumerate(sent)]
     rows += [{'MessageId': f'i{i}', 'ConversationId': m.get('conversationId'), 'Channel': 'email', 'SourceName': m.get('mailbox'),
-              'Subject': m.get('subject'), 'Direction': 'in', 'FromEmail': addr(m.get('from'))} for i, m in enumerate(inbox)]
+              'Subject': m.get('subject'), 'SentAt': at(m), 'Direction': 'in', 'FromEmail': addr(m.get('from')),
+              'FromName': ((m.get('from') or {}).get('emailAddress') or {}).get('name')} for i, m in enumerate(inbox)]
     return rows
 
 
@@ -301,8 +303,9 @@ def new_sources(store) -> list:
 
 
 def judge_sources(store, llm) -> list:
-    """Each new source's traffic, named the same way: a workstream the model is SURE of is added and said in an Advisor idea; one it
-    is not sure of is proposed as an Advisor card (Add it / No). A source whose traffic is an existing workstream's is placed there."""
+    """Each new source's traffic, named the same way: a workstream the model is SURE of is added; one it
+    is not sure of stays proposed. How the app files his mail is never an idea of the Advisor's (the owner, 2026-12-31: "some dumb workstream thing
+    that nobody knows what that means"). A source whose traffic is an existing workstream's is placed there."""
     srcs = new_sources(store)
     if not srcs: return []
     try: seen = set(json.loads(store.get_setting('workstreams_sources_seen') or '[]'))
@@ -324,45 +327,17 @@ def judge_sources(store, llm) -> list:
             W.upsert(store, {**w, 'slug': slug, 'status': status}, 'wsboot')
             store.set_setting(f'workstream_draft:{slug}', w['section'], 'wsboot')
             if status == 'active' and not existing and w['section'] and not w['personal']: W.write_section(store, slug, w['section'], 'wsboot')
-            card(store, slug, added=status == 'active' and not existing)
             done.append((slug, status))
     store.set_setting('workstreams_sources_seen', json.dumps(sorted(seen)), 'wsboot')
     return done
-
-
-def card(store, slug: str, added: bool = False) -> dict | None:
-    """The Advisor's card for a workstream it found (the owner, 2026-11-01: after setup, confirmed through an Advisor card, no extra
-    screen): `added` says it was sure and added it - Undo is No; else it asks - Add it / No. Never repeated after No."""
-    w = W.get(store, slug)
-    if not w: return None
-    key = f'idea:workstream-{slug}'
-    old = store._one('SELECT Status FROM idea WHERE Key=?', (key,))
-    if old and old['Status'] == 'dismissed': return None
-    text = (f"New workstream added: {w['name']}" if added else f"Is {w['name']} a separate workstream of yours?") + (f" - {w['about']}" if w['about'] else '')
-    return store.upsert_idea({'key': key, 'kind': 'workstream', 'text': text, 'sig': f"{slug}:{'added' if added else 'ask'}",
-                              'action': {'type': 'workstream', 'slug': slug, 'added': added, 'whose': 'the owner',
-                                         'suggest': 'Keep it' if added else 'Add it as a workstream'}}, _now().strftime('%Y-%m-%d %H:%M:%S'))
-
-
-def answer_card(store, idea: dict, yes: bool, actor: str = 'owner') -> dict:
-    """The owner's Add it (yes) or No on a workstream card: yes activates it and writes its section; No removes a proposed one, or one the
-    Advisor added on its own. Returns {slug, kept}."""
-    try: a = json.loads(idea.get('ActionJson') or '{}') or {}
-    except ValueError: a = {}
-    slug = a.get('slug')
-    w = W.get(store, slug) if slug else None
-    if not w: return {'slug': slug, 'kept': False}
-    if yes:
-        confirm(store, [{'slug': slug, 'keep': True}], actor)
-        return {'slug': slug, 'kept': True}
-    if w['status'] == 'proposed' or a.get('added'): W.remove(store, slug, actor)
-    return {'slug': slug, 'kept': False}
 
 
 def tick(store, llm=None, force: bool = False) -> dict:
     """Each section refreshed once a week at most (or `force`), and any NEW SOURCE judged whenever one has traffic - the clock Advisor
     calls this every pass, so a connector added this morning is noticed once its mail is in. Never raises."""
     try:
+        # ...what an older build still has standing as an idea goes: it was never one (judge_sources)
+        for i in store._rows("SELECT IdeaId FROM idea WHERE Kind='workstream' AND Status IN ('open','snoozed')"): store.set_idea_status(i['IdeaId'], 'done', 'system')
         if not W.streams(store, True): return {}
         last = store.get_setting('workstreams_refreshed_at') or ''
         due = force or not last or last <= _ago(REFRESH_DAYS)

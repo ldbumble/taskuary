@@ -1,6 +1,6 @@
 // SET UP WITH AI IS THE ASSISTANT BUILDING IT, ON THIS PAGE (the owner, 2026-11-13: "the agents are in tasks but assistant is ai about
 // taskuary itself"; "the assistant should be built into setup with ai without opening the bottom bar"). One strip for every builder - a
-// report, a dashboard, a routine, a skill, a connection: the owner says what it should do, the server builds it (taskuary/build.py -
+// report, a dashboard, a routine, a skill (a connection's is an ordinary task: ConnectorsView.AiSetup): the owner says what it should do, the server builds it (taskuary/build.py -
 // drafts, checks, saves, tries again), and the strip shows its steps, its one question with a box to answer, and where it ended. The chat
 // is never opened; New brings the page up with the words and the strip starts there.
 import React, { useEffect, useRef, useState } from "react";
@@ -13,7 +13,7 @@ import ConnectAi from "./ConnectAi.jsx";
 import { label as btnLabel } from "./buttons.js";
 
 export const NEW_HASH = { report: "report=new", dashboard: "report=new-dashboard", workflow: "report=new-agent" };
-const NOUN = { report: "report", dashboard: "dashboard", workflow: "routine", skill: "skill", connection: "connection" };
+const NOUN = { report: "report", dashboard: "dashboard", workflow: "routine", skill: "skill" };
 const POLL_MS = 1200;
 
 // WORDS HANDED TO THE PAGE THAT OPENS NEXT: New's box said "a routine that ...", the builder comes up, and its strip takes them
@@ -32,19 +32,17 @@ const built = (link) => { if (link && window.dispatchEvent(new CustomEvent(BUILT
 const MARK = { done: "✓", failed: "✗", you: "You:", said: "" };
 const STEP_COLOR = { failed: "var(--tq-danger, #6b2733)", you: DIM, said: INK, done: INK };
 
-// `kind`; `words`: what the box starts with; `refId`: a connection's card; `ctx`: what a card's form knows (guide, fields, secret label);
-// `messageId`: a past email a skill is made from; `onOpen`: a DOOR on a list - the press brings the builder up and the strip there starts;
+// `kind`; `words`: what the box starts with; `messageId`: a past email a skill is made from; `onOpen`: a DOOR on a list - the press brings the builder up and the strip there starts;
 // `auto`: start at once with `words`; `onDone(view)`: the thing is saved - the page goes to it
-export default function SetupWithAi({ kind = "report", words = "", refId = null, ctx = null, messageId = null, onOpen, auto = false, onDone, sx = {} }) {
+export default function SetupWithAi({ kind = "report", words = "", messageId = null, onOpen, auto = false, onDone, sx = {} }) {
   // ...words handed over are taken in the first draw, so the strip opens already working - never a beat of an empty box first
   const handed = useRef(undefined);
   if (handed.current === undefined) handed.current = onOpen ? null : takeFor(kind);
-  const first = handed.current?.words.trim() ? handed.current.words : auto && (kind === "connection" || words.trim()) ? words : null;
+  const first = handed.current?.words.trim() ? handed.current.words : auto && words.trim() ? words : null;
   const [said, setSaid] = useState(first ?? words), [reply, setReply] = useState("");
   const [open, setOpen] = useState(first != null || !!handed.current), [v, setV] = useState(null), [err, setErr] = useState("");
   const live = useRef(true), doneOnce = useRef(false);
   useEffect(() => () => { live.current = false; }, []);
-  const noWords = kind === "connection";
 
   const poll = (id) => api.get(`/api/build/${id}`).then(({ data }) => {
     if (!live.current) return;
@@ -55,7 +53,7 @@ export default function SetupWithAi({ kind = "report", words = "", refId = null,
   const go = async (text = said) => {
     setErr(""); setOpen(true);
     try {
-      const { data } = await api.post("/api/build", { kind, words: String(text || "").trim(), ref: refId, ctx, message_id: messageId });
+      const { data } = await api.post("/api/build", { kind, words: String(text || "").trim(), message_id: messageId });
       setV(data); poll(data.id);
     } catch (e) { setErr(e?.response?.data?.detail || "It could not start."); }
   };
@@ -71,7 +69,7 @@ export default function SetupWithAi({ kind = "report", words = "", refId = null,
   const button = (
     <Button size="small" variant="outlined" disableElevation data-tq-setup-ai={kind} data-tq-view-skip="" startIcon={<AutoAwesomeIcon sx={{ fontSize: 15 }} />}
       title={`Taskuary sets up this ${NOUN[kind]} here - it drafts, checks and saves it, and asks you only what it cannot know`}
-      onClick={() => (onOpen ? (handTo(kind, words), onOpen()) : noWords ? go("") : setOpen(true))} sx={{ alignSelf: "flex-start" }}>
+      onClick={() => (onOpen ? (handTo(kind, words), onOpen()) : setOpen(true))} sx={{ alignSelf: "flex-start" }}>
       Set up with AI
     </Button>);
   if (onOpen || (!open && !v)) return <Box sx={{ display: "flex", ...sx }}>{button}</Box>;
@@ -83,7 +81,7 @@ export default function SetupWithAi({ kind = "report", words = "", refId = null,
       <Typography sx={{ fontSize: 12.5, fontWeight: 600, color: INK, display: "flex", alignItems: "center", gap: 0.75 }}>
         <AutoAwesomeIcon sx={{ fontSize: 15, color: DIM }} /> Taskuary sets up this {NOUN[kind]}
       </Typography>
-      {!v && first == null && !noWords && <>
+      {!v && first == null && <>
         <TextField size="small" multiline minRows={2} autoFocus fullWidth value={said} onChange={(e) => setSaid(e.target.value)}
           placeholder={`Say what the ${NOUN[kind]} should do`} inputProps={{ "aria-label": `What the ${NOUN[kind]} should do` }}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && said.trim()) { e.preventDefault(); go(); } }} />

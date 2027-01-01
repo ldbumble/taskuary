@@ -4,6 +4,7 @@ import { plural } from "./timeWords.js";
 import { tsMs } from "./dates.js";
 import { stillOwed } from "./chatStream.js";
 import { ICONS } from "./replayKinds.js";
+import { label } from "./buttons.js";
 import { jsonRows, reportSummary } from "./reportRows.js";
 import { stepOf, stepsIn } from "./swarmLanes.js";
 
@@ -102,6 +103,9 @@ export function laid(talk = []) {
 // WHAT IT SAYS AS IT IS WRITTEN (live.WORDS: {line, text}) stands in the turn of the line, or the press (`step`), it answers - and in no other
 export const heard = (items, words, step) => { const at = words && (words.line === step?.line_id ? "step" : `t:${words.line}:0`);
   return words ? items.map((x) => (x.id === at && x.kind === "turn" && x.state !== "done" && !x.steps.length ? { ...x, state: "working", steps: [{ k: "said", id: "saying", text: words.text }] } : x)) : items; };
+// ...what he settled, as the line his press lands as: "Approve" under two tasks kept open was read as a yes to something, and he was asked to what
+export const choicesSaid = (r, word) => [["over", label("close")], ["later", label("defer")], ["wanted", "Keep open"]].map(([is, says]) => [says, r.sweep.filter((x) => word[x.tid]?.is === is).map((x) => x.title)])
+  .filter(([, t]) => t.length).map(([says, t]) => `${says}: ${t.join(", ")}`).join(". ");
 export const titleOf = (r) => r.d?.title || r.item?.title || (r.sweep ? `${r.sweep.length} tasks open for a while` : `${r.news?.length || 0} things to know`);
 // WHAT HIS MOVING ON DID to a thing shown (metawalk._leave), said once under it
 export const cameOf = (r) => { const { did, why = "", undone } = r.came || {}; if (undone) return "It is back.";
@@ -118,7 +122,7 @@ export const saidOf = (c) => [c.who === c.under ? "" : c.who, c.summary || count
 export const taskOf = (r) => `${r.ref} ${r.title}`.trim();
 export const receiptOf = (r) => { const who = r.title ? `the agent on ${taskOf(r)}` : "", why = r.why || "";
   return { has: `Sent to ${who}.`, waiting: `Waiting for ${who}.`, trust: `Kept for ${who} until you trust who wrote there.`, stopped: `The agent on ${taskOf(r)} stopped before it finished with this.`,
-    failed: r.among ? `Not sent to ${who}. ${why}`.trim() : why, unsure: `Not confirmed: it is not known whether ${who} has this. ${why}`.trim(), pick: "Which task is this for?",
+    failed: r.among ? `Not sent to ${who}. ${why}`.trim() : why, unsure: `It is not certain ${who} got this. ${why}`.trim(), pick: "Which task is this for?",
     left: "Let go. Nothing was sent.",
     unfinished: "This did not finish: Taskuary closed as it was read. What it did by then is not known." }[r.state] || ""; };
 

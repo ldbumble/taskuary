@@ -340,8 +340,8 @@ html[data-theme="dark"] .tq-tk-main.tq-tk-post :is([data-tq-act-image], [data-tq
 .tq-tk-kind[data-long] > b { padding-top: calc((22px - 1.3 * 13px) / 2); }
 /* Compact titles fit next to their stamp on the wider desktop stubs. */
 @container tq-tk (min-width: 800px) {
-  .tq-tk-kind[data-long]:has(> b:is([title="Comment"], [title="New email"])) { min-height: 22px; }
-  .tq-tk-kind[data-long] > b:is([title="Comment"], [title="New email"]) { flex-basis: auto; padding-top: 0; }
+  .tq-tk-kind[data-long]:is([data-long="Comment"], [data-long="New email"]) { min-height: 22px; }
+  .tq-tk-kind[data-long]:is([data-long="Comment"], [data-long="New email"]) > b { flex-basis: auto; padding-top: 0; }
 }
 /* ...the presses beside the primary are quiet words in the ink, as D's bar has them - one filled press */
 .tq-tk-bar .MuiButton-outlined, .tq-tk-bar .MuiButton-outlined.Mui-disabled { border-color: transparent; padding: 0 10px; }

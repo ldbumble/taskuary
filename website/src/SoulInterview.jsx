@@ -66,7 +66,7 @@ export default function SoulInterview({ open, onClose, onWritten }) {
         </Typography>
       </DialogTitle>
       <LinearProgress variant={question ? "determinate" : "indeterminate"}
-        value={question ? Math.max(4, ((number - 1) / total) * 100) : undefined} />
+        value={question ? Math.max(4, ((number - 1) / total) * 100) : undefined} sx={{ mx: 3, mt: 1 }} />
       <DialogContent sx={{ pt: "18px !important" }}>
         {err && <Alert severity="error" onClose={() => setErr("")} sx={{ mb: 2 }}>{err}</Alert>}
         {!question && busy === "question" ? (

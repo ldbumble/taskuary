@@ -213,9 +213,10 @@ def reset() -> None:
 ON_DONE: list = []          # what hears a CLI installed or updated, by name - an AI card's tasks waiting on it (harness.ready_again)
 
 
-def _set(phase, name='', detail='', path='', verb='install'):
+def _set(phase, name='', detail='', path='', verb='install', step='', linked=None):
     pathcache.forget()      # an install/update starts or ends: the next look at PATH is a fresh scan, whoever asks
-    _STATE.update(phase=phase, name=name, verb=verb, detail=str(detail)[-400:], path=path, at=time.time())
+    # `step`: 'link' while its agent connector goes in, and `linked` whether it did (setup's steps, AiSteps.jsx)
+    _STATE.update(phase=phase, name=name, verb=verb, detail=str(detail)[-400:], path=path, at=time.time(), step=step, linked=linked)
     for f in ON_DONE if phase == 'done' and verb in ('install', 'update', 'connector') else ():
         try: f(name)
         except Exception as e: logger.warning(f'{name}: what waited on it was not told it is ready - {e}')
@@ -274,7 +275,7 @@ def _connector(name: str, runner=None, verb: str = 'install') -> str:
     said, or '' for a CLI with none. Never what decides the CLI's own install - without it agents still start, slower."""
     from . import acpadapter
     if not acpadapter.row(name): return ''
-    _set('installing', name, acpadapter.STEP, verb=verb)
+    _set('installing', name, acpadapter.STEP, verb=verb, step='link')
     try: return acpadapter.install(name, runner=runner).get('said', '')
     except Exception as e:
         logger.warning(f'{name}: the agent connector step raised - {e}'); return ''
@@ -462,7 +463,7 @@ def _triple() -> str:
 
 
 def _binary(name: str, recipe: dict) -> str:
-    """Download the latest release archive and put the one binary in it into ~/.taskuary/bin.
+    """Download the latest release archive and put its CLI into ~/.taskuary/bin, what ships beside it with it.
 
     /releases/latest/download/<asset> is a permanent redirect to whatever the newest release is,
     so nothing here has to call the API or know a version number."""
@@ -476,7 +477,13 @@ def _binary(name: str, recipe: dict) -> str:
     out = dst / (f'{stem}.exe' if WINDOWS else stem)
     if asset.endswith('.zip'):
         with zipfile.ZipFile(io.BytesIO(blob)) as z:
-            member = next(n for n in z.namelist() if n.lower().endswith('.exe'))
+            # ...ITS CLI BY NAME, never the first exe: Codex 0.180's archive opens with codex-exec-server.exe, which was saved as codex.exe, and every
+            # sign-in on a computer without Node died "unrecognized subcommand 'exec'" (the clean-machine proof, 2026-12-30)
+            exes = [n for n in z.namelist() if n.lower().endswith('.exe')]
+            member = next((n for n in exes if n.rsplit('/', 1)[-1].lower() in (asset[:-4].lower(), f'{stem}.exe')), exes[0] if len(exes) == 1 else None)
+            if not member: raise RuntimeError(f'{asset} holds no {stem}.exe')
+            for n in z.namelist():
+                if n != member: z.extract(n, dst)
             out.write_bytes(z.read(member))
     else:
         with tarfile.open(fileobj=io.BytesIO(blob), mode='r:gz') as t:
@@ -594,7 +601,8 @@ def install(name: str, has_npm: bool = None, system: str = None, runner=None) ->
         if found:
             ensure_on_path(Path(found).parent)
             said = _connector(name, runner)
-            _set('done', name, f'{name} is installed' + (f'. {said}' if said else ''), found)
+            from . import acpadapter
+            _set('done', name, f'{name} is installed' + (f'. {said}' if said else ''), found, linked=acpadapter.state(name).get('status') == 'installed' if acpadapter.row(name) else None)
             # ...and its hooks, right behind it (the owner, 2026-09-20: "add it to the install after
             # installing the cli"). User scope, so no checkout has to exist yet; a session refreshes them.
             try:

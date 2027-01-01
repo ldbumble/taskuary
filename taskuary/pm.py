@@ -59,7 +59,7 @@ def _stamp(iso: str) -> str:
 # ── Jira ─────────────────────────────────────────────────────────────────────────────────
 def _jira_base(c) -> str:
     base = (_cfg(c).get('base_url') or '').strip().rstrip('/')
-    if not base: raise RuntimeError('no site URL set - enter https://yourteam.atlassian.net under Credentials')
+    if not base: raise RuntimeError('no site URL set - enter https://yourteam.atlassian.net under Sign-in')
     return base if base.startswith('http') else f'https://{base}'
 
 

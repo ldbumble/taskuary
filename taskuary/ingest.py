@@ -79,6 +79,8 @@ _DEFER_DEPTH = 0
 _DEFER_LOCK = threading.Lock()
 _PENDING = {}        # MessageId -> the message as it arrived (images, no_auto...), for drain in this process
 _PENDING_LOCK = threading.Lock()
+# WHEN THE CARD BEING READ FOR THE FIRST TIME WAS CONNECTED ('' on every other read; channels._card_read): older mail and chat is what he had before Taskuary
+BEFORE = contextvars.ContextVar('before', default='')
 LANDING = contextvars.ContextVar('landing', default=None)     # set by a poll reader's thread: called once per message it brings in
 # ONE CONVERSATION'S ARRIVALS ARE JUDGED ONE AT A TIME: two copies of one mail 3 s apart each found no task on the thread and each made
 # one - two tasks, two agents, one question asked twice (walk 11).
@@ -1047,6 +1049,13 @@ def _ingest(store, msg: dict, actor: str, llm, file_only: bool) -> dict:
     # an in-memory match, cheap enough to make twice
     pol = evaluate(msg, store.list_policies(), store.known_sender(msg.get('from_email')))
     if fresh:
+        # WORK STARTS WITH WHAT ARRIVES FROM NOW ON (the owner, 2026-12-31: "why is it going back 3 days. if they are already read/sent it makes no sense. IT
+        # should just go forward for triage and agents no?"): what a first read brings from before the card was connected is kept as its thread's history -
+        # searched, read by whoever works a later mail on it - and never sorted. A tracker's open issue is still open work, so it comes in as ever
+        if pol['action'] != 'skip' and (since := BEFORE.get()) and (is_chat(msg) or msg.get('channel') == 'email') and (at := str(msg.get('sent_at') or '').replace('T', ' ')) and at < since:
+            mid = _land(store, msg, None, 'history')
+            store.add_route(mid, None, 'file', None, 'from before this was connected - kept as history, never sorted', [], 'ingest')
+            return {'status': 'history', 'task_id': None, 'message_id': mid}
         if pol['action'] in ('skip', 'ignore'):
             # skip = stored for dedupe but NEVER shown (flood senders); ignore = shown, no task
             mid = store.add_message({**_fields(msg, None), 'Status': 'skipped' if pol['action'] == 'skip' else 'ignored'})
@@ -1617,6 +1626,7 @@ def _priority_why(verdict: dict) -> str:
     return re.sub(r'^(important|urgent)\s*[:-]\s*', '', w, flags=re.I) if w else (verdict or {}).get('why') or 'it matters to you'
 
 
+PEOPLE_WRITE = CHAT_CHANNELS | {'email'}
 def _retitle(store, t: dict, msg: dict, intent: dict, actor: str, reopened: bool = False) -> bool:
     """THE TASK SAYS WHAT IS ASKED NOW (the owner, 2026-10-15: "it's still task about come over but now it's about something
     else"). A chat keeps joining one task as the conversation moves on, and its title and summary stayed the FIRST message's
@@ -1633,13 +1643,17 @@ def _retitle(store, t: dict, msg: dict, intent: dict, actor: str, reopened: bool
     ...AND `task_title` IS THE TASK'S TITLE EVEN WHERE THE ASK MOVED (walk 28 J1: one thread renamed three times, each small change taking the
     line's own title and dropping the task's subject): triage is shown the title the task has and answers it back while it still says the
     work, so a join that changes nothing renames nothing. A closed task brought back is about the line that brought it; elsewhere the
-    line's own `title` is the fallback only where no `task_title` came."""
+    line's own `title` is the fallback only where no `task_title` came.
+
+    ...FROM WHICHEVER CHANNEL the line came (the owner, 2026-12-31: "it should update the title if the goal has changd no?"): a chat line that
+    reopened a mail's task left it under the old goal's name. A name he gave it himself is his."""
     narrows = reopened or (intent or {}).get('refines') is True
     wide = ' '.join(str((intent or {}).get('task_title') or '').split())[:120]
     if not (narrows or wide): return False
     own = ' '.join(str(intent.get('title') or '').split())[:120]
     title = own if reopened else wide or own
-    if not title or str(t.get('Source') or '') != str(msg.get('channel') or ''): return False
+    src, ch = str(t.get('Source') or ''), str(msg.get('channel') or '')
+    if not title or not (src == ch or narrows and {src, ch} <= PEOPLE_WRITE) or store.titled_by_owner(t['TaskId']): return False
     if 'goal' in str(t.get('Tags') or '').split(): return False
     if not narrows:
         if title == t.get('Title'): return False

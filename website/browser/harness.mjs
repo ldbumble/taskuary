@@ -290,21 +290,21 @@ export async function startHarness({ fresh = false, bin = "", tour = false, clau
 
     browser = await puppeteer.launch({
       executablePath: executable(),
-      headless: true,
+      headless: !process.env.TASKUARY_HEADED,
       // ...TASKUARY_SHOW_SCROLLBARS=1: the scrollbars drawn as his window draws them (puppeteer hides them by default), for a shot that judges one
       ...(process.env.TASKUARY_SHOW_SCROLLBARS ? { ignoreDefaultArgs: ["--hide-scrollbars"] } : {}),
       userDataDir: browserProfile,
       // Chrome on Windows will not start with APPDATA/USERPROFILE pointed at a scratch dir (it exits, and puppeteer
       // reports "The browser is already running"). TASKUARY_BROWSER_PLAIN_ENV=1 hands the BROWSER alone the real
       // environment for a local run; the app server stays isolated either way, and CI never sets it.
-      env: process.env.TASKUARY_BROWSER_PLAIN_ENV ? process.env : isolated,
+      env: process.env.TASKUARY_BROWSER_PLAIN_ENV ? process.env : { ...isolated, ...(process.env.DISPLAY ? { DISPLAY: process.env.DISPLAY, XAUTHORITY: process.env.XAUTHORITY } : {}) },
       args: [
         "--disable-background-networking",
         "--disable-component-update",
         "--disable-default-apps",
         "--disable-sync",
         "--metrics-recording-only",
-        "--no-first-run",
+        "--no-first-run", ...(process.env.TASKUARY_HEADED ? ["--window-position=0,0", "--window-size=1280,900"] : []),
         "--no-default-browser-check",
         // ...root (a cloud container) cannot start Chrome sandboxed
         ...(process.getuid?.() === 0 ? ["--no-sandbox"] : []),
@@ -474,3 +474,9 @@ export async function waitForBody(page, text, timeout = 10000) {
     throw new Error(`did not render ${JSON.stringify(text)} at ${page.url()}\n${rendered}`, { cause: error });
   }
 }
+
+// light or dark as a person picks it: the app no longer follows the computer's own setting (appTheme.js, 2026-12-31)
+export const inTheme = (page, theme) => page.evaluate((v) => {
+  localStorage.setItem("taskuary.theme", v);
+  window.dispatchEvent(new StorageEvent("storage", { key: "taskuary.theme", newValue: v, storageArea: localStorage }));
+}, theme);

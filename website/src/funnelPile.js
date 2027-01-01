@@ -128,24 +128,9 @@ export const walkOf = (pile) => pile?.walk || null;
 // should be the first one"). LOCKED (test/chatLayout.test.mjs)
 export const tabStop = (stops, kbd = null, cur = null) => (stops.includes(kbd) ? kbd : stops.includes(cur) ? cur : stops[0] ?? null);
 export const nextMarkerKey = (pile) => { const b = walkOf(pile)?.below; return b ? (b.startsWith("fyis:") ? b.slice(5).split(",")[0] : b) : null; };
-// ...and the row Back would bring (walk.above), a batch's last member: the one read ahead beside Next's (AssistantView warmTasks)
-export const backMarkerKey = (pile) => { const a = walkOf(pile)?.above; return a ? (a.startsWith("fyis:") ? a.slice(5).split(",").pop() : a) : null; };
 // can Next go on from here: the walk says what is below; before any walk was read, anything on the rail
-// WHAT THE VIEW ON SCREEN IS, for Back (appLinks.navTarget): a ROW of the walk - the item on the table, in view, a row of the rail (an FYI batch by
-// its rows; below the top while the walk's word catches up, there is a row above and the server says which), or the walk's end with nothing on
-// the table (Back goes to the last row it walked, railwalk.back from its end) - and its row above; else a page, an item off the rail among them
-// (a closed task Search opened: the walk is on it, but it is no row). Read from the view, never from how he got there
-// ...A ROW THAT LEFT THE RAIL WHILE IT WAS ON SCREEN IS STILL THAT ROW (`walk.row`, the server's word): its agent finished and closed it, and
-// Back, taking it for a page, went to the task he had closed before it (2026-12-28)
-export const walkPlace = ({ table, item, pile, off = false }) => {
-  const walk = walkOf(pile), rail = pile?.items || [];
-  const onWalk = !!item && !!walk && (walk.on === item.key || (walk.members || []).includes(item.key));
-  const keys = item ? [item.key, ...(item.members || []), ...(onWalk ? walk.members || [] : [])] : [];
-  const onRail = keys.some((k) => rail.some((r) => answersTo(r, k))), underTop = onRail && !answersTo(rail[0], item.key);
-  const end = !item && !table?.key && !table?.place && !table?.folded && !!walk?.ended;
-  const row = !off && (table?.speaks ? onRail || (onWalk && !!walk.row) : end);
-  return { row, above: !row ? null : onWalk || end ? walk.above || null : underTop ? "above" : null, onWalk };
-};
+// ...is the walk on this very item? Next then measures from it
+export const walksOn = (pile, item) => { const w = walkOf(pile); return !!item && !!w && (w.on === item.key || (w.members || []).includes(item.key)); };
 export const canAdvance = (pile, ready) => walkOf(pile) ? !!walkOf(pile).below : (ready || []).length > 0;
 
 // Until durable Current lands, reload restores the latest explicitly surfaced card. Passive
@@ -432,20 +417,13 @@ export const sameKey = (items, a, b, card = null) => !!a && !!b
 // the one closed. Such a close runs its act and moves nothing: the table, and the walk, stay on the row the owner is on (railwalk.leave `away`)
 export const closedElsewhere = (rail, how, fromKey, card) => how === "leave" && !!fromKey && !!card?.key && !sameKey(rail, fromKey, card.key, card);
 // WHAT A WALK PRESS DRAWS AT ONCE (rule 7): the row the walk names below the one put down (walk.below - railwalk.peek, the same line `next`
-// walks), Back's row above, or a rail row pressed. `onIt`: the row put down is the walk's own, so its word holds. A walk older than the row on
-// the table names nothing - the press then draws its row when its answer comes, and moves from the row on screen all the same (from_key)
-// ...ONE TEST FOR NEXT AND BACK (the owner, 2026-12-14: "and back"): the row Back leaves is the walk's own by key or alias as Next's is - by
-// its exact key alone, Back drew nothing at its press under a row on screen by another of its keys (`task:N`, a link, a search) and stood a round trip
-// ...AND THE WALK'S START TOO (the owner, 2026-12-14: "all buttons instant"): the row railwalk.start puts up, wherever the walk stands (walk.top)
-// ...AND BOTH FROM THE WALK'S END PAGE (the owner's live app, 2026-12-15): nothing on the table, so Back stood on no row and drew nothing until
-// its answer, and Walk me through was the server's to say - the canvas blank for seconds under each. Back from the end is the row above it
-// (walk.above: railwalk._walk reads it off the end's place), the start the top
-export const pressOnto = (walk, rail, { putDown = null, how = "next", fromKey = null, key = null, card = null } = {}) => {
-  const from = putDown || (how === "back" ? fromKey : null), stands = !!from && sameKey(rail, walk?.on, from, card);
-  const end = how === "back" && !from && !!walk?.ended && !walk.on;
-  const onIt = !!putDown && stands, step = stands ? (how === "back" ? walk.above : walk.below) : end ? walk.above : null;
-  const top = how === "start" ? walk?.top || null : null;
-  const below = step || top || (key && how === "next" && key !== card?.key && !key.startsWith("fyis:") ? key : null);
+// walks), a rail row pressed, or Walk me through's - the row railwalk.start puts up, wherever the walk stands (walk.top; the owner, 2026-12-14: "all
+// buttons instant"). Back's is the step itself (steps.js), in the page's hand. `onIt`: the row put down is the walk's own, by key or alias, so its word
+// holds. A walk older than the row on the table names nothing - the press then draws its row when its answer comes, and moves from the row on
+// screen all the same (from_key)
+export const pressOnto = (walk, rail, { putDown = null, how = "next", key = null, card = null } = {}) => {
+  const onIt = !!putDown && sameKey(rail, walk?.on, putDown, card);
+  const below = (onIt && walk.below) || (how === "start" && walk?.top) || (key && key !== card?.key && !key.startsWith("fyis:") ? key : null);
   return { onIt, below };
 };
 // HOW A WALK MOVE GOES WHILE ANOTHER IS OUT (`out`: a move, a close or the Assistant's turn in flight). A ROW NAMED - a rail click, a link, a

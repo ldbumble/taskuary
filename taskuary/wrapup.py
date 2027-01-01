@@ -459,7 +459,7 @@ def theirs(store, task_id: int, m: dict = None, to: str = '') -> str:
         m = next((x for t in ts if of_task(store, t) == of_task(store, task_id) and (x := store.last_inbound_on_task(t))
                   and str(x.get('FromEmail') or '').lower() == to and not answered_elsewhere(store, x, t)), None)
     if not m or not m.get('TaskId') or m['TaskId'] == int(task_id) or (store.get_task(m['TaskId']) or {}).get('Status') in ('done', 'dropped'): return ''
-    return f"{task_ref(m['TaskId'])} also owes them an answer"
+    return f"they also wait for your answer on {task_ref(m['TaskId'])}"
 
 
 PLACE_MAX = 30.                 # seconds a reply waits for triage to place the mail it answers (arrivals land, then are read: seconds)

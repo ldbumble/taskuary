@@ -42,7 +42,7 @@ import { wantsAsk, withoutAsk } from "./newTask.js";
 import { FULL_SX, useFullScreen } from "./fullScreen.js";
 import { pickFor } from "./assistantProvider.js";
 import { agentName, turnStamp } from "./agentWork.js";
-import { RunClock, StopCtx, turnStart, when } from "./RunClock.jsx";
+import { RunClock, StopCtx, StopRun, turnStart, when } from "./RunClock.jsx";
 import { AGENT_TURN, MESSAGE } from "./kinds.js";
 import { LocalFiles, Md, TaskLinks } from "./md.jsx";
 import { Words } from "./Words.jsx";
@@ -490,7 +490,7 @@ export { DotsSlot, WorkCtx, LevelCtx, ChatCtx };
 // `later`: a turn after the chat's first - its agent starting again is the work going on, never "waiting for the agent" (workingLine)
 // ...A ROW IS DRAWN AGAIN ONLY WHEN IT CHANGED (memo, on every row of the chat): what it is handed is the list's own row and facts of it
 // ...`slot`: where its dots go, handed to it - read by each turn, the host standing a beat after the rows drew every turn of the chat again
-const Turn = /* @__PURE__ */ React.memo(({ t, more, ran = 0, going, name, pill = null, ask = null, asked = null, onAnswer = null, later = false, newest = false, skip = NONE, slot = null }) => {
+const Turn = /* @__PURE__ */ React.memo(({ t, more, ran = 0, going, held = t.state === "waiting", name, pill = null, ask = null, asked = null, onAnswer = null, later = false, newest = false, skip = NONE, slot = null }) => {
   const live = t.state === "working" || t.state === "starting";
   // ...its cards among its steps, where it raised them (chatStream.withCards): every one the server served, no second opinion
   const marks = t.cards || [], mk = marks.map((c) => `${c.id}>${c.after}:${c.status}`).join("|");
@@ -537,7 +537,7 @@ const Turn = /* @__PURE__ */ React.memo(({ t, more, ran = 0, going, name, pill =
   if (dots && unborn({ drawn, marks, ask, asked, t })) return <Unborn data-tq-item={t.id} data-tq-chat-line={key} data-tq-turn={t.state}>{dots}</Unborn>;
   return <div className={`tq-aui-message tq-aui-agent${copy && !live ? " tq-copy-host" : ""}${more ? " tq-aui-agent-more" : ""}`} data-tq-item={t.id} data-tq-chat-line={key} data-tq-turn={t.state}>
     {!!copy && !live && <CopyCorner text={copy} label="Copy this answer" />}
-    {!more && <div className="tq-aui-role">{pill ? <span className="tq-aui-pill" data-tq-agent-pill={pill.seat} title={pill.seat ? `Agent ${pill.seat}` : undefined}>{pill.text}</span> : name}{going ?? live ? <RunClock start={turnStart(going || t)} at={turnAt(t)} /> : <TurnTime t={t} secs={ran} />}</div>}
+    {!more && <div className="tq-aui-role">{pill ? <span className="tq-aui-pill" data-tq-agent-pill={pill.seat} title={pill.seat ? `Agent ${pill.seat}` : undefined}>{pill.text}</span> : name}{going ?? live ? <RunClock start={turnStart(going || t)} at={turnAt(t)} /> : <><TurnTime t={t} secs={ran} />{held && <StopRun />}</>}</div>}
     <div className="tq-aui-agent-body">
       <StepCtx.Provider value={step}><TurnWorkView data={{ parts: drawn, level: t.level }} now={live} k={t.id} stood={stood} below={!!dots && !open} /></StepCtx.Provider>
       {/* THE NEWEST TURN THAT FAILED carries one button (the API walk, 2026-11-18: a provider's outage left "⚠ ... 429" and nothing
@@ -680,7 +680,7 @@ export function Conversation({ items: list, drawCard = null, next = null, landin
     if (x.kind === "own") return <div key={x.id} className="tq-aui-message tq-aui-own" data-tq-item={x.id}>{drawRow?.(x)}</div>;          // ...a thing the chat's own page draws (MetaChat)
     const prev = i === runs?.at ? null : items[i - 1];       // ...a run's first row starts its own chat, never under the last run's
     // ...ONE HEAD A TURN, BY ITS STORED ROWS (turnHeads): a row it went on in draws none of its own, and the head above says it works and since when
-    if (x.kind === "turn") return <Turn key={x.id} slot={last <= i ? slot : null} t={x} more={heads[i].head !== i} ran={heads[i].ran} going={heads[i].live} name={x.by || name} pill={pills.get(x.id) || null} ask={x.id === askAt ? ask : null} asked={asked?.[x.id] || null}
+    if (x.kind === "turn") return <Turn key={x.id} slot={last <= i ? slot : null} t={x} more={heads[i].head !== i} ran={heads[i].ran} going={heads[i].live} held={!!heads[i].held} name={x.by || name} pill={pills.get(x.id) || null} ask={x.id === askAt ? ask : null} asked={asked?.[x.id] || null}
       onAnswer={asked?.[x.id] ? onAnswer : null} skip={owned} later={first < i} newest={last <= i} />;
     if (x.kind === "line") return <ConvLine key={x.id} x={x} more={prev?.kind === "line" && (prev.auto || "") === (x.auto || "")}
       before={items[i + 1]?.kind === "line" && i + 1 !== runs?.at} />;
@@ -916,8 +916,9 @@ export function AssistantThread({ task, onAsked, onStop, selectionRef, attachmen
     // ...his wheel up lets go of the bottom at once (chatStream.wheelLetsGo)
     const touch = () => { mine(); pressAt.current = -Infinity; if (g.yield()) was = v.scrollTop; };
     const wheel = (e) => { touch(); if (wheelLetsGo(v, e)) stick.current = false; };
-    const place = () => { v.scrollTop = openAt(v, el, key); stick.current = atChatBottom(v); was = v.scrollTop; foot.current = footOf(v, Infinity); last.current = lastRow(el);
-      const r = openRow(el, key); opened = r ? at(r) : null; };
+    const place = () => { const first = listNow.current?.startAtBeginning;
+      v.scrollTop = openAt(v, el, key, first); stick.current = atChatBottom(v); was = v.scrollTop; foot.current = footOf(v, Infinity); last.current = lastRow(el);
+      const r = openRow(el, key, first); opened = r ? at(r) : null; };
     const on = () => { const by = v.scrollTop - held; stick.current = heldAtEnd(stick.current, { view: v, was, own: performance.now() - used < 1500 }); was = v.scrollTop; foot.current = footOf(v, foot.current);
       // ...rows drawn and the chat not placed round them yet (`fresh`): what he was reading is first put where his own scroll alone carries it
       // (`held`: where the view stood when the mark was last true - the chat's own scroll to keep it is none of his), and only then is the row

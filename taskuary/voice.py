@@ -99,6 +99,15 @@ def pick(store):
     return store.get_connector(c['ConnectorId'], with_secret=True) if c else None
 
 
+def slot(store) -> dict:
+    """The voice row of Which AI does what (the owner, 2026-12-31: "still don't see place to choose the voice ai provider on teh main page"): the card
+    he chose ('' the first that can), every card that is on and can hear him, and the one that does now."""
+    cs = [c for c in store.list_connectors() if c['Active'] and (c['Type'] in VOICE_TYPES or c['Type'] in GATEWAY_TYPES)]
+    can, his, now = (lambda c: bool(c['HasSecret'] or c['Type'] not in (*NEEDS_KEY, *GATEWAY_TYPES))), str(store.get_setting(CHOSEN) or ''), pick(store)
+    opts = [{'value': f"connector:{c['ConnectorId']}", 'label': c.get('Name') or LABELS.get(c['Type'], c['Type']), 'ready': can(c)} for c in cs]
+    return {'value': his if any(o['value'] == his for o in opts) else '', 'options': opts, 'runs': (now.get('Name') or LABELS.get(now['Type'], now['Type'])) if now else ''}
+
+
 def ready(store) -> dict:
     c = pick(store)
     return {'ready': bool(c), 'cid': c['ConnectorId'] if c else None, 'provider': c['Type'] if c else None, 'label': LABELS.get(c['Type']) if c else None,

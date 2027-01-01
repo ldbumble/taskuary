@@ -48,7 +48,7 @@ class OwnerLineIsKept(unittest.TestCase):
         # waits for the state, never a fixed sleep: CI's macOS box had not started the first turn 0.3s in, so nothing was held (2026-11-08)
         self.brain.go = threading.Event(); self.addCleanup(self.brain.go.set)          # ...and its answer waits for the lines: in one second Windows CI had not sent three (2026-12-31)
         first = threading.Thread(target=lambda: general.take_line(self.s, self.tid, 'Compare three tools.')); first.start()
-        until(lambda: getattr(general.session_for(self.tid), 'busy', False))
+        until(lambda: self.brain.calls)          # ...its turn has taken what waited: busy is said before that, and a line sent in between goes in with it (Windows CI, 2027-01-01)
         held = [threading.Thread(target=lambda w=w: general.take_line(self.s, self.tid, w)) for w in ('Make it cheapest first.', 'And add Trainly.')]
         for i, t in enumerate(held): t.start(); until(lambda n=i + 1: len(general.waiting_lines(self.s, self.tid)) >= n)
         kept = general.waiting_lines(self.s, self.tid)

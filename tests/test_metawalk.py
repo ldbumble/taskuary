@@ -144,8 +144,8 @@ def test_a_line_not_plainly_read_as_a_move_is_an_ordinary_line_and_his_button_ne
     f = on(c); go(c, 'move', f['id']); assert next(r for r in read(c)['talk'] if r['id'] == f['id'])['came']['did'] == 'kept'
 
 
-def test_his_words_answer_the_question_before_him_only_where_they_are_its_answer(w):
-    s, c = w
+def test_his_words_answer_the_question_before_him_only_where_they_are_its_answer(w, monkeypatch):
+    s, c = w; monkeypatch.setattr('taskuary.general.GeneralSession._send_prompt', lambda *a, **k: None)       # ...with no AI here its turn failed at once, now and then before the look (macOS CI, 2027-01-01)
     a = task(s, 'Renew the plan'); q = question(s, c, a, '08:00'); go(c, 'begin'); f = on(c); heard = []
     def ai(is_): return lambda system, user, *a, **k: heard.append(system) or ('CALL: {"kind": "agent.answer", "params": {"text": "x"}}' if is_ else 'It is $200 a month.')
     metachat.turn(s, 'l1', 'what does Basic cost?', at=f['id'], llm=ai(False)); assert s.get_review(q)['Status'] == 'pending' and on(c)['id'] == f['id'] and read(c)['talk'][-1]['text'] == 'It is $200 a month.', 'answered under it, the question stays where it was asked'

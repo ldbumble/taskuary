@@ -237,8 +237,8 @@ const present = (review) => {
       // ...what its agent wrote for him to decide by (dropped on a lone merge card until 2026-12-27); an item's own card says it with what others wrote (aboutOf)
       why: review.About ? "" : cardWhy(review),
       // ...one of a batch's (batch.merging names it) never says "the task closes" - it holds the others too
-      context: pr && proposal.title ? "" : pr ? `The task closes when pull request #${proposal.number || ""} merges, or you close it`
-        : "The task closes with the issue",
+      // ...and it never says the task closes: only his own press does that (proposals.closed_out), and one told so found it on his list still (the twenty-second new user, 2027-01-01)
+      context: pr && proposal.title ? "" : `The task stays open until you press ${label("close")}`,
       destinationLabel: pr ? "Merge" : "Close",
       destination: pr ? `${proposal.repo || ""}#${proposal.number || ""}` : proposal.number ? `${proposal.repo || ""}#${proposal.number}` : "the GitHub issue this task came from",
       approveLabel: co.label,

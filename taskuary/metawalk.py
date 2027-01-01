@@ -945,6 +945,9 @@ def seen(store, waits, rows) -> dict:
     holds - never one built for it."""
     with railwalk.seated(metachat.seat()):
         st = state(store); f = _row(store, st['focus'])
-        over = _over(store, f, waits); free = not st['on'] or over; ready = free and _next(store, st, waits, rows)[0] is not None
-        return {'on': st['on'], 'focus': f['id'] if f and not over else None, 'ready': ready, **({'his': True} if ready and st.get('his') else {}),          # ...a card he pressed is history: nothing waits on it, so the next, or the end, is said
+        over = _over(store, f, waits); free = not st['on'] or over
+        # ...an agent he set going that stopped while an email stood before him is said once that is through, whoever's word is next: it ended in the second he typed "send", nobody
+        # looked again, and a finished handbook went unsaid until his Next (the twenty-second new user, 2027-01-01)
+        news = free and st['on'] and bool(_untold(store) or _ready(store)); ready = free and (news or _next(store, st, waits, rows)[0] is not None)
+        return {'on': st['on'], 'focus': f['id'] if f and not over else None, 'ready': ready, **({'his': True} if ready and not news and st.get('his') else {}),          # ...a card he pressed is history: nothing waits on it, so the next, or the end, is said
                 'left': free and not ready and any(r['key'] in st['seen'] and not (r.get('tid') and general.working(store, int(r['tid']))) for r in rows)}

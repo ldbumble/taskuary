@@ -842,6 +842,20 @@ def test_an_agent_he_set_going_here_is_spoken_of_when_it_is_back_and_once(w, mon
     other = task(s, 'Nothing of his here'); assert not metawalk.returned(s, other, ai)
 
 
+def test_an_agent_that_stopped_under_a_waiting_email_is_said_once_the_email_is_through(w, monkeypatch):
+    "It ended in the second he typed 'send', nobody looked again, and a finished handbook went unsaid until his Next (the twenty-second new user, 2027-01-01)."
+    from taskuary import metawalk
+    s, c = w; tid, mail_ = task(s, 'Floor handbook'), task(s, 'Is it live?'); heard = []
+    monkeypatch.setattr('taskuary.general.GeneralSession._send_prompt', lambda *a, **k: None)
+    metachat.turn(s, 'l1', 'write the handbook', llm=brain(call(tid, 'x'))); rid = email(s, c, mail_, 'marcus@northwind.example', '09:00'); metawalk.bring_up(s, tid=mail_, why='It asks Marcus.'); metawalk._on(s)
+    monkeypatch.setattr('taskuary.general.working', lambda *a, **k: False)
+    def ai(system, user, **kw): heard.append(user); return 'The handbook is ready.'
+    assert not metawalk.returned(s, tid, ai) and not read(c)['walk']['ready'], 'never over an email that waits'
+    s.decide_review(rid, 'approved', None, 'owner'); st = metawalk.state(s); st['his'] = True
+    with metawalk.railwalk.seated(metachat.seat()): metawalk._save(s, st)
+    now = read(c)['walk']; assert now['ready'] and not now.get('his'), 'the page brings it by itself'
+    metawalk.advance(s, ai); assert 'BACK JUST NOW' in heard[0] and 'Floor handbook' in heard[0] and 'The handbook is ready.' in json.dumps(read(c)['talk'])
+    n = len(heard); metawalk.advance(s, ai); assert not metawalk._untold(s) and all('BACK JUST NOW' not in h for h in heard[n:]), 'once'
 def test_of_two_back_together_the_one_it_did_not_speak_of_is_told_again_and_once(w, monkeypatch):
     "A finished handbook was in the same breath as a letter, unsaid, and crossed off as told: he pressed Next twice and had to ask (the seventeenth new user, 2026-12-31)."
     from taskuary import metawalk

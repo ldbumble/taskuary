@@ -47,12 +47,33 @@ def listing(store, kinds=LISTED, now: float = None) -> list:
     return [_entry(r, now) for r in store.deleted_rows() if r['Kind'] in kinds]
 
 
+def _cli_of(data: dict) -> str:
+    from . import cli_connections
+    return cli_connections.cli_key((data.get('conn') or {}).get('cmd'))
+
+
+# THE CLIS HE DISCONNECTED, until each is connected again or its Undo pressed: Connect asks which account however long after, its kept row gone
+# with the Undo, and whether or not its sign-out went through
+LEFT = 'cli_disconnected'
+
+
+def _left(store, base: str, now: bool) -> bool:
+    "Mark or unmark one; whether it was marked."
+    try: had = set(json.loads(store.get_setting(LEFT) or '[]'))
+    except (TypeError, ValueError): had = set()
+    if (base in had) != now: store.set_setting(LEFT, json.dumps(sorted(had | {base} if now else had - {base})), 'system')
+    return base in had
+
+
 def _finish(store, kind: str, data: dict):
     """What makes a short-kept removal final, once its Undo has passed."""
     from . import vault
     if kind == 'cli':
-        from . import cli_connections, clisetup
-        clisetup.sign_out(cli_connections.cli_key((data.get('conn') or {}).get('cmd')))
+        from . import clisetup, config
+        base = _cli_of(data)
+        # ...one connected again meanwhile by another road (the first run's pick) is in use: its sign-in is not ended under it
+        if any(_cli_of({'conn': c}) == base for c in (config.load().get('cli_connections') or {}).values()): return
+        clisetup.sign_out(base); clisetup.keep_account(store, base)
         return
     if kind == 'signin':
         # a saved sign-in's sealed values (signin.remove kept the row whole): a keychain entry goes only now that Undo cannot ask for it
@@ -170,20 +191,19 @@ def remove_signin(store, row: dict) -> dict:
 
 
 def reconnect_cli(store, base: str) -> bool:
-    "A CLI connected again after a Disconnect starts signed out, its Undo over: whether one was waiting."
-    from . import cli_connections
-    was = [r for r in store.deleted_rows() if r['Kind'] == 'cli' and cli_connections.cli_key((json.loads(r['DataJson'] or '{}').get('conn') or {}).get('cmd')) == base]
+    "A CLI connected again after a Disconnect starts signed out, its Undo over: whether he had disconnected it."
+    was = [r for r in store.deleted_rows() if r['Kind'] == 'cli' and _cli_of(json.loads(r['DataJson'] or '{}')) == base]
     for r in was: store.drop_deleted(r['DeletedId'])
-    if was:
-        from . import clisetup
-        _finish(store, 'cli', json.loads(was[0]['DataJson'])); clisetup.keep_account(store, base)
-    return bool(was)
+    if was: _finish(store, 'cli', json.loads(was[0]['DataJson']))
+    return _left(store, base, False) or bool(was)
 
 
 def remove_cli(store, cfg: dict, name: str, users: list) -> dict:
     """A CLI connection, and which agent rows ran on it - Undo puts each back on it. Its sign-in ends once the Undo has passed (_finish), or at the next Connect."""
     kept = {'name': name, 'conn': cfg['cli_connections'][name], 'users': {n: dict(cfg['agents'][n]) for n in users}}
-    return {'deleted': keep(store, 'cli', name, kept), 'title': name, 'kind': 'cli'}
+    out = {'deleted': keep(store, 'cli', name, kept), 'title': name, 'kind': 'cli'}
+    _left(store, _cli_of(kept), True)
+    return out
 
 
 TASK_ROWS = (('review', 'ReviewId'), ('comment', 'CommentId'), ('run', 'RunId'), ('task_artifact', 'ArtifactId'), ('session_resume', 'TaskId'))
@@ -261,7 +281,7 @@ def restore(store, cfg: dict, did: int) -> dict:
         for n, prof in (d.get('users') or {}).items():
             if n in cfg.get('agents', {}): cfg['agents'][n] = prof
         config.save(cfg)
-        cli_connections.sync(cfg, store)
+        cli_connections.sync(cfg, store); _left(store, _cli_of(d), False)
     elif kind == HUB:
         if not store.lore_get(d['lid']): raise Gone('that Hub post is no longer on the Hub')
         store.lore_restore(d['lid'])

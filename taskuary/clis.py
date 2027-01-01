@@ -248,9 +248,13 @@ def refresh_versions(now: float = None) -> None:
         _CHECKING.set(); check_versions()
 
 
+def npm_latest(pkg: str) -> str:
+    import requests
+    return str((requests.get(f'https://registry.npmjs.org/{pkg}/latest', timeout=10).json() or {}).get('version') or '')
+
+
 def check_versions() -> dict:
     """Read each tool's installed version and npm's latest now, and keep them. Any one that does not answer is left blank."""
-    import requests
     from . import spawn
     from .pathcache import which as w
     out = {'at': time.time()}
@@ -261,7 +265,7 @@ def check_versions() -> dict:
                 try: have = (_V.search(spawn.run([exe, '--version'], capture_output=True, text=True, timeout=20).stdout or '') or [''])[0]
                 except Exception: pass
             pkg = t['install'].split()[-1]                                   # npm install -g <package>
-            try: latest = str((requests.get(f'https://registry.npmjs.org/{pkg}/latest', timeout=10).json() or {}).get('version') or '')
+            try: latest = npm_latest(pkg)
             except Exception: pass
             out[t['name']] = {'have': have, 'latest': latest}
         f = _versions_file(); f.parent.mkdir(parents=True, exist_ok=True); f.write_text(json.dumps(out), encoding='utf-8')

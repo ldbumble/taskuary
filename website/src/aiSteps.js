@@ -14,9 +14,11 @@ export const keySteps = ({ name, keyless = false, listed = false, busy = false, 
 export const isNext = (fix) => !!fix && !fix.wrong && ["install", "wall", "signin", "check"].includes(fix.fix);
 // ...and of a coding tool's card on Connections (AgentsPanel.jsx): the same list, each failure on its own step. Whether it is signed in is known by its check alone, so that
 // step is lit until the check passes. null where there is nothing to walk: connected, and nobody asked just now.
-export const cliSteps = ({ cli, test = null, why = "", signs = false, signing = false }) => {
-  if (cli.configured && !test && !signing && !why) return null;
-  const at = !cli.installed ? "install" : !cli.configured ? "connect" : test?.ok ? "" : test?.busy || test ? "check" : signs ? "signin" : "check", bad = (k) => k === at && (k === "check" ? !!test && !test.busy && !test.ok : !!why);
-  const all = [["install", `Install ${cli.label}`], ["connect", "Connect it to Taskuary"], ...(signs ? [["signin", `Sign in to ${cli.label}`]] : []), ["check", "Check that it answers"]], i = at ? all.findIndex(([k]) => k === at) : all.length;
-  return all.map(([key, label], j) => ({ key, label, state: key === "signin" && at === "check" ? "todo" : j < i ? "done" : j > i ? "todo" : bad(key) ? "bad" : "now", why: bad(key) ? (key === "check" ? test.error : why) : "" }));
+// `update`: what Connect's look for a newer version said ({state, text}), null where it has not looked - it never holds the steps after it
+export const cliSteps = ({ cli, test = null, why = "", signs = false, signing = false, update = null }) => {
+  if (cli.configured && !test && !signing && !why && !update) return null;
+  const at = !cli.installed ? "install" : update?.state === "now" ? "update" : !cli.configured ? "connect" : test?.ok ? "" : test?.busy || test ? "check" : signs ? "signin" : "check", bad = (k) => k === at && (k === "check" ? !!test && !test.busy && !test.ok : !!why);
+  const all = [["install", `Install ${cli.label}`], ...(!cli.configured || update ? [["update", `Update ${cli.label} if a newer version is out`]] : []), ["connect", "Connect it to Taskuary"], ...(signs ? [["signin", `Sign in to ${cli.label}`]] : []), ["check", "Check that it answers"]], i = at ? all.findIndex(([k]) => k === at) : all.length;
+  return all.map(([key, label], j) => key === "update" ? { key, label, state: update?.state || "todo", why: update?.state === "bad" ? update.text : "", said: !update ? (at === "connect" ? "Connect does this first." : "") : update.state === "bad" ? "" : update.text }
+    : ({ key, label, state: key === "signin" && at === "check" ? "todo" : j < i ? "done" : j > i ? "todo" : bad(key) ? "bad" : "now", why: bad(key) ? (key === "check" ? test.error : why) : "" }));
 };

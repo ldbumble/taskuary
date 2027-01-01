@@ -100,6 +100,74 @@ class SurfaceTests(unittest.TestCase):
         self.assertEqual(r.status_code, 422)
 
 
+class ConnectTests(unittest.TestCase):
+    """Connect on a tool that is behind updates it first, and never waits on it or is stopped by it."""
+    def setUp(self):
+        cliinstall.reset(); self.addCleanup(cliinstall.reset)
+        for p in (mock.patch.object(cliinstall, 'broken', return_value=''), mock.patch.object(cliinstall, 'npm', return_value='npm'),
+                  mock.patch.object(cliinstall, 'find', lambda n: f'/opt/{n}')): p.start(); self.addCleanup(p.stop)
+
+    def _connect(self, name, have, out, update=lambda cmd, **kw: (0, 'ok'), after=None):
+        """bring_current with `have` installed and `out` published; `after` what it says it is once an updater ran. -> (state, the updaters run)"""
+        ran = []
+        def run(cmd, **kw):
+            if cmd[1:] == ['--version']: return 0, f'WARNING: no helper for 9.9.9\n{name}-cli {after if ran and after else have} (abc1234)'
+            ran.append((cmd, kw['timeout'])); return update(cmd, **kw)
+        with mock.patch.object(cliinstall, '_run', side_effect=run), mock.patch.object(cliinstall, 'newest', return_value=out):
+            return cliinstall.bring_current(name), ran
+
+    def test_one_that_is_behind_is_updated_by_its_own_updater(self):
+        out, ran = self._connect('codex', '0.148.0', '0.180.0', after='0.180.0')
+        self.assertEqual([c for c, _ in ran], [['/opt/codex', 'update']])
+        self.assertEqual((out['phase'], out['step'], out['detail']), ('done', '', 'OpenAI Codex CLI was updated from 0.148.0 to 0.180.0.'))
+
+    def test_the_newest_one_is_left_alone(self):
+        out, ran = self._connect('codex', '0.180.0', '0.180.0')
+        self.assertEqual((ran, out['phase'], out['step'], out['detail']), ([], 'done', '', 'OpenAI Codex CLI 0.180.0 is the newest version.'))
+
+    def test_a_newest_that_cannot_be_learned_is_said_and_nothing_runs(self):
+        out, ran = self._connect('muse', '1.5.5', '')
+        self.assertEqual((ran, out['phase'], out['step']), ([], 'done', 'kept'))
+        self.assertEqual(out['detail'], 'The newest version of Meta Muse Code could not be learned, so 1.5.5 is used.')
+
+    def test_an_updater_that_hangs_is_ended_at_the_limit_and_said(self):
+        import subprocess
+        now = [0.0]
+        def hangs(cmd, timeout, **kw): now[0] += timeout; raise subprocess.TimeoutExpired(cmd, timeout)
+        with mock.patch.object(cliinstall, 'time', mock.Mock(monotonic=lambda: now[0], time=lambda: 0)):
+            out, ran = self._connect('codex', '0.148.0', '0.180.0', update=hangs)
+        self.assertEqual([t for _, t in ran], [cliinstall.CONNECT_LIMIT], 'the limit is for all its roads, not each')
+        self.assertEqual((out['phase'], out['detail']), ('failed', 'OpenAI Codex CLI could not be updated (its updater did not finish in 5 min and was stopped), so 0.148.0 is used.'))
+
+    def test_a_failed_update_is_one_plain_line(self):
+        out, _ = self._connect('devin', '3000.1.1', '3000.18.13', update=lambda cmd, **kw: (1, 'Checking\nError: the release server did not answer.\n  at fetch (x.js:1)'))
+        self.assertEqual((out['phase'], out['detail']), ('failed', 'Devin CLI could not be updated (Error: the release server did not answer), so 3000.1.1 is used.'))
+
+    def test_an_updater_that_says_yes_and_leaves_it_behind_is_not_called_updated(self):
+        out, _ = self._connect('claude', '2.1.300', '2.1.358', after='2.1.340')
+        self.assertEqual((out['phase'], out['step']), ('done', 'kept')); self.assertIn('left it at 2.1.340', out['detail'])
+
+    def test_whatever_goes_wrong_it_ends(self):
+        with mock.patch.object(cliinstall, 'version', side_effect=ValueError('x')): out = cliinstall.bring_current('codex')
+        self.assertEqual(out['phase'], 'failed')
+
+    def test_the_newest_is_read_where_its_maker_publishes_it(self):
+        said = {'https://x.ai/cli/stable': '1.0.122\n', 'https://static.devin.ai/cli/current/manifest.json': '{"version":"3000.18.13"}',
+                'https://cursor.com/install': 'mktemp -d "/.tmp-2026.12.29-c9d2c23-XXXXXX"', 'https://registry.npmjs.org/@openai/codex/latest': {'version': '0.180.0'}}
+        get = lambda url, timeout: mock.Mock(text=said[url], json=lambda: said[url])
+        with mock.patch('requests.get', side_effect=get):
+            self.assertEqual([cliinstall.newest(n) for n in ('grok', 'devin', 'cursor', 'codex', 'muse')], ['1.0.122', '3000.18.13', '2026.12.29', '0.180.0', ''])
+        with mock.patch('requests.get', side_effect=OSError('offline')): self.assertEqual(cliinstall.newest('codex'), '')
+
+    def test_the_endpoint_takes_connects_step_for_every_cli_and_a_plain_update_for_its_own(self):
+        from fastapi.testclient import TestClient
+        c = TestClient(server.app)
+        with mock.patch.object(cliinstall.threading, 'Thread') as t:
+            self.assertEqual(c.post('/api/cli/update', json={'name': 'muse'}).status_code, 422)
+            self.assertEqual(c.post('/api/cli/update', json={'name': 'muse', 'connecting': True}).status_code, 200)
+        self.assertEqual(t.call_args.kwargs['target'], cliinstall.bring_current)
+
+
 class NpmTail(unittest.TestCase):
     def test_an_npm_update_says_one_line_never_npms_warnings(self):
         "A client's live app: Update Codex showed npm's own EPERM cleanup warnings - a running agent held the old codex.exe."

@@ -176,6 +176,57 @@ class RecentlyDeletedTests(unittest.TestCase):
             rd.purge(self.s, now=time.time() + 99999)
             self.assertEqual(ran, [['grok', 'logout']] * 2)
 
+    def _shared(self, name):
+        "A CLI whose sign-in the agents share with his terminal, connected: (what ran as him, what ran as the agents' user, its command)."
+        from taskuary import cli_connections, clis, clisetup, pathcache, spawn
+        him, agents, cmd = [], [], clis.row(name)['cmd']
+        class Done:
+            def wait(self, t=None): return 0
+        for p in (mock.patch.object(cli_connections, 'sync'), mock.patch.object(pathcache, 'forget'), mock.patch.object(clisetup, 'own_sign_in', lambda n: False),
+                  mock.patch.object(clisetup, 'argv', lambda n: [n]), mock.patch.object(clisetup, 'agent_env', dict), mock.patch.object(clisetup, 'account', lambda n: ''),
+                  mock.patch.object(clisetup, 'signed_in', lambda n: None), mock.patch.object(spawn, 'output', lambda a, t, **k: him.append(a) or (0, '')),
+                  mock.patch.object(spawn, 'agent', lambda a, **k: agents.append(a) or Done())): p.start(); self.addCleanup(p.stop)
+        self.cfg['cli_connections'][name] = {'cmd': cmd, 'args': []}
+        return him, agents, {'cmd': cmd, 'args': []}
+
+    def test_a_cli_that_shares_his_terminals_sign_in_is_signed_out_there_once_its_undo_has_passed(self):
+        for name, words in (('cursor', ['logout']), ('devin', ['auth', 'logout']), ('muse', ['logout'])):
+            him, agents, conn = self._shared(name)
+            row = next(r for r in self.c.get('/api/cli/connections').json()['data'] if r['name'] == name)
+            self.assertEqual(row['signs_out'], 'terminal', 'its card says so before the press')
+            out = self.c.delete(f'/api/cli/connections/{name}', params={'detach': 1}).json()
+            self.assertEqual(him, [], 'Undo can still bring it back whole')
+            self.c.post(f"/api/deleted/{out['deleted']}/restore"); rd.purge(self.s, now=time.time() + 99999)
+            self.assertEqual(him, [], 'taken back, it stays signed in')
+            self.c.delete(f'/api/cli/connections/{name}', params={'detach': 1}); rd.purge(self.s, now=time.time() + 99999)
+            self.assertEqual((him, agents), ([[name, *words]], []))
+
+    def test_opencode_is_signed_out_of_each_provider_it_holds(self):
+        import os, tempfile
+        from pathlib import Path
+        him, _, _ = self._shared('opencode')
+        d = tempfile.mkdtemp(); (Path(d) / 'opencode').mkdir(); (Path(d) / 'opencode' / 'auth.json').write_text('{"deepseek": {}, "zhipuai": {}}')
+        with mock.patch.dict(os.environ, {'XDG_DATA_HOME': d}):
+            self.c.delete('/api/cli/connections/opencode', params={'detach': 1}); rd.purge(self.s, now=time.time() + 99999)
+        self.assertEqual(him, [['opencode', 'auth', 'logout', 'deepseek'], ['opencode', 'auth', 'logout', 'zhipuai']])
+
+    def test_connect_after_disconnect_asks_for_the_account_however_long_after_and_an_undo_does_not(self):
+        for name in ('cursor', 'gemini'):                    # ...one with a sign-out of its own, and one with none
+            _, _, conn = self._shared(name)
+            self.c.delete(f'/api/cli/connections/{name}', params={'detach': 1}); rd.purge(self.s, now=time.time() + 99999)
+            put = lambda: self.c.put(f'/api/cli/connections/{name}', json=conn).json()['signin']
+            self.assertTrue(put()); self.assertFalse(put(), 'an edit of a connected one asks nothing')
+            out = self.c.delete(f'/api/cli/connections/{name}', params={'detach': 1}).json()
+            self.c.post(f"/api/deleted/{out['deleted']}/restore")
+            self.assertEqual(json.loads(self.s.get_setting(rd.LEFT)), [])
+
+    def test_one_connected_again_by_another_road_keeps_its_sign_in(self):
+        from taskuary import config
+        him, _, conn = self._shared('cursor')
+        self.c.delete('/api/cli/connections/cursor', params={'detach': 1})
+        with mock.patch.object(config, 'load', lambda *a, **k: {'cli_connections': {'cursor': conn}}): rd.purge(self.s, now=time.time() + 99999)
+        self.assertEqual(him, [])
+
     def test_a_hub_post_removed_is_under_recently_deleted_too_and_either_shelf_brings_it_back(self):
         """The owner, 2026-11-02: removing a Hub post puts it on the Recently deleted shelf. The Hub's own removed shelf keeps working,
         and the two never disagree: put back from either, it is off both."""

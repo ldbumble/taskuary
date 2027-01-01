@@ -2,6 +2,28 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.68 - 2027-01-01
+
+- In MetaChat the owner's words close a task and clear what only informs them, and unfinished work goes back to its agent once
+- An agent's read survives a column the driver cannot read, a dead server is said as that, and what agents run stays below the owner's clicks
+- A pull request carries its source and never the built page, and what the owner approved runs below their clicks
+- Keep keyboard-selected search filters visible in short windows (#363)
+- An Intacct refusal that carries only its number says the number, and `not like` is understood
+- A swarm's first message holds what success looks like, and its coordinator gives each helper the model its part needs
+- A post that is up reads Posted where its site cut its link short
+- An agent reads the app's own log itself, its passwords taken out
+- An agent runs below the app on a Mac too, where its process is in the app's own group
+- Grok Build is a CLI agent: installed and signed in from its card, its steps asked of Taskuary
+- The AI is picked in every prompt box, a swarm's lead included, and the pick is what runs; agents may read skills folders
+- Next answers without building the task it lands on, which the page reads behind it
+- The nightly learning works out what the owner is driving, and the Advisor's first idea serves it
+- Grok offers the models its signed-in account has, so a beta can be picked
+- A post card keeps its choices, its buttons and its progress sign from the press to the site's answer
+- Keep Swarm progress reads scoped to the current workspace and task lifetime
+- The owner writes a goal himself where none was worked out
+- For a goal the Advisor raises a job and the team for it, and each job builds on what the last one left
+- The filter's panel joins its button, clearing old things says what it found, and a move's tests read the new rule
+
 ## 0.5.1.67 - 2027-01-01
 
 - A restart while a start still reads its repository says the turn was cut

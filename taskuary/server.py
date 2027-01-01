@@ -1706,11 +1706,17 @@ class StartBody(BaseModel):
     model: str = ''
     picked: list[dict] = []          # the things he picked in the box: facts under his words for its agent (suggest.facts)
 
+_SWARM_LOOKS, _SWARM_POOL = {}, ThreadPoolExecutor(2, 'swarm-look')      # pick -> the look at its sign-in now running
+
+# ...A CLI ASKED WHETHER IT IS SIGNED IN TAKES ITS SECONDS OFF THE THREADS THE PAGE READS BY (2.0 s an ask, 2026-12-31): a whole process starts for
+# it. Asks that overlap share the one look; nothing is kept after it, so a sign-in made since is seen by the next ask
 @app.get('/api/swarm-available')
-def swarm_available(pick: str):
-    import threading
+async def swarm_available(pick: str):
     from . import swarm
-    try: swarm.verified(store, pick, threading.Event())
+    if (look := _SWARM_LOOKS.get(pick)) is None:
+        look = _SWARM_LOOKS[pick] = asyncio.get_running_loop().run_in_executor(_SWARM_POOL, swarm.verified, store, pick, threading.Event())
+        look.add_done_callback(lambda _: _SWARM_LOOKS.pop(pick, None))
+    try: await asyncio.shield(look)
     except Exception: return {'available': False}
     return {'available': True, 'perspectives': [{k: p[k] for k in ('name', 'title', 'description')} for p in swarm.perspectives()]}
 

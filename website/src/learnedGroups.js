@@ -2,8 +2,9 @@
 // "rides into every prompt" - false since each reader takes its own sections. Now it is the five subjects, each saying who reads it
 // (served by /api/learned/graph from the reader matrix, learned_cut.READS), the people lines under the person they are about, and
 // what still waits: Watching and Proposed. Pure, so node --test reads it.
-export const MARKS = { edit: "Edit", keep: "Keep", wrong: "Wrong", forget: "Forget" };
+export const MARKS = { write: "Write it", edit: "Edit", keep: "Keep", wrong: "Wrong", forget: "Forget" };
 export const MARK_HINT = {
+  write: "Say what you are working toward - the Advisor picks its ideas for it, and nothing rewrites it",
   edit: "Say it in your own words - it is yours from then on, and nothing rewrites it",
   keep: "Keep this line - it is yours from now on, in these words, and nothing rewrites it",
   wrong: "This was never true - it leaves, and Taskuary never writes it back",
@@ -40,6 +41,8 @@ export const groupLines = (g) => {
   const ls = g?.lines || [];
   const subj = (g?.sections?.length ? g.sections : SECTIONS).map((s) => {
     const lines = ls.filter((l) => l.status === "live" && l.section_slug === s.slug);
+    // ...and a profile with no goal yet is a line he can write it on (memory.no_goal)
+    if (s.slug === "driving") lines.push(...(g?.no_goal || []).map((p) => ({ key: p.key, text: "", profile: p.name, goal: "driving", empty: true })));
     return { ...s, lines, ...(s.slug === "people" ? { people: byPerson(lines) } : {}) };
   });
   return [...subj,

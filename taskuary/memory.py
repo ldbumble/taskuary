@@ -361,6 +361,14 @@ def goals(store) -> list:
     return sorted((r for r in in_use(store) if goal_of(r) and r['Workstream'] not in off), key=lambda r: (r['Workstream'], list(PARTS).index(goal_of(r))))
 
 
+def no_goal(store) -> list:
+    "The profiles with no goal standing, each as the line he can write it on: [{key, slug, name}]."
+    from .workstreams import shown
+    has = {r['Workstream'] for r in goals(store) if goal_of(r) == 'driving'}
+    ps = [(w['slug'], w['name']) for w in shown(store) if not w['personal']] or [('', '')]
+    return [{'key': f'goal:{s}', 'slug': s, 'name': n} for s, n in ps if s not in has]
+
+
 def _settled(store, rid) -> dict:
     "A learned line written: the memory trimmed to its caps, LEARNED.md redrawn, and the line as it now stands ({} when it fell out)."
     _trim(store); render(store)
@@ -464,6 +472,11 @@ def mark(store, key, how: str, text: str = '') -> dict:
     if how not in ('keep', 'wrong', 'forget', 'ended', 'edit'): raise ValueError(f'say keep, wrong, forget or ended - not {how!r}')
     if str(key) == 'signature': return _forget_signature(store, how)
     with store.lock:
+        # ...a goal he writes where none was worked out (`goal:<profile>`, no_goal): most of what he does for it may never pass through here
+        if how == 'edit' and (new := next((x for x in no_goal(store) if x['key'] == str(key)), None)):
+            sub = goal_subject('driving', new['slug']); out = remember(store, text, sub)
+            store._exec('UPDATE memory_line SET Workstream=? WHERE Id=?', (new['slug'], int(out['key']))); render(store)
+            return out | {'how': how}
         r = get(store, key)
         # ...a goal read anew while he typed his own words for it: his words stand, under the same subject
         if not r or (r['Status'] != LIVE and (how, r['Status']) != ('edit', 'replaced')): raise LookupError(GONE)
@@ -771,7 +784,7 @@ def page(store) -> dict:
                     **({'taught': r['At']} if str(r['Source']).startswith('verdict:') else {})})
     out += [{**base, 'key': '', 'text': f['text'], 'status': 'live', 'section_slug': 'facts', 'own': False, 'kept': True, 'subject': f['who'],
              'fact': f['source']} for f in facts(store)]
-    return {'lines': out, 'deleted': [], 'loose_evidence': [], 'soul': [], 'sections': SECTIONS, 'ai': has_ai(store)}
+    return {'lines': out, 'deleted': [], 'loose_evidence': [], 'soul': [], 'sections': SECTIONS, 'ai': has_ai(store), 'no_goal': no_goal(store)}
 
 
 SAYS = {'said': 'Said by you', 'born': 'Learned - still being seen in what you do', 'kept': 'In use - your own actions bore it out',

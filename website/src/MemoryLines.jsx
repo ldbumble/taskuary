@@ -44,7 +44,7 @@ export default function MemoryLines() {
         <Box key={sec.slug} data-tq-memory-section={sec.slug} sx={{ display: "flex", flexDirection: "column" }}>
           <Typography sx={{ fontSize: 12, fontWeight: 600, color: "var(--tq-link, #55697a)", mb: 0.5 }}>{sec.title}</Typography>
           {sec.lines.map((l) => {
-            const words = sentence(l.text), from = provenance(l);
+            const words = l.empty ? "No goal yet" : sentence(l.text), from = l.empty ? "" : provenance(l);
             if (!words) return null;
             return (
               <Box key={l.key} data-tq-memory-line={l.key} sx={{ display: "flex", alignItems: "flex-start", gap: 1, py: 0.9, borderTop: `1px solid ${BORDER}` }}>
@@ -56,11 +56,11 @@ export default function MemoryLines() {
                       <Button size="small" disabled={busy === l.key || !edit.text.trim()} onClick={() => mark(l.key, "edit", edit.text)}>{busy === l.key ? "Saving…" : "Save"}</Button>
                       <Button size="small" disabled={busy === l.key} onClick={() => setEdit(null)} sx={{ color: DIM }}>Cancel</Button>
                     </Box>
-                  ) : <Typography sx={{ fontSize: 13.5, lineHeight: 1.45, color: INK }}>{words}</Typography>}
+                  ) : <Typography sx={{ fontSize: 13.5, lineHeight: 1.45, color: l.empty ? FAINT : INK }}>{words}</Typography>}
                   {(from || l.kept || l.profile) && <Typography sx={{ fontSize: 11, color: FAINT, mt: 0.2 }}>{[l.profile, from, l.kept && !l.own ? "in use" : ""].filter(Boolean).join(" · ")}</Typography>}
                   {said?.key === l.key && <Typography variant="caption" role="alert" sx={{ color: ROLES.you.ink, display: "block", mt: 0.3 }}>{said.msg}</Typography>}
                 </Box>
-                <MarkRow marks={[...(l.goal ? ["edit"] : []), ...marksFor(l)]} busy={busy === l.key} onMark={(how) => mark(l.key, how)} />
+                <MarkRow marks={l.empty ? ["write"] : [...(l.goal ? ["edit"] : []), ...marksFor(l)]} busy={busy === l.key} onMark={(how) => mark(l.key, how === "write" ? "edit" : how)} />
               </Box>
             );
           })}

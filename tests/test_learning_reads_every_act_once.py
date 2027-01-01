@@ -329,3 +329,18 @@ def test_the_goal_reading_is_bounded_however_much_he_types():
     words = asked[0].split('newest first:\n')[1]
     assert len(words) <= learning.GOAL_CHARS + 100 and 'Line 59 ' in words and 'Line 0 ' not in words
     assert len(learning.GOALS_SYSTEM + asked[0]) // 4 < 5000, 'tokens in, at most, once a day'
+
+
+def test_he_writes_a_goal_where_none_was_worked_out_and_it_is_that_profiles():
+    """He builds one of his projects outside Taskuary, so his lines here never said what it is for (2027-01-01): he says it himself."""
+    from taskuary import lookout, workstreams as W
+    s = _store()
+    assert [x['key'] for x in memory.page(s)['no_goal']] == ['goal:'], 'one profile: one line to write it on, no name on it'
+    for n, p in (('Northwind', False), ('Ledgerly', False), ('Home', True)): W.upsert(s, {'name': n, 'personal': p})
+    assert {'goal:northwind', 'goal:ledgerly'} <= {x['key'] for x in memory.page(s)['no_goal']} and 'goal:home' not in {x['key'] for x in memory.page(s)['no_goal']}
+    memory.mark(s, 'goal:ledgerly', 'edit', 'Ledgerly closes the books before anyone asks')
+    row = next(l for l in memory.page(s)['lines'] if l.get('goal'))
+    assert (row['section_slug'], row['own'], row['profile']) == ('driving', True, 'Ledgerly') and 'goal:ledgerly' not in {x['key'] for x in memory.page(s)['no_goal']}
+    assert 'closes the books before anyone asks' in lookout.driving(s) and 'closes the books' not in memory.for_task(s, workstream='northwind')
+    memory.mark(s, row['key'], 'edit', 'Ledgerly closes the books by itself')
+    assert [(r['Text'], r['Workstream']) for r in memory.goals(s)] == [('Ledgerly closes the books by itself', 'ledgerly')], 'changed, never a second one'

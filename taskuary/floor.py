@@ -13,7 +13,7 @@ from .config import home
 
 _CREDS = ('.ssh', '.aws', '.azure', '.config/gh', '.config/gcloud', '.config/hub', 'AppData/Roaming/GitHub CLI', 'AppData/Roaming/gcloud',
           '.docker/config.json', '.git-credentials', '.netrc', '.npmrc', '.pypirc', '.claude/.credentials.json', '.claude.json',
-          '.codex/auth.json', '.gemini', '.qwen', '.kube',
+          '.codex/auth.json', '.grok/auth.json', '.grok/mcp_credentials.json', '.gemini', '.qwen', '.kube',
           # where hooks.install_user writes the hooks every session runs: written, each is a command the owner's next session
           # runs (R28). The SHARED agent token they send now sits in Taskuary's home (hooks.header_file), refused above them
           '.claude/settings.json', '.codex/hooks.json', '.copilot/hooks', '.config/devin/config.json', 'AppData/Roaming/devin/config.json')
@@ -95,9 +95,9 @@ def kept(cmd, cwd: str = '', shell: str = '') -> str:
 
 def _named(p, roams: bool = False) -> bool:
     """Does folded path `p` name a protected folder? Not the agents' own work under Taskuary's (scratch/): every task works there, so each line it asked
-    to run as him read as one naming a secret and waited (2026-12-28). `roams`: the line climbs about, so where it ends up is not known."""
+    to run as him read as one naming a secret and waited (2026-12-28) - nor the skills beside it (readgate._skills). `roams`: the line climbs about, so where it ends up is not known."""
     q = posixpath.normpath(p)
-    if not roams and '$' not in q and (m := re.search(r'(?:^|/)' + re.escape(_cf(home().name)) + r'/scratch(?:/|$)', q)): q = q[m.end():]
+    if not roams and '$' not in q and (m := re.search(r'(?:^|/)' + re.escape(_cf(home().name)) + r'/(?:scratch|skills)(?:/|$)', q)): q = q[m.end():]
     return any(re.search(r'(^|/)' + re.escape(s) + r'(/|$)', q) for s in _names())
 
 def _secrets(cmd, cwd: str, shell: str):
@@ -491,7 +491,7 @@ def _runner_text(path: str, text: str) -> str:
 # hooks and config, and the project files a CLI reads from the checkout. The repository's own CLAUDE.md / AGENTS.md stay
 # editable: changing them is ordinary work on that repository, and a reviewer reads them as the repository's, not the owner's.
 _CONF = re.compile(r'(^|/)(\.claude(/|$)|\.claude\.json$|\.mcp\.json$|\.git/(hooks(/|$)|config$)|\.codex/(config\.toml|hooks\.json|agents\.md)$'
-                   r'|\.copilot(/|$)|\.gemini/settings\.json$)')
+                   r'|\.copilot(/|$)|\.gemini/settings\.json$|\.grok/(config\.toml$|hooks(/|$)|plugins(/|$)))')
 _WRITE_TOOLS = ('Write', 'Edit', 'MultiEdit', 'NotebookEdit')
 _ALL_ARGS = {'tee', 'tee-object', 'set-content', 'sc', 'add-content', 'ac', 'out-file', 'new-item', 'ni', 'mkdir', 'md', 'touch', 'dd', 'truncate'}
 _LAST_ARG = {'cp', 'copy', 'copy-item', 'cpi', 'mv', 'move', 'move-item', 'mi', 'ln', 'install', 'rsync', 'scp', 'robocopy', 'xcopy'}

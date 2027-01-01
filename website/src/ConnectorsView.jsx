@@ -2428,7 +2428,7 @@ export default function ConnectorsView({ onNavigate, browse = null, browseState 
   const groups = oneCardPerSystem(oneCardPerType(onceEach([
     { title: "AI — agents & models", cards: [
       { key: "agents", title: noun("cli_agents"), desc: lineOf("agents"),
-        channel: "cli", haystack: "ai cli agents claude codex qwen 通义千问 opencode deepseek 深度求索 kimi moonshot 月之暗面 glm 智谱 minimax gemini command args resume", go: () => setOpen({ kind: "agents" }),
+        channel: "cli", haystack: "ai cli agents claude codex qwen 通义千问 opencode deepseek 深度求索 kimi moonshot 月之暗面 glm 智谱 minimax gemini grok build xai command args resume", go: () => setOpen({ kind: "agents" }),
         ...(clis ? cliCardOf(clis) : clisOn ? { state: "on" } : {}) },
       ...channelCards(AI_SHELF),
       ...catalogCards("AI — agents & models"),

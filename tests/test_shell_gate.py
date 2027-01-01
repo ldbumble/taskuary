@@ -1128,6 +1128,60 @@ class ReadingOutside(unittest.TestCase):
         self.assertEqual(gate.tool_call(self.read(self.secret), self.ctx)[0], gate.REFUSED)
         self.assertEqual(self.pending(), [])
 
+    def test_the_skills_folders_are_read_and_nothing_beside_them(self):
+        """The owner, 2027-01-01, of a listing of Taskuary's skills and Codex's own, refused in the words of a read of his keys ("is this bug?"): a
+        skill is instructions. What is read is where the path leads - `..`, a link, a wildcard over one and a PowerShell list all come to a place,
+        and one refused of several is the one named."""
+        import shutil, tempfile
+        from pathlib import Path
+        from taskuary import config, floor, gate, readgate as rg, skills
+        ah = Path(tempfile.mkdtemp(dir=self.docs)); self.addCleanup(shutil.rmtree, ah, True)
+        one, two = skills.folder() / 'rota-check', ah / 'codex' / 'skills' / 'rota-check'; self.addCleanup(shutil.rmtree, one, True)
+        for d in (one, two, config.home() / 'my-skills'): d.mkdir(parents=True, exist_ok=True); (d / 'SKILL.md').write_text('Read the rota.')
+        self.addCleanup(shutil.rmtree, config.home() / 'my-skills', True)
+        made = not Path(self.secret).exists()
+        if made: Path(self.secret).write_text(''); self.addCleanup(os.remove, self.secret)
+        key = ah / 'codex' / 'auth.json'; key.write_text('{}')
+        run = lambda c: rg.of_command(self.s, self.tid, c, self.work)
+        with mock.patch.dict(os.environ, {'TASKUARY_AGENT_HOME': str(ah)}):
+            a, b, md = one.parent, two.parent, one / 'SKILL.md'
+            for c in (f'ls "{a}"', f"Get-ChildItem '{a}','{b}'", f'cat "{md}"', f'grep -r rota "{a}"', f'cat "{b}"/*/SKILL.md'):
+                self.assertEqual(run(c), ([], ''), c)
+            self.assertEqual(gate.tool_call(self.read(str(two / 'SKILL.md')), self.ctx)[0], gate.ALLOWED)
+            self.assertEqual(gate.tool_call(self.read(str(one / 'SKILL.md')), self.ctx)[0], gate.ALLOWED)
+            # ...and never what stands beside them, however the line spells it
+            for c, named in ((f'cat "{b}/../auth.json"', 'auth.json'), (f'cat "{a}/../config.toml"', 'config.toml'), (f'cat "{b}"/*/../../auth.json', 'auth.json'),
+                             (f"Get-Content '{md}','{self.secret}'", 'config.toml'), (f"Get-Content '{self.secret}','{md}'", 'config.toml'),
+                             (f'cat "{config.home()}/my-skills/SKILL.md"', 'my-skills'), (f'ls "{config.home()}"/skills*', 'skills*')):
+                never = run(c)[1]; self.assertEqual(str(never), rg.NEVER, c)
+                self.assertIn(named, never.instead, c)
+            self.assertNotIn('SKILL.md', run(f"Get-Content '{md}','{self.secret}'")[1].instead)
+            self.assertEqual(gate.tool_call(self.read(str(b / '..' / 'auth.json')), self.ctx)[0], gate.REFUSED)
+            # ...a write there is refused as ever, said as what it is
+            self.assertEqual(str(run(f'echo x > "{md}"')[1]), pp.why('own_skills'))
+            self.assertTrue(run(f"Set-Content '{md}' x")[1]); self.assertTrue(run(f'cp a.md "{one}"')[1])
+            with mock.patch('taskuary.floor.home', return_value=Path.home() / '.taskuary'): self.assertEqual(floor.kept('ls ~/.taskuary/skills'), ''); self.assertTrue(floor.kept('cat ~/.taskuary/config.toml'))
+
+    def test_a_link_kept_in_a_skills_folder_is_the_place_it_leads_to(self):
+        import shutil, tempfile
+        from pathlib import Path
+        from taskuary import readgate as rg
+        ah = Path(tempfile.mkdtemp(dir=self.docs)); self.addCleanup(shutil.rmtree, ah, True)
+        sk, home = ah / 'codex' / 'skills', ah / 'codex'; (sk / 'rota').mkdir(parents=True); (sk / 'rota' / 'SKILL.md').write_text('x'); (home / 'auth.json').write_text('{}')
+        def link(at, to):          # ...a junction on Windows: a link to a folder that needs no rights to make
+            if os.name == 'nt': __import__('_winapi').CreateJunction(str(to), str(at)); self.addCleanup(lambda: os.path.lexists(at) and os.rmdir(at))
+            else: os.symlink(to, at)
+        with mock.patch.dict(os.environ, {'TASKUARY_AGENT_HOME': str(ah)}), mock.patch('taskuary.config.home', return_value=ah / 'tq'), mock.patch('taskuary.floor.home', return_value=ah / 'tq'):
+            (ah / 'tq').mkdir(); (ah / 'tq' / 'config.toml').write_text(''); ok = rg._skill
+            n = lambda p: ok(p, rg._n(rg._cut(p)), rg._n(p))
+            self.assertTrue(n(str(sk))); self.assertTrue(n(f'{sk}/*/SKILL.md'))
+            link(sk / 'out', ah / 'tq')
+            self.assertFalse(n(f'{sk}/out/config.toml')); self.assertFalse(n(f'{sk}/o*/config.toml')); self.assertFalse(n(str(sk)), 'read through, it is followed')
+            self.assertTrue(ok(rg.Listed(sk), rg._n(sk), rg._n(sk)), 'its names alone')
+            self.assertEqual(str(rg.judge(self.s, self.tid, [f'{sk}/out/config.toml'], self.work)[1]), rg.NEVER)
+            link(ah / 'tq' / 'skills', home)          # ...a skills folder that is itself a link to where a sign-in is
+            self.assertNotIn(rg._n(home), rg._skills()); self.assertEqual(str(rg.judge(self.s, self.tid, [str(ah / 'tq' / 'skills' / 'auth.json')], self.work)[1]), rg.NEVER)
+
     def test_a_cli_file_tool_on_the_hook_road_is_judged_the_same(self):
         from taskuary import gate, readgate
         t = SimpleNamespace(store=self.s, task_id=self.tid, sid='run1', cwd=self.work)

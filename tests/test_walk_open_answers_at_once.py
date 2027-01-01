@@ -126,9 +126,13 @@ def test_a_move_onto_a_task_the_page_holds_sends_no_open_until_a_write_moves_it(
     s, src = world
     w = Walk(s, src)
     first = w.do('start')['item']; assert chatlog.settled(30)          # ...a row the worker puts moves the open's name
-    out = _walk('next', from_key=first['key'], press='have-1')
-    tid, name = out['item']['tid'], out['open']['name']
-    assert name and out['open']['task']['task']['TaskId'] == tid, 'the open rides with its name where the page holds none'
+    # ...one nobody has read yet is never built in the press (2027-01-01: 5.7 of a Next's 6.2 s): the answer says so, and the page reads it behind
+    with mock.patch.object(server, '_open_read', wraps=server._open_read) as read:
+        out = _walk('next', from_key=first['key'], press='have-1')
+    tid = out['item']['tid']
+    assert out['unread'] == tid and 'open' not in out and not read.call_count, 'the press built the whole task'
+    name = json.loads(server.task_open_answer(tid).body)['name']
+    assert name
     _walk('back', from_key=out['item']['key'], press='have-2')
     with mock.patch.object(server, '_open_read', wraps=server._open_read) as read:
         again = _walk('next', from_key=first['key'], press='have-3', have={str(tid): name})
@@ -140,12 +144,13 @@ def test_a_move_onto_a_task_the_page_holds_sends_no_open_until_a_write_moves_it(
         old = _walk('next', from_key=first['key'], press='have-3c', have={str(tid): name})
     assert old['open'] == {'name': name, 'same': True} and old['look'] == tid and not read.call_count
     again = old
-    # ...a write to the task moves its name: the open the page holds is no longer it, and the new one rides
+    # ...a write to the task moves its name: the open the page holds is no longer it, and the page is told to read the new one
     s.add_comment(tid, 'Erin Blake', 'human', 'The file is fixed - resend when you can.')
     _walk('back', from_key=again['item']['key'], press='have-4')
     moved = _walk('next', from_key=first['key'], press='have-5', have={str(tid): name})
-    assert moved['open'].get('name') != name and not moved['open'].get('same'), 'an open a write moved was answered as the one the page holds'
-    assert 'resend when you can' in json.dumps(moved['open']), 'and it carries the write'
+    assert moved['unread'] == tid and 'open' not in moved, 'an open a write moved was answered as the one the page holds'
+    read = json.loads(server.task_open_answer(tid).body)
+    assert read['name'] != name and 'resend when you can' in json.dumps(read), 'and the read carries the write'
 
 
 def test_mark_done_reads_only_the_ideas_still_open_and_the_chat_once(world):
@@ -187,7 +192,7 @@ def test_a_move_onto_a_task_the_page_holds_builds_no_open_even_where_none_is_kep
     w = Walk(s, src)
     first = w.do('start')['item']; assert chatlog.settled(30)          # ...a row the worker puts moves the open's name
     out = _walk('next', from_key=first['key'], press='kept-1')
-    tid, name = out['item']['tid'], out['open']['name']
+    tid = out['item']['tid']; name = json.loads(server.task_open_answer(tid).body)['name']
     _walk('back', from_key=out['item']['key'], press='kept-2')
     server._opens()[0].clear()
     with mock.patch.object(server, '_open_read', wraps=server._open_read) as read:

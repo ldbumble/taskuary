@@ -695,7 +695,7 @@ provider's exact error (for SubQ, `model_not_allowed` when the key may not call 
 are third parties: what they are sent is scrubbed of secrets first.
 
 **Coding CLIs** — Claude Code, Codex, Qwen Code, OpenCode, Kimi Code, Gemini, Cursor, Copilot,
-Muse Code and Devin, plus any CLI that accepts a prompt on stdin. The connector defines its
+Muse Code, Devin and Grok Build, plus any CLI that accepts a prompt on stdin. The connector defines its
 command, arguments, model argument and working-directory behaviour.
 
 Two practical notes. A headless agent needs its noninteractive or auto-approval flag, or it will

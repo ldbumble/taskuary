@@ -84,8 +84,10 @@ def _homes() -> list:
     return list(dict.fromkeys([Path(sandboxsetup.cli_env().get('CODEX_HOME') or climodels.codex_home()), climodels.codex_home()]))
 
 
-def _codex(ref: str, since: float) -> list:
-    "The helpers' logs of the task whose folder is `ref`, written since it was made."
+def _codex(folder: Path, since: float) -> list:
+    "Task numbers repeat across homes. Match the full working directory and task lifetime."
+    # Codex can report the target of a junction. Resolve only our own path, never a path from a log.
+    folders = {folder, folder.resolve()}
     day, last, out = datetime.fromtimestamp(since).date() - timedelta(days=1), datetime.now().date() + timedelta(days=1), []
     days = [day + timedelta(days=i) for i in range((last - day).days + 1)][-14:]
     for home in _homes():
@@ -93,7 +95,7 @@ def _codex(ref: str, since: float) -> list:
             for f in sorted((home / 'sessions' / f'{d:%Y}' / f'{d:%m}' / f'{d:%d}').glob('rollout-*.jsonl')):
                 try:
                     log = _LOGS.get(str(f)) or _LOGS.setdefault(str(f), Log(f))
-                    if log.meta and Path(log.meta['cwd'].replace('\\', '/')).name == ref: out.append(log.read())
+                    if log.meta and log.h['at'] >= since and Path(log.meta['cwd']) in folders: out.append(log.read())
                 except (OSError, ValueError): continue
     return out
 
@@ -125,13 +127,14 @@ def _claude(store, tid: int) -> list:
 def read(store, tid: int, working: bool) -> dict:
     """{helpers: [{id, name, state, at, ended, steps, said}], now} of task `tid`, oldest first. `working`: is its lead's turn at work - a helper
     whose log just stops, under a lead that has stopped, is stopped too, never at work for ever."""
-    from .store import task_ref
+    from . import outputs
     t = store.get_task(int(tid)) or {}
     if not t.get('SwarmPick'): return {'helpers': [], 'now': time.time()}
     try: since = datetime.fromisoformat(str(t.get('CreatedAt'))).timestamp()
     except ValueError: since = time.time()
-    with _LOCK: hs = json.loads(json.dumps(_codex(task_ref(int(tid)), since) if 'codex' in str(t['SwarmPick']) else []))
-    hs = sorted(hs or _claude(store, tid), key=lambda h: h['at'])
+    folder = outputs.work_folder(int(tid), create=False)
+    with _LOCK: hs = json.loads(json.dumps(_codex(folder, since)))
+    hs = sorted([*hs, *_claude(store, tid)], key=lambda h: h['at'])          # ...both: its lead may have changed AI
     for h in hs:
         if h['state'] == 'working' and not working: h.update(state='stopped', ended=max([h['at'], *(s.get('ended') or s['at'] for s in h['steps'])]))
     return {'helpers': hs, 'now': time.time()}

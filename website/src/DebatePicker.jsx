@@ -39,9 +39,9 @@ export default function DebatePicker({ choices, pair, change, busy, primary, swa
           title: swarmWait || "Your subscription AI delegates work to its own agents." }] : []),
       ]} />
     </Box>
-    {pair?.swarm && (swarm
-      ? <SwarmSetup pair={pair} change={change} busy={busy} roles={roles} />
-      : <Box role="status">Reconnect your subscription or choose Solo.</Box>)}
+    {/* ...what he wrote stands while another lead's sign-in is asked, and where it has none */}
+    {pair?.swarm && <SwarmSetup pair={pair} change={change} busy={busy} roles={roles} />}
+    {pair?.swarm && !swarm && <Box role="status" sx={{ mt: 1 }}>{swarmWait || "Reconnect your subscription or choose Solo."}</Box>}
     {pair && !pair.swarm && <Box sx={{ mt: 1, border: "1px solid " + BORDER, borderRadius: 2, p: 1.5 }}>
       <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: 1.5, mb: 1 }}>
         {["first", "partner"].map(role => <div key={role} style={{ minWidth: 0 }}>

@@ -767,7 +767,7 @@ CREATE TABLE IF NOT EXISTS attachment (AttachmentId INTEGER PRIMARY KEY, Message
 CREATE TABLE IF NOT EXISTS transcript (TranscriptId INTEGER PRIMARY KEY, TaskId INTEGER, Sid TEXT,
   Agent TEXT, Cwd TEXT, Text TEXT, CreatedAt TEXT, ExtId TEXT);
 CREATE TABLE IF NOT EXISTS session_resume (TaskId INTEGER PRIMARY KEY, Pick TEXT, Model TEXT,
-  NativeId TEXT, ContextKey TEXT, UpdatedAt TEXT, Frozen TEXT, StoodFor TEXT);
+  NativeId TEXT, ContextKey TEXT, UpdatedAt TEXT, Frozen TEXT, StoodFor TEXT, Picked TEXT);
 CREATE TABLE IF NOT EXISTS task_artifact (ArtifactId INTEGER PRIMARY KEY, TaskId INTEGER, Name TEXT,
   ContentType TEXT, Size INTEGER, Path TEXT, Kind TEXT, CreatedBy TEXT, CreatedAt TEXT, Url TEXT, ExtId TEXT, Version TEXT);
 CREATE TABLE IF NOT EXISTS route (RouteId INTEGER PRIMARY KEY, MessageId INTEGER, TaskId INTEGER,
@@ -1651,6 +1651,9 @@ class SQLiteStore:
             # ...and the AI it stands in for, where one ran in another's place: a stand-in kept as the conversation's own AI ran its task on it for good
             if 'StoodFor' not in {r[1] for r in self.cx.execute('PRAGMA table_info(session_resume)')}:
                 self.cx.execute('ALTER TABLE session_resume ADD COLUMN StoodFor TEXT')
+            # ...and the AI and model HE picked for the task (keep_picked), which no level, default or router moves it off
+            if 'Picked' not in {r[1] for r in self.cx.execute('PRAGMA table_info(session_resume)')}:
+                self.cx.execute('ALTER TABLE session_resume ADD COLUMN Picked TEXT')
             # ...and, on a task two agents share, the conversation and the place in its events of the one whose turn it is not (debate.select)
             if 'Parked' not in {r[1] for r in self.cx.execute('PRAGMA table_info(session_resume)')}:
                 self.cx.execute('ALTER TABLE session_resume ADD COLUMN Parked TEXT')
@@ -2931,6 +2934,11 @@ class SQLiteStore:
             self.cx.commit()
             if cur.rowcount: self._writes += 1
             return cur.rowcount == 1
+
+    def lead_swarm(self, tid, pick):
+        "The AI that leads a swarm's task from here (server._take_ai): its skill and how far it got stay."
+        with self.lock, self._undone():
+            self.cx.execute('UPDATE task SET SwarmPick=? WHERE TaskId=? AND SwarmPick IS NOT NULL', (pick, tid)); self.cx.commit(); self._writes += 1
 
     def create_task(self, fields, actor, numbered=True, *, debate=None, swarm=None):
         # TaskId is a rowid, and SQLite hands a DELETED one straight back to the next insert.
@@ -5755,6 +5763,11 @@ class SQLiteStore:
                    'ON CONFLICT(TaskId) DO UPDATE SET Pick=excluded.Pick, Model=excluded.Model, '
                    'NativeId=excluded.NativeId, ContextKey=excluded.ContextKey, UpdatedAt=excluded.UpdatedAt, StoodFor=excluded.StoodFor',
                    (task_id, pick, model, native_id or '', context_key, _now(), stood_for or ''))
+
+    def keep_picked(self, task_id, pick: str, model: str = ''):
+        "The AI he picked for the task in its box, and the model where he named one (general.his_ai)."
+        self._exec('INSERT INTO session_resume (TaskId,Picked,UpdatedAt) VALUES (?,?,?) ON CONFLICT(TaskId) DO UPDATE SET Picked=excluded.Picked',
+                   (task_id, json.dumps([pick, model or '']), _now()))
 
     def save_frozen(self, task_id, frozen: str):
         "What the task's kept conversation was told - its instructions and the late lines it has heard (general.freeze)."

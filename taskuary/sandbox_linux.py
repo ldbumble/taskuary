@@ -28,7 +28,7 @@ GPUS = ('/dev/dri', '/dev/kfd', '/dev/dxg', '/dev/kvm', '/dev/nvidia*')
 ROOM = ('.cache', '.config', '.local/bin', '.local/lib', '.local/share', '.local/state', '.agent-browser')
 ROOM_OF = {'npm': ('.npm',), 'pnpm': ('.local/share/pnpm',), 'yarn': ('.yarn',), 'bun': ('.bun',), 'uv': ('.local/share/uv',), 'cargo': ('.cargo',), 'rustup': ('.rustup',),
            'go': ('go',), 'java': ('.m2', '.gradle'), 'dotnet': ('.dotnet', '.nuget'), 'gem': ('.local/share/gem',), 'cursor-agent': ('.cursor', '.config/cursor'),
-           'opencode': ('.config/opencode', '.local/share/opencode', '.local/state/opencode'), 'kimi': ('.kimi-code',), 'muse': ('.config/muse',), 'devin': ('.local/share/devin',)}
+           'opencode': ('.config/opencode', '.local/share/opencode', '.local/state/opencode'), 'kimi': ('.kimi-code',), 'muse': ('.config/muse',), 'devin': ('.local/share/devin',), 'grok': ('.grok',)}
 MOST = 8900         # the arguments bubblewrap takes, 9000 in all
 APPARMOR = ('sudo apt install apparmor-profiles && sudo cp /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/ '
             '&& sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict')

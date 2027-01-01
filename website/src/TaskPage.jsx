@@ -7,14 +7,14 @@ import { subState } from "./laneSays.js";
 import { outputRefs } from "./taskOutputs.js";
 import { usePromptImages } from "./promptImages.jsx";
 import CheckBackChip from "./CheckBackChip.jsx";
-import SwitchAi from "./SwitchAi.jsx";
+import SwitchAi, { useStartAi } from "./SwitchAi.jsx";
 import { DualPill } from "./DebatePicker.jsx";
-import { switchChoices, confirmProviderSwitch } from "./brainOptions.js";
+import { LEADS, switchChoices, confirmProviderSwitch, taskAi } from "./brainOptions.js";
 import QueuedStart from "./QueuedStart.jsx";
 import { dangerAimOf, dangerLine, dangerOf, strangerLine, trustInBox } from "./strangerLine.js";
 import { TRUST_PRESS, trustTask } from "./trustTask.js";
 import { rowTrust, trustPressedAt } from "./trustStart.js";
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from "react";
 import { flushSync } from "react-dom";
 import { canSend, cannotStart, draftCanSend, useCapabilities } from "./capabilities.js";
 import {
@@ -114,7 +114,6 @@ import TuneOutlinedIcon from "@mui/icons-material/TuneOutlined";
 import DifferenceOutlinedIcon from "@mui/icons-material/DifferenceOutlined";
 import AgentChannels from "./AgentChannels.jsx";
 import HeadPops from "./TaskHeadPops.jsx";
-import SwapHorizIcon from "@mui/icons-material/SwapHoriz";
 import TokenOutlinedIcon from "@mui/icons-material/TokenOutlined";
 import ForumOutlinedIcon from "@mui/icons-material/ForumOutlined";
 import { draftAnswers } from "./pendingDrafts.js";
@@ -672,7 +671,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
       reposHeld = { at: Date.now(), list }; setRepos(list); }).catch(() => {});
   }, []);
   const stale = (id) => selRef.current !== id;
-  const { agents, kinds, brainModels, generalBrains, codingOptions, agentsRead } = useAgents();
+  const ais = useAgents(), { agents, kinds, generalBrains, agentsRead } = ais;
   const pickerTask = useRef(null);         // initialize each task from its durable worker once
   const [err, setErr] = useState("");
   const [startFail, setStartFail] = useState(null);   // a failed agent start's ways past it (failures.py), drawn on the error line
@@ -1578,7 +1577,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // sections in a row (`twoUp`), opening on the one the task is up to - Came from and the chat, the closed one its tab
   const stackBelow = useStackBelow(canvas), narrow = bodyW > 0 && bodyW < stackBelow;
   // ...and a head too narrow for all it carries folds its controls, so the title and the X keep their place on its one line
-  const smallScreen = useMediaQuery("(max-width:600px)", { noSsr: true }), headUnder = (w) => smallScreen || (bodyW > 0 && bodyW < w), slimHead = headUnder(760), tightHead = headUnder(560), headMore = useRef(null);
+  const smallScreen = useMediaQuery("(max-width:600px)", { noSsr: true }), headUnder = (w) => smallScreen || (bodyW > 0 && bodyW < w), slimHead = headUnder(760), tightHead = headUnder(560);
   const stacked = !sessionView && narrow;
   const twoUp = !narrow;
   const slots = secs, slotKeys = slots.map((s) => s.key);
@@ -2084,13 +2083,10 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   // A RUN THAT FAILED IS TRIED AGAIN, NOT CONTINUED (owner-approved, 2026-10-21): the step says "Failed - <why>", Try again runs it
   // once more on the same conversation at the press, and the place that fixes it - Connect an AI - is the filled move when it has one
   const runFix = failedRun ? detail?.agentStory?.fix || null : null;
-  // HANDED TO ANOTHER AI at the task's head (SwitchAi): Continue's road with the AI picked (server._take_ai) - what works it stops, the press is
+  // HANDED TO ANOTHER AI from the chat's box (SwitchAi): Continue's road with the AI picked (server._take_ai) - what works it stops, the press is
   // his line in the chat ("You handed this to Codex CLI (gpt-6.2)"), the new AI picks the conversation up and takes the task's later turns
   // ...and before any AI has worked it, the one that WILL (the server's willRun, the router's own answer): never a bare "AI" (the owner, 2026-11-23)
-  const ranAi = term?.pick || (term?.alive && term?.cli ? `cli:${term.cli}` : "") || detail?.ranOn?.pick || "", will = ranAi ? null : detail?.willRun || null;
-  const aiNow = ranAi || will?.pick || "";
-  const aiAsk = { coding: ["coding", "cli"].includes(String(t?.Kind || "").toLowerCase()), codingOptions, generalBrains, brainModels,
-    current: aiNow, model: term?.model || detail?.ranOn?.model || will?.model || "", read: agentsRead, named: will?.brain || detail?.ranOn?.brain || "" }, aiChoices = switchChoices(aiAsk);
+  const aiAsk = taskAi({ task: t, detail, term, agents: ais }), aiChoices = switchChoices(aiAsk || {}), aiNow = aiAsk?.current || "";
   // ...and THE SAME PICKER IS A FAILED LINE'S WAY ON where its AI cannot answer now (the owner, 2026-12-09): its press opens this menu
   const aiOpener = useRef(null), openAiMenu = useCallback(() => aiOpener.current?.(), []);
   const switchAi = async (o) => {
@@ -2157,7 +2153,14 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
   }, [fromKept, selected]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [remindAt, setRemindAt] = useState(null);
   const notDone = !!t && !["done", "dropped"].includes(t.Status);
-  const openAi = notDone && aiChoices.said && !aiChoices.why ? openAiMenu : null;
+  // ...in the chat's box, at work, at rest or closed (typing there opens it again) - named, or not drawn until an AI is known; none where two agents
+  // share the task. An item Taskuary made starts its agent there, on what he picks (madeStart)
+  const first = useStartAi(), firstAi = useRef(null); firstAi.current = first.ai;
+  useEffect(() => first.clear(), [selected]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const picker = made ? first.picker : !!aiAsk && !!aiChoices.said && <SwitchAi ask={aiAsk} off={detail?.aiOff || ""} busy={startingAgent === "switch"}
+    title={t?.SwarmPick ? LEADS : ""} onPick={switchAi} opener={aiOpener} />;
+  const madeStart = made?.start, madeIn = useMemo(() => (made ? { ...made, ...(madeStart ? { start: (o) => madeStart({ ...o, ...firstAi.current }) } : {}) } : null), [made, madeStart]);
+  const openAi = notDone && !!aiAsk && aiChoices.said && !aiChoices.why ? openAiMenu : null;
   // THE TASK'S OWN RECOMMENDED MOVE (the owner, 2026-11-09: "the agents while running should recommend actions, no assistant" - "the agent is
   // the advisor", 2026-11-05): the one button the bar fills is the field this task's own read carries (`recommended`: its agent's turn and
   // its facts - a draft that waits, a run that is over, a failure's way past it), the same field the canvas's row fills from. No Advisor
@@ -2502,18 +2505,14 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                   <CheckBackChip task={t} onChanged={() => { loadDetail(t.TaskId); onChanged?.(); }} />
                   <StatusPill status={status} agent={agentName(t)} note={interruptedTask ? INTERRUPTED : ""}
                     logo={<ChannelIcon channel={rail?.channel || t.Source || "email"} sx={{ fontSize: 13 }} />} />
-                  {/* ...and the AI that works it, a press away from another (SwitchAi) - on every open task, at work or at rest */}
-                  {/* ...named, or not drawn until an AI is known (the owner, 2026-11-23: a bare "AI" chip said nothing) */}
-                  {notDone && (t.SwarmPick ? <Chip size="small" label="Agent Swarms" /> : t.AgentPair ? <DualPill pair={t.AgentPair} />
-                    : aiChoices.said && <SwitchAi ask={aiAsk} off={detail?.aiOff || ""} busy={startingAgent === "switch"} onPick={switchAi} opener={aiOpener} under={tightHead ? headMore : null} />)}
+                  {/* ...how many agents work it, where it is not one; which AI is picked in the chat's box */}
+                  {notDone && (t.SwarmPick ? <Chip size="small" label="Agent Swarms" /> : t.AgentPair ? <DualPill pair={t.AgentPair} /> : null)}
                   {/* ...what AI the task used, and - a coding task in Developer mode - the chats its agent can be talked to from: quiet corner
                       buttons, each its popover (the owner, 2026-11-06: never at the bottom of the chat) */}
                   {/* ...how much of its agent's work the chat shows (chatDetail.js): this task's own, else its kind's default */}
                   {/* ...and its code changes ONLY WHERE THERE IS CODE (the owner, 2026-11-06: "diff shows up if there is branch or checkout stuff available"):
                       a task working in a checkout, whatever its kind (landing.has_checkout) */}
-                  <HeadPops slim={slimHead} btn={headMore} said={tightHead ? detail.ref : ""}
-                    acts={tightHead && notDone && !t.AgentPair && !t.SwarmPick && aiChoices.said ? [{ id: "ai", title: startingAgent === "switch" ? "Handing over…" : `Change AI · ${aiChoices.said}`,
-                      off: !!aiChoices.why || startingAgent === "switch", icon: <SwapHorizIcon sx={{ fontSize: 16 }} />, press: openAiMenu }] : []} pops={[
+                  <HeadPops slim={slimHead} said={tightHead ? detail.ref : ""} pops={[
                     { id: "ai-used", title: "AI used", icon: <TokenOutlinedIcon sx={{ fontSize: 16 }} />, body: <AiUsed taskId={t.TaskId} pop /> },
                     { id: "chat-detail", title: "Chat detail", icon: <TuneOutlinedIcon sx={{ fontSize: 16 }} />, body: <ChatDetail taskId={t.TaskId} source={chatSource(t, term)} /> },
                     ...(detail?.checkout ? [{ id: "changes", title: "Changes", wide: true, icon: <DifferenceOutlinedIcon sx={{ fontSize: 16 }} />, body: <CodeChanges taskId={t.TaskId} /> }] : []),
@@ -2692,7 +2691,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                       {/* ONE CHAT FOR EVERY KIND (the owner, 2026-11-06: "one shared chat object for coding and regular"): the component reads its own
                           source (chatStream.chatSource) - a coding task's sessions, or the general agent's conversation - and the branch's landing
                           card joins it wherever the task works in a checkout */}
-                      <GeneralWorkspace key={t.TaskId} task={t} compact onSession={generalSession} reread={chatRead} trustOnRow={!chatInSight} trustQuiet={!!watching} onHold={setChatHolds} switchAi={openAi}
+                      <GeneralWorkspace key={t.TaskId} task={t} compact onSession={generalSession} reread={chatRead} trustOnRow={!chatInSight} trustQuiet={!!watching} onHold={setChatHolds} switchAi={openAi} picker={picker}
                         queued={!liveSession && queuedRow ? <QueuedStart taskId={t.TaskId} queued={queuedRow} line onChanged={() => { loadTasks(); loadDetail(t.TaskId); }} /> : null}
                         liveSid={term?.alive && term.mode === "assistant" ? term.sid : ""}
                         mails={storedMessages} reviews={detail?.reviews || []} checklist={detail?.checklist || null} next={chatCards}
@@ -2702,7 +2701,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
                         came={{ label: detail?.madeBy?.head || cameChip(sourceMessage) || (sources.length ? cameFromLabel(sources) : fromWorkflow ? `Routine · ${fromWorkflow.title}` : made?.came || "Came from"),
                           title: "Where this came from - opens it", onOpen: twoUp ? () => openSection("from") : null }}
                         closedLine={closedSaid} term={term}
-                        drawCard={made ? (c) => (c.review === MADE_RUN ? [{ key: MADE_RUN, rid: MADE_RUN, node: made.turn }] : []) : drawCard} made={made}
+                        drawCard={made ? (c) => (c.review === MADE_RUN ? [{ key: MADE_RUN, rid: MADE_RUN, node: made.turn }] : []) : drawCard} made={madeIn}
                         landing={detail?.checkout && <LandingCard key={`land-${t.TaskId}`} taskId={t.TaskId} inChat
                           onChanged={() => { loadDetail(selected); onChanged?.(); }} />}
                         onChanged={() => { findTerm(selected); loadDetail(selected); onChanged?.(); }} />

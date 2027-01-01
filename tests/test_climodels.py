@@ -143,6 +143,23 @@ GPT-5.6 Sol (gpt-5.6-sol)
         self.assertEqual([(m['id'], m['label']) for m in got],
                          [('claude-opus-5', 'Claude Opus 5'), ('gpt-5.6-sol', 'GPT-5.6 Sol')])
 
+    def test_grok_offers_what_its_own_account_lists_a_beta_included(self):
+        """The list was fixed at 4.6 and 4.5, so an account with Grok 5 had no way to pick it: it is asked in the home its agents sign in to."""
+        from types import SimpleNamespace
+        from taskuary import sandbox, spawn
+        asked = []
+        def run(cmd, **kw):
+            asked.append((cmd[1:], (kw.get('env') or {}).get('GROK_HOME')))
+            return SimpleNamespace(returncode=0, stderr='', stdout='Default model: grok-4.6\n\nAvailable models:\n  * grok-4.6 (default)\n  - grok-5-beta\n')
+        with mock.patch.object(climodels.pathcache, 'which', lambda n, *a, **k: 'grok.exe' if n == 'grok' else None), mock.patch.dict(climodels._GROK, clear=True), \
+             mock.patch.object(sandbox, 'own_home', lambda c: True), mock.patch.object(spawn, 'run', run):
+            self.assertEqual(climodels.catalog('grok')['choices'], ['grok-4.6', 'grok-4.5'])
+            climodels.refresh()
+            got = climodels.catalog('grok')
+        self.assertEqual(asked, [(['models'], str(sandbox.agent_home() / 'grok'))])
+        self.assertEqual([(m['id'], m['label']) for m in got['models']], [('grok-4.6', 'Grok 4.6'), ('grok-5-beta', 'Grok 5 Beta')])
+        self.assertTrue(got['models'][0]['efforts'] and not got['models'][1]['efforts'], 'no effort is offered that nobody listed')
+
     def test_copilot_and_devin_are_real_model_catalogues_not_empty_placeholders(self):
         with mock.patch.object(climodels, 'copilot_models', return_value=climodels._items(['auto', 'gpt-5.4'])), \
              mock.patch.object(climodels, 'devin_models', return_value=climodels.parse_devin_models('SWE-2 (swe-2)')):

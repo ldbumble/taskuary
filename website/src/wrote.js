@@ -16,7 +16,7 @@ export const movesSync = c => isWrite(c) && /^\/api\/(connectors|settings|setup|
 // answers - the top bar's setup chip, the task's AI pill, the chat's "No AI is connected yet" - reads it again (walk 19: the AI card came back on
 // and the bar still said "Setup: pick your AI" over a greyed pill while the AI answered)
 export const SETUP_CHANGED = "tq-setup-changed";
-export const movesSetup = c => isWrite(c) && /^\/api\/(connectors|settings|setup)(\/|\?|$)/.test(String(c.url || ""));
+export const movesSetup = c => isWrite(c) && /^\/api\/(connectors|settings|setup|concierge\/ai)(\/|\?|$)/.test(String(c.url || ""));
 export const noteSetup = c => { if (movesSetup(c)) try { window.dispatchEvent(new Event(SETUP_CHANGED)); } catch { /* no window */ } };
 // ...AND WHETHER THE PAGE STILL WAITS ON THE SERVER: what a read brings may yet stand up on screen (a panel over its rows), so a place a link
 // named is landed on once nothing is on its way (appLinks.focusPlace) - one move, never one per answer

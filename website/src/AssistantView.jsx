@@ -1935,6 +1935,8 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     // page drew its row from is still that open (`same`, by its name: taskDetail heldName); one a write let go of meanwhile is read again
     if (data.open?.same) { if (data.item?.tid && !heldTask(data.item.tid)) prefetchTask(api, data.item.tid); }
     else if (data.open) keepOpen(data.open);
+    // ...or the word that nobody has read it yet: read behind the move, over what the page holds of it
+    else if (data.unread) heldTask(data.unread) ? lookAgain(api, data.unread) : prefetchTask(api, data.unread);
     if (data.look) lookAgain(api, data.look);    // ...a read gone old is looked at again behind the move (taskDetail lookAgain)
     if (card?.tid && Number(data.seen) === Number(card.tid)) touchTask(card.tid);    // ...the move touched its CLI (server _walk_answer): its view posts no touch of its own
     // ...the row a press drew ahead (surface) IS this line when it is the same row - its id kept, so the view in it stays mounted - and
@@ -2364,7 +2366,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     // ...A REPORT THE SAME (the owner, 2026-11-16: "report or dashboard or fyi they should all work the same ... it requires user prompt on what
     // they want to know about it"): his words start the task, its Came from the report and the agent working - never an empty task waiting on him
     if (handToItem(item.key, { verb: v, items: [{ key: item.key, title: item.title || item.ref || "this item" }],
-      start: (o) => startOnItem(item, { verb: o.verb, text: o.text, files: o.files, line: o.line }) })) { setAgentOn(null); return; }
+      start: (o) => startOnItem(item, o) })) { setAgentOn(null); return; }
     setAgentOn({ item, coding });
   };
   // ...and its Start: the hand-off's own proposal, carrying what was said and the agent chosen (concierge.propose_direct), run at
@@ -2373,7 +2375,7 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
   // the box (an FYI handful's lines) - the task's material beside the item, never words added to his
   const startOnItem = async (item, o) => {
     const { data } = await api.post("/api/concierge/propose", { verb: o.verb, key: item.key, table: true, exact: true, text: o.text || null,
-      agent: o.agent || null, brain: o.brain || null, pick: o.pick || null, model: o.model || null, files: o.files || [], press: true,
+      pick: o.pick || null, model: o.model || null, files: o.files || [], press: true,
       line_id: o.line || null, also: o.also || [] });
     if (!data?.id) throw new Error(data?.say || "It did not start.");
     setAgentOn(null);

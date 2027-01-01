@@ -7,10 +7,11 @@
 // the job. Start is the only press that starts.
 import React, { useEffect, useRef, useState } from "react";
 import { Box, Button, CircularProgress, Typography } from "@mui/material";
-import { AgentPicker, TaskuaryMark, useAgents } from "./ui.jsx";
+import { NoCodingTool, TaskuaryMark, useAgents } from "./ui.jsx";
 import { usePromptImages } from "./promptImages.jsx";
 import { PromptBox } from "./AgentSummary.jsx";
 import { useWords } from "./SuggestChips.jsx";
+import { useStartAi } from "./SwitchAi.jsx";
 import { cannotStart, useCapabilities } from "./capabilities.js";
 import { choice, label as btn } from "./buttons.js";
 import { BORDER, FAINT, INK } from "./theme.jsx";
@@ -27,11 +28,8 @@ export function RunForm({ title, picker, note, words, pics, placeholder = ASK_WH
   return (
     <Box data-tq-agent-box="" sx={{ mt: 1, pt: 1, borderTop: `1px solid ${BORDER}`, ...sx }}>
       {title && <Typography sx={{ color: INK, fontSize: 12.5, fontWeight: 600, mb: 0.75 }}>{title}</Typography>}
-      <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, flexWrap: "wrap" }}>
-        {picker}
-        {note && <Typography variant="caption" sx={{ color: FAINT }}>{note}</Typography>}
-      </Box>
-      <Box sx={{ mt: 0.85 }}><PromptBox words={words} pics={pics} placeholder={placeholder} label={title || "What to do"} autoFocus={autoFocus} /></Box>
+      {note && <Typography variant="caption" sx={{ color: FAINT, display: "block" }}>{note}</Typography>}
+      <Box sx={{ mt: 0.85 }}><PromptBox words={words} pics={pics} placeholder={placeholder} label={title || "What to do"} autoFocus={autoFocus} extra={picker} /></Box>
       {children}
       <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, mt: 0.75, flexWrap: "wrap" }}>{actions}</Box>
     </Box>
@@ -39,27 +37,26 @@ export function RunForm({ title, picker, note, words, pics, placeholder = ASK_WH
 }
 
 // THE BOX ON AN ITEM WITH NO TASK PAGE - an email, an fyi, a report run on the walk. It holds its own answers and hands them to
-// `onStart({ verb, kind, text, agent, brain, pick, model })`; the caller runs the start through its own road and the box closes
+// `onStart({ verb, kind, text, files, pick, model })`; the caller runs the start through its own road and the box closes
 // when that resolves. `coding`: the kind the door asked for - the coding agent only where a coding tool is connected.
 export function AgentAsk({ coding: wantCoding = false, title, what, placeholder = ASK_WHAT, onStart, onClose, inline = false }) {
   const caps = useCapabilities(), canCode = !!caps.coding;
-  const { models, brainList, brainModels, generalBrains, agentsRead, codingReady } = useAgents();
+  const { agentsRead, codingReady } = useAgents();
   const [general, setGeneral] = useState(!(wantCoding && canCode));
   const coding = canCode && !general;
-  const [run, setRun] = useState({ agent: "", brain: "", pick: "", model: "" });
   const text = useWords("");      // ...read at the press: his key redraws the box alone (PromptBox.words)
   const pics = usePromptImages();
   const [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  const { ai, clear, picker } = useStartAi({ coding, busy });
   const why = cannotStart(caps, { coding, read: agentsRead, codingReady });
   const box = useRef(null);
   useEffect(() => { box.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }); }, []);
-  const swap = (g) => { setGeneral(g); setRun({ agent: "", brain: "", pick: "", model: "" }); };
+  const swap = (g) => { setGeneral(g); clear(); };
   const start = async () => {
     setBusy(true); setErr("");
     try {
       await onStart?.({ verb: coding ? "coding_agent" : "regular_agent", kind: coding ? "coding" : "general",
-        text: text.get().trim(), files: pics.paths,
-        brain: coding ? run.brain || null : null, pick: coding && run.brain ? null : run.pick || null, model: run.model || null });
+        text: text.get().trim(), files: pics.paths, pick: ai.pick || null, model: ai.model || null });
     } catch (e) { setErr(e?.response?.data?.detail || e?.message || "It did not start - press it again."); }
     finally { setBusy(false); }
   };
@@ -69,12 +66,7 @@ export function AgentAsk({ coding: wantCoding = false, title, what, placeholder 
       <RunForm title={title || btn(verb)} words={text} pics={pics} autoFocus placeholder={placeholder}
         sx={inline ? { mt: 0, pt: 0, borderTop: 0 } : {}}
         note={what}
-        picker={<AgentPicker models={models} coding={coding} model={run.model}
-          brains={brainList} brainModels={brainModels} brain={run.brain}
-          generalBrains={generalBrains} brainsRead={agentsRead} codingReady={codingReady} pick={run.pick}
-          onPick={(p) => setRun((r) => ({ ...r, pick: p }))}
-          onBrain={(b) => setRun((r) => ({ ...r, brain: b, model: "" }))}
-          onModel={(m) => setRun((r) => ({ ...r, model: m }))} size={28} />}
+        picker={picker}
         actions={<>
           <span title={why || undefined}><Button size="small" variant="contained" disableElevation data-tq-agent-start={coding ? "coding" : "general"}
             disabled={busy || pics.busy || !!why} onClick={start}
@@ -85,6 +77,7 @@ export function AgentAsk({ coding: wantCoding = false, title, what, placeholder 
             {choice("agent", coding ? "regular_agent" : "coding_agent")}</Button>}
           <Button size="small" variant="text" disabled={busy} onClick={onClose}>Cancel</Button>
         </>}>
+        {coding && agentsRead && !codingReady && <Box sx={{ mt: 0.75 }}><NoCodingTool /></Box>}
         {err && <Typography role="alert" variant="caption" sx={{ color: "var(--tq-danger, #7a2f3c)", display: "block", mt: 0.5 }}>{err}</Typography>}
       </RunForm>
     </Box>

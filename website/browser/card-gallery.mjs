@@ -491,6 +491,11 @@ try {
         for (const c of cs) { if (!ids.has(c)) ids.set(c, ++n); const k = ids.get(c), h = Math.round(c.getBoundingClientRect().height);
           const e = z.cards[k] ||= { what: (c.getAttribute("data-tq-review-kind") || [...c.attributes].map((a) => a.name).find((a) => /^data-tq-/.test(a)) || "frame").replace("data-tq-", ""), hs: [], first: z.frames, last: 0 };
           if (h && e.hs[e.hs.length - 1] !== h) e.hs.push(h); e.last = z.frames;
+          // A hidden button still has its full box. Catch a blink between Post and the server acknowledgement.
+          if (e.what === "post" && c.querySelector(".tq-tk-bar [data-tq-busy]")) {
+            const dismiss = c.querySelector('[data-tq-act-dismiss], [data-tq-kept-press="dismiss"]');
+            if (dismiss && getComputedStyle(dismiss).visibility === "hidden") e.blink = true;
+          }
           // ...AND EVERY BOX INSIDE IT, where it stands in its card (the design judge, 2026-12-07: a bulk card's open rows dropped 30 px at Send, its
           // frame the same height): each slot a card is made of, by its node - x, y, width, height from the card's own corner, every change kept
           const o = c.getBoundingClientRect();
@@ -538,7 +543,7 @@ try {
         // ...a card taken down with another standing in its box from the next frame, at its height: the same footprint, built again
         const again = (c) => Object.values(z.cards).some((n) => n !== c && n.first >= c.last && n.first <= c.last + 3 && n.hs.length === 1 && n.hs[0] === c.hs[c.hs.length - 1]);
         const cards = Object.entries(z.cards).map(([id, c]) => `${c.what}#${id} ${c.hs.join(">")}${c.first > 3 ? " (new)" : ""}${c.last < z.frames - 2 ? (again(c) ? " (built again, same box)" : ` (GONE at frame ${c.last})`) : ""}${c.first > 3 ? ` from frame ${c.first}` : ""}`);
-        const bad = Object.values(z.cards).some((c) => c.hs.length > 1 || (c.last < z.frames - 2 && !again(c))) || z.ups || z.off;
+        const bad = Object.values(z.cards).some((c) => c.blink || c.hs.length > 1 || (c.last < z.frames - 2 && !again(c))) || z.ups || z.off;
         const inner = Object.values(z.boxes || {}).filter((b) => b.bs.length > 1).map((b) => `${z.cards[b.card]?.what}#${b.card} ${b.what} ${b.bs.join(" > ")}`);
         row += `${String(did).slice(0, 90)} | ${cards.join("; ") || "none"} | ${z.frames} | ${z.off} | ${z.ups} | ${bad ? "MOVES" : "same"} | inside: ${inner.length ? inner.join("; ") : "same"}`;
       } catch (e) { row += `NOT RUN - ${e.message.slice(0, 160)}`; }

@@ -9,7 +9,7 @@ import { says, subState } from "./laneSays.js";
 import {
   AssistantRuntimeProvider, ComposerPrimitive, ThreadPrimitive, useLocalRuntime,
 } from "@assistant-ui/react";
-import { Alert, Box, Button, CircularProgress, MenuItem, Popover, Select, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, CircularProgress, Popover, Typography } from "@mui/material";
 import SendIcon from "@mui/icons-material/ArrowUpward";
 import OpenInFullIcon from "@mui/icons-material/OpenInFull";
 import CloseFullscreenIcon from "@mui/icons-material/CloseFullscreen";
@@ -63,7 +63,9 @@ import { askPlaceholder, heldOn, pageBars, pressable, waitsOnPage } from "./brow
 import { BORDER, DIM, FAINT, INK, PANEL, PANEL2, mono } from "./theme.jsx";
 import "./generalWorkspace.css";
 import "./agentStepRows.css";
-import { ModelSelect, TaskuaryMark } from "./ui.jsx";
+import { TaskuaryMark, useAgents } from "./ui.jsx";
+import SwitchAi from "./SwitchAi.jsx";
+import { confirmProviderSwitch, taskAi } from "./brainOptions.js";
 import { useNewest } from "./newest.js";
 import { drawn, lateNear, lateRows, nextLate, rowNow, standsNow, whenIdle } from "./lateRows.js";
 import { label as btn, hint as btnHint } from "./buttons.js";
@@ -740,7 +742,7 @@ const PendingStrip = ({ items, now = false, later = "", onRetry = null, onDrop =
 
 // ...THE ONE CHAT, whoever is talked to: a task's agent, an item's, or the one over all of them (MetaChatView: `list` its own, `start` its send, `drawRow` a row that is a thing
 // brought up, `onTyped` whether words stand in its box) - so a line lands, waits, fails and scrolls the same everywhere (the owner, 2026-12-30: "should use the same code as the agent chat")
-export function AssistantThread({ task, onAsked, onStop, selectionRef, attachmentsRef, onClearAttachments, onAttach, pics = null,
+export function AssistantThread({ task, onAsked, onStop, picker = null, attachmentsRef, onClearAttachments, onAttach, pics = null,
   prompt, onPromptUsed, onAnswering, name = "Taskuary", asking, answers = null, onAnswer, acts = [], onDraftDecided,
   chat = false, reading = null, came = null, noAi = null, closedLine = "", road = null, cards = null, landing = null, drawCard = null, queued = null,  trustOnRow = false, trustQuiet = false, onHold = null, idle = "", onTrusted, hint = "", placeholder = "",
   empty = "", list = null, reloadList = null, start = null, switchAi = null, drawRow = null, onTyped = null, off = false }) {
@@ -842,14 +844,13 @@ export function AssistantThread({ task, onAsked, onStop, selectionRef, attachmen
     if (given == null) c.setText("");
     if (given == null && files.length) onClearAttachments(null);
     if (target) onAnswering?.(target);
-    const sel = selectionRef.current || {};
     const rest = !listNow.current?.working && !listNow.current?.hold; if (rest) lineSent(id);
     setMine((m) => [...m, { id, kind: "line", text: w, said: typed, files: files.map((a) => a.path), own: { files, things }, at: new Date(), rest, target }]);      // ...on an untrusted sender's task it waits by the box at once (the list's `hold`)
     stick.current = true;
     // ...on an item Taskuary made (`start`, madeTask) the line starts its agent: the item its Came from, his words the ask (AssistantView.startOnItem)
     // ...under the name it was drawn by (`line`): the task it starts holds this very line, never a second one beside it
     (start ? start({ text: w, files: files.map((a) => a.path), line: id }).then(() => ({}))
-      : sayLine(task.TaskId, { text: w, files: files.map((a) => a.path), id, target, pick: sel.connectorId || null, model: sel.model || null, ...(things.length ? { picked: things } : {}) }))
+      : sayLine(task.TaskId, { text: w, files: files.map((a) => a.path), id, target, ...(things.length ? { picked: things } : {}) }))
       // ...once the server's own word on it is read, that word alone says whether the question still waits
       .then(async (r) => { taken(); await (road ? road() : reloadList?.()); if (target) onAnswering?.(target, false); })
       .catch(async (x) => {
@@ -862,7 +863,7 @@ export function AssistantThread({ task, onAsked, onStop, selectionRef, attachmen
           if (!viewport.current) boxAgain({ id, text: w, said: typed });
         }
       });
-  }, [runtime, attachmentsRef, selectionRef, onClearAttachments, onAnswering, road, reloadList, task.TaskId, start, boxPicks]);
+  }, [runtime, attachmentsRef, onClearAttachments, onAnswering, road, reloadList, task.TaskId, start, boxPicks]);
   // ...and a line whose send failed is sent again as it was typed, the failed one taken off the screen
   // ...with its own files, never what the box holds since, and for the one question it answered (`target`): refused where that waits no more
   // ...one function for the chat's life (useNewest): every line of his reads it, and made anew with the send it was each line drawn again
@@ -1139,7 +1140,7 @@ export function AssistantThread({ task, onAsked, onStop, selectionRef, attachmen
                     top of the chat and never resolved): the one attach road every box takes (promptImages.usePromptImages) */}
                 {pics && <>{fileChips(pics)}{fileState(pics)}</>}</> : null}
               input={<ComposerPrimitive.Input asChild onKeyDown={onKey}><GrowBox className="tq-aui-input" placeholder={askWords || placeholder || MESSAGE} /></ComposerPrimitive.Input>}
-              onMic={micInto(boxWords.set)} words={boxWords} suggest={{ where: "task", taskId: Number(task?.TaskId) ? task.TaskId : null, picks: start ? null : boxPicks }}
+              onMic={micInto(boxWords.set)} words={boxWords} suggest={{ where: "task", taskId: Number(task?.TaskId) ? task.TaskId : null, picks: start ? null : boxPicks }} extra={picker}
               send={<button type="button" className="tq-aui-send" aria-label="Send" data-tq-send="" disabled={sendHeld} onClick={sendBox}>
                 {sendHeld ? <CircularProgress size={14} color="inherit" /> : <SendIcon fontSize="small" />}</button>} /></div>
             <div className="tq-aui-hint">{hint || "Enter sends · Shift+Enter adds a line · paste, drop or attach a file"}</div></>}
@@ -1160,7 +1161,7 @@ const homesOf = (items = NO_ROWS) => HOMES.get(items) || HOMES.set(items, viewHo
 export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   prompt, onPromptUsed, noAiSaid = false, noTools = false, liveSid = "", reread = 0, mails = [], reviews = [],
   checklist = null, opening = false, next = null, chat = false, came = null, closedLine = "", term = null, landing = null, drawCard = null, queued = null, onChanged, trustOnRow = false, trustQuiet = false, onHold = null,
-  made = null, switchAi = null }) {
+  made = null, switchAi = null, picker = null }) {
   // `made`: { list, start } - an item Taskuary made (madeTask): its chat is its own list, nothing on the server to read or poll yet, and its box
   // starts the agent on it. The same chat, rows, cards and box as every task's
   // ONE CHAT, WHATEVER THE SOURCE (chatStream.chatSource): a coding task's sessions, or the general agent's conversation - and how much of the
@@ -1171,8 +1172,6 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   // ...WHAT THE CHAT STANDS ON IS THE ONE LIST'S (`chat`: the agent's state, its picks, what it holds) - never a second read beside it
   // ...a coding task's as every task's (the owner, 2026-11-25: "exactly the same")
   const data = useMemo(() => (made ? { messages: [], made: true } : conv.list?.chat || null), [made, conv.list?.chat]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const [connectorId, setConnectorId] = useState(() => String(pickFor(data)?.id || ""));
-  const [model, setModel] = useState(() => { const p = pickFor(data); return p ? data?.session?.model || p.model || "" : ""; });
   // ...ITS FILES TAKE THE ONE ATTACH ROAD (promptImages.usePromptImages): paperclip, paste and drop alike, any file, on the box
   const pics = usePromptImages();
   const skills = useSkillNames();          // ...his skills by name: the agent's words and rows link them (skillLinks.js)
@@ -1183,9 +1182,7 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   const [pageOn, pageOnIs] = useState(null);
   // the whole window, where it stands
   const { full, toggle: toggleFull } = useFullScreen();
-  const selectionRef = useRef({ connectorId: "", model: "" });
   const attachmentsRef = useRef([]);
-  selectionRef.current = { connectorId, model };
   // ..."WORKING" IS ONE FACT ON THE WHOLE PAGE (the recorded walk, 2026-11-11: the chat stood finished under a header that still read "agent
   // working"): the moment the list's own word on it changes, the task's header and its row are read again
   // ...but only when it CHANGES, and only by itself where no push will say it: an opening that holds the list already read its task and its rail,
@@ -1205,26 +1202,18 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
     api.patch(`/api/tasks/${task.TaskId}`, { Tags: withoutAsk(task.Tags) }).catch(() => {});
   }, [task.TaskId, task.Tags]);
 
-  // ...each read of it: a LIVE session's own pick outranks whatever the picker opened on. A walk's brain is chosen by the server
-  // (general.walk_pick), so a strip frozen on the mount-time default both misnamed the agent that was working - "Azure OpenAI (API)" over codex
-  // driving the browser - and is what the owner's next message would have been sent to (the owner, 2026-09-14)
-  useEffect(() => {
-    if (!data || made) return;
-    const provider = pickFor(data), live = !!data.session?.pick;
-    if (provider) {
-      setConnectorId((old) => (live || !old ? String(provider.id) : old));
-      setModel((old) => (live || !old ? (data.session?.model || provider.model || "") : old));
-    }
-    onSession?.(data.session || null);
-  }, [data]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (data && !made) onSession?.(data.session || null); }, [data]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setError(""); pics.clear(); }, [task.TaskId]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const updateProvider = async (nextId, nextModel = model) => {
-    setConnectorId(String(nextId)); setModel(nextModel); setError("");
-    try {
-      await api.post(`/api/tasks/${task.TaskId}/assistant/session`, { pick: nextId || null, model: nextModel || null });
-      conv.load();
-    } catch (e) { setError(errText(e)); }
+  // ...THE BOX'S AI (SwitchAi): the page's own picker where the task page draws this (`picker`), else this task's, by the same road. HIS LINES NAME NO AI:
+  // each one posted the AI this page had last read, which put back the one he had just switched from
+  const agents = useAgents(), on = !picker && !made && data ? pickFor(data) : null, [handing, setHanding] = useState(false);
+  const aiNow = on && taskAi({ task, detail: { ranOn: { pick: on.pick || on.id, model: data.session?.model || on.model || "", brain: on.label } }, agents });
+  const handTo = async (o) => {
+    if (handing || !confirmProviderSwitch(agents.generalBrains, aiNow.current, o)) return;
+    setHanding(true); setError("");
+    try { await api.post(`/api/tasks/${task.TaskId}/continue-work`, { pick: o.pick, model: o.model || null }); await conv.load(); } catch (e) { setError(errText(e)); }
+    setHanding(false);
   };
   // one path (a chip's x), or the paths a send took - never the whole box, so a file added since stays
   const clearAttachments = useCallback((paths) => (paths == null ? pics.clear() : [paths].flat().forEach(pics.remove)), [pics.clear, pics.remove]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -1341,7 +1330,7 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
     <Same of={OutputsCtx} value={{ tid: task.TaskId, listed: data?.outputs, versions: data?.turnOutputs, views: homesOf(conv.list?.items) }}><TaskLinks tid={task.TaskId}>
     <Same of={LocalFiles} value={{ tid: task.TaskId }}>
       <AssistantThread key={task.TaskId} task={task} list={conv.list} reloadList={conv.load}
-        onAsked={dropAsk} onStop={stopRun} selectionRef={selectionRef}
+        onAsked={dropAsk} onStop={stopRun} picker={picker || (!!aiNow && agents.agentsRead && <SwitchAi ask={aiNow} busy={handing} onPick={handTo} />)}
         attachmentsRef={attachmentsRef} onClearAttachments={clearAttachments}
         onAttach={pics.add} pics={pics}
         prompt={ownPrompt || prompt} onPromptUsed={promptUsed} onAnswering={answering} answers={answers === answered ? null : answers}
@@ -1367,28 +1356,7 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
     </InTask.Provider></WorkCtx.Provider>
     </AgentNameCtx.Provider></ChatCtx.Provider></LevelCtx.Provider></SkillNames.Provider>
   );
-  /* CHIP-SIZED, AND THEY GIVE WAY (the owner, 2026-11-03, Agent beside Close out: "this ui looks weird when split? make the model choice
-     smaller"): a 220px brain picker and a 150px model box that never shrank sat on the heading's title - "Tasku… / answ…" - in a ~500px
-     half. Each is a small chip now that ends in … before the title does, the model the CLI's own list where it has one,
-     and Full screen keeps its icon alone where its word has no room (TaskPage's agent heading) */
-  const brainNow = (data?.providers || []).find((p) => String(p.id) === String(connectorId));
-  const chipSx = { height: 24, fontSize: 11, bgcolor: PANEL2, minWidth: 64, flexShrink: 1, "& .MuiSelect-select": { py: 0, pl: 1, pr: "22px !important" },
-    "& .MuiSelect-icon": { fontSize: 17, right: 2 } };
   const tools = (<>
-    <Select size="small" value={connectorId} displayEmpty inputProps={{ "aria-label": "Agent" }} title={brainNow?.label || undefined} onChange={(e) => {
-      const provider = data?.providers?.find((p) => String(p.id) === String(e.target.value));
-      updateProvider(e.target.value, provider?.model || "");
-    }}
-      sx={{ ...chipSx, maxWidth: 150 }}>
-      {!data?.providers?.length && <MenuItem value="">No agent connected</MenuItem>}
-      {(data?.providers || []).map((p) => <MenuItem key={p.id} value={String(p.id)}>{p.label}</MenuItem>)}
-    </Select>
-    {brainNow?.models?.length
-      ? <ModelSelect model={model} size={24} empty="provider default" info={{ models: brainNow.models }} sx={{ ...chipSx, maxWidth: 120 }}
-          onModel={(m) => { setModel(m); if (connectorId) updateProvider(connectorId, m); }} />
-      : <TextField size="small" value={model} placeholder="provider default" inputProps={{ "aria-label": "Model" }} onChange={(e) => setModel(e.target.value)}
-          onBlur={() => connectorId && updateProvider(connectorId, model)}
-          sx={{ width: 110, minWidth: 64, flexShrink: 1, "& .MuiInputBase-root": { height: 24, bgcolor: PANEL2 }, "& input": { py: 0, px: 1, fontSize: 11, textOverflow: "ellipsis" } }} />}
     <Button size="small" onClick={toggleFull} aria-label={full ? "Exit full screen" : "Full screen"} sx={{ minWidth: 0, fontSize: 11, flexShrink: 0, whiteSpace: "nowrap" }}
       title={full ? "Back to the page (Esc)" : "Give this conversation and its browser the whole window"}
       startIcon={full ? <CloseFullscreenIcon sx={{ fontSize: 13 }} /> : <OpenInFullIcon sx={{ fontSize: 13 }} />}>

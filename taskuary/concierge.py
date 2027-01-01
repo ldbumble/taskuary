@@ -372,6 +372,7 @@ def restore_current(store, tid: int = None) -> dict | None:
 
 def _remember_sid(store, tid: int, llm):
     sid = getattr(llm, 'session_id', '') or ''
+    if sid and getattr(llm, 'for_pick', None) not in (None, pick(store)): return      # ...his AI changed while this turn was written: the next begins its own
     if sid and sid != _sid(store, tid): store.set_setting(f'{SID_KEY}:{tid}', sid, 'assistant')
 
 
@@ -2687,7 +2688,10 @@ def _brain_for(store, tid: int, llm, trace=None, cancel=None, fast=True):
     with its tools off. The assistant never runs anything, so no turn needs the slow gear."""
     if llm is not None: return llm
     # one live CLI process per chat, kept open between turns (clipool); New chat closes it
-    try: return brain(store, trace=trace, cancel=cancel, resume=_sid(store, tid) or None, fast=True, keep=f'{LIVE_KEY}:{tid}')
+    try:
+        on, b = pick(store), brain(store, trace=trace, cancel=cancel, resume=_sid(store, tid) or None, fast=True, keep=f'{LIVE_KEY}:{tid}')
+        if b is not None: b.for_pick = on              # ...whose conversation it keeps (_remember_sid)
+        return b
     except Exception as e:
         logger.warning(f'concierge: no brain for this turn - {e}')
         return None
@@ -4730,6 +4734,7 @@ def handoff_task(store, text: str, kind: str = 'coding', actor: str = 'owner', t
         # read before the first turn it said "agent done" with Mark done lit, over an agent that had not begun): a start in flight, as
         # every other start is (turnend.start), until the first turn ends
         turnend.start(store, made['taskId'])
+        if pick: store.keep_picked(made['taskId'], pick, model)
         try: session = general.start_session(store, made['taskId'], actor=actor, pick=pick, model=model)
         except Exception as e: turnend.unstart(store, made['taskId']); raise
         def first_turn():

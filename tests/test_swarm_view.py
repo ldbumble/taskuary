@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from taskuary import concierge, server, swarm, swarmview
+from taskuary import concierge, outputs, server, swarm, swarmview, turnend
 from taskuary.store import MemoryStore, task_ref
 
 iso = lambda t: datetime.fromtimestamp(t, timezone.utc).isoformat().replace('+00:00', 'Z')
@@ -31,8 +31,40 @@ def began(at): return ev(at, 'task_started', turn_attribution={'parent_turn_id':
 def call(at, id_, cmd): return ev(at, 'function_call', name='exec_command', call_id=id_, arguments=json.dumps({'cmd': cmd}))
 
 
+def test_reused_task_numbers_do_not_mix_helpers(world):
+    s, tid, day, t = world
+    cwd = outputs.work_folder(tid)
+    helper(day, 'foreign', t, str(day / task_ref(tid)), began(t))
+    helper(day, 'older', t - 60, str(cwd), began(t))
+    helper(day, 'current', t, str(cwd), began(t))
+    assert [h['name'] for h in swarmview.read(s, tid, True)['helpers']] == ['current']
+
+
+def test_work_directory_alias_and_target_are_both_recognized(world):
+    s, tid, day, t = world
+    folder = outputs.work_folder(tid)
+    alias = folder / '..' / folder.name
+    helper(day, 'alias', t, str(alias), began(t))
+    helper(day, 'target', t, str(folder.resolve()), began(t))
+    assert {h['name'] for h in swarmview._codex(alias, t - 1)} == {'alias', 'target'}
+
+
+def test_polling_does_not_stop_a_working_helper_or_start_the_turn(world, monkeypatch):
+    from taskuary import chatlog
+    s, tid, day, t = world
+    monkeypatch.setattr(server, 'store', s)
+    helper(day, 'qa', t, str(outputs.work_folder(tid)), began(t))
+    turnend.start(s, tid, handed=True)
+    try:
+        for _ in range(2):
+            assert server.task_swarm(tid)['helpers'][0]['state'] == 'working'
+            assert chatlog.open_turn(s, tid)['State'] == 'starting'
+    finally:
+        turnend.unstart(s, tid, handed=True)
+
+
 def test_each_helper_has_its_own_steps_and_none_of_the_leads(world):
-    s, tid, day, t = world; cwd = f'C:/work/{task_ref(tid)}'
+    s, tid, day, t = world; cwd = str(outputs.work_folder(tid))
     helper(day, 'qa', t, cwd, call(t, 'lead-1', 'echo the lead'), began(t + 1), call(t + 2, 'a', 'rg -n setup src'), ev(t + 3, 'function_call_output', call_id='a', output='Process exited with code 0'),
            call(t + 4, 'b', 'npm test'))
     helper(day, 'security', t + 1, cwd, began(t + 2), call(t + 3, 'c', 'rg token src'), ev(t + 4, 'function_call_output', call_id='c', output='Process exited with code 2'),
@@ -46,7 +78,7 @@ def test_each_helper_has_its_own_steps_and_none_of_the_leads(world):
 
 
 def test_a_log_is_read_on_as_it_grows_and_a_half_written_line_waits(world):
-    s, tid, day, t = world; f = helper(day, 'qa', t, f'/w/{task_ref(tid)}', began(t))
+    s, tid, day, t = world; f = helper(day, 'qa', t, str(outputs.work_folder(tid)), began(t))
     assert swarmview.read(s, tid, True)['helpers'][0]['steps'] == []
     line = json.dumps(call(t + 1, 'a', 'npm test')) + '\n'
     with open(f, 'a', encoding='utf8') as h: h.write(line[:40])
@@ -58,7 +90,7 @@ def test_a_log_is_read_on_as_it_grows_and_a_half_written_line_waits(world):
 
 def test_a_helper_left_by_a_lead_that_stopped_is_stopped_and_its_command_reads_as_it_ran(world):
     s, tid, day, t = world; ran = 'curl -H "X-Trace: 12" https://portal.example'
-    helper(day, 'qa', t, f'/w/{task_ref(tid)}', began(t), call(t + 1, 'a', ran))
+    helper(day, 'qa', t, str(outputs.work_folder(tid)), began(t), call(t + 1, 'a', ran))
     got = swarmview.read(s, tid, False)
     assert got['helpers'][0]['state'] == 'stopped' and ran in [x['args'].get('command') for x in got['helpers'][0]['steps']]
 
@@ -97,7 +129,7 @@ def test_claude_counts_older_steps_but_only_formats_the_visible_tail(world, monk
 
 def test_helpers_of_the_lead_before_stay_when_another_ai_leads(world):
     from taskuary import chatlog
-    s, tid, day, t = world; helper(day, 'reviewer', t, f'C:/x/{task_ref(tid)}')
+    s, tid, day, t = world; helper(day, 'reviewer', t, str(outputs.work_folder(tid)))
     turn = chatlog.put(s, tid, 'turn', 't:1', {'started': t}, state='working')
     for k, b in (('h1', {'name': 'Agent', 'args': {'description': 'Security review'}}), ('k1', {'name': 'Bash', 'args': {'command': 'rg token'}, 'parent': 'h1'})):
         chatlog.put(s, tid, 'step', f's:{k}', {'k': 'tool', 'id': k, 'call': k, 'status': 'in_progress', **b}, parent=turn, state='in_progress')

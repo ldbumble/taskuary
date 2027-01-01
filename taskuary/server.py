@@ -6397,8 +6397,8 @@ def task_work(tid: int, diff: bool = False):
 def task_swarm(tid: int):
     "What each helper of this task's swarm is doing and has done (swarmview) - the strip over its box."
     if not store.get_task(tid): raise HTTPException(404, 'task not found')
-    from . import swarmview
-    return swarmview.read(store, tid, turnend.working(store, tid))
+    from . import general, swarmview
+    return swarmview.read(store, tid, general.working(store, tid))
 
 
 @app.get('/api/tasks/{tid}/record')

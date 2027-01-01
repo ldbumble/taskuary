@@ -1468,8 +1468,16 @@ COMPOSER = DEEP + r'''
   // ...a site shows a link without its scheme ("taskuary.com/email/"): a post that was up read as never seen (2026-12-29)
   const bare = (x) => String(x || '').replace(/\bhttps?:\/\/(www\.)?/gi, '').replace(/\s+/g, '');
   const boxy = (e) => e.isContentEditable || /^(TEXTAREA|INPUT|SELECT|SCRIPT|STYLE|TEMPLATE|NOSCRIPT|TITLE)$/.test(e.tagName);
+  // ...AND IT CUTS A LONG ONE SHORT ("omalled.com/projects/apps/..." for a post that was up, his live app, 2027-01-01): a link of his shown from its
+  // host on, as far as the site shows it, is that link. His other words stay exact, and so does a link the site shows as another address
+  const LINK = /\b(?:https?:\/\/)?(?:[\w-]+\.)+[a-z]{2,}(?:\/[^\s]*)?/gi, ends = (x) => x.replace(/[.,;:!?)\]]+$/, '');
   const carrying = (words) => { const want = bare(words); if (!want) return [];
-    const all = deepAll('body *').filter((e) => !boxy(e) && seen(e) && bare(e.textContent).includes(want));
+    const urls = (String(words).match(LINK) || []).map((u) => bare(ends(u))), rest = String(words).split(LINK).map(bare).filter((x) => /[\p{L}\p{N}]/u.test(x));
+    const whole = (a) => { const t = bare(a.textContent).replace(/(\u2026|\.{3})$/, '').replace(/\/$/, '').toLowerCase();
+      return t && urls.find((u) => t.length >= u.split('/')[0].length && u.toLowerCase().startsWith(t)) || ''; };
+    const read = (n) => n.nodeType === 3 ? n.data : n.nodeName === 'A' && whole(n) || [...n.childNodes].map(read).join('');
+    const holds = (e) => { const t = bare(e.textContent); return t.includes(want) || urls.length > 0 && rest.every((x) => t.includes(x)) && bare(read(e)).includes(want); };
+    const all = deepAll('body *').filter((e) => !boxy(e) && seen(e) && holds(e));
     return all.filter((e) => !all.some((x) => x !== e && within(e, x))); };
   const permalink = (e) => { const a = e.closest('a[href]'); if (a) return a.href;
     const box = e.closest('article, [role=article], li'), ls = box ? [...box.querySelectorAll('a[href]')] : [];

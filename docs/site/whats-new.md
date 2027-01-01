@@ -2,6 +2,23 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.65 - 2027-01-01
+
+- Agents run on Linux, behind a wall built with bubblewrap
+- Linux's wall proven on Ubuntu runners, and said where it is written down
+- On Linux a secret is never in an agent's view, so there is nothing to cover again
+- An agent cannot swap its own /tmp or caches for a link to his secrets
+- Protect configured Linux profile locations in the agent sandbox
+- outputs.py keeps its line endings, and a /tmp path is checked before it is looked at
+- On Linux an agent has a network of its own: no screen, no system bus
+- systemd's own door is closed with the system bus
+- Report Linux sandbox network startup failures promptly
+- The approver may press a website post on the owner's own word for it
+- MetaChat: an email that is back is sent at a word, and nothing is set, shown or left unsaid twice
+- Memory: the reflection reads its newest lessons, and old promises leave every task's brief
+- A post never goes on one word: a bare "yes" was said to something else
+- MetaChat: every agent back is told of, no line is drawn twice, and what he asks for on a put-off task is his press
+
 ## 0.5.1.64 - 2026-12-31
 
 - A mail that lands is counted on top of the openings before it

@@ -12,7 +12,7 @@ turns the wall off, and no agent starts without it (`spawn.agent` is `sandbox.po
 queued, its why in one line with Set up on the AI CLI agents card, and goes on by itself once it is (`sandboxsetup.ready_again`). The
 installer asks for the one admin yes at its end - the in-app press's own code, `Taskuary.exe -m taskuary.sandboxsetup`, run as him after the
 swap, never on a quiet update, nothing asked where the wall is up. macOS needs no setup. Linux ("for now block linux" then) has
-its wall since 2026-12-31, built with bubblewrap: a view made of every entry but the denied ones, so nothing covers a secret and nothing can come off; a container that allows no user namespaces refuses an agent start in one line (`sandbox.NoWall`),
+its wall since 2026-12-31, built with bubblewrap: a view made of every entry but the denied ones, so nothing covers a secret and nothing can come off, and a network of its own (slirp4netns, `sandbox_net`), so no socket of his that is no file can be reached; a container that allows no user namespaces refuses an agent start in one line (`sandbox.NoWall`),
 and mail, the rail and reports run on. A folder he says yes to once stays open to every agent
 (`sandboxsetup.let_in`: an inherited ACE for the agents' user on Windows), listed under Settings -> Agent permissions with Remove.
 
@@ -127,7 +127,7 @@ denial is not yet answered with that card.
 
 Never run unrestricted (the owner, 2026-12-06). A wall that is not set up or cannot be built holds the start: the task says why in one
 line, the start is queued and never let go by the clock, and Set up is on the CLI card; his press (or the installer's) builds it and every
-start that waited goes on. On Linux what holds it is bubblewrap not being there, or a system that lets it build
+start that waited goes on. On Linux what holds it is bubblewrap or slirp4netns not being there, or a system that lets it build
 nothing: the line says the command, and Set up looks again. A container that allows no user namespaces refuses the start.
 
 ## What breaks

@@ -148,7 +148,7 @@ before Taskuary can write the useful error to <code>taskuary.log</code>. If you 
 read the traceback in the terminal where you ran <code>taskuary</code>. If you started the desktop app, read
 <code>~/.taskuary/desktop-error.log</code>. Rename a corrupt <code>config.toml</code> and Taskuary writes a fresh default.</p>
 <h2 id="an-agent-waits-for-its-sandbox-on-linux">An agent waits for its sandbox on Linux<a class="anchor" href="#an-agent-waits-for-its-sandbox-on-linux" aria-label="Link to this section">#</a></h2>
-<p>Every agent runs inside a sandbox built with <code>bubblewrap</code>. Where it cannot be built the task&#39;s line says why and gives the
+<p>Every agent runs inside a sandbox built with <code>bubblewrap</code> and <code>slirp4netns</code>. Where it cannot be built the task&#39;s line says why and gives the
 command for your system, and mail and reports go on meanwhile. Run the command in a terminal, then press <strong>Set up</strong> on
 <strong>Setup</strong>&#39;s Agent sandbox step.</p>
 <table>
@@ -159,8 +159,8 @@ command for your system, and mail and reports go on meanwhile. Run the command i
 </tr>
 </thead>
 <tbody><tr>
-<td>bubblewrap is not installed</td>
-<td><code>sudo apt install bubblewrap</code>, <code>sudo dnf install bubblewrap</code> or <code>sudo pacman -S bubblewrap</code></td>
+<td>bubblewrap and slirp4netns are not installed (or one of them)</td>
+<td><code>sudo apt install bubblewrap slirp4netns</code>, the same after <code>sudo dnf install</code> or <code>sudo pacman -S</code></td>
 </tr>
 <tr>
 <td>only programs it has a profile for (Ubuntu 24.04)</td>

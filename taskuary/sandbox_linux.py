@@ -9,16 +9,18 @@ program renames a new one over it.
 
 Two folders programs must be able to make things in cannot be read-only: /tmp, where a new ssh agent or tmux puts its socket under any name, and
 ~/.cache. They are folders of the agents' own, on his disk in the agent home (_own, on_disk), his own caches bound into the second.
-It has processes of its own (nobody else's, in /proc or by ptrace), a /dev of its own with the graphics cards in it, and none of the sockets
-that would act as him (SOCKETS); the network stays open. No namespace is made inside it (--disable-userns, bubblewrap 0.8 on).
+It has processes of its own (nobody else's, in /proc or by ptrace), a /dev of its own with the graphics cards in it, none of the sockets that
+would act as him (SOCKETS), and a network of its own, where a socket with a name but no file - his screen's - is not either; the internet and this
+computer's local ports are carried into it (sandbox_net). No namespace is made inside it (--disable-userns, bubblewrap 0.8 on).
 """
-import functools, glob, hashlib, os, shutil, subprocess
+import functools, glob, hashlib, os, shutil, subprocess, sys
 from pathlib import Path
 
+PACKAGES = {'bubblewrap': 'bwrap', 'slirp4netns': 'slirp4netns'}       # ...a package, and the program it has
 BIN = '/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/run/current-system/sw/bin'      # ...never his PATH: an agent writes ~/.local/bin
-# what acts as him past any wall, outside /tmp: every user's session (bus, keyring, systemd --user, Wayland - the agent gets an empty runtime
+# what acts as him past any wall, outside /tmp: the system bus, every user's session (bus, keyring, systemd --user, Wayland - the agent gets an empty runtime
 # folder of its own), his screen, a container engine's root. Denied as his secrets are, there yet or not
-SOCKETS = ('/run/user', '/run/screen', '/run/docker.sock', '/run/podman', '/run/containerd', '/run/WSL',
+SOCKETS = ('/run/user', '/run/dbus', '/run/screen', '/run/docker.sock', '/run/podman', '/run/containerd', '/run/WSL',
            '/var/snap/lxd/common/lxd/unix.socket', '/var/lib/incus/unix.socket')
 GPUS = ('/dev/dri', '/dev/kfd', '/dev/dxg', '/dev/kvm', '/dev/nvidia*')
 # a new entry cannot be made in a folder built anew, so the ones ordinary programs make on first use are made before it is: always, and where the
@@ -103,8 +105,8 @@ def argv(policy, cwd='') -> list:
                 if e.is_dir(follow_symlinks=False) and (_inside(work, e.path) or f != os.path.realpath('/tmp')) and (os.path.isdir(mine) or not os.path.lexists(mine)) \
                         and not os.path.islink(mine): a += ['--bind-try', e.path, e.path]
             elif e.is_symlink(): a += ['--symlink', os.readlink(e.path), e.path]
-            # ...a mount that no longer answers stops bubblewrap itself: it is left out
-            elif os.path.exists(e.path): a += ['--bind-try' if e.is_dir() else '--ro-bind-try', e.path, e.path]
+            # ...a mount that no longer answers stops bubblewrap itself: it is left out - and so is a socket, which answers as him whoever's it is (snapd's, Kerberos's)
+            elif os.path.exists(e.path) and not Path(e.path).is_socket(): a += ['--bind-try' if e.is_dir() else '--ro-bind-try', e.path, e.path]
     for q, to in sorted(links.items()):
         if (d := os.path.dirname(q)) in folders and d not in own: a += ['--symlink', to, q]
     for d in sorted(runtime()): a += ['--perms', '0700', '--tmpfs', d]
@@ -130,6 +132,10 @@ def _base() -> list:
     "What every wall has."
     return ['--dev', '/dev', '--proc', '/proc', '--unshare-user', '--unshare-pid', '--unshare-ipc', '--cap-drop', 'ALL', *_asks()]
 
+def _bwrap() -> list:
+    "What starts a wall: bubblewrap, by the process that gives it a network of its own."
+    return [sys.executable, '-I', '-S', str(Path(__file__).with_name('sandbox_net.py')), tool('slirp4netns'), tool('bwrap')]
+
 def _run(a, **kw):
     from . import spawn
     return spawn.run(a, capture_output=True, text=True, timeout=20, **kw)
@@ -142,13 +148,14 @@ def install(pkg) -> str:
     "The line that installs `pkg` on his system, off /etc/os-release."
     ids = [w.strip('"\'') for l in _says('/etc/os-release').splitlines() if l.startswith(('ID=', 'ID_LIKE=')) for w in l.split('=', 1)[1].strip('"').split()]
     how = next((INSTALL[i.split('-')[0]] for i in ids if i.split('-')[0] in INSTALL), '')
-    return f'run `sudo {how} {pkg}` in a terminal' if how else f"install the package `{pkg}` with your system's package manager"
+    return f'run `sudo {how} {pkg}` in a terminal' if how else f"install the package{'s' * (' ' in pkg)} `{pkg}` with your system's package manager"
 
 def why_not() -> str:
-    "'' where bwrap is here and builds a wall (one is built, once), else why not and his way past it, in one line."
+    "'' where its programs are here and build a wall (one is built, once), else why not and his way past it, in one line."
     if _OK: return ''
-    if not tool('bwrap'): return f"bubblewrap, which builds the sandbox agents run in, is not installed: {install('bubblewrap')}"
-    try: r = _run([tool('bwrap'), '--ro-bind', '/', '/', *_base(), '--tmpfs', '/tmp', '--remount-ro', '/tmp', '--', '/bin/sh', '-c', ':'])
+    if (lacks := [p for p, t in PACKAGES.items() if not tool(t)]):
+        return f"{' and '.join(lacks)}, which the sandbox agents run in is built with, {'are' if lacks[1:] else 'is'} not installed: {install(' '.join(lacks))}"
+    try: r = _run([*_bwrap(), '--ro-bind', '/', '/', *_base(), '--tmpfs', '/tmp', '--remount-ro', '/tmp', '--', '/bin/sh', '-c', ':'])
     except (OSError, subprocess.SubprocessError) as e: return f'bubblewrap could not start: {e}'
     if not r.returncode: _OK.append(1); return ''
     err = ' '.join((r.stderr or str(r.returncode)).split())[:200]
@@ -164,7 +171,7 @@ def container() -> bool:
 
 def popen(argv_, policy, task=None, **kw):
     """Start `argv_` inside the wall: tied and listed exactly as spawn starts any child - a pane by spawn.bare, everything else by spawn.popen
-    (sandbox_mac.popen). The process is bwrap's, its agent a child of it: a kill of it ends them all (spawn.end)."""
+    (sandbox_mac.popen). The process is the one that carries its network, bwrap and the agent under it: a kill of it ends them all (spawn.end)."""
     from . import config, sandbox, spawn
     room = [Path.home() / r for r in (*ROOM, *(r for t, rs in ROOM_OF.items() if shutil.which(t) for r in rs))]
     # ...a part made later could not be bound back, nor one of his folders bound in
@@ -176,6 +183,6 @@ def popen(argv_, policy, task=None, **kw):
     cwd = str(kw.get('cwd') or '')
     args = [*_base(), *argv(policy, cwd), *(['--chdir', os.path.abspath(cwd)] if cwd else [])]      # ...never another folder in its place, where that one is not in the view
     if len(args) > MOST: raise sandbox.WallError(f'the sandbox agents run in cannot be built around folders with this many entries directly in them: move some of those in {Path.home()} into a folder')
-    p = (spawn.bare if kw.get('start_new_session') else spawn.popen)([tool('bwrap'), *args, '--', *map(str, argv_)], **kw)
+    p = (spawn.bare if kw.get('start_new_session') else spawn.popen)([*_bwrap(), *args, '--', *map(str, argv_)], **kw)
     p.kill = p.terminate = lambda: spawn.end(p)
     return p

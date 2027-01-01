@@ -155,8 +155,8 @@ taskuary-desktop
 </code></pre>
 <div class="callout note"><p class="eyebrow">Which platform gets the most use</p><p>CI runs the full test matrix on Windows, Linux and macOS. Development happens mostly on Windows,
 so the terminal, the desktop shell and the agent presets are best exercised there; macOS and
-Linux may still have rough edges. On Linux the wall every agent runs in needs bubblewrap
-(<code>sudo apt install bubblewrap</code>, or your system&#39;s own command): until it is there an agent&#39;s start waits and says so.
+Linux may still have rough edges. On Linux the wall every agent runs in needs two small packages
+(<code>sudo apt install bubblewrap slirp4netns</code>, or your system&#39;s own command): until they are there an agent&#39;s start waits and says so.
 See <a href="security">Security</a>.</p>
 </div><h2 id="your-first-run">Your first run<a class="anchor" href="#your-first-run" aria-label="Link to this section">#</a></h2>
 <p>The first time it opens, the Assistant asks three questions. The first two are answered by clicking

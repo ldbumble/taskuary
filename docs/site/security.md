@@ -36,12 +36,13 @@ its end to set the wall up; say no and an agent's first start waits, its line sa
 not reach is one card; your yes keeps it open to every agent, listed under **Settings → Agent permissions**
 with **Remove**.
 
-**On Linux the wall is bubblewrap**, a small program your system's package manager has (`sudo apt install bubblewrap`,
-`sudo dnf install bubblewrap` or `sudo pacman -S bubblewrap`). Until it is there an agent's first start waits, its line
-naming the command for your system; run it, press **Set up**, and the start goes on. Ubuntu 24.04 also lets only
+**On Linux the wall is bubblewrap**, with slirp4netns for its network: two small programs your system's package manager has
+(`sudo apt install bubblewrap slirp4netns`, or the same after `sudo dnf install` or `sudo pacman -S`). Until both are there an
+agent's first start waits, its line naming the command for your system; run it, press **Set up**, and the start goes on. Ubuntu 24.04 also lets only
 programs with an AppArmor profile build a sandbox, and has one for bubblewrap in its `apparmor-profiles` package: the
 line gives that command too. Nothing system-wide is switched off. Agents there also see no process but their own, and
-not your desktop session's bus, your ssh agent or the Docker socket. The limits to know:
+cannot reach your screen and keyboard (X11 or Wayland), your desktop session's bus, the system's bus, your ssh agent or the
+Docker socket. The limits to know:
 
 - A private place is not in the agent's view at all, whether it is there when the agent starts or is saved, replaced or
   swapped later. The view is built as the agent starts: your home folder and the folders on the way to a private place
@@ -55,8 +56,11 @@ not your desktop session's bus, your ssh agent or the Docker socket. The limits 
   sockets in the real one. An agent does not see files in your `/tmp`, only the folder it works in if that is there. A command
   you approve runs outside the wall and does not find the agent's `/tmp` by that name. New caches it makes go to
   `~/.taskuary-agent/cache`; the ones you have are used.
-- On an X11 desktop a program can still reach your screen and keyboard if your desktop lets every program of yours in.
-  Wayland is closed.
+- An agent has a network of its own. It reaches the internet and your local network, and every TCP service listening on this
+  computer: a database, a development server, Taskuary itself, which lets nobody in without a token. A service there that asks
+  for no password is open to an agent as it is to you. What an agent serves on a local port opens in your browser at the same
+  address, but not from another device. Local UDP services are not reached, and the internet is reached over IPv4 only.
+- Programs that work over the system's bus, such as `systemctl`, `nmcli` and `timedatectl`, do not work for an agent.
 - An agent cannot start a sandbox of its own inside the wall, so a Chrome it starts itself needs `--no-sandbox`.
 - In a container that allows no user namespaces, Docker's default, the wall cannot be built: agents do not run there,
   and mail, the rail and reports work as before.

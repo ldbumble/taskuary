@@ -1,6 +1,6 @@
 name: sandbox-linux
 # The Linux wall around agents (taskuary/sandbox_linux.py), proven on real Ubuntu runners as an ordinary user: what he is told before bubblewrap can
-# run and that the line's own command mends it, a stand-in agent that cannot read his secrets or get out, a pane, and the real Claude Code and
+# run and that the line's own command mends it, a stand-in agent that cannot read his secrets, reach his screen or the system bus, or get out, a pane, and the real Claude Code and
 # Codex reaching their sign-in. SANDBOX_PROOF=1: a wall that is not there fails these tests, it never skips them.
 on:
   workflow_call:
@@ -35,9 +35,9 @@ jobs:
       - run: sudo apt-get update -q && sudo apt-get install -y -q xvfb x11-xserver-utils        # ...a screen as a desktop has one
       - name: Before bubblewrap, the line says how
         run: |
-          sudo apt-get remove -y bubblewrap >/dev/null 2>&1 || true
-          python -c "from taskuary import sandbox_linux as s; w = s.why_not(); print(w); assert 'sudo apt install bubblewrap' in w"
-      - run: sudo apt-get update -q && sudo apt-get install -y -q bubblewrap && bwrap --version
+          sudo apt-get remove -y bubblewrap slirp4netns >/dev/null 2>&1 || true
+          python -c "from taskuary import sandbox_linux as s; w = s.why_not(); print(w); assert 'sudo apt install bubblewrap slirp4netns' in w"
+      - run: sudo apt-get install -y -q bubblewrap slirp4netns && bwrap --version && slirp4netns --version
       - name: Ubuntu 24.04 - the line gives the AppArmor command, and it is enough
         if: matrix.os == 'ubuntu-24.04'
         run: |
@@ -55,7 +55,7 @@ jobs:
         if: matrix.os == 'ubuntu-24.04'
         run: |
           docker run --rm -v "$PWD:/src:ro" python:3.12-slim sh -c '
-            (apt-get update && apt-get install -y bubblewrap) >/dev/null 2>&1; cp -r /src /tmp/src; pip install -q --root-user-action=ignore /tmp/src
+            (apt-get update && apt-get install -y bubblewrap slirp4netns) >/dev/null 2>&1; cp -r /src /tmp/src; pip install -q --root-user-action=ignore /tmp/src
             useradd -m his; su his -c "/usr/local/bin/python -c \"
           from taskuary import sandbox, sandbox_linux, spawn
           print(sandbox_linux.why_not())

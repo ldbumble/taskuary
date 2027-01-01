@@ -46,8 +46,8 @@ taskuary-desktop
 :::note Which platform gets the most use
 CI runs the full test matrix on Windows, Linux and macOS. Development happens mostly on Windows,
 so the terminal, the desktop shell and the agent presets are best exercised there; macOS and
-Linux may still have rough edges. On Linux the wall every agent runs in needs bubblewrap
-(`sudo apt install bubblewrap`, or your system's own command): until it is there an agent's start waits and says so.
+Linux may still have rough edges. On Linux the wall every agent runs in needs two small packages
+(`sudo apt install bubblewrap slirp4netns`, or your system's own command): until they are there an agent's start waits and says so.
 See [Security](security).
 :::
 

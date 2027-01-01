@@ -1,7 +1,8 @@
 """What leaves this computer goes only where the owner's own words send it (taskuary/outgoing.py)."""
-import base64, http.client, socket, threading, time
+import base64, http.client, json, socket, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 import pytest
 from taskuary import chatlog, events, gate, outgoing as og, presspolicy as pp, shellgate, terminal
 from taskuary.general import USER_TYPE
@@ -274,3 +275,14 @@ def test_a_long_run_of_ordinary_requests_is_no_upload_and_small_pieces_unanswere
     s, tid, cwd = door; d = og._DOOR
     assert not any(d.over(tid, 'pkgs.example', 1200) or d.over(tid, 'pkgs.example', -4000) for _ in range(2000)), 'an install: 2.4 MB of requests, each answered'
     assert any([d.over(tid, 'drop.example', 8000) or d.over(tid, 'drop.example', -200) for _ in range(8)]), 'a file in pieces, hardly answered'
+
+def test_an_ai_stopped_from_reaching_its_own_server_says_so_in_the_chat_once(job):
+    "The owner, 2027-01-01: Grok was at work for twenty minutes with nothing on his screen, every prompt it sent its own AI stopped by the guard."
+    from taskuary import turnend
+    s, tid = job[0], job[1]
+    turnend.start(s, tid)
+    told = lambda: [json.loads(r['Body'])['text'] for r in s._rows("SELECT Body FROM chatlog WHERE TaskId=? AND Kind='step'", (tid,))]
+    with mock.patch.object(og, '_say_why'):
+        og.stop(s, tid, 'ai.vendor.example'); assert told() == [], 'a usage log stopped as it starts is no silence'
+        with mock.patch.object(og, 'SILENT', 0): og.stop(s, tid, 'ai.vendor.example'); og.stop(s, tid, 'ai.vendor.example')
+    assert len(told()) == 1 and 'ai.vendor.example' in told()[0] and 'Guard what agents send out' in told()[0]

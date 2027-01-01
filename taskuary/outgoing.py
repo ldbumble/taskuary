@@ -399,8 +399,22 @@ def stop(store, tid: int, host: str) -> None:
     logger.info(f'outgoing: task {tid} - an upload to {host} was stopped')
     try: store.audit('task', tid, 'outgoing_stopped', 'taskuary', 'system', {'site': host, 'command': line[:400]})
     except Exception as e: logger.warning(f'outgoing: task {tid} - the stop was not written down - {e}')
+    if not line: _say_silent(store, tid, host)
     # ...and its agent is told in the turn at work, once a line - off this thread, which the program waits on
     if not told: threading.Thread(target=_say_why, args=(store, tid, host), daemon=True, name='outgoing-told').start()
+
+
+SILENT = 20      # seconds a turn has said nothing before what was stopped is taken for its AI's own server, not a CLI's usage log beside it
+def _say_silent(store, tid: int, host: str) -> None:
+    """The CLI itself was stopped, by no command of its agent's, and its turn has said nothing: its own AI is what it cannot reach, and it tries again in
+    silence (the owner, 2027-01-01, of Grok: "but nothing is happening??"). Said in the chat, once, with the switch that did it."""
+    from . import chatlog
+    try:
+        t = chatlog.open_turn(store, tid)
+        if not t or time.time() - float(t['At']) < SILENT or store._rows("SELECT 1 x FROM chatlog WHERE TaskId=? AND Parent=? LIMIT 1", (int(tid), t['Id'])): return
+        chatlog.step(store, tid, 'guard', f"stopped:{t['Id']}", {'k': 'error', 'text': f'This AI has not answered: Taskuary stopped it sending to {host}. '
+                     'The switch is "Guard what agents send out" in Settings.'}, state='failed')
+    except Exception as e: logger.warning(f'outgoing: task {tid} - the silent turn was not said - {e}')
 
 
 def _say_why(store, tid: int, host: str) -> None:

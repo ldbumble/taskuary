@@ -40,10 +40,8 @@ class PlanTests(unittest.TestCase):
         self.assertEqual([r['how'] for r in cliinstall.plan('codex', has_npm=True)], ['npm', 'binary'])
         self.assertEqual([r['how'] for r in cliinstall.plan('codex', has_npm=False)], ['binary'])
 
-    def test_cursor_says_no_on_windows_rather_than_pretending(self):
-        """Its installer is a bash script and there is no Windows one. A button that cannot work
-        must not be drawn - `installable` is what the UI reads."""
-        self.assertEqual(cliinstall.plan('cursor', has_npm=True, system='Windows'), [])
+    def test_cursor_has_an_installer_on_every_system(self):
+        self.assertIn('win32=true', str(cliinstall.plan('cursor', has_npm=True, system='Windows')))
         self.assertTrue(cliinstall.plan('cursor', has_npm=False, system='Darwin'))
 
 
@@ -187,7 +185,7 @@ class InstallTests(unittest.TestCase):
 
     def test_nothing_installable_here_says_so_without_running_anything(self):
         with mock.patch.object(cliinstall, '_run', side_effect=AssertionError('must not run')):
-            out = cliinstall.install('cursor', has_npm=True, system='Windows')
+            out = cliinstall.install('nothing-of-ours', has_npm=True, system='Windows')
         self.assertEqual(out['phase'], 'failed')
 
     def test_the_phase_is_readable_while_it_runs(self):

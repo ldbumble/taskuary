@@ -30,7 +30,7 @@ SETUP = frozenset({'claude', 'codex', 'gemini', 'qwen', 'opencode', 'kimi', 'cop
 # ...except the sign-in itself, where the CLI has a command for exactly that: plain Codex led with its own "Update available"
 # menu and the sign-in came somewhere after it (the owner, 2026-10-15). Gemini has none, so it opens plain.
 LOGIN = {'codex': ['login'], 'claude': ['auth', 'login'], 'copilot': ['login', '--device-code'],
-         'devin': ['auth', 'login'], 'opencode': ['auth', 'login'], 'kimi': ['login'], 'cursor': ['login'],
+         'devin': ['auth', 'login'], 'opencode': ['auth', 'login'], 'kimi': ['login'], 'cursor': ['login'], 'muse': ['login'],
          # ...a link and a code to confirm there: its other way waits on a browser it opens itself, which the wall keeps off his screen
          'grok': ['login', '--device-auth']}
 

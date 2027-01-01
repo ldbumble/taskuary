@@ -5769,6 +5769,13 @@ class SQLiteStore:
         self._exec('INSERT INTO session_resume (TaskId,Picked,UpdatedAt) VALUES (?,?,?) ON CONFLICT(TaskId) DO UPDATE SET Picked=excluded.Picked',
                    (task_id, json.dumps([pick, model or '']), _now()))
 
+    def keep_next_ai(self, task_id, pick: str = '', model: str = ''):
+        "The AI he picked while its agent works, for his next prompt (general.next_ai) - beside the one at work, '' takes it back."
+        try: now = json.loads((self.saved_session(task_id) or {}).get('Picked') or '["",""]')[:2]
+        except (TypeError, ValueError): now = ['', '']
+        self.keep_picked(task_id, *now)
+        if pick: self._exec('UPDATE session_resume SET Picked=? WHERE TaskId=?', (json.dumps([*now, pick, model or '']), task_id))
+
     def save_frozen(self, task_id, frozen: str):
         "What the task's kept conversation was told - its instructions and the late lines it has heard (general.freeze)."
         self._exec('UPDATE session_resume SET Frozen=? WHERE TaskId=?', (frozen, task_id))

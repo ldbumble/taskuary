@@ -1,7 +1,7 @@
 // WHICH AI, IN THE BOX HE TYPES IN, BESIDE THE MIC (the owner, 2027-01-01: "model choice should be on the bottom in the prompt box next to the mic
 // no? The same across every single prompt box"): one pill (OneBox `extra`) naming the AI, its menu every AI ready here and each of its models
 // (brainOptions.switchChoices), the current one ticked. A pick is handed to `onPick({pick, model, label})`: in a box that starts an agent it rides
-// the start (useStartAi); in a task's chat it hands the task over (server._take_ai) - what works it stops, the new AI takes the conversation.
+// the start (useStartAi); in a task's chat his next prompt goes to it, the agent at work finishing on its own AI (server._keep_for_next).
 import React, { useRef, useState } from "react";
 import { Box, Button, CircularProgress, Menu, MenuItem, Tooltip } from "@mui/material";
 import CheckIcon from "@mui/icons-material/Check";
@@ -25,13 +25,13 @@ export default function SwitchAi({ ask = {}, off = "", busy = false, onPick, tit
   if (opener) opener.current = () => { if (pill.current) setAt(pill.current); };
   const live = useCardModels(cardsOf(ask));
   const { rows, said, why } = switchChoices({ ...ask, live });
-  const title = why || what || (off ? `${off} - hand this task to another AI` : said ? `Working on ${said} - hand this task to another AI` : "Hand this task to an AI");
+  const title = why || (ask.later && said ? `Your next prompt goes to ${said}` : "") || what || (off ? `${off} - hand this task to another AI` : said ? `Working on ${said} - hand this task to another AI` : "Hand this task to an AI");
   return <>
     <Tooltip title={title}><span style={{ display: "inline-flex", minWidth: 0, flexShrink: 1 }}>
       <Button ref={pill} size="small" variant="outlined" sx={PILL} data-tq-switch-ai="" disabled={!!why || busy} aria-haspopup="menu" aria-label={title}
         startIcon={busy ? <CircularProgress size={11} /> : <SwapHorizIcon sx={{ fontSize: 14, color: "var(--tq-link, #55697a)" }} />}
         onClick={(e) => setAt(e.currentTarget)}>
-        <Box component="span" sx={{ overflow: "hidden", textOverflow: "ellipsis" }}>{busy ? "Handing over…" : said || "Choose AI"}</Box>
+        <Box component="span" sx={{ overflow: "hidden", textOverflow: "ellipsis" }}>{busy ? "Handing over…" : said ? `${ask.later ? "Next: " : ""}${said}` : "Choose AI"}</Box>
       </Button></span></Tooltip>
     <Menu anchorEl={at} open={!!at} onClose={() => { setAt(null); setOpen({}); }} slotProps={{ paper: { sx: { maxHeight: "60vh" } } }}>
       {rows.filter((r) => !r.more || open[r.pick]).map((r) => [<MenuItem key={`${r.pick}/${r.model}`} data-tq-switch-option={`${r.pick}/${r.model}`} selected={r.now} disabled={r.now}

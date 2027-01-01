@@ -1208,7 +1208,7 @@ export function GeneralWorkspace({ task, onSession, onAnswered, compact = false,
   // ...THE BOX'S AI (SwitchAi): the page's own picker where the task page draws this (`picker`), else this task's, by the same road. HIS LINES NAME NO AI:
   // each one posted the AI this page had last read, which put back the one he had just switched from
   const agents = useAgents(), on = !picker && !made && data ? pickFor(data) : null, [handing, setHanding] = useState(false);
-  const aiNow = on && taskAi({ task, detail: { ranOn: { pick: on.pick || on.id, model: data.session?.model || on.model || "", brain: on.label } }, agents });
+  const aiNow = on && taskAi({ task, detail: { ranOn: { pick: on.pick || on.id, model: data.session?.model || on.model || "", brain: on.label }, nextAi: data.session?.next_ai }, agents });
   const handTo = async (o) => {
     if (handing || !confirmProviderSwitch(agents.generalBrains, aiNow.current, o)) return;
     setHanding(true); setError("");

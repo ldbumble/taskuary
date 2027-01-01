@@ -144,19 +144,35 @@ class OneRoadTests(unittest.TestCase):
 
     # HANDED TO ANOTHER AI (the owner, 2026-11-18: "i need way to hand this to new AI agent instead of the one that blocked me"): the AI picked
     # at the task's head takes the conversation on, told what happened so far, and the press is his one line in the chat
-    def test_a_chat_at_work_is_stopped_and_handed_to_the_ai_he_picked(self):
+    def test_a_pick_while_it_works_waits_for_his_next_prompt(self):
         from taskuary import general, terminal
         s = MemoryStore()
         tid = s.create_task({'Title': 'Compare payroll vendors', 'Kind': 'general', 'Status': 'in_progress'}, 'o')
         old, new = mock.Mock(alive=True, busy=True, sid='old'), mock.Mock(alive=True)
         def stop(store, t): old.busy = False; return True
         ready = [{'pick': 'cli:claude', 'label': 'Claude Code'}, {'pick': 'cli:codex', 'label': 'Codex CLI'}]
-        with mock.patch.object(server, 'store', s), mock.patch('taskuary.general.handles', return_value=True),              mock.patch('taskuary.general.provider_options', return_value=['x']), mock.patch('taskuary.general.brain_options', return_value=ready),              mock.patch('taskuary.general.session_for', side_effect=[old, new, new, new, new]), mock.patch('taskuary.turnend.stop', side_effect=stop) as stopped,              mock.patch.object(terminal, 'close') as closed, mock.patch('taskuary.general.start_session', return_value=new) as start,              mock.patch('threading.Thread', side_effect=lambda target, **k: mock.Mock(start=target)):
-            out = TestClient(server.app).post(f'/api/tasks/{tid}/continue-work', json={'pick': 'cli:codex', 'model': 'gpt-6.2'}).json()
-        self.assertTrue(out['continued']); stopped.assert_called_once(); closed.assert_called_once_with('old')
+        with mock.patch.object(server, 'store', s), mock.patch('taskuary.general.handles', return_value=True),              mock.patch('taskuary.general.provider_options', return_value=['x']), mock.patch('taskuary.general.brain_options', return_value=ready),              mock.patch('taskuary.general.session_for', side_effect=[old, old, new, new, new, new]), mock.patch('taskuary.turnend.stop', side_effect=stop) as stopped,              mock.patch.object(terminal, 'close') as closed, mock.patch('taskuary.general.start_session', return_value=new) as start,              mock.patch('threading.Thread', side_effect=lambda target, **k: mock.Mock(start=target)):
+            # ...while it works the pick is his NEXT prompt's (the owner, 2027-01-01: "mid stream or nly for next prompt? probably should be the latter..")
+            later = TestClient(server.app).post(f'/api/tasks/{tid}/continue-work', json={'pick': 'cli:codex', 'model': 'gpt-6.2'}).json()
+            self.assertEqual((later['continued'], later.get('later')), (False, True)); stopped.assert_not_called(); closed.assert_not_called(); start.assert_not_called()
+            self.assertEqual(general.next_ai(s, tid), {'pick': 'cli:codex', 'model': 'gpt-6.2'}); self.assertEqual(general.his_ai(s, tid), ('', ''), 'the one at work is as it was')
+            server.to_next_ai(tid, general.next_ai(s, tid))
+        stopped.assert_called_once(); closed.assert_called_once_with('old'); self.assertEqual(general.next_ai(s, tid), {})
         self.assertEqual((start.call_args_list[0].kwargs['pick'], start.call_args_list[0].kwargs['model']), ('cli:codex', 'gpt-6.2'))
-        self.assertTrue(new.send_prompt.call_args.args[0].endswith(continuity.RESUME_PROMPT), 'the new AI picks the work up from the saved conversation')
         self.assertIn('You handed this to Codex CLI (gpt-6.2).', [m['content'][0]['text'] for m in general.press_lines(s, tid)])
+
+    def test_his_next_line_goes_to_the_ai_he_picked_and_says_why_where_it_cannot(self):
+        from fastapi import HTTPException
+        from taskuary import general, presswait
+        s = MemoryStore(); tid = s.create_task({'Title': 'Compare payroll vendors', 'Kind': 'general', 'Status': 'in_progress'}, 'o')
+        with mock.patch.object(server, 'store', s), mock.patch.object(general, '_start_line', return_value='sent'), mock.patch.object(server, '_take_ai') as take:
+            s.keep_next_ai(tid, 'cli:codex', 'gpt-6.2')
+            with mock.patch.object(presswait, 'holding', return_value=True): general.take_line(s, tid, 'Yes, that one')
+            take.assert_not_called()                           # an answer to a call held at a card is that call's, on the AI that asked
+            general.take_line(s, tid, 'And the total row?'); take.assert_called_once_with(tid, 'cli:codex', 'gpt-6.2')
+            s.keep_next_ai(tid, 'cli:codex'); take.side_effect = HTTPException(422, 'That AI is not ready here')
+            with self.assertRaisesRegex(ValueError, 'not ready'): general.take_line(s, tid, 'Go on')
+            self.assertEqual(general.next_ai(s, tid), {}, 'and his line can go to the one there is')
 
     def test_picking_the_ai_already_on_the_chat_keeps_its_session_and_goes_on(self):
         from taskuary import general, terminal
@@ -260,7 +276,7 @@ class OneRoadTests(unittest.TestCase):
     def test_a_pick_with_no_line_on_a_task_at_rest_only_switches_in_every_state(self):
         """Walk 30, C: picking DeepSeek on a finished task ran a 2-minute turn re-checking three sites before he typed a word - walk 28's "a switch
         only switches" held only while a card waited. Done, at rest, or waiting on him: the pick is recorded, nothing runs, and his next line
-        starts on it. (At work, the turn it stopped goes on on the new AI: test_a_chat_at_work_is_stopped_and_handed_to_the_ai_he_picked.)"""
+        starts on it. (At work, it waits for his next prompt: test_a_pick_while_it_works_waits_for_his_next_prompt.)"""
         from taskuary import general, terminal, workerstate as ws
         ready = [{'pick': 'cli:claude', 'label': 'Claude Code'}, {'pick': 'connector:7', 'label': 'HIPAA AI'}]
         for status, asked in (('done', False), ('in_progress', False), ('in_progress', True)):

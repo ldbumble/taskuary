@@ -150,11 +150,11 @@ class NewsBoxIsTheOneStartTests(unittest.TestCase):
                 pick(pick='cli:claude', model='opus'); self.assertEqual(names(), ('cli:claude', 'opus', 'opus'), 'the box names what runs next')
                 ran.clear(); pick(pick='cli:codex', model='gpt-6-mini'); self.assertEqual(ran, [], 'a pick at rest only switches')
                 say('And the alarm?'); say('And the snooze?'); self.assertEqual(set(ran), {('cli:codex', 'gpt-6-mini')}, 'the next line, and the one after')
-                # ...picked while a turn works: it stops, and the work goes on on the pick
+                # ...picked while a turn works: the turn ends on the AI it began on, and his next line goes to the pick (the owner, 2027-01-01)
                 hold.clear(); ran.clear(); self.c.post(f'/api/tasks/{tid}/assistant/messages', json={'text': 'Try it at noon'}); self.assertTrue(held.wait(15))
-                n = len(ran); hold_off = threading.Timer(0.5, hold.set); hold_off.start()
-                pick(pick='cli:claude', model='opus'); self.assertTrue(until(lambda: len(ran) > n), 'the work goes on'); self.assertTrue(idle())
-                self.assertEqual(set(ran[n:]), {('cli:claude', 'opus')}); n = len(ran); say('And at midnight?'); self.assertEqual(set(ran[n:]), {('cli:claude', 'opus')})
+                pick(pick='cli:claude', model='opus'); self.assertTrue(general.session_for(tid).busy, 'the turn at work is left alone')
+                self.assertEqual(self.c.get(f'/api/tasks/{tid}').json()['nextAi'], {'pick': 'cli:claude', 'model': 'opus'}, 'and the box names what takes his next line')
+                hold.set(); self.assertTrue(idle()); self.assertEqual(set(ran), {('cli:codex', 'gpt-6-mini')}); n = len(ran); say('And at midnight?'); self.assertEqual(set(ran[n:]), {('cli:claude', 'opus')})
                 t = self.s.get_task(tid); self.assertEqual(t['SwarmPick'], 'cli:claude' if lead else None)
                 if lead:
                     self.assertIn('It rings', t['SwarmSkill'], 'what he asked of it stays')

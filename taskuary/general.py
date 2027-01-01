@@ -936,9 +936,17 @@ def his_ai(store, tid) -> tuple:
     """(pick, model) he chose for this task in a prompt box, ('', '') where he chose none (the owner, 2027-01-01: "make sure the pick actually works"):
     a model that is also its AI's default read as nobody's choice and the router ran another, and an AI some level names was moved off it."""
     s = store.saved_session(int(tid)) if str(tid or '').isdigit() else None
-    try: p, m = json.loads((s or {}).get('Picked') or '["",""]')
+    try: p, m = json.loads((s or {}).get('Picked') or '["",""]')[:2]
     except (TypeError, ValueError): return '', ''
     return p, m
+
+
+def next_ai(store, tid) -> dict:
+    """{pick, model} he chose while its agent was working, {} for none: the turn at work ends on the AI it began on, and his next prompt goes to this one
+    (the owner, 2027-01-01: "does it change the model mid stream or nly for next prompt? probably should be the latter..")."""
+    try: got = json.loads((store.saved_session(int(tid)) or {}).get('Picked') or '[]')[2:]
+    except (TypeError, ValueError): got = []
+    return {'pick': got[0], 'model': got[1]} if len(got) == 2 else {}
 
 
 def chosen_model(store, pick: str, model, tid=None) -> str:
@@ -3850,7 +3858,7 @@ class GeneralSession(Session):
                 'provider': self.provider, 'pick': self.pick,
                 'connector_id': int(self.pick.split(':', 1)[1]) if self.pick.startswith('connector:') else None,
                 'model': picked_on(self.store, self.task_id, self.pick) or self.ran(),      # ...what it runs on next: his pick, before the turn that runs it
-                'resume_notice': self.resume_notice,
+                'resume_notice': self.resume_notice, 'next_ai': next_ai(self.store, self.task_id) or None,
                 **({'tail': self.tail(tail)} if tail else {})}
         if not details: return base
         from . import browserview
@@ -4043,6 +4051,10 @@ def take_line(store, tid: int, text: str, files=None, actor='owner', line_id=Non
     # land together (store.one_write) - no read sees one without the rest, nor his line with no turn starting under it, nor that turn with no
     # start behind it (turnend.start). Kept first, it is heard with its words (chatlog._heard)
     from . import presswait
+    # ...THE AI HE PICKED WHILE IT WORKED TAKES THIS LINE (next_ai) - not one that answers a call held at a card, which is that call's
+    if (n := next_ai(store, tid)) and not presswait.holding(None, at=(store, tid)):
+        from .server import to_next_ai
+        to_next_ai(tid, n); kw = {k: v for k, v in kw.items() if k not in ('pick', 'model', 'connector_id')}
     begun, held = [False], False
     try:
         with store.one_write():

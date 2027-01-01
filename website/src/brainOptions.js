@@ -70,10 +70,13 @@ export function switchChoices({ coding = false, codingOptions = [], generalBrain
 export const LEADS = "The AI that leads this swarm. It assigns its own helpers.";
 export function taskAi({ task, detail = null, term = null, agents = {} }) {
   if (!task || task.AgentPair) return null;
+  // ...picked while its agent works: the AI his next prompt goes to (the server's general.next_ai), the one at work finishing what it began
+  const next = term?.next_ai || detail?.nextAi || null;
   const ran = term?.pick || (term?.alive && term?.cli ? `cli:${term.cli}` : "") || detail?.ranOn?.pick || "", swarm = !!task.SwarmPick;
   const will = ran ? null : swarm ? { ...(detail?.willRun?.pick === task.SwarmPick ? detail.willRun : {}), pick: task.SwarmPick } : detail?.willRun || null, { codingOptions = [], generalBrains = [], brainModels = {}, agentsRead = false } = agents;
   return { coding: ["coding", "cli"].includes(String(task.Kind || "").toLowerCase()), codingOptions, generalBrains: swarm ? generalBrains.filter(canLead) : generalBrains, brainModels,
-    current: ran || will?.pick || "", model: term?.model || detail?.ranOn?.model || will?.model || "", read: agentsRead, named: will?.brain || detail?.ranOn?.brain || "" };
+    current: next?.pick || ran || will?.pick || "", model: next ? next.model || "" : term?.model || detail?.ranOn?.model || will?.model || "", read: agentsRead,
+    named: next ? "" : will?.brain || detail?.ranOn?.brain || "", later: !!next };
 }
 
 export function confirmProviderSwitch(options, from, next) {

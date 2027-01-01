@@ -75,6 +75,13 @@ test("a task's chat hands the task to the AI picked beside the mic, and his next
   const line = await posted(/assistant\/messages$/); assert.equal(line.text, "And tell Gail"); assert.ok(!("pick" in line) && !("model" in line), "the task's AI is the task's, never the line's");
 }));
 
+test("picked while its agent works, the box names the AI his next prompt goes to", async () => {
+  const { taskAi, switchChoices } = await import("../src/brainOptions.js"), term = { pick: "cli:claude", model: "opus", next_ai: { pick: "cli:codex", model: "gpt-6.2" } };
+  const ai = taskAi({ task: TASK, term, agents: { agentsRead: true, generalBrains: [{ pick: "cli:claude", label: "Claude Code" }, { pick: "cli:codex", label: "Codex CLI" }] } });
+  assert.deepEqual([ai.current, ai.model, ai.later, switchChoices(ai).said], ["cli:codex", "gpt-6.2", true, "Codex CLI · gpt-6.2"]);
+  assert.equal(taskAi({ task: TASK, term: { ...term, next_ai: null } }).later, false);
+});
+
 test("Continue goes on with the AI picked in its box; a swarm's offers what can lead one", async () => {
   await inBox("next", { task: TASK }, async (v) => { await choose(v, "connector:7/"); v.el.querySelector(".tq-aui-send").click();
     const b = await posted(/continue-work$/); assert.deepEqual([b.pick, b.model], ["connector:7", null]); });

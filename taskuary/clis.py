@@ -90,7 +90,7 @@ KNOWN = [
     {'name': 'cursor', 'cmd': 'cursor-agent', 'label': 'Cursor CLI',
      # --trust: headless, it refuses a folder nobody trusted ("Workspace Trust Required"), and a task's own folder is always new
      'args': ['-p', '--force', '--trust', '--output-format', 'text'], 'resume_args': ['--resume={id}'],
-     'acp': ['acp']},
+     'acp': ['--trust', 'acp']},          # ...trusts the folder it is launched in, which is the task's (_acp_open)
     # --resume takes an OPTIONAL value, so the id has to be JOINED to it ({id}); its own help says
     # `copilot --resume=<session-id>`. It also takes --session-id=<uuid> for a NEW session, which is
     # how a pane names its conversation up front rather than learning it later (agents.ASSIGN_ARGS).
@@ -105,7 +105,8 @@ KNOWN = [
     # hands it, and the one file it reads servers from is his own settings (~/.config/muse/settings.json `mcp_servers`) - every session of
     # his, not this one. Wired once one of those is seen to work on a real muse.
     {'name': 'muse', 'cmd': 'muse', 'label': 'Meta Muse Code',
-     'args': ['exec', '--yolo']},
+     'description': 'For sorting and reports only. It cannot work on tasks here yet; choose another AI for those.',
+     'args': ['exec', '--yolo'], 'prompt_file': '--prompt-file'},
     # Cognition's Devin for Terminal - claude's shape (-p is the headless turn), different
     # spellings for the two things a headless run cannot do without:
     #   --permission-mode dangerous  the approval bypass, a MODE here rather than a flag;

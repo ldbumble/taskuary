@@ -2939,7 +2939,7 @@ def _task_read(task_id: int, whole: bool = False):
             # ...and WHICH BRAIN ACTUALLY RAN IT, for a session that has ended (_ran_on)
             'ranOn': _ran_on(task_id, tr),
             # ...and before any has, WHICH WILL (_will_run): the head's AI pill names it, never a bare "AI" (the owner, 2026-11-23)
-            'willRun': _will_run(d['task']),
+            'willRun': _will_run(d['task']), 'nextAi': general.next_ai(store, task_id) or None,
             # ...and, where that AI stands in for one that is off, the line that says so (brainroute.stands_in): the pill's own words
             'aiOff': _safe_off(d['task']),
             # ...and why the router put its last AI call on that brain, for the AI pill's tooltip (brainroute.why_for_task)
@@ -3897,6 +3897,32 @@ def _ready_ai(pick: str, coding: bool = False) -> dict:
     raise HTTPException(422, f"That AI is not ready here - connect it under {words.name('ai')}, then pick it again.")
 
 
+def _keep_for_next(task_id: int, pick: str, model: str | None) -> bool:
+    "His pick while the agent works is kept for his next prompt (general.next_ai) - False where nothing is at work, or it is the AI at work already."
+    from . import agents as hub_agents, general, taskstate
+    task = store.get_task(task_id)
+    s = general.session_for(task_id) if task else None
+    if not task or not (s and s.busy or taskstate.at_work(store, task_id)): return False
+    if task.get('SwarmPick'):
+        from . import swarm
+        try: pick, model = swarm.choose(general.brain_options(store), pick, model)
+        except ValueError as e: raise HTTPException(422, str(e))
+    _ready_ai(pick, str(task.get('Kind') or '').lower() in hub_agents.CODING_KINDS)
+    if s and s.pick == pick and (model or s.model) == s.model:
+        if general.next_ai(store, task_id): store.keep_next_ai(task_id)
+        return False
+    store.keep_next_ai(task_id, pick, model or '')
+    return True
+
+
+def to_next_ai(task_id: int, n: dict) -> None:
+    "The task handed to the AI he picked for this prompt; one no longer ready is said, and its pick let go so his line can go to the one there is."
+    try: _take_ai(task_id, n['pick'], n['model'] or None)
+    except HTTPException as e:
+        store.keep_next_ai(task_id)
+        raise ValueError(str(e.detail))
+
+
 def _take_ai(task_id: int, pick: str, model: str | None) -> str | None:
     """HAND THE TASK TO ANOTHER AI (the owner, 2026-11-18: "i need way to hand this to new AI agent instead of the one that blocked me"): the
     chosen AI must be one ready here; what works the task now is stopped - a chat's turn stopped and its session closed, a coding session paused
@@ -3958,6 +3984,9 @@ def continue_work(task_id: int, body: ContinueBody = None):
     coding agent reopens its own CLI session by the id its CLI gave it, or - where there is none to reopen - a fresh
     one seeded with the handover. The owner's note, when there is one, is the first thing it hears."""
     from . import general as _g
+    if body and body.pick and not (body.note or '').strip() and not body.images and _keep_for_next(task_id, body.pick, body.model):
+        return {'continued': False, 'later': True, 'taskId': task_id}
+    if not (body and (body.pick or (body.note or '').strip() or body.images)) and (n := _g.next_ai(store, task_id)): body = ContinueBody(**n)      # ...Continue after a Stop goes on, on it
     brain, at_work = _take_ai(task_id, body.pick, body.model) if body and body.pick else (None, False)
     # ...A PICK WITH NO LINE ONLY SWITCHES, unless work is owed on it (locked rule 4; walk 28, Q2: the new AI ran, searched again and asked
     # a second question under the first; walk 30, C: a done task ran a 2-minute turn re-checking three sites before he typed a word): what stands

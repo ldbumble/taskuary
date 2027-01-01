@@ -93,8 +93,10 @@ RECIPES = {
         {'how': 'script', 'os': 'posix', 'cmd': ['bash', '-lc', 'curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash']},
         {'how': 'npm', 'pkg': '@moonshot-ai/kimi-code'},
     ],
-    # cursor-agent IS on npm but ships no bin, so npm is not a road; its installer is bash-only
-    'cursor': [{'how': 'script', 'os': 'posix', 'cmd': ['bash', '-lc', 'curl https://cursor.com/install -fsS | bash']}],
+    # cursor-agent IS on npm but ships no bin, so npm is not a road; its installer is one script per OS
+    'cursor': [{'how': 'script', 'os': 'nt', 'cmd': ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass',
+                    '-Command', powershell_installer('https://cursor.com/install?win32=true')]},
+               {'how': 'script', 'os': 'posix', 'cmd': ['bash', '-lc', 'curl https://cursor.com/install -fsS | bash']}],
     # muse is a static binary behind a vendor script - no npm package, and no release archive named by
     # platform triple, so `binary` is not a road. Windows got its own installer on 2026-09-16 (install.ps1:
     # a muse.cmd shim under %LOCALAPPDATA%\Programs\muse, added to the USER path, no prompts); the bash
@@ -437,6 +439,7 @@ def find(name: str) -> str:
     if WINDOWS: roots += [Path(os.getenv('APPDATA', '')) / 'npm', home / '.local' / 'bin',
                           Path(os.getenv('LOCALAPPDATA', '')) / 'devin' / 'cli' / 'bin',
                           Path(os.getenv('LOCALAPPDATA', '')) / 'qwen-code' / 'bin',
+                          Path(os.getenv('LOCALAPPDATA', '')) / 'cursor-agent',
                           Path(os.getenv('LOCALAPPDATA', '')) / 'Programs' / 'muse']
     else: roots += [Path('/usr/local/bin'), Path('/opt/homebrew/bin')]
     for d in roots:

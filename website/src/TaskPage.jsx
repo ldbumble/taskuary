@@ -2094,7 +2094,7 @@ export default function TaskPage({ taskId: asked, made = null, listRow = null, o
     if (!confirmProviderSwitch(generalBrains, aiNow, o)) return;
     if (!beginStart(id, "switch")) return;
     setErr(""); setStartFail(null);
-    try { await api.post(`/api/tasks/${id}/continue-work`, { pick: o.pick, model: o.model || null }); if (!stale(id)) setTerm(null); continued(); }
+    try { const { data } = await api.post(`/api/tasks/${id}/continue-work`, { pick: o.pick, model: o.model || null }); if (!stale(id) && !data?.later) setTerm(null); continued(); }
     catch (e) {
       if (!stale(id)) { const msg = e?.response?.data?.detail || e?.message || `It could not be handed to ${o.label}.`; setErr(msg); setStartFail({ ...failOf(e), text: msg, again: () => switchAi(o) }); }
     } finally { endStart(id); }

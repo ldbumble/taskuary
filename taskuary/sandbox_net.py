@@ -137,8 +137,9 @@ class Ports:
         return socket.socket(fileno=fds[0])
 
     def shut(self):
-        """No way from the agent's network to this computer's own addresses, 127.x too: a route that refuses, which holds for a socket tied to the
-        internet's side as well (SO_BINDTODEVICE), as the loopback's own routes do not. A door at one of them stands on the agent's loopback."""
+        """No way from the agent's network to this computer's own addresses, 127.x too: a route that refuses. For a socket tied to
+        the internet's side (SO_BINDTODEVICE), which the loopback's own routes do not hold, the kernel then asks for the address next door, where
+        slirp4netns answers for none of them: nothing leaves. A door at one of them stands on the agent's loopback."""
         now = {('127.0.0.0', 8), *((a, 32) for a in addresses(self.trie))}
         if now == self.no: return
         with self.there(False, b'r') as s:

@@ -356,14 +356,14 @@ def his_addresses() -> list:
 def test_no_port_of_his_can_be_reached(him):
     """A database, a developer server, a browser's debugging port: on 127.x, on ::1, and - one that answers everywhere - by this computer's address on its
     network, which the agent's internet is carried from, and by the address its names are asked at. Nor does a datagram get there."""
-    up, got = [], []
+    up, got, came = [], [], []
     def serve(at, fam=socket.AF_INET):
         s = socket.create_server(at, family=fam); up.append(s)
         def go():
             while True:
                 try: c = s.accept()[0]
                 except OSError: return
-                c.sendall(b'his'); c.close()
+                came.append(at[0]); c.sendall(b'his'); c.close()
         threading.Thread(target=go, daemon=True).start(); return s.getsockname()[1]
     lan = his_addresses(); assert lan or not PROOF, 'no address on a network here'
     only, every = serve(('127.0.0.1', 0)), serve(('0.0.0.0', 0))
@@ -372,13 +372,14 @@ def test_no_port_of_his_can_be_reached(him):
     try: tcp.append(('::1', serve(('::1', 0), socket.AF_INET6)))
     except OSError: assert not PROOF, 'no IPv6 here'
     try:
-        assert all(heard(p, h) == b'his' for h, p in tcp), 'he reaches each'
+        assert all(heard(p, h) == b'his' for h, p in tcp) and len(came) == len(tcp), 'he reaches each'
+        came.clear()
         a = {'tcp': [*tcp, ('0.0.0.0', every), ('192.0.2.2', every), ('192.0.2.3', every)], 'udp': [(h, u.getsockname()[1]) for h in ('127.0.0.1', '192.0.2.2', '192.0.2.3', *lan)]}
         said = json.loads(sh(shlex.join([sys.executable, '-c', PORTS, json.dumps(a)]))[0].splitlines()[-1]); print(said)
         try:
             while True: got.append(u.recvfrom(9))
         except TimeoutError: pass
-        assert not {k: v for k, v in said.items() if v in ('his', 'closed')} and not got, (said, got)
+        assert not {k: v for k, v in said.items() if v in ('his', 'closed')} and not got and not came, (said, got, came)        # ...a call that timed out may still have got there: none did
     finally: [s.close() for s in up]
 
 @walled

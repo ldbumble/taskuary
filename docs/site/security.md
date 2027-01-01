@@ -43,9 +43,18 @@ programs with an AppArmor profile build a sandbox, and has one for bubblewrap in
 line gives that command too. Nothing system-wide is switched off. Agents there also see no process but their own, and
 not your desktop session's bus, your ssh agent or the Docker socket. The limits to know:
 
-- A sign-in saved or replaced while an agent runs is covered within about a second, not at once. One in a CLI's own
-  folder, such as `~/.claude/.credentials.json`, is never there at all. With a bubblewrap older than 0.8 (Ubuntu 22.04)
-  a program that opens a namespace of its own first can still read the new one.
+- A private place is not in the agent's view at all, whether it is there when the agent starts or is saved, replaced or
+  swapped later. The view is built as the agent starts: your home folder and the folders on the way to a private place
+  (`~/.config`, `~/.local/share`, `~/.claude` and the like) are shown with the entries they have then, without the private
+  ones. The list of private places is read then too: one you turn into a link to an ordinary folder while an agent runs is
+  closed from the next start.
+- So an agent cannot add, rename or remove an entry directly in those folders, nor change a file that sits directly in them
+  (`~/.bashrc`, `~/.gitconfig`): it is told the file system is read-only. Inside your other folders it works live. A new
+  folder you make directly in your home is seen from the next start.
+- `/tmp` is a folder of the agents' own, `~/.taskuary-agent/tmp` on your disk, because your ssh agent and desktop keep
+  sockets in the real one. An agent does not see files in your `/tmp`, only the folder it works in if that is there. A command
+  you approve runs outside the wall and does not find the agent's `/tmp` by that name. New caches it makes go to
+  `~/.taskuary-agent/cache`; the ones you have are used.
 - On an X11 desktop a program can still reach your screen and keyboard if your desktop lets every program of yours in.
   Wayland is closed.
 - An agent cannot start a sandbox of its own inside the wall, so a Chrome it starts itself needs `--no-sandbox`.

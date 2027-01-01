@@ -2726,6 +2726,7 @@ def show_files(store, tid: int, paths, refused: list = None, roots: list = None)
     from . import config, outputs, readgate, session_artifacts
     from .general import file_name
     if isinstance(paths, str): paths = [paths]
+    from .sandbox import on_disk
     kept, scratch = roots is not None, (config.home() / 'scratch').resolve()
     rows, why, reads, ok = [], [], [], []
     for raw in list(paths or [])[:12]:
@@ -2736,7 +2737,7 @@ def show_files(store, tid: int, paths, refused: list = None, roots: list = None)
         # then the scratch folder the agent works in - never the server's own working folder
         try:
             q = Path(str(raw)).expanduser()
-            p = q.resolve() if q.is_absolute() else next((x for x in (outputs.folder(tid) / q, scratch / q) if x.is_file()), scratch / q).resolve()
+            p = on_disk(q).resolve() if q.is_absolute() else next((x for x in (outputs.folder(tid) / q, scratch / q) if x.is_file()), scratch / q).resolve()
         except (OSError, ValueError): p = None
         n = file_name(raw)
         # ...A FOLDER IS THE LIST OF ITS FILES (an agent saved two scripts in a folder of his and could only say so in words): one row, listed

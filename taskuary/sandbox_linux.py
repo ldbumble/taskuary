@@ -1,83 +1,130 @@
 """The Linux wall: bubblewrap (bwrap) around his secrets and Taskuary's home (sandbox.py, docs/plans/agent-sandbox.md).
 
-The same policy as Seatbelt's (sandbox_mac), built of mounts and with no privilege of ours: the agent sees the whole disk as he has it, then each
-policy()['deny'] place is covered - a folder by an empty one nobody may open, a file by one nobody may read - and the parts an agent works in
-are bound back. It has processes of its own (nobody else's, in /proc or by ptrace), a /dev of its own with the graphics cards in it, and none
-of the sockets that would act as him (SOCKETS); the network stays open. No namespace is made inside it (--disable-userns, bubblewrap 0.8 on).
+The same policy as Seatbelt's (sandbox_mac), with no privilege of ours, and ONE RULE: the agent's view starts empty and a denied place is never put
+in it. Every folder on the way to one - the root, his home, ~/.config, /run, or the nearest of them that is there - is built anew of the entries it
+has as the agent starts, without the denied names, and read-only (argv). So nothing covers a secret, and there is nothing to come off: one made,
+replaced or swapped on his disk later changes a folder this view does not hold. What is bound in is the real thing, live: his folders to read and
+write, a file standing directly in a folder built anew to read only - bound, it is the file as it was, and a write would be lost once his own
+program renames a new one over it.
 
-A mount covers what is THERE, and Linux takes it off when his own program renames a new file over it (Claude Code, at every write of
-~/.claude.json). So a folder holding a secret FILE is built again without it (argv), and a place made or replaced while an agent runs is covered
-within TICK (mend): Taskuary enters the wall's own namespaces, which are his account's, and mounts the cover there.
+Two folders programs must be able to make things in cannot be read-only: /tmp, where a new ssh agent or tmux puts its socket under any name, and
+~/.cache. They are folders of the agents' own, on his disk in the agent home (_own, on_disk), his own caches bound into the second.
+It has processes of its own (nobody else's, in /proc or by ptrace), a /dev of its own with the graphics cards in it, and none of the sockets
+that would act as him (SOCKETS); the network stays open. No namespace is made inside it (--disable-userns, bubblewrap 0.8 on).
 """
-import fcntl, functools, glob, json, os, re, shutil, subprocess, threading, time
+import functools, glob, hashlib, os, shutil, subprocess
 from pathlib import Path
 
 BIN = '/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/run/current-system/sw/bin'      # ...never his PATH: an agent writes ~/.local/bin
-TICK = 0.5
-# what acts as him past any wall: his session's bus (keyring, systemd --user), his ssh and gpg agents, his screen, his tmux, a container
-# engine's root. His runtime folder (/run/user/N: bus, keyring, Wayland) is an empty one of the agent's own
-SOCKETS = ('/tmp/.X11-unix', '/tmp/.ICE-unix', '/tmp/ssh-*', '/tmp/tmux-{uid}', '/run/screen', '/run/docker.sock', '/run/podman', '/run/containerd',
-           '/var/snap/lxd/common/lxd/unix.socket', '/var/lib/incus/unix.socket', '/run/WSL')
+# what acts as him past any wall, outside /tmp: every user's session (bus, keyring, systemd --user, Wayland - the agent gets an empty runtime
+# folder of its own), his screen, a container engine's root. Denied as his secrets are, there yet or not
+SOCKETS = ('/run/user', '/run/screen', '/run/docker.sock', '/run/podman', '/run/containerd', '/run/WSL',
+           '/var/snap/lxd/common/lxd/unix.socket', '/var/lib/incus/unix.socket')
 GPUS = ('/dev/dri', '/dev/kfd', '/dev/dxg', '/dev/kvm', '/dev/nvidia*')
+# a new entry cannot be made in a folder built anew, so the ones ordinary programs make on first use are made before it is: always, and where the
+# program is installed (home-relative)
+ROOM = ('.cache', '.config', '.local/bin', '.local/lib', '.local/share', '.local/state', '.agent-browser')
+ROOM_OF = {'npm': ('.npm',), 'pnpm': ('.local/share/pnpm',), 'yarn': ('.yarn',), 'bun': ('.bun',), 'uv': ('.local/share/uv',), 'cargo': ('.cargo',), 'rustup': ('.rustup',),
+           'go': ('go',), 'java': ('.m2', '.gradle'), 'dotnet': ('.dotnet', '.nuget'), 'gem': ('.local/share/gem',), 'cursor-agent': ('.cursor', '.config/cursor'),
+           'opencode': ('.config/opencode', '.local/share/opencode', '.local/state/opencode'), 'kimi': ('.kimi-code',), 'muse': ('.config/muse',), 'devin': ('.local/share/devin',)}
+MOST = 8900         # the arguments bubblewrap takes, 9000 in all
 APPARMOR = ('sudo apt install apparmor-profiles && sudo cp /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/ '
             '&& sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict')
 INSTALL = {'debian': 'apt install', 'ubuntu': 'apt install', 'fedora': 'dnf install', 'rhel': 'dnf install', 'arch': 'pacman -S',
            'suse': 'zypper install', 'opensuse': 'zypper install', 'alpine': 'apk add'}
-_OK, _LIVE, _LOCK = [], {}, threading.Lock()                # _LIVE: the bwrap process -> its Wall
+_OK = []
 
 def tool(n) -> str: return shutil.which(n, path=BIN) or ''
 
 def _inside(p, d) -> bool: return p == d or p.startswith(d.rstrip('/') + '/')
 
-def shut_file() -> Path:
-    "The empty file nobody may read that covers a secret one - in Taskuary's home, where no agent can put another in its place."
-    from . import config
-    f = Path(config.home()) / 'walled'
-    if not f.exists(): f.parent.mkdir(parents=True, exist_ok=True); f.touch()
-    f.chmod(0); return f
-
 def runtime() -> set:
     return {os.path.realpath(d) for d in (f'/run/user/{os.getuid()}', os.environ.get('XDG_RUNTIME_DIR') or '') if d and os.path.isdir(d)}
 
-def places(deny) -> list:
-    "Every denied place and socket that is there now, by its real path, the outermost of them."
-    ps = [*deny, *(p for g in SOCKETS for p in glob.glob(g.format(uid=os.getuid()))), os.environ.get('SSH_AUTH_SOCK') or '']
-    out = []
-    for p in sorted({os.path.realpath(p) for p in ps if p and os.path.exists(p)}):
-        if not any(_inside(p, d) for d in (*out, *runtime())): out.append(p)
-    return out
+def _own(home) -> dict:
+    "The folders that are the agents' own here, by their real path: {where it stands in the view: the folder on his disk}."
+    return {os.path.realpath('/tmp'): os.path.join(home, 'tmp'), os.path.realpath(Path.home() / '.cache'): os.path.join(home, 'cache')}
 
-def argv(policy) -> tuple:
-    "(bwrap's arguments for `policy` as his disk is now, the places covered, the folders built again without the secret file in them)."
-    home, shut, hid = os.path.realpath(Path.home()), str(shut_file()), places(policy['deny'])
-    back = [(os.path.realpath(p), w) for p, w in [*policy['back'], (policy['home'], True)] if os.path.isdir(p)]
-    a = ['--bind', '/', '/', *_base()]
+def on_disk(p) -> Path:
+    "Where a path in /tmp that an agent names is on his disk: in the agents' own /tmp, but for a folder of his that was bound into it (argv)."
+    from . import sandbox
+    p = Path(p)
+    if sandbox.platform() != 'linux' or not p.is_absolute() or not _inside(q := os.path.normpath(p), '/tmp') or q == '/tmp': return p
+    mine, his, top = (t := sandbox.agent_home() / 'tmp') / q[5:], Path(q), os.path.realpath(t)
+    if not _inside(os.path.realpath(mine), top): return p           # ...a link an agent made there leads to none of his files
+    if mine.is_file(): return mine
+    return p if his.exists() or his.parent != Path('/tmp') and his.parent.is_dir() or not mine.parent.is_dir() else mine
+
+def _way(p, folders, links, hid):
+    """Every folder looked into on the way to `p`, every link followed on it (path -> what it says), and what must not be in the view: the place
+    itself, by each name it has - or, where the way ends early, the first step of it that is not there yet."""
+    at, left, n = '/', [x for x in os.path.normpath(p).split('/') if x], 0
+    while left:
+        x = left.pop(0)
+        if x == '..': at = os.path.dirname(at); continue
+        folders.add(at); q = os.path.join(at, x)
+        try: to = links[q] if q in links else os.readlink(q)     # ...read once: the view has one answer, whatever it is made to say meanwhile
+        except OSError: to = None
+        if to is not None and (n := n + 1) <= 40:
+            links[q] = to; left = [y for y in to.split('/') if y not in ('', '.')] + left
+            if to.startswith('/'): at = '/'
+        elif left and os.path.isdir(q) and to is None: at = q
+        else: hid.add(q); return
+
+def _view(policy) -> tuple:
+    "(the folders built anew, the links among them, what is left out of them) for `policy` as his disk is now."
+    folders, links, hid = {'/'}, {}, set()
+    sock = os.environ.get('SSH_AUTH_SOCK') or ''
+    for p in (*policy['deny'], *SOCKETS, *runtime(), *([sock] if os.path.isabs(sock) and not _inside(sock, '/tmp') else [])): _way(p, folders, links, hid)
+    folders |= {f for o in _own(policy['home']) for f in (o, *map(str, Path(o).parents))}
+    return {f for f in folders if not any(_inside(f, h) for h in hid)}, links, hid
+
+def argv(policy, cwd='') -> list:
+    "bwrap's arguments for the view of `policy` as his disk is now, for an agent that works in `cwd` (after _base)."
+    folders, links, hid = _view(policy)
+    own, a = _own(policy['home']), []
     for g in (g for p in GPUS for g in glob.glob(p)): a += ['--dev-bind', g, g]
-    # ...a folder above a covered one is a mount of its own, which cannot be renamed: moved aside, what it holds would stand uncovered at a new name
-    for d in sorted({str(u) for p in hid for u in Path(p).parents if not _inside(home, str(u)) and os.access(u.parent, os.W_OK)}): a += ['--bind', d, d]
-    again = {d for p in hid if not os.path.isdir(p) and (d := os.path.dirname(p)) != home and _inside(d, home)}
-    for d in sorted(again):
-        a += ['--tmpfs', d]
-        for e in sorted(os.scandir(d), key=lambda e: e.name):
-            if e.path in hid and not e.is_dir(): continue
-            a += ['--symlink', os.readlink(e.path), e.path] if e.is_symlink() else ['--bind-try', e.path, e.path]
-        a += ['--remount-ro', d]
-    for d in runtime(): a += ['--perms', '0700', '--tmpfs', d]
-    for p in hid:
-        if not os.path.isdir(p): a += [] if os.path.dirname(p) in again else ['--ro-bind', shut, p]; continue
-        mine = [(b, w) for b, w in back if _inside(b, p)]
-        a += ['--perms', '0555' if mine else '0000', '--tmpfs', p]
-        for b, w in mine: a += ['--bind' if w else '--ro-bind', b, b]
-        if _inside(shut, p): a += ['--ro-bind', shut, shut]
-        a += ['--remount-ro', p]
-    return a, hid, again
+    work = os.path.realpath(cwd) if cwd else ''
+    for f in sorted(folders):                                # ...a folder before what is in it
+        if f in own: a += ['--bind', own[f], f]
+        elif f != '/': a += ['--tmpfs', f]
+        # ...a name that only adds to a denied one is that secret too: the copy a program writes before it renames it over, or keeps (~/.claude.json.backup)
+        names = {os.path.basename(h) for h in hid if os.path.dirname(h) == f}
+        more = tuple(n + c for n in names for c in '.~')
+        try: found = sorted(os.scandir(f), key=lambda e: e.name)
+        except OSError: found = []                           # ...one he cannot list himself: only what leads on to a denied place is made in it
+        for e in found:
+            if e.name in names or e.name.startswith(more) or e.path in folders or e.path in links or f == '/' and e.name in ('dev', 'proc'): continue
+            if f in own:
+                # ...his caches, and of /tmp the one folder this agent works in. What the agents made there by that name stands, but a folder
+                mine = os.path.join(own[f], e.name)
+                if e.is_dir(follow_symlinks=False) and (_inside(work, e.path) or f != os.path.realpath('/tmp')) and (os.path.isdir(mine) or not os.path.lexists(mine)) \
+                        and not os.path.islink(mine): a += ['--bind-try', e.path, e.path]
+            elif e.is_symlink(): a += ['--symlink', os.readlink(e.path), e.path]
+            # ...a mount that no longer answers stops bubblewrap itself: it is left out
+            elif os.path.exists(e.path): a += ['--bind-try' if e.is_dir() else '--ro-bind-try', e.path, e.path]
+    for q, to in sorted(links.items()):
+        if (d := os.path.dirname(q)) in folders and d not in own: a += ['--symlink', to, q]
+    for d in sorted(runtime()): a += ['--perms', '0700', '--tmpfs', d]
+    for b, w in [*policy['back'], (policy['home'], True)]:   # ...what an agent works in, of a place that is left out
+        if os.path.isdir(b) and any(_inside(b := os.path.realpath(b), h) for h in hid): a += ['--bind' if w else '--ro-bind', b, b]
+    for f in sorted(folders - set(own)): a += ['--remount-ro', f]
+    return a
+
+def seen(policy, cwd='') -> str:
+    "What an agent started now would be shown, as one word: a process started ahead is handed a task only while it is the same (sandbox.stamp)."
+    a = argv(policy, cwd)
+    at = [str(os.stat(p).st_ino) for p in a if p.startswith('/') and os.path.isdir(p)]           # ...a folder deleted and made again is another
+    return hashlib.sha256(os.fsencode('\0'.join(a + at))).hexdigest()[:16]
 
 @functools.lru_cache
+def _asks() -> tuple:
+    "...and bubblewrap 0.8 also closes it to a namespace inside it: the kernel's own doors to one stay shut (and no CLI's sandbox starts there: sandbox.nests)."
+    return ('--disable-userns',) if '--disable-userns' in _run([tool('bwrap'), '--help']).stdout else ()
+
 def _base() -> list:
-    """What every wall has. bubblewrap 0.8 also closes it to a namespace inside it: one would keep a copy of the mounts that mend does not reach
-    (and no CLI's own sandbox starts there: sandbox.nests)."""
-    return ['--dev', '/dev', '--proc', '/proc', '--unshare-user', '--unshare-pid', '--unshare-ipc', '--cap-drop', 'ALL',
-            *(['--disable-userns'] if '--disable-userns' in _run([tool('bwrap'), '--help']).stdout else [])]
+    "What every wall has."
+    return ['--dev', '/dev', '--proc', '/proc', '--unshare-user', '--unshare-pid', '--unshare-ipc', '--cap-drop', 'ALL', *_asks()]
 
 def _run(a, **kw):
     from . import spawn
@@ -94,19 +141,13 @@ def install(pkg) -> str:
     return f'run `sudo {how} {pkg}` in a terminal' if how else f"install the package `{pkg}` with your system's package manager"
 
 def why_not() -> str:
-    "'' where bwrap is here and builds a wall that mend can reach into (one is built, once), else why not and his way past it, in one line."
-    from . import spawn
+    "'' where bwrap is here and builds a wall (one is built, once), else why not and his way past it, in one line."
     if _OK: return ''
     if not tool('bwrap'): return f"bubblewrap, which builds the sandbox agents run in, is not installed: {install('bubblewrap')}"
-    if not (tool('nsenter') and tool('mount')): return f"`nsenter` and `mount`, which keep the sandbox agents run in whole, are not installed: {install('util-linux')}"
-    try:
-        p, pid = _start(spawn.popen, ['--bind', '/', '/', *_base()], ['/bin/sh', '-c', 'echo up; read x'],
-                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        said = _cover(pid, '/tmp', True) if p.stdout.readline() else ''
-        err = p.communicate('\n', timeout=20)[1].strip()
+    try: r = _run([tool('bwrap'), '--ro-bind', '/', '/', *_base(), '--tmpfs', '/tmp', '--remount-ro', '/tmp', '--', '/bin/sh', '-c', ':'])
     except (OSError, subprocess.SubprocessError) as e: return f'bubblewrap could not start: {e}'
-    if not (p.returncode or said): _OK.append(1); return ''
-    err = ' '.join((err or said or str(p.returncode)).split())[:200]
+    if not r.returncode: _OK.append(1); return ''
+    err = ' '.join((r.stderr or str(r.returncode)).split())[:200]
     if _says('/proc/sys/kernel/apparmor_restrict_unprivileged_userns') == '1':
         return f'this system lets only programs it has a profile for build a sandbox, and bubblewrap has none yet ({err}): run `{APPARMOR}` in a terminal'
     if _says('/proc/sys/user/max_user_namespaces') == '0' or _says('/proc/sys/kernel/unprivileged_userns_clone') == '0':
@@ -117,75 +158,19 @@ def container() -> bool:
     "Is this a container (Docker, Podman, Kubernetes)? One that allows no user namespaces has no wall, and nothing to press in it (sandbox.platform)."
     return any(map(os.path.exists, ('/.dockerenv', '/run/.containerenv'))) or bool(os.environ.get('KUBERNETES_SERVICE_HOST') or os.environ.get('container'))
 
-def _start(popen, args, cmd, **kw) -> tuple:
-    "(the bwrap process, the pid of its wall - 0 where none was built)."
-    r, w = os.pipe()
-    try: p = popen([tool('bwrap'), *args, '--info-fd', str(w), '--', *cmd], pass_fds=(*kw.pop('pass_fds', ()), w), **kw)
-    except BaseException: os.close(r); raise
-    finally: os.close(w)
-    with os.fdopen(r) as f: said = f.read()
-    return p, json.loads(said)['child-pid'] if said.strip() else 0
-
-def _cover(pid, p, folder) -> str:
-    "Cover `p` in the wall of `pid`, from outside: its mount namespace entered with the user namespace that owns it -> '' or why not."
-    try:
-        mnt = os.open(f'/proc/{pid}/ns/mnt', os.O_RDONLY)
-        try: user = fcntl.ioctl(mnt, 0xb701)                 # NS_GET_USERNS
-        except OSError: os.close(mnt); raise
-    except OSError as e: return str(e)
-    how = ['-t', 'tmpfs', '-o', 'ro,mode=0', 'tmpfs'] if folder else ['--bind', str(shut_file())]
-    try: r = _run([tool('nsenter'), f'--user=/proc/self/fd/{user}', f'--mount=/proc/self/fd/{mnt}', '--preserve-credentials', tool('mount'), *how, p], pass_fds=(user, mnt))
-    except (OSError, subprocess.SubprocessError) as e: return str(e)
-    finally: os.close(user); os.close(mnt)
-    return r.stderr.strip() or f'mount: {r.returncode}' if r.returncode else ''
-
-def _mounted(pid) -> set:
-    "Where something is mounted in the wall of `pid`, by its real path (the kernel writes a space in one as \\040)."
-    try: rows = Path(f'/proc/{pid}/mountinfo').read_bytes().splitlines()
-    except OSError: return set()
-    return {os.fsdecode(re.sub(rb'\\([0-7]{3})', lambda m: bytes([int(m[1], 8)]), r.split()[4])) for r in rows}
-
-class Wall:
-    "One that stands: its pid, the places it was built over, the folders built again in it, and is it whole yet (`up`)?"
-    def __init__(self, pid, hid, again): self.pid, self.hid, self.again, self.up = pid, set(hid), again, False
-
-def mend(deny=None):
-    "Cover, in every wall that stands, each denied place made or replaced since it was built. What is mounted there is read, never remembered."
-    from . import sandbox
-    with _LOCK:
-        for p in [p for p in _LIVE if p.poll() is not None]: del _LIVE[p]
-        if not _LIVE: return
-        hid = places(sandbox.denied() if deny is None else deny)
-        for p, w in _LIVE.items():
-            on = _mounted(w.pid)
-            w.up = w.up or bool(on & w.hid)                  # ...bwrap still builds it until its own covers stand: nothing of ours goes between
-            for h in hid if on and w.up else ():
-                if h in on or os.path.dirname(h) in w.again: continue
-                if (why := _cover(w.pid, h, os.path.isdir(h))) and os.path.exists(h) and p.poll() is None:
-                    from loguru import logger
-                    logger.warning(f'wall: {h} was not covered in a running agent - {why[:200]}')
-
-_WATCH = []
-def _watch(p, wall):
-    "Keep the wall of `p` whole while it runs (mend, each TICK)."
-    def go():
-        while _LIVE:
-            try: mend()
-            except Exception as e:
-                from loguru import logger
-                logger.warning(f'wall: the running agents were not looked over - {str(e)[:200]}')
-            time.sleep(TICK)
-    with _LOCK:
-        _LIVE[p] = wall
-        if not (_WATCH and _WATCH[0].is_alive()): _WATCH[:] = [threading.Thread(target=go, daemon=True, name='wall-mend')]; _WATCH[0].start()
-
 def popen(argv_, policy, task=None, **kw):
     """Start `argv_` inside the wall: tied and listed exactly as spawn starts any child - a pane by spawn.bare, everything else by spawn.popen
     (sandbox_mac.popen). The process is bwrap's, its agent a child of it: a kill of it ends them all (spawn.end)."""
     from . import config, sandbox, spawn
-    for n, _ in sandbox.AGENT_PARTS: (Path(config.home()) / n).mkdir(parents=True, exist_ok=True)       # ...a part made later could not be bound back
-    args, hid, again = argv(policy)
-    p, pid = _start(spawn.bare if kw.get('start_new_session') else spawn.popen, args, list(map(str, argv_)), **kw)
+    room = [Path.home() / r for r in (*ROOM, *(r for t, rs in ROOM_OF.items() if shutil.which(t) for r in rs))]
+    # ...a part made later could not be bound back, nor one of his folders bound in
+    for d in (*(Path(config.home()) / n for n, _ in sandbox.AGENT_PARTS), *_own(policy['home']).values(), *room):
+        try: Path(d).mkdir(parents=True, exist_ok=True)
+        except OSError:
+            if d not in room: raise                          # ...a link of his that leads nowhere, a file by that name: his to keep
+    cwd = str(kw.get('cwd') or '')
+    args = [*_base(), *argv(policy, cwd), *(['--chdir', os.path.abspath(cwd)] if cwd else [])]      # ...never another folder in its place, where that one is not in the view
+    if len(args) > MOST: raise sandbox.WallError(f'the sandbox agents run in cannot be built around folders with this many entries directly in them: move some of those in {Path.home()} into a folder')
+    p = (spawn.bare if kw.get('start_new_session') else spawn.popen)([tool('bwrap'), *args, '--', *map(str, argv_)], **kw)
     p.kill = p.terminate = lambda: spawn.end(p)
-    if pid: _watch(p, Wall(pid, hid, again))
     return p

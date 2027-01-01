@@ -162,9 +162,18 @@ programs with an AppArmor profile build a sandbox, and has one for bubblewrap in
 line gives that command too. Nothing system-wide is switched off. Agents there also see no process but their own, and
 not your desktop session&#39;s bus, your ssh agent or the Docker socket. The limits to know:</p>
 <ul>
-<li>A sign-in saved or replaced while an agent runs is covered within about a second, not at once. One in a CLI&#39;s own
-folder, such as <code>~/.claude/.credentials.json</code>, is never there at all. With a bubblewrap older than 0.8 (Ubuntu 22.04)
-a program that opens a namespace of its own first can still read the new one.</li>
+<li>A private place is not in the agent&#39;s view at all, whether it is there when the agent starts or is saved, replaced or
+swapped later. The view is built as the agent starts: your home folder and the folders on the way to a private place
+(<code>~/.config</code>, <code>~/.local/share</code>, <code>~/.claude</code> and the like) are shown with the entries they have then, without the private
+ones. The list of private places is read then too: one you turn into a link to an ordinary folder while an agent runs is
+closed from the next start.</li>
+<li>So an agent cannot add, rename or remove an entry directly in those folders, nor change a file that sits directly in them
+(<code>~/.bashrc</code>, <code>~/.gitconfig</code>): it is told the file system is read-only. Inside your other folders it works live. A new
+folder you make directly in your home is seen from the next start.</li>
+<li><code>/tmp</code> is a folder of the agents&#39; own, <code>~/.taskuary-agent/tmp</code> on your disk, because your ssh agent and desktop keep
+sockets in the real one. An agent does not see files in your <code>/tmp</code>, only the folder it works in if that is there. A command
+you approve runs outside the wall and does not find the agent&#39;s <code>/tmp</code> by that name. New caches it makes go to
+<code>~/.taskuary-agent/cache</code>; the ones you have are used.</li>
 <li>On an X11 desktop a program can still reach your screen and keyboard if your desktop lets every program of yours in.
 Wayland is closed.</li>
 <li>An agent cannot start a sandbox of its own inside the wall, so a Chrome it starts itself needs <code>--no-sandbox</code>.</li>

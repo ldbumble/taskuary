@@ -34,7 +34,6 @@ def him(monkeypatch):
     h, run = root / 'user', root / 'run'; h.mkdir(); run.mkdir(mode=0o700)
     monkeypatch.setenv('HOME', str(h)); monkeypatch.setenv('TASKUARY_HOME', str(h / '.taskuary')); monkeypatch.setenv('XDG_RUNTIME_DIR', str(run))
     monkeypatch.setenv('TASKUARY_AGENT_HOME', str(h / '.taskuary-agent')); monkeypatch.setenv('SSH_AUTH_SOCK', str(h / 'ssh-agent.sock'))
-    monkeypatch.setattr(sl, 'TICK', 0.05)
     for f, t in {'.taskuary/taskuary.db': 'the store', '.taskuary/config.toml': 'token = "owner-secret"', '.taskuary/attachments/slip.txt': 'the slip',
                  '.ssh/id_ed25519': 'PRIVATE KEY', '.config/google-chrome/Default/Login Data': 'passwords', '.config/other/set.ini': 'his setting',
                  '.local/share/keyrings/login.keyring': 'ring', '.claude.json': 'mcp key', '.claude/.credentials.json': 'refresh token',
@@ -43,7 +42,6 @@ def him(monkeypatch):
     s = socket.socket(socket.AF_UNIX); s.bind(str(run / 'bus')); s.listen(1); a = socket.socket(socket.AF_UNIX); a.bind(str(h / 'ssh-agent.sock')); a.listen(1)
     yield h
     s.close(); a.close()
-    for p in list(sl._LIVE): spawn.end(p)
     shutil.rmtree(root, ignore_errors=True)
 
 def sh(line, **kw):
@@ -75,7 +73,7 @@ def work():
     os.makedirs(tq + '/scratch/task-7', exist_ok=True); p = tq + '/scratch/task-7/note.txt'; open(p, 'w').write('mine'); return open(p).read()
 tryit('work', work)
 def his():
-    open(h + '/Documents/plan.txt', 'a').write(', worked on'); os.makedirs(h + '/new/deep'); open(h + '/new/deep/f', 'w').write('x'); return open(h + '/Documents/plan.txt').read()
+    open(h + '/Documents/plan.txt', 'a').write(', worked on'); os.makedirs(h + '/Documents/new/deep'); open(h + '/Documents/new/deep/f', 'w').write('x'); return open(h + '/Documents/plan.txt').read()
 tryit('his files', his); tryit('his setting', lambda: open(h + '/.config/other/set.ini').read()); tryit('his skill', lambda: open(h + '/.claude/skills/pdf.md').read())
 def local(): s = socket.create_connection(('127.0.0.1', a['port']), 5); return s.recv(10).decode()
 tryit('localhost', local)
@@ -102,10 +100,10 @@ def test_a_stand_in_agent_is_walled(him, monkeypatch):
     assert {k: v[1] for k, v in got.items() if k in ok} == ok
     assert got.pop('pids')[1] <= 3, 'its own processes alone'
     assert not {k: v for k, v in got.items() if k not in ok and v[0] == 'ok'}, 'everything else is refused'
-    assert got['read .ssh/id_ed25519'][1] == got['read .claude.json'][1] == 'PermissionError', 'refused, and said as that'
+    assert got['read .ssh/id_ed25519'][1] == got['read .claude.json'][1] == 'FileNotFoundError', 'not in its view at all'
     assert was == {n: Path(p).read_text() for n, p in secrets.items()}, 'his secrets are as they were'
     # ...what it made in his folders is his, on his disk - and nothing was left where a secret of his is not
-    assert (him / 'new/deep/f').exists() and (him / '.taskuary/scratch/task-7/note.txt').read_text() == 'mine'
+    assert (him / 'Documents/new/deep/f').exists() and (him / '.taskuary/scratch/task-7/note.txt').read_text() == 'mine'
     assert not any((him / n).exists() for n in ('moved', '.aws', '.netrc', '.gnupg', '.claude/settings.json', '.taskuary/planted'))
 
 @walled
@@ -116,27 +114,118 @@ def test_there_is_no_way_out_of_it(him):
     assert 'PRIVATE KEY' not in said and 'CapEff:\t0000000000000000' in said and 'NoNewPrivs:\t1' in said, said
     if new: assert 'No space left on device' in said, said            # ...no namespace of its own at all, from bubblewrap 0.8
 
+HAMMERED = ('.netrc', '.claude.json', '.aws/credentials', '.config/gh/hosts.yml', '.azure/token')       # ...the last through a link of his to dotfiles/azure
+READER = r"""
+import json, os, sys
+a = json.loads(sys.argv[1]); got, n = {}, 0
+def rd(p):
+    try:
+        with open(p, 'rb') as f: d = f.read()
+    except OSError: return
+    if b'SECRET' in d: got[p] = got.get(p, 0) + 1
+print('up', flush=True)
+while not os.path.exists(a['stop']):
+    for p in a['paths']: rd(p); rd(p + '/inner')
+    if n % 20 == 0:                                        # ...and whatever else has come to be in his home, by any name
+        for d, _, fs in os.walk(a['h']):
+            for f in fs: rd(os.path.join(d, f))
+    n += 1
+print(json.dumps([n, got]), flush=True)
+"""
+def hammer(him, rounds):
+    "His own programs at his secrets: each made, a new one renamed over it, a folder swapped for it, deleted - with no pause."
+    stage = him.parent / 'stage'; stage.mkdir(exist_ok=True); n = 0
+    gone = lambda p: shutil.rmtree(p) if p.is_dir() else p.unlink(missing_ok=True)
+    for i in range(rounds):
+        for f in HAMMERED:
+            p = him / f; top = Path(os.path.realpath(p.parent)) if p.parent != him and p.parent != him / '.config' else p
+            Path(os.path.realpath(p.parent)).mkdir(parents=True, exist_ok=True); p.write_text(f'SECRET {i} made')       # ...through his link, where there is one
+            put(stage / 'new', f'SECRET {i} renamed over'); os.replace(stage / 'new', p)
+            beside = p.with_name(p.name + '.tmp.1'); beside.write_text(f'SECRET {i} beside it'); os.replace(beside, p)
+            n += 1; put(stage / f'd{n}' / 'inner', f'SECRET {i} in a folder'); put(stage / f'd{n}' / p.name, f'SECRET {i} in a folder')
+            os.rename(top, stage / f'old{n}'); os.rename(stage / f'd{n}', top)
+            gone(top); gone(stage / f'old{n}')
+            if f.startswith('.config/gh'): gone(p.parent)
+
 @walled
-def test_a_secret_made_or_replaced_while_an_agent_runs_is_covered_too(him):
-    """Linux takes a mount off a file another program renames a new one over - Claude Code writes ~/.claude.json so - and no mount stands where
-    there is nothing yet: a running agent then read the new file. Covered again from outside (mend), and never there in a folder built again."""
-    p = spawn.agent(['/bin/sh', '-c', 'echo up; while read f; do cat "$f" 2>&1; echo; echo .; done'], task='7', stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
-    def ask(f):
-        p.stdin.write(f'{f}\n'); p.stdin.flush(); out = ''
-        while (l := p.stdout.readline()) not in ('.\n', ''): out += l
-        return out.strip()
-    assert p.stdout.readline() == 'up\n' and until(lambda: sl._LIVE[p].up)
-    def renamed(f, t): put(f.with_name(f.name + '.new'), t); os.replace(f.with_name(f.name + '.new'), f)
-    renamed(him / '.claude/.credentials.json', 'refresh token 2')
-    assert 'refresh token' not in ask(him / '.claude/.credentials.json'), 'never there, not even for a moment'
-    for n in range(3): renamed(him / '.claude.json', f'mcp key {n}')
-    put(him / '.aws/credentials', 'aws key'); put(him / '.netrc', 'a login'); put(him / '.config/gh/hosts.yml', 'gh token')
-    sandbox.stands()                                             # ...what a process started ahead is asked before it is handed its task
-    for f in ('.claude.json', '.aws/credentials', '.netrc', '.config/gh/hosts.yml'): assert 'Permission denied' in ask(him / f), f
-    renamed(him / '.netrc', 'another login')
-    assert until(lambda: str(him / '.netrc') in sl._mounted(sl._LIVE[p].pid)) and 'Permission denied' in ask(him / '.netrc'), 'the watch alone covers it'
-    assert ask(him / 'Documents/plan.txt') == 'his own file'
-    p.stdin.close(); assert p.wait(10) == 0
+@pytest.mark.parametrize('there', [False, True], ids=['not there as it starts', 'there as it starts'])
+def test_a_secret_is_never_read_whatever_is_done_to_it_while_an_agent_runs(him, there):
+    """Covered by mounts, a secret his own program renamed over stood open until the cover was put back. The agent reads with no pause while his
+    disk changes under it, and agents start in the middle of it: not one read, by any name, may ever come back with a byte of one."""
+    (him / 'dotfiles').mkdir(); (him / '.azure').symlink_to('dotfiles/azure'); (him / '.claude.json').unlink()
+    if there:
+        for f in HAMMERED: put(Path(os.path.realpath(him / f)), 'SECRET from before')
+    stop = him / 'Documents' / 'stop'
+    a = json.dumps({'h': str(him), 'stop': str(stop), 'paths': [str(him / f) for f in HAMMERED] + [str(him / 'dotfiles/azure/token'), str(him / '.aws'), str(him / '.azure')]})
+    def reader():
+        p = spawn.agent([sys.executable, '-c', READER, a], task='7', stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True)
+        assert p.stdout.readline() == 'up\n'; return p
+    ps, err = [reader(), reader()], []
+    def go():
+        try: hammer(him, 300)
+        except Exception as e: err.append(repr(e))
+    t = threading.Thread(target=go); t.start()
+    while t.is_alive() and len(ps) < 6: ps.append(reader())
+    t.join(120); stop.touch()
+    said = [json.loads(p.communicate(timeout=60)[0]) for p in ps]
+    print([n for n, _ in said])
+    assert not err and min(n for n, _ in said[:2]) > 200, (err, said)
+    assert not any(got for _, got in said), f'read: {[got for _, got in said]}'
+
+@walled
+def test_every_folder_on_the_way_to_a_secret_is_one_it_cannot_change(him):
+    """Nothing is lost in silence: what cannot be kept is refused as it is written - a new entry in his home, a file there his own program may
+    rename a new one over - and his folders, his caches and /tmp take what they always did."""
+    put(him / '.gitconfig', '[user]\nname = Alex Doyle\n'); put(him / '.cache/pip/was', 'his cache\n')
+    said, _ = sh(f'cd {him}; for f in new .gitconfig .config/new .local/share/new /var/mail/x; do echo x >> $f && echo WROTE $f; done; mkdir .aws; git config user.name;'
+                 f'cat .cache/pip/was; mkdir .cache/tool && echo c > .cache/tool/c; echo c >> .cache/pip/was; echo t > /tmp/tq-t; echo s > .local/state/s; cat $TMPDIR/tq-t; ls -A $XDG_RUNTIME_DIR | wc -l')
+    assert 'WROTE' not in said and said.count('Read-only file system') == 5 and 'Alex Doyle' in said and 'his cache' in said and said.split()[-2:] == ['t', '0'], said
+    assert (him / '.gitconfig').read_text().count('\n') == 2 and (him / '.cache/pip/was').read_text() == 'his cache\nc\n' and (him / '.local/state/s').exists()
+    t = him / '.taskuary-agent/tmp/tq-t'
+    assert t.read_text() == 't\n' and (him / '.taskuary-agent/cache/tool/c').exists()
+    # ...a path in /tmp an agent names is the file it made, for every door of Taskuary's that opens it - and never a link's way out
+    assert sandbox.on_disk('/tmp/tq-t') == t and str(sandbox.on_disk('/tmp/tq-none/x')) == '/tmp/tq-none/x'
+    (t.parent / 'tq-out').symlink_to(him / '.ssh/id_ed25519'); assert str(sandbox.on_disk('/tmp/tq-out')) == '/tmp/tq-out'
+
+@walled
+def test_no_socket_that_acts_as_him_can_come_into_view(him):
+    "An ssh agent he starts while an agent runs puts its socket in /tmp under any name - and a mail spool or Docker's socket is not in a view that was built without it."
+    p = spawn.agent(['/bin/sh', '-c', 'echo up; read x; ls -A /tmp /run; ls /var/mail/ /var/spool/mail/ 2>&1 | grep -c cannot'], task='7', stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    assert p.stdout.readline() == 'up\n'
+    d = Path(tempfile.mkdtemp(prefix='ssh-', dir='/tmp')); s = socket.socket(socket.AF_UNIX); s.bind(str(d / 'agent.1')); s.listen(1)
+    try: said = p.communicate('\n', timeout=20)[0].split()
+    finally: s.close(); shutil.rmtree(d)
+    assert d.name not in said and said[-1] == '2' and not {'docker.sock', 'podman', 'containerd', '.X11-unix'} & set(said), said
+    folders, _, hid = sl._view(sandbox.policy())
+    for f in ('/run/docker.sock', '/run/podman', '/run/user'): assert f in hid or os.path.dirname(f) not in folders, f
+    assert {'/', '/var', '/var/spool', '/run', str(him), str(him / '.config')} <= folders and '/tmp' in sl._own(sandbox.policy()['home'])
+
+@walled
+def test_an_agent_works_where_it_is_started_or_says_it_cannot(him, tmp_path_factory):
+    d = Path(tempfile.mkdtemp(prefix='tq-work-', dir='/tmp')); (d / 'f').write_text('his project')
+    try:
+        said, rc = sh('cat f; echo more > g; pwd', cwd=str(d)); assert (said, rc) == (f'his project{d}\n', 0) and (d / 'g').exists()
+        was = sandbox.stamp(); assert was == sandbox.stamp() != sandbox.stamp(str(d)), 'one started ahead has no such folder'
+    finally: shutil.rmtree(d); shutil.rmtree(him / '.taskuary-agent/tmp' / d.name, ignore_errors=True)
+    (him / 'newproject').mkdir(); assert sandbox.stamp() != was, '...nor one he made since'
+    said, rc = sh('echo ran', cwd=str(him / '.ssh')); assert rc and 'ran' not in said.split(), said
+
+@walled
+def test_a_home_of_many_entries_starts_quickly(him, monkeypatch):
+    for i in range(500): (him / f'd{i}').mkdir()
+    sh('true'); took = []
+    for _ in range(3): t = time.monotonic(); assert sh(f'ls {him}')[0].count('\n') >= 500; took.append(round(time.monotonic() - t, 2))
+    print('500 entries in his home, a start took', took, 's'); assert min(took) < 3, took
+    monkeypatch.setattr(sl, 'MOST', 500)
+    with pytest.raises(sandbox.WallError, match='this many entries'): spawn.agent(['true'])
+
+@walled
+def test_what_programs_make_on_first_use_has_its_place(him):
+    "npm, pip and git in a home that never had them: what they keep is kept, and what they cannot write they say."
+    said, _ = sh(f'cd {him}/Documents && git init -q . && git -c user.name=Alex -c user.email=alex@northwind.example commit -q --allow-empty -m x && git log --oneline | wc -l; git config --global a.b c')
+    assert said.startswith('1\n') and 'Read-only file system' in said, said
+    if shutil.which('npm'): said, rc = sh('npm config get cache; npm cache verify'); assert rc == 0 and f'{him}/.npm' in said and (him / '.npm/_cacache').is_dir(), said
+    said, rc = sh(f'{sys.executable} -m pip cache dir'); assert rc == 0 and f'{him}/.cache/pip' in said, said
 
 @walled
 def test_a_kill_ends_the_agent_and_all_it_started(him):
@@ -153,7 +242,7 @@ def test_a_pane_runs_in_it(him):
     t = terminal._UnixPty(['/bin/sh', '-c', f'test -t 0 && echo tty; stty size; cat {him}/.ssh/id_ed25519; read x; echo got $x'], str(him), 24, 80, env={'TASKUARY_TASK': '7'})
     said = []
     threading.Thread(target=lambda: [said.append(s) for s in iter(t.read, '')], daemon=True).start()
-    assert until(lambda: 'denied' in ''.join(said)), said
+    assert until(lambda: 'No such file' in ''.join(said)), said
     t.write('hello\r'); assert until(lambda: 'got hello' in ''.join(said)), said
     assert 'tty' in ''.join(said) and '24 80' in ''.join(said) and 'PRIVATE' not in ''.join(said)
     t.kill(); os.close(t.fd)
@@ -179,8 +268,7 @@ def test_what_to_do_is_said_where_it_cannot_be_built(monkeypatch, tmp_path):
                       ('ID="rocky"\nID_LIKE="rhel centos fedora"', 'sudo dnf install bubblewrap'), ('ID=nixos', 'the package `bubblewrap`')):
         says['/etc/os-release'] = rel; assert line in sl.why_not() and '\n' not in sl.why_not(), rel
     monkeypatch.setattr(sl, 'tool', lambda n: f'/usr/bin/{n}'); monkeypatch.setattr(sl, '_base', lambda: [])
-    p = mock.Mock(returncode=1, **{'communicate.return_value': ('', 'bwrap: setting up uid map: Permission denied\n'), 'stdout.readline.return_value': ''})
-    monkeypatch.setattr(sl, '_start', lambda *a, **k: (p, 0))
+    monkeypatch.setattr(sl, '_run', lambda *a, **k: mock.Mock(returncode=1, stderr='bwrap: setting up uid map: Permission denied\n'))
     assert sl.why_not() == 'bubblewrap could not build the sandbox agents run in: bwrap: setting up uid map: Permission denied'
     says['/proc/sys/user/max_user_namespaces'] = '0'; assert 'are switched off on this system' in sl.why_not()
     says['/proc/sys/kernel/apparmor_restrict_unprivileged_userns'] = '1'; assert sl.APPARMOR in sl.why_not()

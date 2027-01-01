@@ -940,7 +940,7 @@ def test_a_connector_kept_ready_for_another_launch_or_behind_another_wall_is_not
     a = open_for(1, {**base, 'TQ_CARD': 'another'})
     try: assert a.p.pid != kept and starts.count(MINE) == 1 and _kept() == [kept]       # ...its own start; the kept one still the first launch's
     finally: a.close()
-    monkeypatch.setattr(sandbox, 'stamp', lambda: 'S-1-5-21-another')
+    monkeypatch.setattr(sandbox, 'stamp', lambda cwd='': 'S-1-5-21-another')
     b = open_for(2)
     try: assert b.p.pid != kept and starts.count(MINE) == 2 and until(lambda: not ran_alive(kept), 10)
     finally: b.close()

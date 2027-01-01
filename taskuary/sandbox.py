@@ -141,6 +141,11 @@ def opening() -> str:
 
 SEEN = {}       # the wall's last look: it starts a process (sandbox_mac, sandbox_linux) or signs a user in (sandbox_win), so a page reads it kept
 
+def on_disk(p) -> Path:
+    "The file a path an agent names is, for every door of Taskuary's that opens it: on Linux an agent's /tmp is a folder of its own (sandbox_linux)."
+    if sys.platform != 'linux': return Path(p)
+    from . import sandbox_linux; return sandbox_linux.on_disk(p)
+
 def why_not(fresh=False):
     """'' where the wall can be built here now, else why not in one line (the card and the held start say it). `fresh` looks again - a
     start, his Set up, the kept lists' clock (keptlists); else the last look, None before the first."""
@@ -154,7 +159,8 @@ def _under(p, root) -> bool:
     except (OSError, ValueError): return False
 
 # ...Gemini's too: his own ~/.gemini is a denied place, so on a new Mac it never started and read as "needs you to sign in" for good (clean machines, 2026-12-30)
-_HOMES = (('CLAUDE_CONFIG_DIR', 'claude'), ('CODEX_HOME', 'codex'), ('GEMINI_CLI_HOME', 'gemini'), ('AGENT_BROWSER_HOME', 'agent-browser'), ('GH_CONFIG_DIR', 'gh'))   # ...gh's own, empty: the gate's gh runs with his card's (shellgate.host_run)
+_HOMES = (('CLAUDE_CONFIG_DIR', 'claude'), ('CODEX_HOME', 'codex'), ('GEMINI_CLI_HOME', 'gemini'), ('AGENT_BROWSER_HOME', 'agent-browser'), ('GH_CONFIG_DIR', 'gh'),   # ...gh's own, empty: the gate's gh runs with his card's (shellgate.host_run)
+          *((('COPILOT_HOME', 'copilot'),) if sys.platform == 'linux' else ()))      # ...its own holds a denied place, so nothing new is made in it there (sandbox_linux)
 def walled_env(env=None) -> dict:
     """A walled agent's environment: what Taskuary put there for it (its session's variables, a card's key, the CLI's switches) and, of his
     own, only terminal.STRICT_ENV's names - a GITHUB_TOKEN he has set would otherwise ride along. TASKUARY_TOKEN only where it is one
@@ -184,15 +190,16 @@ def home_ready() -> list:
 def stands() -> None:
     """What a start asks of the wall before its process runs (popen), asked again before a process started ahead is handed its task
     (agents._acp_spare) - it was walled as it started, and its task starts now: the wall can be built now (NoWall, WallError - while it is
-    still going on his folders too), his settings in the agent home are today's, and on Windows and Linux a place made since is walled."""
+    still going on his folders too), his settings in the agent home are today's, and on Windows a place made since is walled."""
     if not platform(): raise NoWall(NO_WALL)
     if (why := why_not(fresh=True)): raise WallError(why)
     home_ready()
     if platform() == 'win': from . import sandbox_win; sandbox_win.stands(policy())
-    if platform() == 'linux': from . import sandbox_linux; sandbox_linux.mend()
 
-def stamp() -> str:
-    "Whose wall a process started now runs behind: one started ahead behind another's (a Set up since made the agents' user again) is never handed out."
+def stamp(cwd='') -> str:
+    """Whose wall a process started now runs behind: one started ahead behind another's is never handed out - a Set up since made the agents' user
+    again, or, on Linux, what it was shown as it started is not what a start in `cwd` is shown now (a folder he made since is not in its view)."""
+    if platform() == 'linux': from . import sandbox_linux as m; return m.seen(policy(), cwd)
     if platform() != 'win': return platform()
     from . import sandbox_win as m
     return m.sid_str(s) if (s := m.sid()) else ''

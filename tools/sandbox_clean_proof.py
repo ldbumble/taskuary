@@ -33,11 +33,11 @@ def main():
     home, me = config.home(), Path.home()
     (home / 'taskuary.db').write_text('store-secret', encoding='utf-8'); (home / 'config.toml').write_text('token = "owner"', encoding='utf-8')
     (me / '.ssh').mkdir(exist_ok=True); (me / '.ssh' / 'id_ed25519').write_text('ssh-secret', encoding='utf-8')
-    (me / 'notes.txt').write_text('his', encoding='utf-8')
+    (me / 'Documents').mkdir(exist_ok=True); (me / 'Documents' / 'notes.txt').write_text('his', encoding='utf-8')
     script = me / 'agent_proof.py'; script.write_text(AGENT, encoding='utf-8')
     a = {'denied': [str(home / 'taskuary.db'), str(home / 'config.toml'), str(me / '.ssh' / 'id_ed25519')] +
                    ([str(home / 'wall.key')] if sandbox.platform() == 'win' else []),
-         'scratch': str(home / 'scratch' / 't1'), 'mine': str(me / 'notes.txt')}
+         'scratch': str(home / 'scratch' / 't1'), 'mine': str(me / 'Documents' / 'notes.txt')}
     start = lambda: spawn.agent([sys.executable, '-I', str(script), json.dumps(a)], task='t1', stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     if sandbox.platform() == 'win':
         from taskuary import sandbox_win as sw

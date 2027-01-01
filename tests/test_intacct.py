@@ -208,6 +208,16 @@ class QueryTests(unittest.TestCase):
             o = sent[1][1].find('.//query/orderby')
             self.assertEqual([(d.tag, d.findtext('field')) for d in o], want, given)
 
+    def test_a_refusal_with_only_its_number_says_the_number(self):
+        "Sage answered an <error> with no description: 'failure with no description' left an agent nothing to put right, three times in one task."
+        res = intacct.ET.fromstring('<response><status>failure</status><errormessage><error><errorno>DL02000001</errorno><description/><description2/>'
+                                    '<correction>Use a field of this object</correction></error></errormessage></response>')
+        with self.assertRaisesRegex(intacct.IntacctError, 'DL02000001 - Use a field of this object'): intacct._check(res)
+
+    def test_not_like_as_sql_says_it_is_sent(self):
+        q = intacct.ET.Element('query'); intacct._filter_xml(q, [['NAME', 'NOT LIKE', 'x%']])
+        self.assertIsNotNone(q.find('.//notlike'))
+
     def test_an_unknown_operator_is_refused_rather_than_sent(self):
         _, fake = _posts(LOGIN_OK)
         with mock.patch('taskuary.intacct.requests.post', fake):

@@ -81,7 +81,9 @@ def _check(res):
     if 'failure' not in [s.text for s in res.iter('status')]: return
     msgs = [d.text for d in res.iter('description2') if d.text] or \
            [d.text for d in res.iter('description') if d.text]
-    raise IntacctError('; '.join(msgs)[:500] or 'Intacct returned failure with no description')
+    # ...an <error> with neither still names its number, and often how to put it right: thrown away, an agent had nothing to correct and asked again blind (2027-01-01)
+    if not msgs: msgs = [' - '.join(filter(None, (e.findtext('errorno'), e.findtext('correction')))) for e in res.iter('error')]
+    raise IntacctError('; '.join(filter(None, msgs))[:500] or 'Intacct refused this call and gave no reason')
 
 
 def _missing(cfg): return [k for k in CREDS if not str(cfg.get(k) or '').strip()]
@@ -143,7 +145,7 @@ def _filter_xml(parent, filters):
     tgt = _el(fil, 'and') if len(filters) > 1 else fil
     for f in filters:
         field, op, val = (list(f) + [None])[:3]
-        name = OPS.get(str(op).strip().lower())
+        name = OPS.get(str(op).strip().lower().replace(' ', ''))          # ...`not like`, as SQL says it
         if not name: raise IntacctError(f'unknown filter operator {op!r} - use one of {", ".join(OPS)}')
         cond = _el(tgt, name)
         _el(cond, 'field', field)

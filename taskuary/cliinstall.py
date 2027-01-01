@@ -338,14 +338,20 @@ def bring_current(name: str) -> dict:
         if not (roads := update_plan(name)): _set('done', name, f'{label} {out} is out, but Taskuary has no way to update it here, so {have} is used.', exe, verb='check', step='kept'); return state()
         _set('installing', name, f'Updating {label} from {have} to {out}…', verb='update')
         path, _, why = _run_update(name, exe, roads, limit=CONNECT_LIMIT)
-        now = version(name, path or find(name) or exe) or have
-        if why or not path: _set('failed', name, f'{label} could not be updated ({_sentence(why)[:200].rstrip(".")}), so {now} is used.', verb='update')
+        now = version(name, path or find(name) or exe)
+        if why or not path:
+            reason = _sentence(why)[:200].rstrip('.') or 'the updater did not leave a working copy'
+            fallback = f'{now} is used' if now else 'no working copy was found'
+            if not now and working(name)[0]: fallback = 'a working copy was found, but its version could not be read'
+            _set('failed', name, f'{label} could not be updated ({reason}), so {fallback}.', verb='update')
+        elif not now:
+            _set('done', name, f'{label} starts after the update, but its version could not be read.', path, verb='update', step='kept')
         # ...an updater that says yes and leaves it behind (a slower channel, a copy another installer owns) is said as that
         elif clis._semver(now) < clis._semver(out): _set('done', name, f'{label} {out} is out, but its own updater left it at {now}, so {now} is used.', path, verb='update', step='kept')
         else: _set('done', name, f'{label} was updated from {have} to {now}.', path, verb='update'); logger.info(f'updated {name} at Connect')
     except Exception as e:
         logger.warning(f'{name}: the look for a newer version stopped - {e}')
-        _set('failed', name, f'Taskuary could not check {label} for a newer version, so the one here is used.', verb='check')
+        _set('failed', name, f'Taskuary could not check {label} for a newer version.', verb='check')
     return state()
 
 

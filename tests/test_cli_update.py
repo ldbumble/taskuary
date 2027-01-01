@@ -147,6 +147,16 @@ class ConnectTests(unittest.TestCase):
         out, _ = self._connect('claude', '2.1.300', '2.1.358', after='2.1.340')
         self.assertEqual((out['phase'], out['step']), ('done', 'kept')); self.assertIn('left it at 2.1.340', out['detail'])
 
+    def test_a_failed_update_that_breaks_the_cli_does_not_claim_the_old_version_still_works(self):
+        with mock.patch.object(cliinstall, 'version', side_effect=['0.148.0', '']), \
+                mock.patch.object(cliinstall, 'newest', return_value='0.180.0'), \
+                mock.patch.object(cliinstall, '_run_update', return_value=('', '', 'update failed')), \
+                mock.patch.object(cliinstall, 'working', return_value=('', 'missing binary')):
+            out = cliinstall.bring_current('codex')
+        self.assertEqual(out['phase'], 'failed')
+        self.assertIn('no working copy was found', out['detail'])
+        self.assertNotIn('0.148.0 is used', out['detail'])
+
     def test_whatever_goes_wrong_it_ends(self):
         with mock.patch.object(cliinstall, 'version', side_effect=ValueError('x')): out = cliinstall.bring_current('codex')
         self.assertEqual(out['phase'], 'failed')

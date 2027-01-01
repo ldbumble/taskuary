@@ -8336,6 +8336,10 @@ def _walk_answer(out: dict, body: RailWalkBody, along: bool = True) -> Response:
             # ...where the page holds it, the name alone answers: its open is never built for it (a long chat's was 1.2 s of a Back's press)
             if (name := _open_name(int(tid))) and (body.have or {}).get(str(tid)) == name:
                 slowwhere.note('open', 'same'); out['open'], old = {'name': name, 'same': True}, True
+            # ...AND ONE NOBODY HAS READ YET IS NEVER BUILT IN HIS PRESS: the answer says so (`unread`) and the page reads it behind the move (his live app,
+            # 2027-01-01: Next took 6.2 s, 5.7 of them the whole open of a chat of 2,850 rows, and could not be pressed again until it was done)
+            elif body.light and not ((k := _opens()[0].get(int(tid))) and name and k[0] == name):
+                slowwhere.note('open', 'unread'); out['unread'], old = int(tid), False
             else:
                 got, opened = _open_kept(int(tid), name)
                 if opened is None: out['open'] = got

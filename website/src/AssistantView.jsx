@@ -1935,6 +1935,8 @@ export default function AssistantView({ onOpenTask, onNavigate, active = true, r
     // page drew its row from is still that open (`same`, by its name: taskDetail heldName); one a write let go of meanwhile is read again
     if (data.open?.same) { if (data.item?.tid && !heldTask(data.item.tid)) prefetchTask(api, data.item.tid); }
     else if (data.open) keepOpen(data.open);
+    // ...or the word that nobody has read it yet: read behind the move, over what the page holds of it
+    else if (data.unread) heldTask(data.unread) ? lookAgain(api, data.unread) : prefetchTask(api, data.unread);
     if (data.look) lookAgain(api, data.look);    // ...a read gone old is looked at again behind the move (taskDetail lookAgain)
     if (card?.tid && Number(data.seen) === Number(card.tid)) touchTask(card.tid);    // ...the move touched its CLI (server _walk_answer): its view posts no touch of its own
     // ...the row a press drew ahead (surface) IS this line when it is the same row - its id kept, so the view in it stays mounted - and

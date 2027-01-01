@@ -29,11 +29,12 @@ function visible() {
   return typeof document === "undefined" || document.visibilityState !== "hidden";
 }
 
-function url() {
+// ...`path`: another socket of this server's, opened the same way (livevoice.js)
+export function url(path = "/api/events/ws") {
   const t = typeof localStorage === "undefined" ? "" : localStorage.getItem("taskuary_token");
   const proto = typeof location === "undefined" ? "ws:" : (location.protocol === "https:" ? "wss:" : "ws:");
   const host = typeof location === "undefined" ? "127.0.0.1" : location.host;
-  return `${proto}//${host}/api/events/ws${t ? `?token=${encodeURIComponent(t)}` : ""}`;
+  return `${proto}//${host}${path}${t ? `?token=${encodeURIComponent(t)}` : ""}`;
 }
 
 function fanout(ev) {

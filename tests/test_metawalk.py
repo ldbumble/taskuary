@@ -1121,6 +1121,12 @@ def test_a_reminder_is_told_as_a_reminder(w):
     "'You put this aside until Monday', of a thing he had asked only to be reminded to chase (the eighteenth new user, 2027-01-01)."
     s, c = w; tid = task(s, 'Insurance'); s._exec("UPDATE task SET RemindAt='2099-01-04 09:00:00' WHERE TaskId=?", (tid,)); said = metawalk._still_open(s, [], [])
     assert '2099-01-04 09:00:00' in said and 'put_it_away' not in said
+def test_tasks_to_close_come_up_with_what_it_says_of_them(w):
+    "Three titles and 'Mark done (3)' were the whole answer to two things he asked for (the eighteenth new user, 2027-01-01)."
+    s, c = w; ts = [metachat.task_ref(task(s, t)) for t in ('Tyres', 'Badges')]; call = 'CALL: ' + json.dumps({'kind': 'pipe.close', 'params': {'select': {'keys': ts}}}); heard = []
+    def ai(system, user, *a, **k): heard.append(user); return call if len(heard) == 1 else 'Both are finished; one press closes them.\n' + call
+    metachat.turn(s, 'l1', "close what's finished", llm=ai); assert on(c)['why'] == 'Both are finished; one press closes them.' and on(c)['old']['n'] == 2, on(c)
+    metachat.turn(s, 'l2', 'close them', llm=lambda *a, **k: call); assert on(c)['old']['n'] == 2, 'never a dead end'
 def test_what_clears_a_list_is_called_by_its_button(w):
     "'Press Clear below', over All read, next: three turns to a dead end (the fifteenth new user, 2026-12-31)."
     from taskuary import buttons

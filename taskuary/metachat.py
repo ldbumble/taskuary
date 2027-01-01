@@ -512,6 +512,9 @@ def gate(store, kind: str, p: dict, said: str = '') -> dict | None:
     # ...what is old goes together, counted first: the count comes up with its one press
     # ...and so do several he names: told one press a task, four finished ones were to be closed one by one (the twelfth new user, 2026-12-31)
     if kind in ('pipe.close', 'pipe.clear') and isinstance(sel := p.get('select'), dict) and (sel.get('older_than_hours') and not sel.get('keys') or kind == 'pipe.close'):
+        # ...brought up with no word of its own, three titles and a button answered two things he had asked for (the eighteenth new user, 2027-01-01). Said once: asked for again, it comes up
+        if not sel.get('older_than_hours') and not (said or '').strip() and 'bare' not in (met := _MET.get() if _MET.get() is not None else set()):
+            met.add('bare'); raise concierge.CallMiss('your words to them are missing: they would see the titles and a button, and no answer to what they asked. Nothing came up')
         if metawalk.offer_old(store, kind.split('.')[1], sel, said): return {'say': '', 'options': [], 'chips': [], 'decision': None}
         if not sel.get('older_than_hours'): raise concierge.CallMiss('none of those can be closed by a press: an agent is at work on each, a card of it waits for them, or it is not on their list. Nothing was done')
         return _says(store, 'Nothing that old can go.')

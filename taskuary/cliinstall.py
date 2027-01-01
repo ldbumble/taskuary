@@ -149,10 +149,13 @@ def broken(name: str, path: str) -> str:
     try: rc, output = spawn.output([path, *PROBE[name]], timeout=60, end_tree=True)
     except subprocess.TimeoutExpired: return f'{Path(path).name} did not answer {" ".join(PROBE[name])} within a minute'
     except OSError as e: return f'{Path(path).name} could not be started: {e}'
-    if rc == 0: return ''
-    lines = [l.strip() for l in output.splitlines() if l.strip()]
-    # the vendor's own sentence ("Error: Missing optional dependency ... Reinstall Codex: ..."), not the stack under it
-    return next((l for l in lines if 'error:' in l.lower() and not l.startswith('at ')), lines[-1] if lines else f'exited {rc}')
+    return '' if rc == 0 else _sentence(output) or f'exited {rc}'
+
+
+def _sentence(output: str) -> str:
+    "The vendor's own sentence (\"Error: Missing optional dependency ... Reinstall Codex: ...\"), not the stack under it - else its last line."
+    lines = [l.strip() for l in str(output or '').splitlines() if l.strip()]
+    return next((l for l in lines if 'error:' in l.lower() and not l.startswith('at ')), lines[-1] if lines else '')
 
 
 def local(name: str) -> str:
@@ -252,14 +255,30 @@ def update(name: str, runner=None) -> dict:
         _set('failed', name, f'{name} is not on this machine - install it first', verb='update')
         return state()
     _set('installing', name, f'updating {name}…', verb='update')
-    last = ''
+    now, out, last = _run_update(name, exe, roads, runner)
+    if not now:
+        _set('failed', name, f'could not update {name}: {last}', verb='update')
+        return state()
+    said = _connector(name, runner, verb='update')
+    _set('done', name, (out or f'{name} is up to date') + (f'. {said}' if said else ''), now, verb='update')
+    logger.info(f'updated {name}')
+    return state()
+
+
+def _run_update(name: str, exe: str, roads: list, runner=None, limit: float = 0) -> tuple:
+    """Each road in turn until the CLI is updated and starts: (its path, what its own updater said, '') or ('', '', why not). `limit`: the
+    seconds they have between them, 0 for each road's own."""
+    last, end = '', time.monotonic() + limit
     for r in roads:
+        if limit and (left := end - time.monotonic()) <= 0: break
+        wait = min(left, r.get('timeout', 900)) if limit else r.get('timeout', 900)
         try:
             cmd = [exe] + list(r['args']) if r['how'] == 'self' else npm_install(r['pkg'])
-            rc, out = (runner or _run)(cmd, timeout=r.get('timeout', 900))
+            rc, out = (runner or _run)(cmd, timeout=wait)
         except Exception as e:
             pathcache.forget()
-            last = str(e); logger.warning(f'{name}: {r["how"]} update raised - {e}'); continue
+            last = f'its updater did not finish in {max(1, round(wait / 60))} min and was stopped' if isinstance(e, subprocess.TimeoutExpired) else str(e)
+            logger.warning(f'{name}: {r["how"]} update raised - {e}'); continue
         pathcache.forget()              # the updater just ran: find() below must see what it left, not what was there
         if rc != 0:
             last = (f'{r["how"]} exited {rc}. See the installation terminal for full output.' if runner
@@ -270,13 +289,69 @@ def update(name: str, runner=None) -> dict:
         if why:                                         # "up to date" over a CLI that cannot start is no update
             last = f'{now} still does not start: {why}'
             logger.warning(f'{name}: {r["how"]} update left a CLI that does not start - {why}'); continue
-        said = _connector(name, runner, verb='update')
         # ...the CLI's own updater says what it did; npm is said in one line, never its own tail (a client's live app: "npm warn cleanup ... EPERM ... codex.exe" under Update Codex - a
         # running agent holds the old codex.exe, npm cannot delete it and says so as a warning while the update itself went through)
-        _set('done', name, ((out.strip()[-300:] if r['how'] == 'self' else '') or f'{name} is up to date') + (f'. {said}' if said else ''), now, verb='update')
-        logger.info(f'updated {name}')
-        return state()
-    _set('failed', name, f'could not update {name}: {last}', verb='update')
+        return now, out.strip()[-300:] if r['how'] == 'self' else '', ''
+    return '', '', last
+
+
+# CONNECT BRINGS AN OLD TOOL UP TO DATE FIRST: what it says it is against the newest its maker publishes - npm's latest for one that is on
+# npm, else the address its own installer reads its version from. Muse names none, so its newest is never claimed
+PUBLISHED = {'grok': 'https://x.ai/cli/stable', 'devin': 'https://static.devin.ai/cli/current/manifest.json', 'cursor': 'https://cursor.com/install'}
+CONNECT_LIMIT = 300          # the seconds its updaters have between them before the connection goes on without them
+
+
+def newest(name: str) -> str:
+    "The newest version of this CLI its maker publishes, '' where that cannot be learned."
+    import requests
+    from . import clis
+    pkg = next((r['pkg'] for r in RECIPES.get(name, ()) if r['how'] == 'npm'), '')
+    try:
+        if pkg: return clis.npm_latest(pkg)
+        if name not in PUBLISHED: return ''
+        r = requests.get(PUBLISHED[name], timeout=10); r.raise_for_status()
+        return (clis._V.search(r.text) or [''])[0]
+    except Exception as e:
+        logger.info(f'{name}: its newest version was not read - {e}'); return ''
+
+
+def version(name: str, exe: str) -> str:
+    "The version the CLI at `exe` says it is, '' where it does not say - the last one it prints: Codex may put a warning above it."
+    from . import clis
+    try: rc, out = _run([exe, *PROBE.get(name, ['--version'])], timeout=20)
+    except (OSError, RuntimeError, subprocess.TimeoutExpired): return ''
+    return (clis._V.findall(out) or [''])[-1] if rc == 0 else ''
+
+
+def bring_current(name: str) -> dict:
+    """Connect's step before it connects: one older than the newest is updated by its own updater (UPDATES), and what came of it is one plain
+    line. Never in the way of the connection: 'failed', or a `step` of 'kept', says the version here is used as it is."""
+    from . import clis
+    label = clis.name_of(BINARY.get(name, name))
+    try:
+        if not (exe := find(name)): _set('failed', name, f'{label} is not on this machine - install it first', verb='check'); return state()
+        _set('installing', name, f'Checking whether a newer {label} is out…', verb='check')
+        have = version(name, exe)
+        if not have: _set('done', name, f'{label} did not say which version it is, so it is used as it is.', exe, verb='check', step='kept'); return state()
+        if not (out := newest(name)): _set('done', name, f'The newest version of {label} could not be learned, so {have} is used.', exe, verb='check', step='kept'); return state()
+        if clis._semver(have) >= clis._semver(out): _set('done', name, f'{label} {have} is the newest version.', exe, verb='check'); return state()
+        if not (roads := update_plan(name)): _set('done', name, f'{label} {out} is out, but Taskuary has no way to update it here, so {have} is used.', exe, verb='check', step='kept'); return state()
+        _set('installing', name, f'Updating {label} from {have} to {out}…', verb='update')
+        path, _, why = _run_update(name, exe, roads, limit=CONNECT_LIMIT)
+        now = version(name, path or find(name) or exe)
+        if why or not path:
+            reason = _sentence(why)[:200].rstrip('.') or 'the updater did not leave a working copy'
+            fallback = f'{now} is used' if now else 'no working copy was found'
+            if not now and working(name)[0]: fallback = 'a working copy was found, but its version could not be read'
+            _set('failed', name, f'{label} could not be updated ({reason}), so {fallback}.', verb='update')
+        elif not now:
+            _set('done', name, f'{label} starts after the update, but its version could not be read.', path, verb='update', step='kept')
+        # ...an updater that says yes and leaves it behind (a slower channel, a copy another installer owns) is said as that
+        elif clis._semver(now) < clis._semver(out): _set('done', name, f'{label} {out} is out, but its own updater left it at {now}, so {now} is used.', path, verb='update', step='kept')
+        else: _set('done', name, f'{label} was updated from {have} to {now}.', path, verb='update'); logger.info(f'updated {name} at Connect')
+    except Exception as e:
+        logger.warning(f'{name}: the look for a newer version stopped - {e}')
+        _set('failed', name, f'Taskuary could not check {label} for a newer version.', verb='check')
     return state()
 
 
@@ -318,13 +393,13 @@ def start_connector(name: str) -> dict:
     return state()
 
 
-def start_update(name: str, **kw) -> dict:
-    """Update in the background, for the same reason `start` installs in one."""
+def start_update(name: str, connecting: bool = False, **kw) -> dict:
+    """Update in the background, for the same reason `start` installs in one. `connecting`: only where it is behind (bring_current)."""
     with _LOCK:
         if _STATE['phase'] == 'installing': return state()
         _STATE.pop('sid', None); _STATE.pop('taskId', None)
         _set('installing', name, f'updating {name}…', verb='update')
-    threading.Thread(target=update, args=(name,), kwargs=kw, daemon=True, name=f'update-{name}').start()
+    threading.Thread(target=bring_current if connecting else update, args=(name,), kwargs=kw, daemon=True, name=f'update-{name}').start()
     return state()
 
 

@@ -11109,6 +11109,7 @@ def cli_detect():
 class CliInstallBody(BaseModel):
     name: str
     terminal: bool = False
+    connecting: bool = False      # Connect's own step: updated only where it is behind, its line said either way (cliinstall.bring_current)
 
 @app.post('/api/cli/install')
 @app.post('/api/cli/install/terminal')
@@ -11148,7 +11149,7 @@ def cli_update(body: CliInstallBody):
     """
     from . import cliinstall
     name = str(body.name or '')
-    if name not in cliinstall.UPDATES:
+    if name not in (cliinstall.RECIPES if body.connecting else cliinstall.UPDATES):
         raise HTTPException(422, f'Taskuary has no updater for {name} '
                                  f'({", ".join(sorted(cliinstall.UPDATES))})')
     now = cliinstall.state()
@@ -11158,7 +11159,7 @@ def cli_update(body: CliInstallBody):
         from . import cli_install_terminal
         try: out = cli_install_terminal.start(store, name, verb='update', actor=ACTOR)
         except (ValueError, RuntimeError, OSError) as e: raise HTTPException(422, str(e))
-    else: out = cliinstall.start_update(name)
+    else: out = cliinstall.start_update(name, connecting=body.connecting)
     store.audit('connector', 0, 'cli_update_started', ACTOR, detail={'name': name})
     return out
 
@@ -11606,7 +11607,7 @@ def list_cli_connections():
         row = {**known.get(base, {}), **known.get(name, {}), 'name': name,
                'label': known.get(name, {}).get('label') or name,
                'config': command, 'configured': name in configured,
-               'models': climodels.catalog(base), 'account': who.get(base, ''),
+               'models': climodels.catalog(base), 'account': who.get(base, ''), 'signs_out': clisetup.signs_out(base),
                # the profiles on it - Remove names them before it leaves them with no CLI
                'used_by': [n for n, p in cfg.get('agents', {}).items() if p.get('provider') == f'cli:{name}']}
         if name in configured: row['installed'] = hub_agents.runs_here(command)

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cliCardOf, harnessPress, toolUpdateLine } from "../src/cliCard.js";
+import { cliCardOf, disconnectLine, harnessPress, toolUpdateLine } from "../src/cliCard.js";
 
 test("an AI card offers its harness's own Install where it is missing and Update where it is here - the card is where a reinstall is pressed", () => {
   const h = { install: "codex", label: "Codex", installed: false, installable: true, updatable: false, fault: false };
@@ -24,3 +24,9 @@ test("the CLI agents card is on only when a CLI is connected; installed alone is
   assert.deepEqual(cliCardOf(null), {});
 });
 
+
+test("a card whose Disconnect signs his own terminal out says so before the press", () => {
+  const c = { label: "Cursor CLI", configured: true, signs_out: "terminal" };
+  assert.match(disconnectLine(c), /^Disconnect also signs Cursor CLI out in your own terminal/);
+  for (const x of [{ ...c, signs_out: "agents" }, { ...c, signs_out: "" }, { ...c, configured: false }, null]) assert.equal(disconnectLine(x), "");
+});

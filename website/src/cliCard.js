@@ -20,5 +20,10 @@ export const harnessPress = (h) => {
                   loud: verb === "install" || !!h.fault } : null;
 };
 
+// WHAT DISCONNECT ALSO ENDS, said before the press: a tool whose sign-in the agents share with his terminal is signed out there too
+// (clisetup.signs_out), once its Undo has passed (recentlydeleted.UNDO_SECONDS) or at the next Connect
+export const disconnectLine = (c) => (c?.configured && c.signs_out === "terminal"
+  ? `Disconnect also signs ${c.label || c.name} out in your own terminal, about ten minutes later or when you connect it again.` : "");
+
 export const toolUpdateLine = (t) => (t?.installed && t.update
   ? `Update available: ${t.name} ${t.version} is here, ${t.update} is out - run ${String(t.install || `npm install -g ${t.name}`).replace(/\s*$/, "")}@latest` : "");

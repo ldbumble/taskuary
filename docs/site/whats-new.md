@@ -2,6 +2,13 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.69 - 2027-01-01
+
+- Disconnecting an AI tool signs it out, its card says which account it is on, and Grok reaches its own AI
+- Each AI tool is started, updated and let through as its current version takes it
+- An AI picked while its agent works takes his next prompt, and Cursor and Muse start as they ask to
+- An AI stopped from reaching its own server says so in the chat
+
 ## 0.5.1.68 - 2027-01-01
 
 - In MetaChat the owner's words close a task and clear what only informs them, and unfinished work goes back to its agent once

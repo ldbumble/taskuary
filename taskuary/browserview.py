@@ -1248,14 +1248,16 @@ def hand_over(store, tid: int, what: str = '', site: str = '', sid: str = None, 
     # ...AND THE PAGE IS THAT ONE (the owner, 2026-12-31: "why is it on the screen to signing?"): "Sign in to Ahrefs" named its app's address over the
     # vendor's free tool page, no sign-in on it, under a card that said the page is open beside it
     if elsewhere := _other_page(sid, signin.clean_claim(site)):
-        return {'ok': False, 'why': f'nothing was handed to him - the page open is {elsewhere}, not {signin.clean_claim(site)}. Next: open that page, then hand_over '
-                                    'again - or leave `site` out where the step is on the page that is open'}
+        return {'ok': False, 'why': f'nothing was handed to him - the page open is {elsewhere}, not {signin.clean_claim(site)}',
+                'fix': 'open that page, then hand_over again - or leave `site` out where the step is on the page that is open'}
     # ...AND AN ERROR PAGE IS THE AGENT'S, NEVER HIS (CLI 4: LinkedIn's own error page was handed to him as a "security check") - but a page
     # that turned a sign-in away (401/403) is his to get past (a recorded walk, 2026-12-03: refused there, the agent had no way on for 5 minutes)
     # ...with the read that answers it, where Taskuary reads that service itself (the dev walk, 2026-12-10: a connected host's private page, a 404)
     from .browsergate import page_error, read_card
     if (bad := page_error(sid, his=True)):
-        return {'ok': False, 'why': f'nothing was handed to him - {bad.removeprefix("TASKUARY: ")}' + (f'; {fact}' if (fact := read_card(store, tid, signin_url(sid)[1])) else '')}
+        fact = read_card(store, tid, signin_url(sid)[1])
+        return {'ok': False, 'why': f'nothing was handed to him - {bad.removeprefix("TASKUARY: ")}' + (f'; {fact}' if fact else ''),
+                **({} if fact else {'fix': 'open the page the step is on, then hand_over again once it shows that step'})}
     # ...NOR, WHERE A SERVICE WITH A CARD IS NOT CONNECTED, BEFORE HIS PRESS ON ITS CARD HANDED THE ACT OVER (browsergate.card_first). A connected
     # one's sign-in, where reading his own page needs it, is his step like any other (the owner, 2026-11-25: "if it can read my posts, then it
     # should read it") - only its act is its card's (browsergate.card_site) - unless Taskuary reads that service itself (browsergate.read_card:
@@ -1280,8 +1282,8 @@ def hand_over(store, tid: int, what: str = '', site: str = '', sid: str = None, 
     # ...none is saved for this very address: the saved ones, for its agent to say which this page takes (signin.matching)
     if isinstance(got, dict) and (got.get('choose') or got.get('nologin')):
         said = f'no saved login is for {got["origin"]}; saved: {"; ".join(got["choose"])}' if got.get('choose') else f'no login is saved for "{got["nologin"]}"'
-        return {'ok': False, 'why': f'nothing was handed to him - {said}. Next: hand_over again with `login` the saved address this page belongs to, '
-                                    'which he allows on its card, or "none" for him to sign in himself'}
+        return {'ok': False, 'why': f'nothing was handed to him - {said}',
+                'fix': 'hand_over again with `login` the saved address this page belongs to, which he allows on its card, or "none" for him to sign in himself'}
     # ...SEVERAL ACCOUNTS ON ONE SITE (the owner, 2026-12-17: "then agent can look up logins and choose the right one"): a name the site keeps none
     # under raised nothing, and is answered with the names it keeps; with none named the pick is his, on the card, and the answer says which there are
     kept = isinstance(got, dict) and got.get('accounts') or []

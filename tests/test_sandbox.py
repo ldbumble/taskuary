@@ -241,3 +241,25 @@ class ACLIsOwnSandboxInsideTheWall(unittest.TestCase):
 
 
 if __name__ == '__main__': unittest.main()
+
+
+PRIORITY = """import os, subprocess, sys
+def mine():
+    if os.name != 'nt': return os.getpriority(os.PRIO_PROCESS, 0)
+    import ctypes; k = ctypes.WinDLL('kernel32'); k.GetCurrentProcess.restype = ctypes.c_void_p; k.GetPriorityClass.argtypes = [ctypes.c_void_p]
+    return k.GetPriorityClass(k.GetCurrentProcess())
+if sys.argv[1:] == ['child']: print(mine())
+else: sys.stdin.readline(); print(mine(), flush=True); subprocess.run([sys.executable, __file__, 'child'])
+"""
+def test_what_an_agent_runs_is_below_the_app_and_so_is_all_it_starts(tmp_path):
+    """2027-01-01: a page build a task's agent started ran at the app's own priority, and the owner's Next waited 6 s behind it. A real process
+    and the child it starts both stand below normal; the app's own, and a child of its own, do not change."""
+    (f := tmp_path / 'p.py').write_text(PRIORITY, encoding='utf8')
+    def read(start):
+        p = start([sys.executable, '-I', str(f)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        return [int(x) for x in p.communicate('go\n', timeout=60)[0].split()]
+    before = read(spawn.popen)
+    wall = mock.Mock(popen=lambda argv, policy, task=None, **kw: spawn.popen(argv, **kw), LAST={})
+    with mock.patch.multiple(sandbox, _wall=lambda: wall, must=lambda: None, policy=lambda: {}, home_ready=lambda: [], walled_env=lambda e: e): agents = read(spawn.agent)
+    assert agents == ([0x4000] * 2 if os.name == 'nt' else [10] * 2), agents
+    assert read(spawn.popen) == before, 'the app and what it starts itself are as they were'

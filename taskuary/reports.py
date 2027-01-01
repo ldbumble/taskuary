@@ -2613,8 +2613,14 @@ class Said(ValueError):
     2026-12-07: a query the database refused was answered "run_system failed inside Taskuary ... your call was not at fault ... do not call
     it again"; the agent made its query right and it ran). Whose fault a system's no is, no door can know: it is told what the system said,
     with the way on."""
-    def __init__(self, t: str, e: Exception):
+    def __init__(self, t: str, e: Exception, where: str = ''):
         from .agenttools import call_of, refusal
+        from .failures import unreached
+        # ...one never reached said nothing, and the same call again cannot reach it either (17 of them, 2026-12-24 on: a VPN that was off, answered
+        # with the driver's dump and a sample query for the same dead server)
+        if unreached(e):
+            return super().__init__(refusal(f"{t} was never reached, so nothing was run: {where or 'its server'} did not answer this computer - it is down, or this "
+                                            "computer is off its network (a VPN that is off, for one)", 'go on without it and tell the owner it could not be reached'))
         from .connectorops import by_site
         from .docsync import system_call
         # ...with the call its manual shows (the replay, 2026-12-09: refused three times in one turn on the words "call it again made right" alone)
@@ -2627,7 +2633,7 @@ def ran(t: str, cfg: dict):
     except (KeyError, ValueError, TypeError, PermissionError, LookupError): raise
     except Exception as e:
         if getattr(e, 'detail', None) is not None: raise
-        raise Said(t, e) from e
+        raise Said(t, e, str(cfg.get('server') or cfg.get('host') or '')) from e
 
 
 class Skipped(RuntimeError):

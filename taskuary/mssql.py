@@ -75,13 +75,13 @@ def run_query(cfg: dict, limit: int = None) -> list:
     'INSERT ...; SELECT 1' through a read-level card used to land (2026-10-05)."""
     from .reports import row_limit
     limit = limit or row_limit(cfg)[0]
-    from .db import read_only, odbc_rows
+    from .db import read_only, odbc_run
     q = cfg['query'] if cfg.get('_write') else read_only(cfg['query'])      # rollback cannot take back a sent mail or a shell (db.read_only)
     try: cx = _connect(conn_str(cfg), bool(cfg.get('_write')))
     except ImportError: raise
     except Exception as e: raise walled(e, cfg) from e
     try:
-        rows = odbc_rows(cx.cursor().execute(q), limit, write=bool(cfg.get('_write')))
+        rows = odbc_run(cx, q, limit, bool(cfg.get('_write')))
         cx.commit() if cfg.get('_write') else cx.rollback()
         return rows
     finally: cx.close()

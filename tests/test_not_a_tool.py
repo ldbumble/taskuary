@@ -1,6 +1,7 @@
 """A call to a name that is no tool says what the name is and the way in (TQ-1354, 2026-11-08): an agent sending from a Gmail mailbox
 called run_system with "gmail" and read only "unknown tool type: gmail". The fix there stopped listing the mailbox as a tool; this is the
 general one - whatever card an agent reaches for, the refusal names the right next call."""
+import pytest
 from taskuary import docsync
 from taskuary.store import MemoryStore
 
@@ -176,3 +177,24 @@ def test_a_write_that_names_no_connection_is_never_tried_on_any():
     tried = []
     with _two_databases(lambda ids, cid: tried.append(cid)) as ids: r = _ask(query='DELETE FROM pay.runs')
     assert not tried and r.status_code == 422 and all(str(i) in r.json()['detail'] for i in ids)
+
+
+def test_a_server_never_reached_is_said_as_that_and_never_as_a_call_to_make_again():
+    """2026-12-24 on: with a VPN off, 17 reads were answered with the driver's dump and a sample query for the same dead server. It says which server
+    did not answer; what a server did say - a wrong column, a refused sign-in, its certificate - is still its own words."""
+    from taskuary import agenttools, reports
+    dead = ("('08001', '[08001] [Microsoft][ODBC Driver 17 for SQL Server]Named Pipes Provider: Could not open a connection to SQL Server [53].  (53) "
+            "(SQLDriverConnect); [08001] Login timeout expired (0)')")
+    def boom(cfg): raise RuntimeError(cfg['say'])
+    def said(say):
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setitem(reports.REGISTRY, 'mssql', boom)
+            with pytest.raises(reports.Said) as e: reports.ran('mssql', {'server': 'NW-SQL01', 'say': say})
+        return agenttools.steps_of(str(e.value))
+    for say in (dead, "(2003, \"Can't connect to MySQL server on 'nw-db' (timed out)\")", 'connection to server at "nw-db", port 5432 failed: Connection timed out'):
+        what, step = said(say)
+        assert 'NW-SQL01' in what and 'never reached' in what and '08001' not in what, what
+        assert 'call it again' not in step and 'could not be reached' in step, step
+    for say in ("[42S22] Invalid column name 'drive'.", "[28000] Login failed for user 'alex'.", 'connection to server at "nw-db", port 5432 failed: FATAL:  password authentication failed',
+                '[08001] SSL Provider: The certificate chain was issued by an authority that is not trusted.'):
+        assert 'It said:' in said(say)[0], say

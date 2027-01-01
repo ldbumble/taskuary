@@ -196,7 +196,23 @@ def odbc(cs: str, write: bool = False):
     cx = pyodbc_().connect(cs, timeout=10, autocommit=write)
     # SQL Server's own types pyodbc cannot read fail the whole query ("ODBC SQL type -155 is not yet supported"): datetimeoffset, and geography/hierarchyid as hex
     cx.add_output_converter(-155, _offset); cx.add_output_converter(-151, lambda b: b if b is None else '0x' + b.hex().upper())
+    # ...and a sql_variant's whole numbers: pyodbc 5.3 hands each over by its C type, which it cannot read itself
+    for t, signed in _INTS.items(): cx.add_output_converter(t, lambda b, s=signed: b if b is None else int.from_bytes(b, 'little', signed=s))
     return cx
+
+
+_INTS = {-16: True, -15: True, -25: True, -28: False}       # SQL_C_SLONG, _SSHORT, _SBIGINT, _UTINYINT
+_UNREAD = re.compile(r'ODBC SQL type (-?\d+) is not yet supported')
+def odbc_run(cx, q: str, n: int, write: bool = False) -> list:
+    """`q`'s rows on `cx`. A column of a type this pyodbc cannot read fails the whole query, so a READ is run again with that type's values named as
+    unreadable and the rest as they are - never as raw bytes, which read as a wrong number. A write is never run twice."""
+    done = set()
+    while True:
+        try: return odbc_rows(cx.cursor().execute(q), n, write=write)
+        except Exception as e:
+            if write or not (m := _UNREAD.search(str(e))) or m[1] in done: raise
+            done.add(m[1]); cx.rollback()
+            cx.add_output_converter(int(m[1]), lambda b, t=m[1]: b if b is None else f'(not readable here: ODBC type {t}, {len(b)} bytes)')
 
 
 def _offset(b):
@@ -211,7 +227,7 @@ def _offset(b):
 def _rows_odbc(cs, query, n, write=False):
     cx = odbc(cs, write)
     try:
-        rows = odbc_rows(cx.cursor().execute(query), n, write=write)
+        rows = odbc_run(cx, query, n, write)
         cx.commit() if write else cx.rollback()          # read is read (mssql.run_query)
         return rows
     finally: cx.close()

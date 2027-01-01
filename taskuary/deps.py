@@ -34,7 +34,7 @@ from . import spawn
 # cannot be installed from the UI, and install() says so rather than pretending.
 OPTIONAL = {
     'boto3': 'boto3>=1.28',                  # the AWS card
-    'pyodbc': 'pyodbc>=4',                   # SQL Server
+    'pyodbc': 'pyodbc>=5.3',                 # SQL Server (5.3 reads sql_variant)
     'sqlalchemy': 'sqlalchemy>=2',           # the 'any database' card (plus its engine driver)
     'psycopg2': 'psycopg2-binary',           # ...Postgres
     'pymysql': 'pymysql',                    # ...MySQL

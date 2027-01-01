@@ -223,3 +223,39 @@ def test_a_datetimeoffset_column_is_read_and_not_the_whole_query_refused():
     raw = struct.pack('<6hI2h', 2026, 12, 28, 9, 30, 5, 120000000, -5, -30)
     assert got[-155](raw) == datetime(2026, 12, 28, 9, 30, 5, 120000, timezone(-timedelta(hours=5, minutes=30))) and got[-155](None) is None
     assert got[-151](b'\x01\xff') == '0x01FF'
+
+
+class AColumnTheDriverCannotRead(unittest.TestCase):
+    """2026-12-29: one SERVERPROPERTY(...) column - a sql_variant - failed the whole query ("ODBC SQL type -150 is not yet supported"), and the agent
+    got none of its rows. A read comes back with that one value named as unreadable; a write is never run a second time."""
+    class Cx:
+        def __init__(self): self.ran, self.conv = 0, {}
+        def cursor(self): return self
+        def execute(self, q): self.ran += 1; return self
+        description = [('Server',), ('Version',)]
+        def fetchmany(self, n):
+            if -150 not in self.conv: raise RuntimeError('ODBC SQL type -150 is not yet supported.  column-index=1  type=-150')
+            return [('DB1', self.conv[-150](b'\x05\x00\x00\x00')), ('DB2', self.conv[-150](None))][:n]
+        def nextset(self): return False
+        def add_output_converter(self, t, f): self.conv[t] = f
+        def commit(self): pass
+        def rollback(self): pass
+        def close(self): pass
+
+    def test_a_read_comes_back_with_the_rest_of_its_rows(self):
+        cx = self.Cx()
+        with mock.patch.object(mssql, '_connect', return_value=cx): rows = mssql.run_query({'driver': 'D', 'query': 'SELECT 1'})
+        self.assertEqual([r['Server'] for r in rows], ['DB1', 'DB2']); self.assertIsNone(rows[1]['Version'])
+        self.assertIn('not readable here', rows[0]['Version']); self.assertNotIn('05', rows[0]['Version'], 'never raw bytes: they read as a number')
+
+    def test_a_write_is_run_once(self):
+        cx = self.Cx()
+        with mock.patch.object(mssql, '_connect', return_value=cx), self.assertRaises(RuntimeError):
+            mssql.run_query({'driver': 'D', 'query': 'UPDATE t SET a=1', '_write': True})
+        self.assertEqual(cx.ran, 1)
+
+    def test_a_whole_number_in_such_a_column_is_that_number(self):
+        from taskuary import db
+        cx = self.Cx(); cx.connect = lambda *a, **k: cx
+        with mock.patch.object(db, 'pyodbc_', return_value=cx): db.odbc('DRIVER=x')
+        self.assertEqual(cx.conv[-16](b'\xfb\xff\xff\xff'), -5); self.assertEqual(cx.conv[-28](b'\xc8'), 200); self.assertIsNone(cx.conv[-25](None))

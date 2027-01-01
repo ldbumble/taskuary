@@ -40,7 +40,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-mssql = ["pyodbc>=4"]
+mssql = ["pyodbc>=5.3"]
 sftp = ["paramiko>=2.11"]      # the SFTP card; the share needs nothing (a UNC path is a path)
 db = ["sqlalchemy>=2"]      # 'any database' URLs; add the engine driver too (psycopg2-binary, pymysql, ...)
 aws = ["boto3>=1.28"]       # azure needs no extra: tokens ride plain requests; Amazon Transcribe rides this one too
@@ -55,7 +55,7 @@ build = ["pyinstaller>=6"]
 # what the DESKTOP EXE ships (taskuary.spec reads deps.BUNDLE and collects each one). A packaged
 # build has no Python to install into afterwards, so the cards that need these must simply work
 # on arrival - `pip install .[desktop,build,bundle]` before pyinstaller, or they ship dead.
-bundle = ["boto3>=1.28", "pyodbc>=4", "sqlalchemy>=2", "psycopg2-binary", "pymysql", "openpyxl>=3", "pypdf", "paramiko>=2.11"]
+bundle = ["boto3>=1.28", "pyodbc>=5.3", "sqlalchemy>=2", "psycopg2-binary", "pymysql", "openpyxl>=3", "pypdf", "paramiko>=2.11"]
 docs = ["pypdf"]            # reading .pdf into the knowledge base
 vectors = ["lancedb>=0.20"]   # the Knowledge base card's local vector store (kbstores.py) - the card installs it itself when picked
 semantic = ["numpy>=1.24"]  # optional: a faster scan for semantic knowledge search (it works without; the embedder is a plain HTTP call)

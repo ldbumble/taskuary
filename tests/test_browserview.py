@@ -21,7 +21,7 @@ def test_handoff_waits_for_controls_but_never_offers_an_endless_spinner():
     loading = {'waiting': True, 'status': 200}
     with mock.patch.object(signin, 'connect', return_value=client), mock.patch.object(browsergate, 'time') as clock:
         client.js.return_value = loading
-        clock.monotonic.side_effect = [0, 1, 5]
+        clock.monotonic.side_effect = [0, 1, 16]
         assert 'still loading' in browsergate.page_error('walk', his=True)
         assert client.js.call_count == 2
         client.js.side_effect = [loading, {'waiting': False, 'status': 200}]
@@ -911,3 +911,19 @@ def test_a_step_handed_to_him_reaches_his_card_whole():
          mock.patch.object(bv, 'your_turn', side_effect=lambda st, tid, sid, w, **k: got.append(w)):
         bv.hand_over(MemoryStore(), 7, what, '', 'run1', watch=None)
     assert len(what) > 300 and got == [what]
+
+
+def test_a_hand_over_an_error_page_stopped_is_answered_with_one_step_that_gets_past_it():
+    """2026-12-28 on: a sign-in page answered HTTP 431, and the agent was told to "go on with what does not hang on it" - the hand-over was the whole
+    job. And a login saved for another address was answered with two steps, the real one buried in the reason."""
+    from taskuary import agenttools, browsergate, signin
+    said = lambda got: agenttools.answered(json.dumps(got))
+    with mock.patch.object(bv, 'handing', return_value=None), mock.patch.object(bv, '_other_page', return_value=''), \
+            mock.patch.object(bv, 'signin_url', return_value=('', '')), mock.patch.object(browsergate, 'read_card', return_value=''):
+        with mock.patch.object(browsergate, 'page_error', return_value='TASKUARY: https://clock.example/auth answered with an error (HTTP 431).'):
+            out = said(bv.hand_over(None, 1, 'Sign in', sid='run1'))
+        assert 'HTTP 431' in out and 'then hand_over again' in out and 'does not hang on it' not in out, out
+        with mock.patch.object(browsergate, 'page_error', return_value=''), \
+                mock.patch.object(signin, 'needs', return_value={'origin': 'clock.example', 'choose': ['login.clock.example']}):
+            out = said(bv.hand_over(None, 1, 'Sign in', sid='run1', sign_in=True))
+        got = json.loads(out); assert got['next'].startswith('hand_over again') and 'hand_over again' not in got['not_done'], out

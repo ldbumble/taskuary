@@ -530,7 +530,7 @@ def page_error(sid: str, seen: dict = None, his: bool = False) -> str:
         try:
             f = c.js(STATUS_JS) or {}
             if his and f.get('waiting'):
-                end = time.monotonic() + 4
+                end = time.monotonic() + 15
                 while f.get('waiting') and time.monotonic() < end:
                     time.sleep(.25)
                     f = c.js(STATUS_JS) or {}

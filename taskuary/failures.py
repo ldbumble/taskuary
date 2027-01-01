@@ -19,7 +19,10 @@ _NO_AI = re.compile(r'no AI connector|no AI is (set up|connected)|no brain', re.
 # a web call that never answered, as requests words it - its host, port and seconds are no reason anyone can act on (2026-11-09)
 _UNREACHED = re.compile(r'HTTPS?ConnectionPool\(|Max retries exceeded|Failed to establish a new connection', re.I)
 _SLOW = re.compile(r'timed? ?out|ReadTimeout|ConnectTimeout', re.I)
-_NO_NET = re.compile(r'ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ENETUNREACH|EHOSTUNREACH|Network is unreachable|(?:could not|can.t) (?:be reached|reach)|did not answer in time', re.I)
+_NO_NET = re.compile(r'ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ENETUNREACH|EHOSTUNREACH|Network is unreachable|(?:could not|can.t) (?:be reached|reach)|did not answer in time'
+                     # ...a database's own words for it, by driver: SQL Server's, MySQL's, Postgres' - never its no to a sign-in or a certificate
+                     r'|(?:could not|can.t) (?:open a connection|connect) to (?:\w+ )*server|server (?:was|is) not found or (?:is )?not accessible'
+                     r'|connection to server at .{1,200}? failed: (?:timeout|connection (?:refused|timed out))', re.I | re.S)
 _HERE = re.compile(r'127\.0\.0\.1|localhost|\[::1\]', re.I)
 def unreached(text, slow: bool = False) -> bool:
     """Did this fail for want of a connection to a service out there - not for what the service said, nor a program of this computer's own?

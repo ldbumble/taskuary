@@ -70,8 +70,8 @@ TABLE = {
                               "Go on with the task from what it holds; what only the owner has is one question to him in the task."),
     # ...and of that data, his skills: they come in through their own door, on his press (the owner, 2026-12-04: walled from the folder, an agent
     # handed him a file to import by hand)
-    'own_skills':        Rule(NEVER, "his skills are kept in Taskuary's own data, which an agent never reads or writes directly",
-                              "Read one with the skills tool; add one with add_skill - a change to one he has is its card for his press."),
+    'own_skills':        Rule(NEVER, "his skills are kept in Taskuary's own data, which an agent never writes directly",
+                              "Add one with add_skill - a change to one he has is its card for his press."),
     # ...a delete whose target the line does not say (the owner, 2026-12-24, over 7 such cards in a night, none of which he could judge: "yes do it"):
     # the agent is asked which, and the delete that names it is judged as any other - its task's own runs, his is his card
     'delete_unread':     Rule(NEVER, 'it deletes files without saying which ones',

@@ -718,7 +718,7 @@ function useMade(on, card, { kind, label, title, input, source, turn, aside, sha
   const nav = React.useContext(CardNav), src = JSON.stringify(source || {});
   const base = useMemo(() => madeTask({ key: card.key, kind, label, title, when: card.when, channel: card.channel || "", input, source: JSON.parse(src), wide }),
     [card.key, kind, label, title, card.when, card.channel, input.head, input.text, src, wide]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const start = useCallback((o) => startItem({ key: card.key, title: card.title }, { verb: "regular_agent", text: o.text, files: o.files, line: o.line }), [card.key, card.title]);
+  const start = useCallback((o) => startItem({ key: card.key, title: card.title }, { verb: "regular_agent", ...o }), [card.key, card.title]);
   useVerbs("next", on && nav.onNext ? [{ id: "next", group: "next", label: nextWord(nav).label, disabled: nav.off, run: () => nav.onNext(), title: nextWord(nav).title }] : null,
     on && !!nav.row, nav.ref);
   return { ...base, turn, aside, share, start, said, came: label, navRef: nav.ref || "", moves: [...own.map((v) => ({ ...v, own: true })), ...(nav.also || [])] };
@@ -942,7 +942,7 @@ export function MessageCard({ card, onDone, onOpenTask, onTimeline, onSurface, o
     setBusy("agent"); setErr(""); setAsked(o);
     try {
       const { data } = await api.post(`/api/messages/${card.mid}/dispatch`, {
-        kind: o.kind, agent: o.agent || null, brain: o.brain || null, pick: o.pick || null, model: o.model || null, instruction: o.text || null,
+        kind: o.kind, pick: o.pick || null, model: o.model || null, instruction: o.text || null,
         files: o.files || [],
       });
       if (data.dispatch === "needs_repo") {

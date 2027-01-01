@@ -457,6 +457,26 @@ class BrainTests(unittest.TestCase):
             self.assertEqual(c.post('/api/concierge/ai', json={'pick': ''}).json()['pick'], 'cli:claude')   # back to the default
             self.assertEqual(c.get('/api/concierge').json()['model'], '')          # the CLI's own: no model named for it
 
+    def test_the_ai_he_picks_in_metachat_answers_his_next_message_there_on_a_conversation_of_its_own(self):
+        """The owner, 2027-01-01: "make sure the pick actually works". Only the desk's conversation was let go: MetaChat's next message resumed the
+        old AI's id on the new one - and a pick while it wrote had that turn put its id back as it ended."""
+        from taskuary import agents, metachat, railwalk
+        s, ran = store(), []
+        for k in ('claude', 'codex'): s.upsert_agent(k, 'coding', 'cli', json.dumps({'cmd': k}))
+        def fake_make(store_, name, model=None, resume=None, **kw):
+            def llm(system, user, **k): return 'ok'
+            ran.append((name, model, resume)); llm.session_id = resume or f'{name}-1'
+            return llm
+        with mock.patch.object(server, 'store', s), mock.patch.object(concierge.llm_mod, 'make_cli_llm', fake_make), mock.patch.object(agents, 'default_pick', return_value='cli:claude'):
+            c, tid = TestClient(server.app), metachat._dock(s)
+            def turn(): b = concierge._brain_for(s, tid, None); return b
+            concierge._remember_sid(s, tid, turn()); self.assertEqual(concierge._sid(s, tid), 'claude-1')
+            writing = turn(); self.assertEqual(c.post('/api/concierge/ai', json={'pick': 'cli:codex', 'model': 'gpt-6.2'}).json(), {'pick': 'cli:codex', 'model': 'gpt-6.2'})
+            concierge._remember_sid(s, tid, writing)
+            for _ in range(2): concierge._remember_sid(s, tid, turn())
+            self.assertEqual(ran[-2:], [('codex', 'gpt-6.2', None), ('codex', 'gpt-6.2', 'codex-1')])
+            self.assertEqual(c.get('/api/agents').json()['assistant_ai'], {'pick': 'cli:codex', 'model': 'gpt-6.2'}, 'and its box names it')
+
     def test_codex_gets_medium_effort_and_the_assistant_model_is_its_own_not_triages(self):
         s = store()
         s.upsert_agent('codex', 'coding', 'cli', '{"cmd": "codex"}')

@@ -476,8 +476,9 @@ def reopen_coding(store, tid: int, notes: list, said: str, actor: str = 'router'
         if row: store.add_comment(tid, 'router', 'agent', f"{last.get('Brain') or row['Agent']} could not reopen its conversation ({say.said(e)}); "
                                   f"starting a fresh {last.get('Brain') or 'agent'} session with the handover instead.")
         sent = continuity.sent_block(store, tid, quote=0, cmd='`taskuary --follow-up --reply "<text>"`')
-        got = term.start_on_task(store, tid, last.get('Agent') or hub_agents.coding_role(store), actor=actor, cwd=last.get('Cwd') or None,
-                                 instruction='\n\n'.join(x for x in (said, *((continuity.RESUME_PROMPT, sent) if last else ())) if x), brain=general.picked_cli(store, tid, last) or last.get('Brain') or None)
+        b = general.picked_cli(store, tid, last) or last.get('Brain') or None
+        got = term.start_on_task(store, tid, last.get('Agent') or hub_agents.coding_role(store), actor=actor, cwd=last.get('Cwd') or None, model=general.picked_on(store, tid, f'cli:{b}') or None,
+                                 instruction='\n\n'.join(x for x in (said, *((continuity.RESUME_PROMPT, sent) if last else ())) if x), brain=b)
         how = 'seeded'
     t = term.SESSIONS.get((got or {}).get('sid')) or next((x for x in list(term.SESSIONS.values()) if x.task_id == tid and x.alive), None)
     if t is not None and term.is_acp(t): t.carries(_shown(notes))

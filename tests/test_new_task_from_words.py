@@ -107,6 +107,59 @@ class NewsBoxIsTheOneStartTests(unittest.TestCase):
             assert '# QA engineer' in skill and '# Architect' not in skill
             assert not self.s.begin_swarm(tid)
 
+    def test_the_ai_picked_in_a_tasks_box_is_what_its_agent_runs_on_swarm_or_not(self):
+        """The owner, 2027-01-01: "you can't choose which model provider on swarms why?" - another provider was refused, and every line of the chat
+        carried the AI the page had last read, which put the old one back. Followed past the page, to what each turn is built on: the start, a pick
+        between turns, a pick while a turn works (it stops, the work goes on on the pick), the line after each - a swarm's lead like any agent."""
+        import threading, time
+        from taskuary import agents, swarm, browserview, llm
+        ai = lambda key, label, *ms: dict(pick=f'cli:{key}', type='cli', cmd=key, label=label, model=ms[0], models=list(ms), ready=True)
+        options = [ai('claude', 'Claude Code', 'opus', 'sonnet'), ai('codex', 'Codex CLI', 'gpt-6.2', 'gpt-6-mini')]
+        ran, hold, held = [], threading.Event(), threading.Event(); hold.set()
+        def built(store, pick=None, model=None, cancel=None, **kw):
+            def answer(system, user, **a):
+                if kw.get('job') == 'memory': return ''             # ...what the closed session learned, not its work
+                ran.append((pick, model))
+                if not hold.is_set():
+                    held.set()
+                    while not hold.is_set() and not (cancel and cancel.is_set()): time.sleep(0.01)
+                return 'Checked'
+            return answer
+        def until(f):
+            end = time.time() + 15
+            while not f() and time.time() < end: time.sleep(0.02)
+            return f()
+        general.start_session.side_effect = REAL_START
+        for lead in (True, False):
+            with contextlib.ExitStack() as stack:
+                for obj, key, value in [(general, 'brain_options', options), (general, 'provider_options', options), (agents, '_resolve_cmd', ['x']), (agents, 'spawn_env', {}),
+                                        (agents, 'connection_brains', [(k, {'cmd': k}) for k in ('claude', 'codex')]), (browserview, 'installed', False), (browserview, 'can_set_up', False)]:
+                    stack.enter_context(mock.patch.object(obj, key, return_value=value))
+                stack.enter_context(mock.patch.object(swarm, 'verified', side_effect=lambda store, pick, cancel: (pick[4:], [], {})))
+                stack.enter_context(mock.patch.object(llm, 'build_llm', built))
+                ran.clear(); hold.set(); held.clear()
+                r = self.start('Check the timer', pick='cli:claude', model='sonnet', **({'swarm': True, 'vision': 'It rings'} if lead else {})); self.assertEqual(r.status_code, 200, r.text)
+                tid = r.json()['taskId']; self.addCleanup(general.drop_session, tid)
+                idle = lambda: until(lambda: not general.session_for(tid).busy)
+                pick = lambda **b: self.assertEqual((x := self.c.post(f'/api/tasks/{tid}/continue-work', json=b)).status_code, 200, x.text)
+                def say(text):
+                    n = len(ran); self.assertEqual(self.c.post(f'/api/tasks/{tid}/assistant/messages', json={'text': text}).status_code, 200)
+                    self.assertTrue(until(lambda: len(ran) > n), text); self.assertTrue(idle())
+                self.assertTrue(until(lambda: ran)); self.assertTrue(idle()); self.assertEqual(set(ran), {('cli:claude', 'sonnet')})
+                names = lambda: (lambda d: (d['ranOn']['pick'], d['ranOn']['model'], general.session_for(tid).info()['model']))(self.c.get(f'/api/tasks/{tid}').json())
+                pick(pick='cli:claude', model='opus'); self.assertEqual(names(), ('cli:claude', 'opus', 'opus'), 'the box names what runs next')
+                ran.clear(); pick(pick='cli:codex', model='gpt-6-mini'); self.assertEqual(ran, [], 'a pick at rest only switches')
+                say('And the alarm?'); say('And the snooze?'); self.assertEqual(set(ran), {('cli:codex', 'gpt-6-mini')}, 'the next line, and the one after')
+                # ...picked while a turn works: it stops, and the work goes on on the pick
+                hold.clear(); ran.clear(); self.c.post(f'/api/tasks/{tid}/assistant/messages', json={'text': 'Try it at noon'}); self.assertTrue(held.wait(15))
+                n = len(ran); hold_off = threading.Timer(0.5, hold.set); hold_off.start()
+                pick(pick='cli:claude', model='opus'); self.assertTrue(until(lambda: len(ran) > n), 'the work goes on'); self.assertTrue(idle())
+                self.assertEqual(set(ran[n:]), {('cli:claude', 'opus')}); n = len(ran); say('And at midnight?'); self.assertEqual(set(ran[n:]), {('cli:claude', 'opus')})
+                t = self.s.get_task(tid); self.assertEqual(t['SwarmPick'], 'cli:claude' if lead else None)
+                if lead:
+                    self.assertIn('It rings', t['SwarmSkill'], 'what he asked of it stays')
+                    no = self.c.post(f'/api/tasks/{tid}/continue-work', json={'pick': 'connector:3'}); self.assertEqual(no.status_code, 422); self.assertIn('Claude Code or Codex', no.text)
+
     def test_two_agents_receive_each_others_work_on_one_task(self):
         self.run_debate()
 

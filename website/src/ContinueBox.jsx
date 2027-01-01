@@ -1,10 +1,14 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Box, Button, Popover, Typography } from "@mui/material";
 import api from "./api.js";
 import { usePromptImages } from "./promptImages.jsx";
 import { PromptBox } from "./AgentSummary.jsx";
 import { useWords } from "./SuggestChips.jsx";
 import { label } from "./buttons.js";
+import SwitchAi from "./SwitchAi.jsx";
+import { useAgents } from "./ui.jsx";
+import { confirmProviderSwitch, LEADS, taskAi } from "./brainOptions.js";
+import { lastTask } from "./taskDetail.js";
 
 // CONTINUE SESSION (A19, the owner, 2026-09-25: "should work for both coding and non coding agents? Maybe add a new
 // prompt inside that continue session"). The agent picks up where it left off - its own CLI session, or its saved
@@ -20,6 +24,10 @@ export default function ContinueBox({ task, anchor, onClose, onDone, inline = fa
   const [err, setErr] = useState("");
   const pics = usePromptImages();
   const word = label("continue");
+  // ...THE AI IT GOES ON WITH: the one it has, until he picks another - which takes the task as Continue is pressed
+  const agents = useAgents(), [next, setNext] = useState(null), [read, setRead] = useState(() => lastTask(task.TaskId));
+  useEffect(() => { if (!read) api.get(`/api/tasks/${task.TaskId}`).then(({ data }) => setRead(data)).catch(() => {}); }, [task.TaskId]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const on = taskAi({ task: read?.task || task, detail: read, agents }), ask = on && next ? { ...on, current: next.pick, model: next.model } : on;
   // ...once: a double press (or Ctrl+Enter then a click) posted /continue-work twice before `busy` was drawn (the agents walk, 2026-10-26)
   const flight = useRef(false);
   const go = async () => {
@@ -28,7 +36,7 @@ export default function ContinueBox({ task, anchor, onClose, onDone, inline = fa
     setBusy(true); setErr("");
     onPress?.();
     try {
-      const { data } = await api.post(`/api/tasks/${task.TaskId}/continue-work`, { note: note.get().trim() || null, images: pics.paths });
+      const { data } = await api.post(`/api/tasks/${task.TaskId}/continue-work`, { note: note.get().trim() || null, images: pics.paths, ...(next ? { pick: next.pick, model: next.model || null } : {}) });
       onClose?.(); onDone?.(data, note.get().trim() || (pics.imgs.length ? "(images)" : ""));
     } catch (e) { const msg = e?.response?.data?.detail || e?.message || "it could not continue"; setErr(msg); onFail?.(msg); }
     finally { flight.current = false; setBusy(false); }
@@ -43,6 +51,7 @@ export default function ContinueBox({ task, anchor, onClose, onDone, inline = fa
       {/* THE ONE BOX (AgentSummary.PromptBox, the owner 2026-11-06: "it should be shared"): paperclip, pictures, words, mic, and its Send is
           Continue - empty is allowed, the agent carries on as it was */}
       <PromptBox words={note} pics={pics} busy={busy} onSend={go} emptyOk autoFocus label={word} title={word} where="task" taskId={task.TaskId}
+        extra={!!ask && agents.agentsRead && <SwitchAi ask={ask} title={task.SwarmPick ? LEADS : "The AI that continues this"} onPick={(o) => confirmProviderSwitch(agents.generalBrains, on.current, o) && setNext(o)} />}
         placeholder={asked ? "Your answer - it goes to the agent as it picks up" : "Anything to tell it as it picks up? (optional)"} />
       <Box sx={{ display: "flex", gap: 0.75 }}>
         <Button size="small" disabled={busy} onClick={onClose}>Cancel</Button>

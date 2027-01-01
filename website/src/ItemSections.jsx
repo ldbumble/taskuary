@@ -16,6 +16,7 @@ import { label as btn } from "./buttons.js";
 import { AttachChip, usePromptImages } from "./promptImages.jsx";
 import { PromptBox } from "./AgentSummary.jsx";
 import { useWords } from "./SuggestChips.jsx";
+import { useStartAi } from "./SwitchAi.jsx";
 import "./generalWorkspace.css";
 import { SECTIONS, sectionFade, SLOT } from "./taskLayout.js";
 import { FOCUS, FOCUS_EDGE, MINI_W, OPEN_MIN, PaneStrip, SECTION, SHADE, STRIP_H, SectionHead, SectionTab, tabW, useStackBelow } from "./TaskPage.jsx";
@@ -58,7 +59,8 @@ export function ItemAsk({ ask, hand = null, onHand = null, agent = false, hint =
   const ls = hand || agent ? [] : itemLines(readingOf(ask?.reading));
   const { words, pics } = draft;
   const [busy, setBusy] = useState(false), [err, setErr] = useState(""), input = useRef(null), [sent, setSent] = useState(null);
-  useEffect(() => { setErr(""); setSent(null); }, [ask?.key]);
+  const { ai, clear, picker } = useStartAi({ coding: hand?.verb === "coding_agent", busy });
+  useEffect(() => { setErr(""); setSent(null); clear(); }, [ask?.key, hand?.verb]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (hand) setTimeout(() => input.current?.focus(), 0); }, [hand]);
   const title = typeof ask?.title === "string" ? ask.title : "";
   const drop = (k) => { const left = hand.items.filter((i) => i.key !== k); onHand?.(left.length ? { ...hand, items: left } : null); };
@@ -71,8 +73,8 @@ export function ItemAsk({ ask, hand = null, onHand = null, agent = false, hint =
     setBusy(true); setErr(""); words.set("");
     setSent({ id, text: q, files, at: new Date(), came: hand?.items?.[0]?.title || title || "" });
     try {
-      if (hand) await hand.start({ verb: hand.verb, text: q, files, items: hand.items, line: id });
-      else if (START) await START({ key: ask.key, title }, { verb: AGENT, text: q, files, line: id });
+      if (hand) await hand.start({ verb: hand.verb, text: q, files, items: hand.items, line: id, ...ai });
+      else if (START) await START({ key: ask.key, title }, { verb: AGENT, text: q, files, line: id, ...ai });
       else throw new Error("It did not start - press Send again.");
       pics.clear();
     } catch (e) { setSent(null); words.set((v) => v || q); setErr(e?.response?.data?.detail || e?.message || "It did not start - press Send again."); }
@@ -95,7 +97,7 @@ export function ItemAsk({ ask, hand = null, onHand = null, agent = false, hint =
     {(hand || agent) && <><Box aria-hidden sx={{ flex: "1 1 auto" }} />
     {/* ...down over the section's own foot padding (TaskPage SECTION's 12px), or what scrolls under it shows through beneath it */}
     <Box sx={{ position: "sticky", bottom: "-12px", mb: "-12px", pb: "12px", bgcolor: `var(--tq-item-ground, ${SHADE})`, pt: 0.5, mx: -0.5, px: 0.5 }}>
-      <PromptBox words={words} pics={pics} busy={busy} onSend={send} inputRef={input} needWords
+      <PromptBox words={words} pics={pics} busy={busy} onSend={send} inputRef={input} needWords extra={picker}
         placeholder={hint || MESSAGE}
         label={btn(hand ? hand.verb : AGENT)} sendAttrs={{ "data-tq-item-send": "agent" }}
         chips={hand?.items.length ? hand.items.map((i) => <AttachChip key={i.key} data-tq-item-chip={i.key} name={i.title} onRemove={busy ? null : () => drop(i.key)}

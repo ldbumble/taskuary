@@ -291,6 +291,20 @@ class OneRoadTests(unittest.TestCase):
         self.assertEqual(fresh.call_args.args[1].brain, 'codex')
         self.assertIn('You handed this to Codex CLI.', [m['content'][0]['text'] for m in general.press_lines(s, tid)])
 
+    def test_a_coding_task_at_rest_keeps_the_cli_and_model_he_picked_for_his_next_line(self):
+        """His pick at rest only switches; the line he typed after it opened the CLI he chose on that CLI's own model, the model he picked lost."""
+        from taskuary import agents, general, terminal, waitroom
+        s = MemoryStore()
+        tid = s.create_task({'Title': 'Fix the export', 'Kind': 'coding', 'Status': 'in_progress'}, 'o')
+        s.add_transcript(tid, 'p1', 'claude worked', 'coding', '.', 'thread-1', brain='claude')
+        ready = [{'value': 'cli:claude', 'label': 'Claude Code', 'ready': True}, {'value': 'cli:codex', 'label': 'Codex CLI', 'ready': True}]
+        with mock.patch.object(server, 'store', s), mock.patch.object(agents, 'coding_options', return_value=ready), \
+             mock.patch.object(terminal, 'start_on_task', return_value={'sid': 'x'}) as start:
+            out = TestClient(server.app).post(f'/api/tasks/{tid}/continue-work', json={'pick': 'cli:codex', 'model': 'gpt-6-mini'}).json()
+            self.assertEqual((out['continued'], out.get('switched')), (False, True)); start.assert_not_called()
+            waitroom.reopen_coding(s, tid, [], 'And the header row')
+        self.assertEqual((start.call_args.kwargs['brain'], start.call_args.kwargs['model']), ('codex', 'gpt-6-mini'))
+
     def test_an_ai_that_is_not_ready_is_refused_and_nothing_is_stopped(self):
         from taskuary import agents
         s = MemoryStore()

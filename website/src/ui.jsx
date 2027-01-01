@@ -10,7 +10,7 @@ import { validEmail } from "./recipientOptions.js";
 import { addressLines, bareAddresses } from "./replyDelivery.js";
 import { keepAddresses, linkParts } from "./mailLinks.js";
 import { Alert, Autocomplete, Box, Button, Chip, CircularProgress, Dialog, DialogContent,
-  DialogContentText, DialogTitle, InputAdornment, MenuItem, Select, TextField, Tooltip, Typography } from "@mui/material";
+  DialogContentText, DialogTitle, InputAdornment, TextField, Tooltip, Typography } from "@mui/material";
 import { ButtonBar } from "./ButtonBar.jsx";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import SearchIcon from "@mui/icons-material/Search";
@@ -65,7 +65,6 @@ export { agentAssignee, assignedAgent, assigneeLabel } from "./agentIdentity.js"
 import { ROLES, ACTION_COLORS, TAGS, ASSISTANT, ALERT, BORDER, BRAND, CATPPUCCIN, TASK_STATUS_COLORS, mono, DIM, FAINT, INK, PANEL, ACCENT2, PANEL2, breathe, label, PICKED, REST } from "./theme.jsx";
 import StateGlyph from "./StateGlyph.jsx";
 import { MESSAGE, shownAgent } from "./kinds.js";
-import { codingChoice, codingChoices } from "./brainOptions.js";
 import { devSeen, rememberDev } from "./devSeen.js";
 import { CODE_ROWS } from "./codeBox.js";
 const DRAFT_ROWS = 24;          // ...a draft's words grow to this many rows, then scroll in the box he types in
@@ -666,12 +665,12 @@ const agentsOf = (data) => ({
   // ...and WHICH BRAIN each row runs on - every coding task's is the one coding agent (the owner, 2026-09-16).
   brains: data.brains || {}, brainList: data.brain_list || [], brainModels: data.brain_models || {},
   // the brains a NON-coding hand-off may choose: one per installed CLI, then the API connectors
-  generalBrains: data.general_brains || [], generalRuns: data.general_runs || null,      // ...and what Auto starts one on (New's chooser)
+  generalBrains: data.general_brains || [], generalRuns: data.general_runs || null, assistantAi: data.assistant_ai || null,      // ...and what Auto starts one on (New's chooser)
   // ...and every AI a CODING task can run on - each CLI and each active AI card - with what a start naming none runs (resolve_brain)
   codingOptions: data.coding_options || [], codingPick: data.coding_pick || "",
 });
 // agentsRead: [] read is "no AI connected"; [] not yet read is nothing yet. codingReady: a coding agent can start (agents.coding_ready)
-const AGENTS_UNREAD = { agents: [], models: {}, kinds: {}, brains: {}, brainList: [], brainModels: {}, generalBrains: [], generalRuns: null, codingOptions: [], codingPick: "", agentsRead: false, codingReady: false, devMode: false };
+const AGENTS_UNREAD = { agents: [], models: {}, kinds: {}, brains: {}, brainList: [], brainModels: {}, generalBrains: [], generalRuns: null, assistantAi: null, codingOptions: [], codingPick: "", agentsRead: false, codingReady: false, devMode: false };
 // ...and Developer mode as this browser last read it, from the first frame (devSeen.js): the Board tab stood out of the top bar on every load
 // and came in a beat later
 // ...ONE READ, SHARED (sharedRead.js): once a minute at most, not on every view that mounts (the owner, 2026-12-03: "opening a task is just
@@ -688,87 +687,12 @@ export const useAgents = () => {
 // chooses rather than this page naming one that is not there. A coding picker asks only which CLI runs it (the owner, 2026-09-14).
 export const codingAgent = (agents = [], kinds = {}) => agents.find((a) => String(kinds[a] || "").toLowerCase() === "coding") || "";
 
-// One row of model choices, wherever they are asked for. `info.models` carries the CLI's own
-// [{id,label}] - Claude Code's catalog, codex's models_cache - so the menu reads the way that CLI's
-// own /model does; `choices` is the flat id list older payloads still send.
-export const ModelSelect = ({ info = {}, model, onModel, size = 30, whose = "tool", sx, menuProps, empty }) => {
-  const rows = (info.models || []).filter((m) => m && m.id);
-  const ids = rows.length ? rows.map((m) => m.id) : (info.choices || []);
-  const labels = Object.fromEntries(rows.map((m) => [m.id, m.label || m.id]));
-  // a model saved before its CLI changed hands is still what this run would use: show it, do not
-  // silently fall back to the default and report a model nobody chose
-  const list = model && !ids.includes(model) ? [model, ...ids] : ids;
-  const fs = sx?.fontSize || 12.5;
-  return (
-    <Select size="small" displayEmpty value={model || ""} onChange={(e) => onModel(e.target.value)} MenuProps={menuProps} inputProps={{ "aria-label": "Model" }}
-      sx={{ fontSize: 12.5, height: size, bgcolor: "var(--tq-panel, #fff)", minWidth: 150, ...sx }}>
-      <MenuItem value="" sx={{ fontSize: fs }}>
-        {empty || (info.default ? `default · ${info.default}` : `the ${whose}'s default model`)}
-      </MenuItem>
-      {list.map((m) => <MenuItem key={m} value={m} sx={{ fontSize: fs }}>{labels[m] || m}</MenuItem>)}
-    </Select>
-  );
-};
-
 export { NO_CODING_TOOL };            // one wording, beside the check that greys on it (capabilities.cannotStart)
 export const NoCodingTool = () => (
   <Box data-tq-no-coding-tool="" sx={{ display: "flex", alignItems: "center", gap: 1, fontSize: 12.5, color: INK }}>
     <span>{NO_CODING_TOOL} -</span>
     <Button size="small" variant="outlined" onClick={() => openAppLink(place("ai_apps").href)}>Connect one</Button>
   </Box>);
-
-// WHAT MATTERS FOR COMPUTER USE, in the brain menu itself (2026-10-25): four equal items gave no basis for the key choice. Only on a
-// task that wants a browser, and only where it is not ordinary. Text in an existing control.
-export const brainNote = (b, browser) => [b?.signed_out ? "not signed in" : "",
-  browser ? (b?.browser === false ? "can't use the browser" : "") : ""]
-  .filter(Boolean).map((t) => ` · ${t}`).join("");
-
-export const AgentPicker = ({ models, model, onModel, size = 30,
-                             coding = false, brains = [], brain = "", onBrain, brainModels = {},
-                             generalBrains = [], brainsRead = false, codingReady = true, pick = "", onPick, browser = false }) => {
-  // A coding picker chooses the BRAIN - which CLI or AI card runs the work; a hand-off chooses the brain and its model (2026-09-16).
-  // A CODING TASK RUNS ON A CLI OR AN AI CARD (brainOptions.codingChoices): every one is listed, and blank shows what will run. A card
-  // reaches the start as `pick`, so a picker whose caller sends none (onPick) offers the CLIs alone.
-  const { codingOptions, codingPick } = useAgents();
-  const code = codingChoices({ options: (codingOptions || []).filter((o) => onPick || o.kind === "cli"), brains, brain, pick, codingPick });
-  const handOff = !coding && !!onPick;
-  const selected = coding ? code.value : "";
-  const onCard = coding && String(selected).startsWith("connector:");
-  const card = onCard ? generalBrains.find((b) => b.pick === selected) || {} : {};
-  const info = (coding ? (onCard ? { models: card.models, default: card.model } : brainModels[String(selected).slice(4)]) : models[selected]) || {};
-  const chosenBrain = generalBrains.find((b) => b.pick === pick) || {};
-  // NO CODING TOOL CHOSEN, SAID IN PLACE OF A BLANK PICKER (owner-approved, 2026-10-21): the picker drew an empty box and the start
-  // found a tool on the computer by itself. The server refuses that start too (terminal.start_on_task).
-  if (coding && brainsRead && !codingReady) return <NoCodingTool />;
-  return (
-    <>
-      {/* ...each picker named for the Assistant (pageView.labelOf reads aria-label): unnamed, New's and the task's pickers were never on
-          the view it was sent, and "use Claude Code for it" had nothing to pick (the audit of New, 2026-11-02) */}
-      {coding && <Select size="small" value={selected || ""} inputProps={{ "aria-label": "Coding tool" }} data-tq-coding-brain=""
-        onChange={(e) => { const c = codingChoice(e.target.value); onBrain?.(c.brain); onPick?.(c.pick); }}
-        sx={{ fontSize: 12.5, height: size, bgcolor: "var(--tq-panel, #fff)", minWidth: 120 }}>
-        {code.list.map((o) => (
-          <MenuItem key={o.value} value={o.value} data-tq-coding-option={o.value} sx={{ fontSize: 12.5 }}>
-            {o.label}{o.kind === "cli" && brainModels[o.key] && brainModels[o.key].installed === false ? " · not installed" : ""}
-          </MenuItem>
-        ))}
-      </Select>}
-      {handOff && (
-        <Select size="small" displayEmpty value={pick || ""} inputProps={{ "aria-label": "Brain" }} onChange={(e) => { onPick(e.target.value); onModel(""); }}
-          sx={{ fontSize: 12.5, height: size, bgcolor: "var(--tq-panel, #fff)", minWidth: 150 }}>
-          <MenuItem value="" sx={{ fontSize: 12.5 }}>
-            {!generalBrains.length ? "No AI connected" : browser ? "an AI that can use the browser" : "the brain it runs on"}
-          </MenuItem>
-          {generalBrains.map((b) => <MenuItem key={b.pick} value={b.pick} sx={{ fontSize: 12.5 }}>{b.label}{brainNote(b, browser)}</MenuItem>)}
-        </Select>
-      )}
-      {/* "No AI connected" in the menu, and the button that connects one beside it (owner-approved, 2026-10-21) */}
-      {handOff && brainsRead && !generalBrains.length && <ConnectAi variant="outlined" sx={{ height: size }} />}
-      <ModelSelect size={size} model={model} onModel={onModel} whose={coding ? "tool" : "agent"}
-        info={handOff ? { models: chosenBrain.models, default: chosenBrain.model } : info} />
-    </>
-  );
-};
 
 export const TASK_STATES = [
   { key: "needs_you", label: WORD.blocked, solid: ALERT, c: { bg: ALERT, fg: "#fffdfb", bd: ALERT } },

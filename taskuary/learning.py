@@ -348,7 +348,7 @@ def _learn(store, a: dict, batch):
 
 # ── what he is driving ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
 GOALS_SYSTEM = shipped.prompt('learning-goals')
-GOAL_DAYS, GOAL_CHARS, GOAL_SAID, GOAL_EV, GOALS_READ = 30, 12_000, 2_000, 8, 'learn_goals'    # GOALS_READ: the day of the last reading and the newest line it read
+GOAL_DAYS, GOAL_CHARS, GOAL_LINE, GOAL_SAID, GOAL_EV, GOALS_READ = 30, 120_000, 600, 2_000, 8, 'learn_goals'    # GOALS_READ: the day of the last reading and the newest line it read
 
 
 def _down_at(store, subject: str) -> str:
@@ -359,7 +359,8 @@ def _down_at(store, subject: str) -> str:
 def drive(store, llm=None) -> int:
     """WHAT HE IS DRIVING, per profile, off the lines he typed to his agents (episodes.typed: his words alone - no sender's, no agent's, no
     file, nothing personal). One call a day at most, and none where he typed nothing since the last; GOAL_CHARS of his words, an even share a
-    profile, newest first. The model reads what they mean; code holds that each statement rests on lines of its own profile (or of none) it was
+    profile, under the task each was typed on, the task he typed on last first (the owner, 2027-01-01, of "keep workflows moving": "not generic stuff" - 12,000
+    of the 217,000 characters he had typed were read, none with its task). The model reads what they mean; code holds that each statement rests on lines of its own profile (or of none) it was
     shown, or that the one before rested on. Returns the statements written."""
     from . import episodes, workstreams as W
     many = W.shown(store)
@@ -376,8 +377,9 @@ def drive(store, llm=None) -> int:
     for c, words in reversed(his):
         slug, e = W.of_task(store, c['TaskId']) if many and c.get('TaskId') else '', f"say{c['CommentId']}"
         slug = slug if slug in ps else ''
-        by.setdefault(slug, []).append(f"{e} ({str(c['CreatedAt'])[:10]}): {words}"); at[e], of[e] = str(c['CreatedAt']), slug
-    shown = {s: _whole_lines(ls, GOAL_CHARS // len(by)) for s, ls in by.items()}
+        by.setdefault(slug, {}).setdefault(c.get('TaskId'), []).append(f"{e} ({str(c['CreatedAt'])[:10]}): {' '.join(words.split())[:GOAL_LINE]}"); at[e], of[e] = str(c['CreatedAt']), slug
+    title = lambda tid: str((store.get_task(tid) or {}).get('Title') or 'a chat')[:100] if tid else 'a chat'
+    shown = {s: _whole_lines([l for tid, ls in ts.items() for l in (f'# {title(tid)} ({len(ls)} of their lines)', *ls)], GOAL_CHARS // len(by)) for s, ts in by.items()}
     ids = {l.split(' ', 1)[0] for t in shown.values() for l in t.splitlines()}
     now, name = {r['Subject']: r for r in memory.goals(store)}, lambda s: s or 'work'
     stands = [f"- {name(r['Workstream'])} / {memory.goal_of(r)}: {r['Text']} " + ('(they wrote this themselves)' if r['Kind'] == memory.SAID else f"[{', '.join(r['ev'])}]") for r in now.values()]

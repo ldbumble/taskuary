@@ -13704,7 +13704,7 @@
    {
     "key": "assistant_ai",
     "label": "Task agents",
-    "desc": "Work every task that is not coding - research, planning, a job in one of your systems - and write the replies you approve. The Advisor thinks on this AI too.",
+    "desc": "Work every task that is not coding - research, planning, a job in one of your systems - and write the replies you approve. The Factory thinks on this AI too.",
     "why": "An AI on this computer can run tools and drive a browser; an AI card with no agent of its own can only read and write.",
     "value": "cli:claude",
     "model": "",

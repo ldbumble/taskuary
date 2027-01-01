@@ -274,7 +274,7 @@ TOOLS = {
     # next run reads for itself before it raises anything - never evidence, never a line on the rail by itself
     'note_lead': ('own', "Hand the Factory something you noticed beyond this task that may matter to the owner's job - money left on the "
                          "table, a pain that keeps coming back, something slipping, two things nobody has joined up. `text`: what, where and "
-                         "why it may matter, in a sentence or two; `refs`: the message or task ids it rests on (msg12, task7). The Advisor "
+                         "why it may matter, in a sentence or two; `refs`: the message or task ids it rests on (msg12, task7). The Factory "
                          "looks into it on its next run and raises it only if the evidence holds. Nothing is shown to the owner by this call.",
                   _S({'text': _STR, 'refs': {'type': 'array', 'items': _STR}}, ('text',)), ('POST', '/api/agent/note-lead')),
     # ...and WHERE: the coding agent picks its own checkout (repochoice, the owner 2026-11-06: "the use_repo tool to figure it out")

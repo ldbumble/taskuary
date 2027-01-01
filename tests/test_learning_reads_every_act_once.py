@@ -323,12 +323,12 @@ def test_each_profiles_goal_rests_on_its_own_words_and_stays_its_own():
 
 def test_the_goal_reading_is_bounded_however_much_he_types():
     s, asked = _store(), []
-    for i in range(60): _said(s, f'Line {i} ' + 'on how the close should run ' * 40)
+    for i in range(260): _said(s, f'Line {i} ' + 'on how the close should run ' * 40)
     for i in range(50): memory.remember(s, f'Rule {i} ' + 'about the way a report is laid out ' * 5, f'rule {i}')
     learning.drive(s, _reader(asked=asked))
     words = asked[0].split('newest first:\n')[1]
-    assert len(words) <= learning.GOAL_CHARS + 100 and 'Line 59 ' in words and 'Line 0 ' not in words
-    assert len(learning.GOALS_SYSTEM + asked[0]) // 4 < 5000, 'tokens in, at most, once a day'
+    assert len(words) <= learning.GOAL_CHARS + 100 and 'Line 259 ' in words and 'Line 0 ' not in words
+    assert len(learning.GOALS_SYSTEM + asked[0]) // 4 < 35_000, 'tokens in, at most, once a day'
 
 
 def test_he_writes_a_goal_where_none_was_worked_out_and_it_is_that_profiles():
@@ -344,3 +344,18 @@ def test_he_writes_a_goal_where_none_was_worked_out_and_it_is_that_profiles():
     assert 'closes the books before anyone asks' in lookout.driving(s) and 'closes the books' not in memory.for_task(s, workstream='northwind')
     memory.mark(s, row['key'], 'edit', 'Ledgerly closes the books by itself')
     assert [(r['Text'], r['Workstream']) for r in memory.goals(s)] == [('Ledgerly closes the books by itself', 'ledgerly')], 'changed, never a second one'
+
+
+def test_what_he_is_building_is_kept_whole_and_each_line_is_read_under_its_task():
+    s, asked = _store(), []
+    evs = [_said(s, f'Get the nightly export running by itself, part {i}') for i in range(3)]
+    text = 'You are turning the nightly export from a run by hand into one that resumes by itself. ' * 4          # past a memory's MAX_WORDS: dropped without a word
+    slug = re.search(r'(?m)^PROFILES:\n- ([^:]+):', _asked(s)).group(1)
+    learning.drive(s, _reader({'profile': slug, 'part': 'driving', 'text': text, 'ev': evs}, asked=asked))
+    assert [x[0] for x in _drives(s)] == [text.strip()]
+    assert '# Chat Get the nightly expo' in asked[0].split('newest first:\n')[1], 'a line is read under the task it was typed on'
+
+
+def _asked(s):
+    "What the goal reading is asked, without spending the day's one reading."
+    asked = []; learning.drive(s, _reader(asked=asked)); s._exec("DELETE FROM setting WHERE Name=?", (learning.GOALS_READ,)); return asked[0]

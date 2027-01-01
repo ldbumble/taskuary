@@ -51,6 +51,7 @@ REWORD_AT = 2                 # decisions one reflection must bring to put a lin
 AUTO_AT = 3                   # distinct episodes of his own acts that put a learned line in use - LEARNED.md's bar from the beginning
 CAP, LEARNING, PER_ABOUT = 60, 30, 6    # learned lines in use (about what LEARNED.md held), still being seen, and about one person or topic
 MAX_WORDS = 30                # a conclusion is one sentence; a longer line is a record, and records are the ledger's
+GOAL_WORDS = 90               # ...but for what he is building: two or three things by name, each with where it is and where it goes
 SAID_MAX, SUBJECT_MAX = 400, 120   # what an agent may keep as his words (remember): one fact and what it is about - as much as its audit row keeps
 GOALS = 'goals'               # the source of a statement of what he is driving
 PARTS = {'driving': 'what you are driving', 'good': 'what good looks like to you', 'keeps': 'what you will not trade away'}   # part -> its subject, before its profile
@@ -316,7 +317,7 @@ def infer(store, text: str, subject: str, ev=(), people=(), scope: str = 'global
     A statement of what he is driving (source GOALS, under `workstream`) comes whole: AUTO_AT decisions or nothing, and it replaces the one before."""
     t = ' '.join(str(text or '').split()).lstrip('-* ').strip()
     sk, ev = subject_of(subject), distinct(store, [e for e in (str(e).strip() for e in ev or ()) if e])
-    if not t or not sk or len(t.split()) > MAX_WORDS or (source == GOALS and len(ev) < AUTO_AT): return {}
+    if not t or not sk or len(t.split()) > (GOAL_WORDS if source == GOALS else MAX_WORDS) or (source == GOALS and len(ev) < AUTO_AT): return {}
     # Read live candidates first. A Wrong between reads must still veto a fresh copy.
     have = rows(store, INFERRED)
     about = {str(p).strip().lower() for p in people or ()} | names(t)
@@ -754,7 +755,7 @@ def lookup(store, who: str = '', target: str = '') -> str:
 
 
 # ── the Memory page ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-SECTIONS = [{'slug': 'driving', 'title': 'What you are driving', 'reads': 'from what you tell your agents - the Factory picks its first idea from it; Edit puts it in your words'},
+SECTIONS = [{'slug': 'driving', 'title': 'What you are building', 'reads': 'learned from what you tell your agents, once a day - the Factory builds for it; Edit puts it in your words'},
             {'slug': 'said', 'title': 'What you said', 'reads': 'in your words - read by triage, every task it bears on, drafts and the Assistant'},
             {'slug': 'facts', 'title': 'Facts', 'reads': 'from your org chart, your sent mail and your rules - change them there'},
             {'slug': 'confirmed', 'title': 'Learned from what you did', 'reads': 'your own actions bore these out - read like what you said'}]

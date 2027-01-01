@@ -53,7 +53,7 @@ def tally(xs) -> dict:
 
 def line(t, since) -> str:
     pct = f"{t['pct']}%" if t['pct'] is not None else 'n/a'
-    return (f"Advisor ideas: {pct} useful ({t['taken']} taken, {t['handled']} handled, {t['wrong']} wrong, {t['walked']} walked past"
+    return (f"Factory ideas: {pct} useful ({t['taken']} taken, {t['handled']} handled, {t['wrong']} wrong, {t['walked']} walked past"
             f"{', ' + str(t['pending']) + ' pending' if t['pending'] else ''}) since {since}")
 
 

@@ -160,7 +160,7 @@ DATASETS = {'tasks': (_tasks, 'task_id, ref, title, kind, status, state (open|cl
             'agent_runs': (_agent_runs, 'run_id, task_id, ref, day (date), agent, status, outcome (finished|failed|stopped|waiting on you|working), minutes'),
             'replies': (_replies, 'task_id, day (date the reply was decided), channel, status, hours (ask to answer)'),
             'ai_usage': (_ai_usage, 'day (date), task_id (agent runs only), kind (agent run|one call), job, '
-                                    'who (Triage|Advisor|Tasks|Assistant|Other - who the AI worked for), what (the job in words), brain, model, connection (Subscription|HIPAA AI|API|Local), '
+                                    'who (Triage|Factory|Tasks|Assistant|Other - who the AI worked for), what (the job in words), brain, model, connection (Subscription|HIPAA AI|API|Local), '
                                     'cost (US dollars; blank where none is known), billing (reported|priced|plan|local|unknown - how the cost is known), '
                                     'tier (quick|normal|hard|as set), calls, tokens_in, cached, tokens_out, tokens (in + out), seconds, minutes')}
 

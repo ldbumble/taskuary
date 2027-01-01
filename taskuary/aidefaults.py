@@ -45,7 +45,7 @@ SLOTS = [
      'model_setting': 'assistant_model',
      # ...and THE ADVISOR thinks here (brainroute.NORMAL, the owner 2026-11-24): Settings said triage's quick model ran it after it moved
      'desc': 'Work every task that is not coding - research, planning, a job in one of your systems - and write the replies '
-             'you approve. The Advisor thinks on this AI too.',
+             'you approve. The Factory thinks on this AI too.',
      'why': 'An AI on this computer can run tools and drive a browser; an AI card with no agent of its own can only read and write.'},
     # the CLI tool itself, never a profile (the owner, 2026-10-15: "it's models or cli tools only") - it held `default_agent`,
     # a profile name, which is how a profile came to be read as a brain

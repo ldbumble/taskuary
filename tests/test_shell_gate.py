@@ -2383,3 +2383,11 @@ def test_every_tools_way_to_publish_or_deploy_waits(cmd, tmp_path): assert sg.ac
 
 @pytest.mark.parametrize('cmd', ['python -m pytest -q', 'python -m build', 'uv sync', 'uv run pytest', 'yarn npm audit', 'vercel ls', 'wrangler dev', 'heroku releases', 'aws s3 sync s3://northwind .'])
 def test_the_same_tools_looks_and_local_work_run(cmd, tmp_path): assert sg.acts(cmd, str(tmp_path)) == [], cmd
+
+
+@unittest.skipUnless(os.name == 'nt', 'a priority class is Windows\'s own')
+def test_what_he_approved_runs_below_his_clicks():
+    "A page build an agent asked for and he approved ran at the app's own priority, and his Next waited 6 s behind it (2027-01-01)."
+    with mock.patch.object(sg, 'replay', return_value=['x']), mock.patch('subprocess.run', return_value=mock.Mock(returncode=0, stdout=b'', stderr=b'')) as r:
+        sg.run_({}, None)
+    assert r.call_args.kwargs['creationflags'] & 0x4000

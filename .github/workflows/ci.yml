@@ -144,7 +144,8 @@ jobs:
           python -m taskuary.testing load 32 --force
 
   build-web:
-    # the built UI is committed into taskuary/web; this proves the source still builds,
+    # THE BUILT FILES ARE COMMITTED BY A RELEASE, NEVER BY A PULL REQUEST (the owner, 2027-01-01: "fix the root cause for pr's. that is so dumb"): each release renames them, so every
+    # open pull request that carried them conflicted, and an 11-line change meant a full rebuild. This proves the source still builds,
     # and the node:test suite covers the view logic that has no Python behind it
     runs-on: ubuntu-24.04
     steps:
@@ -173,7 +174,7 @@ jobs:
       - name: Verify committed docs site matches source
         # strict on a release commit (tools/release.sh rebuilds the docs into it); an ordinary push between releases may carry a
         # docs page whose site copy the next release builds - red on every such push turned the README badge red (2026-10-28)
-        if: inputs.release_candidate || startsWith(github.event.head_commit.message, 'Release ') || github.event_name == 'pull_request'
+        if: inputs.release_candidate || startsWith(github.event.head_commit.message, 'Release ')
         shell: bash
         run: |
           git diff --exit-code -- site/docs site/sitemap.xml
@@ -187,6 +188,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: docs-as-ci-built-it, path: site/docs, retention-days: 3 }
       - name: Verify committed packaged UI matches source
+        if: inputs.release_candidate || startsWith(github.event.head_commit.message, 'Release ')
         shell: bash
         run: |
           git diff --exit-code -- taskuary/web
@@ -219,6 +221,8 @@ jobs:
       - run: pip install -e .[dev]
       - run: npm ci
         working-directory: website
+      - run: npm run build          # ...the page of this source: the committed one is the last release's
+        working-directory: website
       - run: node browser/rule-checks.mjs --out rule-checks.json
         working-directory: website
       - if: always()
@@ -238,6 +242,8 @@ jobs:
         with: { node-version: "22" }
       - run: pip install -e .[dev]
       - run: npm ci
+        working-directory: website
+      - run: npm run build
         working-directory: website
       - run: node browser/card-motion.mjs
         working-directory: website

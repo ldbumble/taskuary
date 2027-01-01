@@ -1323,7 +1323,7 @@ def run_(p: dict, cwd: str = '', timeout: int = 300, env: dict = None) -> tuple:
     landing card's Open a PR (landing._pr) both run through it, so a push he pressed meets the git, the credentials and the shell the agent's
     own `git push` would have - never a second git of Taskuary's own PATH."""
     from . import spawn
-    r = spawn.run(replay(p), cwd=cwd or None, capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL, env=env)   # bytes: text() reads them
+    r = spawn.run(replay(p), cwd=cwd or None, capture_output=True, timeout=timeout, stdin=subprocess.DEVNULL, env=env, **spawn.BELOW)   # bytes: text() reads them
     return r.returncode, text(r.stdout) + text(r.stderr)
 
 
@@ -1510,7 +1510,7 @@ def git_run(store, tid: int, sid: str, argv: list, cwd: str = '', waits: bool = 
     if current != auth: return finish(1, 'The Git connection changed during approval. Review the command again.')
     env, why = his_git(shlex.join(run), cwd, current | ({} if push else {'protocol.file.allow': 'never', 'fetch.recurseSubmodules': 'false'}))
     if why: return finish(1, answer(not_done=f'nothing was run: {why}', next=CLEAN.split('Next: ', 1)[-1]))
-    try: r = spawn.run(run, cwd=cwd or None, env=env, capture_output=True, timeout=600, stdin=subprocess.DEVNULL)
+    try: r = spawn.run(run, cwd=cwd or None, env=env, capture_output=True, timeout=600, stdin=subprocess.DEVNULL, **spawn.BELOW)
     except subprocess.TimeoutExpired: return finish(124, 'Git timed out. Check the remote before retrying.', unknown=True)
     except OSError as e: return finish(1, redact.secrets(str(e)))
     o, e = redact.secrets(text(r.stdout)), redact.secrets(text(r.stderr))
@@ -2107,7 +2107,7 @@ def host_run(store, tid: int, sid: str, argv: list, cwd: str = '', waits: bool =
     if not (exe := shutil.which(tool)): return finish(127, answer(not_done=f'`{tool}` is not installed on this computer - nothing was run'))
     from . import spawn
     began = datetime.now().timestamp()
-    try: r = spawn.run([exe, *a], cwd=cwd if cwd and os.path.isdir(cwd) else None, env=env, capture_output=True, timeout=600, stdin=subprocess.DEVNULL)
+    try: r = spawn.run([exe, *a], cwd=cwd if cwd and os.path.isdir(cwd) else None, env=env, capture_output=True, timeout=600, stdin=subprocess.DEVNULL, **spawn.BELOW)
     except subprocess.TimeoutExpired: return finish(124, f'`{tool}` ran past 10 minutes and was stopped', unknown=True)
     except OSError as e: return finish(1, redact.secrets(str(e)))
     clean = lambda b: redact.secrets(text(b).replace(key, '[token]') if key else text(b))          # ...its key never reaches the agent, its log or the chat

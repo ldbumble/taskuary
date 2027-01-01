@@ -20,8 +20,8 @@ Two separate things, never mixed:
   `npm exec --yes --package=node@22 -- node --test "test/*.test.mjs"` (in `website/`) when `website/src` changed. Never the full
   suites locally - CI runs them on parallel machines. Never batch ten branches and integrate at the end: every merge re-runs
   everything, and a day goes.
-- `website/src` changed -> rebuild the committed UI before pushing (`npm run build`, plus `build:demo`; `build:docs` when
-  `docs/site/*.md` or the tool catalog changed - CI's build-web job rejects a stale `site/docs`).
+- Never commit built files (`taskuary/web`, `site/demo`, `site/docs`) on a fix or a pull request: `tools/release.sh` builds and
+  commits them, and GitHub builds the source to check it. A conflict in them alone is settled by taking `master`'s.
 - Push, then fast-forward the owner's checkout: `git -C <main> merge --ff-only origin/master` (only when it is clean). Tell them:
   restart Taskuary (Python changed) or refresh (UI only).
 - Red CI on master -> **fix forward on master at once**. `tools/ci-failures.sh <run-id|sha>` names the failing tests.

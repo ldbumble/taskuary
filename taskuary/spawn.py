@@ -561,6 +561,8 @@ def own_temp(prefix: str, root: str = None) -> str:
 
 # run(): a child waited for, bounded by its own timeout - not tied: subprocess.run builds its Popen inside, out of reach (a crash mid-run leaves
 # that one command to finish)
+# what an agent asked for and he pressed runs below his clicks, as all an agent runs does (sandbox.popen): a page build he approved held his Next for 6 s (2027-01-01)
+BELOW = {'creationflags': 0x4000} if os.name == 'nt' else {}
 def run(*args, **kw): return _started(subprocess.run, *args, **flags(**guard(**kw)))
 # QUIT IS FINAL (an update broke two installs, 2026-12-04): after Quit - or an Update's own exit - the app went on for ~20 s and reopened an
 # agent's CLI meanwhile, and the installer then met files under the install folder still held. Once CLOSING is set, no new long-lived child

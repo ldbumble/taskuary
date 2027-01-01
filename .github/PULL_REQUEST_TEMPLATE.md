@@ -10,7 +10,6 @@
 
 - [ ] Relevant tests pass offline and I listed the checks above
 - [ ] New behavior has a test (Timeline/Board/Review chips: a named picture from `taskuary.testing`)
-- [ ] UI touched → `taskuary/web/` rebuilt & committed, `render_check.mjs` clean, screenshot below
+- [ ] UI touched → `render_check.mjs` clean (built files left out: a release commits them), screenshot below
 - [ ] README updated if users can see the change
-- [ ] Docs changes rebuilt with `npm --prefix website run build:docs` and generated files included where applicable
 - [ ] Examples, screenshots and logs contain no private data or credentials

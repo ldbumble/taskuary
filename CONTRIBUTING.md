@@ -35,7 +35,7 @@ For UI work, use Node 22.12+ and start in the repository root.
 ```bash
 cd website && npm ci
 npm test
-npm run build        # builds into taskuary/web/ (COMMIT the built assets)
+npm run build        # builds into taskuary/web/ to look at it (do NOT commit it)
 # Run taskuary --demo in a second terminal and use the URL it prints.
 node render_check.mjs http://127.0.0.1:7787
 ```
@@ -85,8 +85,8 @@ For a new source, include an invented input and expected summary, describe requi
   refuses a home that already has tasks unless you pass `--force`.
 - **Match the code style you see** — dense, screen-fitting, comments say *why* not *how*.
   Don't run black/autopep8; there is no format check on purpose.
-- **`taskuary/web/` is generated** — never hand-edit it; rebuild from `website/` and
-  commit the output.
+- **`taskuary/web/` is generated** — never hand-edit it, and leave it, `site/demo/` and
+  `site/docs/` out of your pull request. GitHub builds your source to check it, and a release commits the built files.
 - **UI changes**: run `render_check.mjs` and include a screenshot in the PR.
 - **Update the README** when behavior users can see changes.
 - PRs run selected Python checks and web checks. The full suite also runs on a schedule. Run focused tests locally and record the commands in your PR. See [CI](.github/workflows/ci.yml) for the current matrix. First-time fork runs may wait for maintainer approval.

@@ -170,8 +170,8 @@ def census_inputs(cur, scope=None):
 # census (its CensusMark: the last dirty row it saw) only what processing_dirty_row names since, closed under every link plan_membership
 # follows, can move: census_scope finds that closure, census_inputs reads it alone, and plan_membership plans it exactly as it plans the
 # whole - the same writes (test_processing_membership pins it against a full census, write by write). A reach that is not known (rows
-# trimmed, the grouping rules changed) or not small, or a conflict in it, runs the census in full - as a store's first census and one every
-# CENSUS_FULL_EVERY always do (store.reconcile_processing_membership).
+# trimmed, the grouping rules changed) or not small, or a conflict in it, runs the census in full - and once every WHOLE_EVERY the
+# whole is looked at beside it (processing_all.MembershipWorker, store.processing_membership_whole).
 CENSUS_SCOPE = 5000
 _KEYS = {'task': 'TaskId', 'message': 'MessageId', 'review': 'ReviewId', 'idea': 'IdeaId', 'attachment': 'AttachmentId', 'run': 'RunId'}
 _SPECS = {'task': 'task', 'agent': 'task', 'wrap': 'task', 'msg': 'message', 'report': 'message', 'review': 'review', 'idea': 'idea'}

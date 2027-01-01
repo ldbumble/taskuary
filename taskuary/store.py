@@ -327,7 +327,6 @@ def request_reads():
 _HELD_TABLES = re.compile(r'^\s*(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s+(?:setting|doc)\b', re.I)
 CENSUS_CHUNK = 500     # census writes per turn on the writer: a press waits for one turn, never the whole pass
 CENSUS_TRIES = 3       # census passes raced by a write before one is run under a single lock, so a busy store still settles
-CENSUS_FULL_EVERY = 600.0   # seconds between full censuses: the rest read only what their writes reach (processing_membership.plan_since)
 _CENSUS_COUNTS = ('created_items', 'created_members', 'moved_members', 'retired_members', 'redirected_items',
                   'created_aliases', 'created_relations', 'retired_relations')
 READERS_KEPT = 16      # reader connections kept open for reuse: a request pool's worth of threads reading at once
@@ -1577,7 +1576,6 @@ class SQLiteStore:
         self._snap_hold = 0
         self._snap_cache, self._snap_gen = None, 0     # the gen counts writes, so a picture read across one is not cached
         self._processing_display_cache = {}
-        self._census_full_at = float('-inf')     # when this store last ran its census in full: never, so its first one is
         self._states_cache = None     # funnel_states(): (DirtyGeneration, newest dirty row) -> the rows read at that mark
         self._kept = {}               # _kept_rows(): table -> (its count, the rows read at it)
         self._looked = (float('-inf'), None)                  # when another connection's commits were last looked at, and their count then
@@ -4353,7 +4351,7 @@ class SQLiteStore:
             finally:
                 cur.close()
 
-    def reconcile_processing_membership(self, *, fixed_now=None, full=None):
+    def reconcile_processing_membership(self, *, fixed_now=None, full=False):
         """Reconcile exact raw entity relationships, uncapped.
 
         This is an explicit startup/background operation. Inventory and API getters
@@ -4365,14 +4363,14 @@ class SQLiteStore:
         the last one left it - else something the census read was written in between, and it is planned again from what is
         there now (which carries on from the turns already applied). After CENSUS_TRIES such races, one pass under one lock.
 
-        It reads only what the writes since the last clean census can reach (processing_membership.plan_since) - in full when `full`, and
-        when None on this store's first census and once every CENSUS_FULL_EVERY after, the check that what was cut stayed whole.
+        It reads only what the writes since the last clean census can reach (processing_membership.plan_since), a run that starts carrying
+        on from the last one's - in full when `full`, or where that reach is not known. That what was cut stayed whole is looked at beside
+        it, with nobody waiting (processing_membership_whole): run as every start's first census, the whole read raced the start's own
+        writes three times and then held the writer's lock for all of it, every writer up to 10 s behind (2026-12-31).
         """
         stamp = fixed_now or _now()
         if not isinstance(stamp, str) or not stamp:
             raise ValueError('fixed_now must be a non-empty string')
-        if full is None: full = time.monotonic() - self._census_full_at >= CENSUS_FULL_EVERY
-        if full: self._census_full_at = time.monotonic()
         def already(plan): return {**plan['before'], **dict.fromkeys(_CENSUS_COUNTS, 0), 'status': 'already_current'}
         for _ in range(CENSUS_TRIES):
             with self._processing_read() as cur: plan = self._census_plan(cur, stamp, full)
@@ -4387,6 +4385,20 @@ class SQLiteStore:
             plan = self._census_plan(cur, stamp, full)
             return already(plan) if plan['current'] else self._census_apply(cur, {**plan, 'gen': None}, plan['ops'], True, stamp)
         return self._census_turn(under_lock)
+
+    def processing_membership_whole(self) -> bool:
+        """Does a full census find nothing the cut one does not? Both planned off the writer from one snapshot, so what was written since the
+        last census is in both. Where it finds more, the mark the cut carries on from is let go: the next census runs in full and writes it."""
+        from .processing_membership import census_inputs, plan_membership, plan_since
+        kw = {'stamp': _now(), 'new_item_id': self._processing_item_id}
+        with self._processing_read() as cur:
+            mark = cur.execute('SELECT CensusMark FROM processing_reconcile_state WHERE Singleton=1').fetchone()[0]
+            cut = plan_since(cur, mark, self._processing_reconcile_status_cursor(cur)['diagnostics'], **kw)
+            if cut is None or len(cut[0]) == len(plan_membership(census_inputs(cur), **kw)[0]): return True
+        logger.warning('processing membership: the whole census found what the cut one had not - it is run in full')
+        self._census_turn(lambda cur: cur.execute("""UPDATE processing_reconcile_state SET CensusMark=NULL,
+            DirtyGeneration=DirtyGeneration+1, MembershipGeneration=MembershipGeneration+1 WHERE Singleton=1"""))
+        return False
 
     @staticmethod
     def _processing_item_id():

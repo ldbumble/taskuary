@@ -574,6 +574,7 @@ def compact_inventory(snapshot, query, *, include_excluded=False, degraded_ok=Fa
 # mail landing every 3 s. With the census read and planned off the writer (store._census_plan) a back-to-back census costs CPU, not
 # the lock: 2 s of writer lock in 30 s with no wait, against 9-15 s before. Set it when nothing reads the rail while mail lands.
 CENSUS_EVERY = 0.0
+WHOLE_EVERY = 600.0      # seconds between looks that what the cut censuses left is what a full one would (store.processing_membership_whole)
 
 
 class MembershipWorker:
@@ -585,6 +586,7 @@ class MembershipWorker:
         self.thread = None
         self.census_at = None       # monotonic: when the last census began
         self.due_since, self.due_gen = None, None   # since when one has been due, and the generation it saw last tick
+        self.whole_at, self.whole, self.moved = time.monotonic(), None, False   # when the whole was last looked at, on which thread, a census since
 
     def reconcile(self):
         state = self.store.processing_reconcile_status()
@@ -599,9 +601,18 @@ class MembershipWorker:
             soon = self.census_at is not None and now - self.census_at < self.census_every
             if (soon or moving) and now - self.due_since < self.census_every: return
             self.census_at, self.due_since = now, None
-        result = self.store.reconcile_processing_membership()
+        result, self.moved = self.store.reconcile_processing_membership(), True
         if self.notify:
             self.notify(result)
+
+    def look_whole(self):
+        "The whole looked at on a thread of its own, where a census ran since the last look: seconds on a big home, and every read waits on this one."
+        if not self.moved or time.monotonic() - self.whole_at < WHOLE_EVERY or self.whole and self.whole.is_alive(): return
+        def look():
+            try: self.store.processing_membership_whole()
+            except Exception as exc: logger.warning(f'processing membership was not looked at whole: {exc}')
+        self.whole_at, self.moved = time.monotonic(), False
+        self.whole = threading.Thread(target=look, name='processing-whole', daemon=True); self.whole.start()
 
     def start(self):
         def run():
@@ -613,7 +624,7 @@ class MembershipWorker:
             except Exception as exc: logger.warning(f'processing membership rule stamp failed: {exc}')
             while not self.stop.is_set():
                 try:
-                    self.reconcile()
+                    self.reconcile(); self.look_whole()
                 except Exception as exc:
                     logger.warning(f'processing membership refresh failed: {exc}')
                     # ...A FAILING TICK BACKS OFF, and a reader's kick does not cut that short - it would retry a broken store as fast as
@@ -631,8 +642,8 @@ class MembershipWorker:
     def close(self):
         self.stop.set(); self.wake.set()
         self.store.membership_worker = None
-        if self.thread:
-            self.thread.join()  # Do not close its store or abandon a transaction during shutdown.
+        for t in (self.thread, self.whole):
+            if t: t.join()      # Do not close its store or abandon a transaction during shutdown.
 
 
 @asynccontextmanager

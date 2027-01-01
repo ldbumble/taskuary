@@ -173,6 +173,10 @@ export const ArrivedWords = ({ words, head = null, className = "tq-aui-arrived-w
   return <><span ref={el} className={`${className}${open ? " tq-aui-arrived-open" : ""}`} dir="auto" {...rest}>{head && <span className="tq-aui-arrived-reply-head">{head}</span>}{head && " "}{cut && !open ? String(words || "").replace(BLANKS, "\n") : words}</span>
     {(cut || open) && <button type="button" className="tq-aui-arrived-more-btn" data-tq-arrived-expand="" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? "Show less" : "Show all"}</button>}</>;
 };
+// HIS OWN LONG LINE IS CUT THE SAME WAY (the owner, 2027-01-01: "it can be cut off like long prompts"): a page of a swarm's goal filled his screen. By its length, known
+// before it is drawn, so a line never lands whole and then folds
+export const LONG_LINE = 900;
+export const OwnWords = ({ text }) => String(text || "").length > LONG_LINE ? <ArrivedWords words={text} /> : text;
 // ...AND A LINE KEPT FROM THE AGENT CARRIES ITS WAY ON (walk 8, 2026-12-03: "Not passed to the agent - sender not verified" with nothing to
 // press anywhere): his Trust, on the line itself - the one Trust press (server.task_trust), which hands the agent what was kept
 const KeptTrust = ({ tid, label, seen, onChanged }) => {
@@ -585,7 +589,7 @@ const ConvLine = /* @__PURE__ */ React.memo(({ x, more, before = false }) => {
       {!!x.came && <AttachChip name={x.came} title={`Sent with ${x.came}`} />}
       {/* ...AND EVERY FILE HE SENT WITH IT (the owner, 2026-11-17: "the prompt box should show attachment of whatever goes into prompt"): a pill each,
           as on the box he typed it in - from the press (his own line, drawn at once) to the heard line (conversation's `files`) */}
-      {(x.files || []).map((f) => <AttachChip key={f} name={fileName(f)} title={`Sent with ${fileName(f)}`} data-tq-line-file="" />)}</div>}{x.auto ? <ArrivedWords words={x.text} /> : x.text}</div>}
+      {(x.files || []).map((f) => <AttachChip key={f} name={fileName(f)} title={`Sent with ${fileName(f)}`} data-tq-line-file="" />)}</div>}{x.auto ? <ArrivedWords words={x.text} /> : <OwnWords text={x.text} />}</div>}
     {/* ...a send that failed: ONE plain line under his words, with the way past it - never glued into them */}
     {!!x.err && <div className="tq-aui-note tq-aui-note-error" role="alert" data-tq-line-failed="">{x.err}{retry && !x.over && <> · <button type="button" className="tq-aui-arrived-more-btn"
       data-tq-try-again="" onClick={() => retry(x)}>{btn("try_again")}</button></>}</div>}</div>;

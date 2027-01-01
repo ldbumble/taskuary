@@ -42,11 +42,12 @@ test("a quoted line cut at its clamp has Show all, and Show all opens it", async
     const { build } = await import("esbuild");
     const out = await build({ stdin: { resolveDir: new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"), loader: "jsx", contents: `
       import React from "react"; import { flushSync } from "react-dom"; import { createRoot } from "react-dom/client";
-      import { ArrivedWords, Arrived } from "./src/GeneralWorkspace.jsx";
+      import { ArrivedWords, Arrived, OwnWords } from "./src/GeneralWorkspace.jsx";
       export const preview = el => {
         const root = createRoot(el);
         return mail => flushSync(() => root.render(<Arrived mail={mail} />));
       };
+      export const own = (el, text) => flushSync(() => createRoot(el).render(<OwnWords text={text} />));
       export const draw = (el, props) => { const r = createRoot(el); flushSync(() => r.render(<ArrivedWords {...props} />)); return r; };` },
       bundle: true, write: false, format: "esm", jsx: "automatic", platform: "browser", logLevel: "silent", plugins: [AXIOS, {
         name: "preview", setup(b) { b.onLoad({ filter: /GeneralWorkspace\.jsx$/ }, () => ({ contents: ws + "\nexport { Arrived };", loader: "jsx" })); }
@@ -56,6 +57,10 @@ test("a quoted line cut at its clamp has Show all, and Show all opens it", async
     const f = join((await import("../browser/tempdirs.mjs")).ownTemp("tq-arrived-"), "page.mjs"); writeFileSync(f, out.outputFiles[0].text);
     k = await import(pathToFileURL(f).href);
   } finally { clearInterval(hold); }
+  // ...his own line: short, it is his words alone; a page of a swarm's goal is cut as any long message is (2027-01-01)
+  const [short, long] = ["Check timer", "Check timer\n\nWhat success looks like:\n" + "It signals when time expires. ".repeat(60)].map((t) => { const d = document.createElement("div"); document.body.append(d); k.own(d, t); return d; });
+  assert.equal(short.innerHTML, "Check timer");
+  assert.match(long.querySelector(".tq-aui-arrived-words").textContent, /What success looks like:/);
   const el = document.createElement("div"); document.body.append(el);
   k.draw(el, { className: "tq-aui-arrived-reply", "data-tq-arrived-reply": "", head: "Erin Blake · Nov 3", words: "Can you send the October numbers? ".repeat(12) });
   await new Promise((ok) => setTimeout(ok, 20));

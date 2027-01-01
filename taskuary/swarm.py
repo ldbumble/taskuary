@@ -53,6 +53,9 @@ def skill(vision='', interview=False, roles=(), save=False):
               'an API as a substitute. If delegation is unavailable, tell the owner and pause.',
               'Cover every selected perspective, combining compatible roles.' if roles else
               'Choose only useful perspectives. Adapt them to the domain and skip irrelevant roles.',
+              # ...said here or never done: Codex's own rules let its lead set a helper's model only where a skill asks for it, so all ran on the lead's (TQ-1760, 2027-01-01)
+              'Set each agent\'s model and reasoning effort to fit its assignment, without asking: a lighter, faster model to '
+              'gather, read and count, the strongest available to judge, design and check. '
               'Give each agent a concrete question and the evidence it needs. Keep reviewers independent of '
               'the proposed answer. Only the lead may take external actions. Assign each edit to one writer. '
               'Reconcile disagreements using evidence. Report actual checks, remaining gaps and which agents ran.']

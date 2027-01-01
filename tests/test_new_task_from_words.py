@@ -97,6 +97,10 @@ class NewsBoxIsTheOneStartTests(unittest.TestCase):
             tid = result.json()['taskId']
             assert self.s.get_task(tid)['SwarmPick'] == 'cli:claude'
             assert len(leads) == 1 and leads[0][0]['pinned']
+            # ...what success looks like stands in his own message, and his to-do is the job alone
+            [line] = [json.loads(r['Body'])['text'] for r in self.s._rows("SELECT Body FROM chatlog WHERE TaskId=? AND Kind='line'", (tid,))]
+            assert line == 'Check timer\n\nWhat success looks like:\nSignal when time expires'
+            assert [x['Text'] if 'Text' in x else x['text'] for x in self.s.task_checklist(tid)] == ['Check timer']
             skill = self.s.get_task(tid)['SwarmSkill']
             assert skill in leads[0][1] and 'Claude Code subagents' in leads[0][1]
             assert 'Signal when time expires' in skill and 'ask_owner' in skill and 'add_skill' in skill

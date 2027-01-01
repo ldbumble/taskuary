@@ -1732,7 +1732,7 @@ def start_from_words(body: StartBody):
     if not words: raise HTTPException(422, 'say what the agent should do')
     # ...ON THE AI HE PICKED (the owner, 2026-11-24: "in New I asked for a certain model ... the agent did not start with it"): the task
     # header's chooser, checked the same way (_ready_ai), the session opened on it. His words are the agent's, never read here for a model
-    debate = {}
+    debate, said = {}, words
     if body.swarm:
         if body.partner: raise HTTPException(422, 'Choose Dual or Agent Swarms, not both.')
         from . import swarm
@@ -1744,13 +1744,15 @@ def start_from_words(body: StartBody):
         try: brief = swarm.skill(body.vision, body.interview, body.perspectives, body.saveSwarmSkill)
         except ValueError as exc: raise HTTPException(422, str(exc)) from exc
         debate['swarm'] = {'pick': body.pick, 'skill': brief}
+        # ...what success looks like is his own words too, and his line holds all he typed (the owner, 2027-01-01: "make sure it'es there"); the to-do stays the job
+        if vision := body.vision.strip(): debate['todo'] = words; said = f'{words}\n\nWhat success looks like:\n{vision}'
     if body.partner:
         from .debate import pair
         try:
             debate['debate'] = pair(body.pick, body.model, body.partner.pick, body.partner.model, general.brain_options(store))
         except ValueError as exc: raise HTTPException(422, str(exc)) from exc
     if body.pick: _ready_ai(body.pick)
-    try: made = concierge.handoff_task(store, general.with_picked(words, _picked(body)), 'general', ACTOR, said=words, files=prompt_images(body.images), door='New',
+    try: made = concierge.handoff_task(store, general.with_picked(words, _picked(body)), 'general', ACTOR, said=said, files=prompt_images(body.images), door='New',
                                        pick=body.pick or None, model=body.model or None, **debate)
     except ValueError as e: _start_refused(None, None, e)
     return {'taskId': made['taskId'], 'ref': made['ref'], 'started': bool(made.get('started')), 'joined': bool(made.get('joined'))}

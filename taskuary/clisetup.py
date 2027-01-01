@@ -23,13 +23,15 @@ open_task = aisetup.open_task         # ...and so is reusing the task a dead pan
 # devin belongs here twice over: its installer already tried to run `devin setup` and could not
 # (no terminal), and its sign-in is a browser round trip that falls back to pasting a token back
 # into the CLI - a conversation that needs the pane, not a spawn nobody can see.
-SETUP = frozenset({'claude', 'codex', 'gemini', 'qwen', 'opencode', 'kimi', 'copilot', 'cursor', 'muse', 'devin'})
+SETUP = frozenset({'claude', 'codex', 'gemini', 'qwen', 'opencode', 'kimi', 'copilot', 'cursor', 'muse', 'devin', 'grok'})
 
 
 # ...except the sign-in itself, where the CLI has a command for exactly that: plain Codex led with its own "Update available"
 # menu and the sign-in came somewhere after it (the owner, 2026-10-15). Gemini has none, so it opens plain.
 LOGIN = {'codex': ['login'], 'claude': ['auth', 'login'], 'copilot': ['login'],
-         'devin': ['auth', 'login'], 'opencode': ['auth', 'login'], 'kimi': ['login'], 'cursor': ['login']}
+         'devin': ['auth', 'login'], 'opencode': ['auth', 'login'], 'kimi': ['login'], 'cursor': ['login'],
+         # ...a link and a code to confirm there: its other way waits on a browser it opens itself, which the wall keeps off his screen
+         'grok': ['login', '--device-auth']}
 
 
 def tag(name: str) -> str: return f'cli:{name}'
@@ -67,7 +69,7 @@ def signed_in(name: str):
 def own_sign_in(name: str) -> bool:
     "Do the agents keep a sign-in of their own for this CLI, apart from his terminal's (agent_env)?"
     from . import sandbox
-    return sandbox.on() and name in STATUS
+    return sandbox.own_home(name)
 
 
 def refused(name: str) -> bool:

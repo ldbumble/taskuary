@@ -52,7 +52,7 @@ General work includes research, drafts, files and browser actions. Coding agents
 
 ## Use your coding CLI
 
-Connect Claude Code, Codex, Qwen Code, OpenCode, Kimi Code, Gemini, Cursor, Copilot, Muse Code, or another CLI.
+Connect Claude Code, Codex, Qwen Code, OpenCode, Kimi Code, Gemini, Cursor, Copilot, Muse Code, Grok Build, or another CLI.
 Set up the connection once, and every agent can run on it.
 Follow their sessions, answer questions, and review the result from Taskuary.
 

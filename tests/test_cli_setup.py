@@ -164,7 +164,7 @@ class SignedOutMessageTests(unittest.TestCase):
         every agent stayed signed out. Behind the wall the sentence names only the pane, which signs in where the agents read."""
         from taskuary import agents, sandbox
         with mock.patch.object(sandbox, 'on', return_value=True):
-            for cmd in ('/usr/bin/claude', '/usr/bin/codex'):
+            for cmd in ('/usr/bin/claude', '/usr/bin/codex', '/usr/bin/grok'):
                 m = agents.signed_out_msg('coding', 'OAuth session expired', cmd)
                 self.assertIn('Set it up', m); self.assertNotIn('terminal', m)
         with mock.patch.object(sandbox, 'on', return_value=False):

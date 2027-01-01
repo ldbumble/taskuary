@@ -116,6 +116,24 @@ def _why(err) -> str:
     return f'{msg} - {why}' if why and why not in msg else msg
 
 
+# A CALL IN THE ONE VOCABULARY EVERY READER HERE KNOWS (gate.tool_of, readgate, the chat's steps), put so as it comes in, whatever its CLI calls its
+# tools: Grok names its own in `_meta` (`list_dir`, kind "other", its folder in `target_directory` - a listing no gate would have read as one),
+# reaches a server's tool as {tool_name: "<server>__<tool>", tool_input}, and its shell on Windows is PowerShell.
+_SHELL = 'PowerShell' if os.name == 'nt' else 'Bash'
+_TOOLS = {'read_file': 'Read', 'list_dir': 'LS', 'grep': 'Grep', 'search_replace': 'Edit', 'write': 'Write', 'web_fetch': 'WebFetch', 'web_search': 'WebSearch',
+          'run_terminal_command': _SHELL, 'monitor': _SHELL}
+_ARGS = {'target_file': 'file_path', 'source_file': 'file_path', 'target_directory': 'path'}
+def plain_call(c: dict) -> dict:
+    "An ACP tool call or its update with its name and input as the rest of Taskuary reads them - any other update as it came."
+    raw, meta = c.get('rawInput'), c.get('_meta')
+    own = meta.get('x.ai/tool') if isinstance(meta, dict) else None
+    if isinstance(own, dict) and not c.get('name') and (n := _TOOLS.get(str(own.get('name')))): c = {**c, 'name': n}
+    if not isinstance(raw, dict): return c
+    server, _, tool = str(raw.get('tool_name') or '').partition('__')
+    if tool and 'tool_input' in raw: return {**c, 'rawInput': {'server': server, 'tool': tool, 'arguments': raw['tool_input']}}
+    return {**c, 'rawInput': {_ARGS.get(k, k) if _ARGS.get(k) not in raw else k: v for k, v in raw.items()}} if _ARGS.keys() & raw.keys() else c
+
+
 class ACPClient:
     """One connection to one agent process: one session, one task's. A kept conversation holds it between turns (clipool)."""
     joins, _turn = False, False          # a prompt sent mid-turn joins that turn (clis `joins`, steer); a turn is at work (prompt)
@@ -173,7 +191,7 @@ class ACPClient:
         if m.get('method') != 'session/update': return
         p = m.get('params') or {}
         self.helpers = self.helpers or Helpers()
-        for u in self.helpers.read(p.get('sessionId'), p.get('update') or {}): self._news(u)
+        for u in self.helpers.read(p.get('sessionId'), plain_call(p.get('update') or {})): self._news(u)
 
     def _news(self, u: dict):
         # ...WHAT THE SESSION IS, NOT WHAT IT SAID (the owner, 2026-11-23: adopt the open-source model - Zed, agent-shell): its commands, its mode,
@@ -201,6 +219,8 @@ class ACPClient:
         is answered off this thread once he has pressed - the reader goes on reading meanwhile."""
         method, mid = m.get('method'), m.get('id')
         if method == 'session/request_permission':
+            params = m.get('params') or {}
+            if isinstance(params.get('toolCall'), dict): m = {**m, 'params': {**params, 'toolCall': plain_call(params['toolCall'])}}
             out = self._permit(m.get('params') or {})
             if isinstance(out, Later):
                 n0 = self.cancels, self.ended

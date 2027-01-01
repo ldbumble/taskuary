@@ -179,8 +179,12 @@ def _under(p, root) -> bool:
     except (OSError, ValueError): return False
 
 # ...Gemini's too: his own ~/.gemini is a denied place, so on a new Mac it never started and read as "needs you to sign in" for good (clean machines, 2026-12-30)
-_HOMES = (('CLAUDE_CONFIG_DIR', 'claude'), ('CODEX_HOME', 'codex'), ('GEMINI_CLI_HOME', 'gemini'), ('AGENT_BROWSER_HOME', 'agent-browser'), ('GH_CONFIG_DIR', 'gh'),   # ...gh's own, empty: the gate's gh runs with his card's (shellgate.host_run)
+_HOMES = (('CLAUDE_CONFIG_DIR', 'claude'), ('CODEX_HOME', 'codex'), ('GEMINI_CLI_HOME', 'gemini'), ('GROK_HOME', 'grok'), ('AGENT_BROWSER_HOME', 'agent-browser'), ('GH_CONFIG_DIR', 'gh'),   # ...gh's own, empty: the gate's gh runs with his card's (shellgate.host_run)
           *((('COPILOT_HOME', 'copilot'),) if sys.platform == 'linux' else ()))      # ...its own holds a denied place, so nothing new is made in it there (sandbox_linux)
+def own_home(cli: str) -> bool:
+    "Do the agents run this CLI in a home of their own, its sign-in there apart from his terminal's?"
+    return on() and any(d == cli for _, d in _HOMES)
+
 def walled_env(env=None) -> dict:
     """A walled agent's environment: what Taskuary put there for it (its session's variables, a card's key, the CLI's switches) and, of his
     own, only terminal.STRICT_ENV's names - a GITHUB_TOKEN he has set would otherwise ride along. TASKUARY_TOKEN only where it is one

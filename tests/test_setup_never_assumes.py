@@ -16,7 +16,7 @@ from taskuary import agents, cli_connections, clis, config, firstrun, pathcache,
 from taskuary.store import MemoryStore
 
 # every AI a setup line could name - none may appear in what it says before the person picks
-VENDORS = re.compile(r'claude|codex|gemini|chatgpt|openai|anthropic|copilot|qwen|cursor|devin|kimi|opencode|muse', re.I)
+VENDORS = re.compile(r'claude|codex|gemini|chatgpt|openai|anthropic|copilot|qwen|cursor|devin|kimi|opencode|muse|grok', re.I)
 CLAIMS = re.compile(r'\binstalled\b|\bconnected\b|\bon this computer\b|set it up', re.I)
 FAKE = 'claude.cmd' if os.name == 'nt' else 'claude'
 

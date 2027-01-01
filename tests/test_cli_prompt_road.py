@@ -21,7 +21,7 @@ def run(name, args):
     def popen(cmd, **kw):
         seen['cmd'] = cmd
         f = next((cmd[i + 1] for i, a in enumerate(cmd) if a == '--prompt-file'), None)
-        if f: seen['file'] = open(f, encoding='utf-8').read()
+        if f: seen['path'], seen['file'] = f, open(f, encoding='utf-8').read()
         p = Proc(seen); seen['proc'] = p; return p
     with mock.patch.object(agents, '_resolve_cmd', return_value=[name]), mock.patch('taskuary.spawn.popen', side_effect=popen), \
          mock.patch.object(agents, '_git', return_value=''):
@@ -39,14 +39,21 @@ class PromptRoadTests(unittest.TestCase):
         seen = run('devin', ['--permission-mode', 'dangerous', '-p'])
         self.assertIn('--prompt-file', seen['cmd']); self.assertEqual(seen['file'], 'Reply with exactly: ok')
 
+    def test_grok_gets_its_prompt_as_a_file_its_walled_process_can_read_and_it_is_gone_after(self):
+        from taskuary import sandbox
+        with mock.patch.object(sandbox, 'on', return_value=True): seen = run('grok', clis.preset_args('grok'))
+        self.assertEqual(seen['file'], 'Reply with exactly: ok')
+        self.assertEqual(os.path.dirname(seen['path']), str(sandbox.agent_home() / 'tmp')); self.assertFalse(os.path.exists(seen['path']))
+        self.assertNotIn('--always-approve', seen['cmd'])
+
 
 class OnlyBrainsThatMaySortMail(unittest.TestCase):
     def test_setup_offers_no_cli_that_triage_refuses(self):
-        rows = [{'name': n, 'label': n, 'installed': True, 'installable': True, 'install': n, 'setup': n} for n in ('claude', 'copilot', 'opencode', 'devin')]
+        rows = [{'name': n, 'label': n, 'installed': True, 'installable': True, 'install': n, 'setup': n} for n in ('claude', 'copilot', 'opencode', 'devin', 'grok')]
         with mock.patch.object(clis, 'detect', return_value=rows):
             names = [a['name'] for a in firstrun.state(MemoryStore())['ais']]
         self.assertIn('claude', names); self.assertIn('devin', names)
-        self.assertNotIn('copilot', names); self.assertNotIn('opencode', names)
+        self.assertNotIn('copilot', names); self.assertNotIn('opencode', names); self.assertNotIn('grok', names)
 
     def test_picking_one_anyway_says_it_cannot_sort_mail(self):
         row = {'name': 'copilot', 'label': 'GitHub Copilot CLI', 'installed': True, 'installable': True, 'install': 'copilot', 'setup': 'copilot'}

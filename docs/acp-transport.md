@@ -67,6 +67,7 @@ it is: the turn may have done part of its work.
 | opencode | native | `opencode acp` - his own and an AI card's (its config by OPENCODE_CONFIG) | session/new `mcpServers` |
 | devin | native | `devin acp` | its folder's own `.devin/mcp_config.local.json` (`mcp_file`): 3000.10.21 starts no server session/new hands it |
 | kimi | native | `kimi acp` | session/new `mcpServers` (its published reference; not installed here: unverified) |
+| grok | native | `grok agent --no-leader stdio` - it asks only where its own settings say so, so its agents start on `ask` rules in a home of their own (`home_files`) with `yoloMode: false` (`acp_meta`) | session/new `mcpServers`, called through its `use_tool` (acp.plain_call) |
 | claude | **adapter** | `@agentclientprotocol/claude-agent-acp@0.101.0` driving the owner's `claude` binary | session/new `mcpServers` |
 | codex | **adapter** | `@agentclientprotocol/codex-acp@2.5.0` driving the owner's `codex` binary | CODEX_CONFIG `mcp_servers.taskuary.*` (a held call needs its tool_timeout_sec) |
 | muse | argv only | — | none - marker lines (`muse acp` exists; neither its mcpServers nor a per-session file is documented) |

@@ -386,7 +386,7 @@ def _live_line(j):
 # ...and Gemini's and Qwen's own words for it (2026-10-25): "API key is missing or not configured", "Please set an Auth method",
 # "Authentication required: Use Qwen Code CLI to authenticate first" reached the task page as an app bug with Report this bug
 _SIGNED_OUT = re.compile(r'OAuth session expired|Failed to authenticate|not logged in|Not logged in|please (?:run )?[`\']?(?:claude )?/?login|codex login|401 Unauthorized'
-                         r'|API key is missing|set an Auth method|Authentication required|to authenticate first', re.I)
+                         r'|API key is missing|set an Auth method|Authentication required|to authenticate first|Not signed in\. To authenticate', re.I)
 _LOGIN_HOW = {'claude': "run `claude` and type `/login`", 'copilot': "run `copilot` and type `/login`",
               'codex': "run `codex login`", 'cursor': "run `cursor-agent login`",
               'gemini': "run `gemini` once and finish Google's sign-in",
@@ -394,7 +394,8 @@ _LOGIN_HOW = {'claude': "run `claude` and type `/login`", 'copilot': "run `copil
               'opencode': "run `opencode` and use `/connect` to configure your model provider",
               'kimi': "run `kimi` and use `/login` to configure Kimi or Moonshot",
               'muse': "run `muse` once and finish the browser sign-in at dev.meta.ai",
-              'devin': "run `devin auth login` and finish the browser sign-in"}
+              'devin': "run `devin auth login` and finish the browser sign-in",
+              'grok': "run `grok login`"}
 # Provider/plan exhaustion is different from an agent failing the work. Only this availability
 # class is safe to hand to another configured agent automatically: a compile error should remain
 # with the agent that owns it, while "session limit; resets at 11:50" should not strand the task.
@@ -414,8 +415,8 @@ def signed_out_msg(name: str, why: str, cmd: str = '') -> str:
     how =_LOGIN_HOW.get(cli, f"run `{cli}` and sign in again")
     # ...BEHIND THE WALL a terminal's sign-in is HIS (~/.claude, ~/.codex), never the agents' home their CLI reads (clisetup.agent_env): he signed in
     # again and again there and every agent stayed signed out (the live app, 2026-12-11). The pane is the one road that lands where they read
-    from . import sandbox, sandboxsetup
-    walled = sandbox.on() and bool(set(sandboxsetup.cli_env()) & {'CLAUDE_CONFIG_DIR', 'CODEX_HOME'}) and cli in ('claude', 'codex')
+    from . import sandbox
+    walled = sandbox.own_home(cli)
     # named by the AI, not the profile: "coding isn't signed in" says nothing about which sign-in to do
     return (f"{cli} isn't signed in on this machine ({why.strip()[:160]}). Press Set it up on "
             f"{words.name('ai_apps')} and sign in there in the pane that opens" + ('' if walled else f" - or {how} in a terminal") + '.')
@@ -616,13 +617,13 @@ RESUME_ARGS = {'claude': ['--resume', '{id}'], 'codex': ['resume', '{id}'], 'cop
                # gemini and cursor were read from their docs, not from a machine that ran them:
                # each files its conversation and says nothing (sessionfiles.SOURCES finds it).
                'gemini': ['--resume', '{id}'], 'qwen': ['--resume', '{id}'], 'cursor-agent': ['--resume={id}'],
-               'opencode': ['--session', '{id}'], 'kimi': ['--session', '{id}']}
+               'opencode': ['--session', '{id}'], 'kimi': ['--session', '{id}'], 'grok': ['--resume', '{id}']}
 # ...and the CLIs that let the CALLER name a NEW conversation, which beats learning one afterwards:
 # the id exists before the CLI's first byte, so a pane killed in its first second is still
 # resumable and nothing has to be guessed from a working directory (hooks.py) or a log (witness).
 # claude verified by round trip - assigned, resumed, and its transcript filed under the id we gave.
 ASSIGN_ARGS = {'claude': ['--session-id', '{id}'], 'copilot': ['--session-id={id}'],
-               'qwen': ['--session-id', '{id}']}
+               'qwen': ['--session-id', '{id}'], 'grok': ['--session-id', '{id}']}
 
 
 def _with_id(args: list, sid: str) -> list:
@@ -1614,7 +1615,7 @@ def acp_launch(profile: dict) -> dict:
             from .climodels import split_pick
             model, _ = split_pick(profile['model'])
             if model: cmd += [arg, model]
-        return {'cmd': cmd, 'env': dict(known.get('acp_env') or {}), 'mode': '', 'meta': None, 'adapter': '', 'card': profile.get('card'), 'session_env': (),
+        return {'cmd': cmd, 'env': dict(known.get('acp_env') or {}), 'mode': '', 'meta': known.get('acp_meta'), 'adapter': '', 'card': profile.get('card'), 'session_env': (),
                 'mcp': not known.get('mcp_file'), 'cli': family, 'joins': bool(known.get('joins')),
                 'gears': not arg}            # ...its model is the session's option where its command line takes none (_acp_gears)
     # the adapter's own command when it is installed (`npm i -g` puts it on PATH: ~2.3 s a start quicker, measured), else npx, pinned
@@ -2280,11 +2281,14 @@ def run_cli(profile: dict, prompt: str, trace, resume: str = None, cancel=None, 
     if family == 'gemini' and '-p' in cmd and (cmd.index('-p') == len(cmd) - 1 or str(cmd[cmd.index('-p') + 1]).startswith('-')):
         cmd.insert(cmd.index('-p') + 1, '')
     prompt_file = None
-    if family == 'devin' and '--prompt-file' not in cmd:
+    if (opt := clis_mod.row(name).get('prompt_file')) and opt not in cmd:
         import tempfile
-        fd, prompt_file = tempfile.mkstemp(prefix='tq-devin-', suffix='.txt')
+        from . import sandbox
+        # ...in the agents' own temp where they run walled: his is another user's folder on Windows, and not their /tmp on Linux
+        if (near := sandbox.agent_home() / 'tmp' if sandbox.on() else None): near.mkdir(parents=True, exist_ok=True)
+        fd, prompt_file = tempfile.mkstemp(prefix=f'tq-{family}-', suffix='.txt', dir=near)
         with os.fdopen(fd, 'w', encoding='utf-8') as f: f.write(prompt)
-        cmd += ['--prompt-file', prompt_file]
+        cmd += [opt, prompt_file]
     cwd = profile.get('cwd')
     head0 = _git(cwd, 'rev-parse', 'HEAD')
     trace('prompt', 'prompt_sent_to_agent', prompt)

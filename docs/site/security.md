@@ -25,7 +25,7 @@ There are three places that text goes:
 **Triage only gives a decision.** The model that reads incoming messages runs with every tool off.
 An API provider is called with no tools. A CLI agent is launched with its permission bypass removed
 and its tools disabled, MCP servers included. A CLI with no known way to disable its tools cannot be
-picked as the triage brain at all (Cursor, Copilot, Kimi, OpenCode and custom commands).
+picked as the triage brain at all (Cursor, Copilot, Kimi, OpenCode, Grok Build and custom commands).
 
 **Every agent runs inside a wall.** On Windows an agent runs as a Windows user of its own, on macOS inside a
 Seatbelt profile, on Linux inside a [bubblewrap](https://github.com/containers/bubblewrap) sandbox. The wall keeps it from Taskuary's own data folder and from the places your sign-ins and keys

@@ -32,6 +32,7 @@ jobs:
         with: { node-version: "22" }
       - run: pip install -e .[dev]
       - run: npm install -g @anthropic-ai/claude-code @openai/codex
+      - run: sudo apt-get update -q && sudo apt-get install -y -q xvfb x11-xserver-utils        # ...a screen as a desktop has one
       - name: Before bubblewrap, the line says how
         run: |
           sudo apt-get remove -y bubblewrap >/dev/null 2>&1 || true

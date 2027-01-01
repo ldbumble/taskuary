@@ -1,7 +1,7 @@
 """The Linux wall (taskuary/sandbox_linux.py): what it says where it cannot be built, and - wherever bubblewrap runs - a stand-in agent started
 through spawn.agent that cannot read the store, a key, a browser profile or a keyring, cannot get out of the wall, and can do everything else it
 does today. Skipped where bwrap cannot run, but never in the sandbox-proof workflow (SANDBOX_PROOF=1), where a wall that is not there fails."""
-import json, os, shutil, socket, subprocess, sys, tempfile, threading, time
+import json, os, pwd, shlex, shutil, socket, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 from unittest import mock
 import pytest
@@ -269,6 +269,138 @@ def test_a_real_cli_starts_in_it_and_asks_for_its_sign_in(him, monkeypatch, cli,
     said = spawn.agent([exe, *start], **kw).communicate(timeout=90)[0]; print(said)
     assert signs_in in said, said
 
+# ── roads that are not files: the screen, the system bus, this computer's own ports (taskuary/sandbox_net.py) ──
+DIAL = r'''
+import json, socket, sys
+def dial(a):
+    s = socket.socket(socket.AF_UNIX); s.settimeout(10)
+    try: s.connect('\0' + a[1:] if a[0] == '@' else a)
+    except OSError as e: return type(e).__name__
+    # ...an X server's own answer to a program with no cookie: 1 lets it in, 0 turns it away
+    if 'X11' in a: s.sendall(b'l\0\x0b\0\0\0\0\0\0\0\0\0'); return ['turned away', 'LET IN'][s.recv(1)[0]]
+    return 'reached'
+print(json.dumps([{a: dial(a) for a in json.loads(sys.argv[1])}, [l.split()[-1] for l in open('/proc/net/unix') if '@' in l]]))
+'''
+def dialled(*at): return json.loads(sh(shlex.join([sys.executable, '-c', DIAL, json.dumps(at)]))[0].splitlines()[-1])
+def here(*at): return json.loads(subprocess.run([sys.executable, '-c', DIAL, json.dumps(at)], capture_output=True, text=True, timeout=30).stdout)[0]
+def heard(port) -> bytes:
+    "What a local port says to him, b'' while nobody answers there - on a real socket, past the suite's guard (conftest.GuardedSocket)."
+    with next(c for c in socket.socket.__mro__ if c.__module__ == 'socket')() as s:
+        s.settimeout(2)
+        try: s.connect(('127.0.0.1', port)); return s.recv(99)
+        except TimeoutError: return b'...'
+        except OSError: return b''
+def need(t): return shutil.which(t) or (pytest.fail if PROOF else pytest.skip)(f'{t} is not installed')
+
+@pytest.fixture
+def his_screen(him):
+    "An X server as a desktop session has one: a cookie, every program of this user let in without it, and a socket in the abstract names beside its file."
+    need('Xvfb'); need('xhost'); auth, cookie = him / 'xauth', os.urandom(16)
+    field = lambda b: len(b).to_bytes(2, 'big') + b
+    auth.write_bytes(b'\xff\xff' + b''.join(map(field, (b'', b'', b'MIT-MAGIC-COOKIE-1', cookie))))
+    r, w = os.pipe()
+    p = subprocess.Popen(['Xvfb', '-displayfd', str(w), '-auth', str(auth), '-listen', 'local', '-noreset'], pass_fds=[w], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    os.close(w); n = os.read(r, 20).decode().strip(); os.close(r)
+    try:
+        subprocess.run(['xhost', f'+si:localuser:{pwd.getpwuid(os.getuid()).pw_name}'], env={**os.environ, 'DISPLAY': f':{n}', 'XAUTHORITY': str(auth)}, check=True, timeout=20, stdout=subprocess.DEVNULL)
+        yield f'@/tmp/.X11-unix/X{n}'
+    finally: p.terminate(); p.wait(10)
+
+@walled
+def test_his_screen_cannot_be_reached(his_screen):
+    assert here(his_screen) == {his_screen: 'LET IN'}, 'any program of his is let in, with no cookie'
+    assert dialled(his_screen)[0] == {his_screen: 'ConnectionRefusedError'}
+
+@walled
+def test_no_socket_of_his_without_a_folder_can_be_reached(him):
+    "A name that is no file: an X server's, a session bus's, a desktop's. None is hidden one by one: the agent's network has none of them, whenever it is made. Nor a file right in a folder on the way to a secret."
+    up = []
+    def listen(n): s = socket.socket(socket.AF_UNIX); s.bind('\0' + n if n[:5] == '/tmp/' else n); s.listen(1); up.append(s); return ('@' if n[:5] == '/tmp/' else '') + n
+    try:
+        was = listen(f'/tmp/dbus-{os.getpid()}'); assert here(was) == {was: 'reached'}
+        assert dialled(was, listen(f'/tmp/.ICE-unix/{os.getpid()}')) == [{a: 'ConnectionRefusedError' for a in (was, f'@/tmp/.ICE-unix/{os.getpid()}')}, []]
+        mine = listen(str(him / 'a.sock')); assert here(mine) == {mine: 'reached'} and dialled(mine)[0] == {mine: 'FileNotFoundError'}
+    finally: [s.close() for s in up]
+
+@walled
+def test_the_system_bus_cannot_be_reached(him):
+    bus = '/run/dbus/system_bus_socket'
+    if not os.path.exists(bus): (pytest.fail if PROOF else pytest.skip)('no system bus here')
+    assert here(bus) == {bus: 'reached'}
+    assert set(dialled(bus, '/var' + bus, '/run/systemd/private')[0].values()) <= {'FileNotFoundError', 'PermissionError'} and not dialled(bus)[0][bus] == 'reached'
+
+NET = r'''
+import json, os, socket, subprocess, sys, time, urllib.error, urllib.request
+a = json.loads(sys.argv[1]); out = {'net': os.readlink('/proc/self/ns/net')}
+def tryit(k, f):
+    try: out[k] = f()
+    except urllib.error.HTTPError as e: out[k] = e.code
+    except Exception as e: out[k] = repr(e)
+def ask(path, tok='', post=None):
+    q = urllib.request.Request(a['url'] + path, data=post, headers={'Content-Type': 'application/json', **({'X-Taskuary-Token': tok} if tok else {})})
+    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(q, timeout=20) as r: return r.status
+tryit('no token', lambda: ask('/api/tasks')); tryit('a wrong one', lambda: ask('/api/tasks', 'x' * 32)); tryit('its own', lambda: ask('/api/tasks', a['tok']))
+tryit('a launch key', lambda: ask('/api/launch-key', post=b'{}')); tryit('a launch key with its own', lambda: ask('/api/launch-key', a['tok'], b'{}'))
+def v6():
+    if not a['v6']: return 'HI'
+    s = socket.create_connection(('::1', a['v6']), 10); s.sendall(b'hi'); s.shutdown(1); return s.makefile().read()
+tryit('v6', v6)
+def big(): s = socket.create_connection(('127.0.0.1', a['big']), 10); return sum(map(len, iter(lambda: s.recv(65536), b'')))
+tryit('big', big)
+if a['out']: tryit('internet', lambda: urllib.request.urlopen('https://github.com', timeout=30).status)
+s = socket.create_server(('127.0.0.1', 0)); print(json.dumps({**out, 'mine': s.getsockname()[1]}), flush=True)
+s.settimeout(20); c = s.accept()[0]; c.sendall(b'from the agent'); c.close(); s.close()
+p = a['late']                                              # ...a service of his that starts while it runs
+for _ in range(100):
+    try: print(socket.create_connection(('127.0.0.1', p), 5).recv(9).decode(), flush=True); break
+    except OSError: time.sleep(0.1)
+'''
+@walled
+def test_its_network_is_its_own_and_reaches_what_it_works_with(him, monkeypatch):
+    """The internet, Taskuary's own address - which lets no one in without a token, and hands an agent no key to the owner's page - a service of his on
+    this computer, up before it or started since; and he reaches what the agent serves, as his browser does a sign-in's way back."""
+    from taskuary import guard
+    port = (s := socket.create_server(('127.0.0.1', 0))).getsockname()[1]; s.close()
+    (him / '.taskuary/config.toml').write_text(f'[server]\nport = {port}\nagent_token = "agents-{"x" * 20}"\n')
+    (him / '.taskuary/taskuary.db').unlink(); cfg = config.load()['server']; log = open(him / 'server.log', 'w')
+    srv = subprocess.Popen([sys.executable, '-m', 'taskuary.cli', '--no-browser', '--port', str(port)], stdout=log, stderr=log, stdin=subprocess.DEVNULL,
+                           env={k: v for k, v in os.environ.items() if not k.startswith('TASKUARY_TEST')} | {'TASKUARY_HOME': str(him / '.taskuary')})
+    big = socket.create_server(('127.0.0.1', 0))
+    try: v6 = socket.create_server(('::1', 0), family=socket.AF_INET6)
+    except OSError: v6 = None if not PROOF else pytest.fail('no IPv6 here')
+    late = (s := socket.create_server(('127.0.0.1', 0))).getsockname()[1]; s.close()
+    def echo(): c = v6.accept()[0]; d = b''.join(iter(lambda: c.recv(99), b'')); c.sendall(d.upper()); c.close()     # ...answers once the other side has said it is done
+    def much(): c = big.accept()[0]; c.sendall(b'x' * 20_000_000); c.close()
+    for f in (*([echo] if v6 else []), much): threading.Thread(target=f, daemon=True).start()
+    p = None
+    try:
+        assert until(lambda: heard(port), 20), (him / 'server.log').read_text()
+        a = {'url': f'http://127.0.0.1:{port}', 'tok': guard.task_proof(cfg, 7), 'v6': v6 and v6.getsockname()[1], 'big': big.getsockname()[1], 'late': late, 'out': PROOF}
+        p = spawn.agent([sys.executable, '-c', NET, json.dumps(a)], task='7', env={**os.environ, 'TASKUARY_TASK': '7'}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        said = p.stdout.readline(); got = json.loads(said) if said[:1] == '{' else pytest.fail(said + p.stdout.read()); print(got)
+        assert {k: got.pop(k) for k in ('no token', 'a wrong one', 'its own', 'v6', 'big')} == {'no token': 401, 'a wrong one': 401, 'its own': 200, 'v6': 'HI', 'big': 20_000_000}
+        assert got.pop('a launch key') == got.pop('a launch key with its own') == 403, 'the owner token is never an agent\'s'
+        assert got.pop('internet', 200) == 200 and got['net'] != os.readlink('/proc/self/ns/net'), got
+        assert until(lambda: heard(got['mine'])) == b'from the agent'
+        with socket.create_server(('127.0.0.1', late)) as s: s.settimeout(20); c = s.accept()[0]; c.sendall(b'late'); c.close()
+        assert p.stdout.readline() == 'late\n'
+    finally:
+        for x in (srv, p):
+            if x: x.kill(); x.wait(10)
+        for s in (v6, big): s and s.close()
+
+@walled
+@pytest.mark.parametrize('how', ['Stop', 'its first process alone', 'its own end'])
+def test_its_network_ends_with_it(him, how):
+    p = spawn.agent(['/bin/sh', '-c', 'setsid sleep 302 & echo up; read x'], task='7', stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    assert p.stdout.readline() == 'up\n'
+    kids = until(lambda: len(k := spawn._posix_kids(p.pid)) >= 5 and k) or []
+    assert 'slirp4netns' in [Path(f'/proc/{k}/comm').read_text().strip() for k in kids], kids
+    if how == 'Stop': p.kill()
+    elif how == 'its own end': p.stdin.close()
+    else: os.kill(p.pid, 9)
+    p.wait(10); assert until(lambda: not any(spawn._stamps(kids).values())), [Path(f'/proc/{k}/cmdline').read_bytes() for k, v in spawn._stamps(kids).items() if v]
+
 def test_linux_denies_default_and_configured_profile_locations(monkeypatch, tmp_path):
     home = tmp_path / 'home'
     monkeypatch.setenv('HOME', str(home))
@@ -289,9 +421,11 @@ def test_what_to_do_is_said_where_it_cannot_be_built(monkeypatch, tmp_path):
     monkeypatch.setattr(sl, '_OK', []); says = {}
     monkeypatch.setattr(sl, '_says', lambda f: says.get(f, ''))
     monkeypatch.setattr(sl, 'tool', lambda n: '')
-    for rel, line in (('ID=ubuntu\nID_LIKE=debian', 'sudo apt install bubblewrap'), ('ID=fedora', 'sudo dnf install bubblewrap'), ('ID=manjaro\nID_LIKE=arch', 'sudo pacman -S bubblewrap'),
-                      ('ID="rocky"\nID_LIKE="rhel centos fedora"', 'sudo dnf install bubblewrap'), ('ID=nixos', 'the package `bubblewrap`')):
+    for rel, line in (('ID=ubuntu\nID_LIKE=debian', 'sudo apt install bubblewrap slirp4netns'), ('ID=fedora', 'sudo dnf install bubblewrap slirp4netns'),
+                      ('ID=manjaro\nID_LIKE=arch', 'sudo pacman -S bubblewrap slirp4netns'), ('ID="rocky"\nID_LIKE="rhel centos fedora"', 'sudo dnf install bubblewrap slirp4netns'),
+                      ('ID=nixos', 'the packages `bubblewrap slirp4netns`')):
         says['/etc/os-release'] = rel; assert line in sl.why_not() and '\n' not in sl.why_not(), rel
+    monkeypatch.setattr(sl, 'tool', lambda n: n if n == 'bwrap' else ''); assert sl.why_not().startswith('slirp4netns, which') and 'bubblewrap' not in sl.why_not()
     monkeypatch.setattr(sl, 'tool', lambda n: f'/usr/bin/{n}'); monkeypatch.setattr(sl, '_base', lambda: [])
     monkeypatch.setattr(sl, '_run', lambda *a, **k: mock.Mock(returncode=1, stderr='bwrap: setting up uid map: Permission denied\n'))
     assert sl.why_not() == 'bubblewrap could not build the sandbox agents run in: bwrap: setting up uid map: Permission denied'

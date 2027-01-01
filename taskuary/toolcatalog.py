@@ -454,6 +454,7 @@ PAGE_ONLY = {'signin_code': "his code from a CLI's sign-in page - a sign-in is h
              'unsubscribe': "an FYI from a list leaves it on the owner's press alone (unsubscribe.py) - a newsletter's words never reach it",
              'make_report': 'turns the workflow being written on the page into a report draft - nothing saved, so the page alone holds it',
              'walk': "the day card's own start, and the walk's again at its end - the model's walk is concierge.surface",
+             'talk': "opens the microphone on his own screen - his alone, and nothing he could ask for in words he is already saying",
              'sync_now': "the sync clock's own press beside its line - the scheduler reads on its own, so a sentence never needs it",
              'share_result': "a result's Share menu - a draft, a link on this network or a Drive upload, each the owner's own press (sharing.py)",
 }

@@ -2,6 +2,14 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.66 - 2027-01-01
+
+- MetaChat's instruction reaches an agent it picks up again, and New chat knows what nothing has come of
+- MetaChat: tasks to close never come up without a word of why
+- Sent mail not read yet for promises is named, not only counted
+- MetaChat: a half of his line is that half's to do, and what is offered is what its press does
+- MetaChat: what he settled is not gone through again after New chat, and a task link opens here
+
 ## 0.5.1.65 - 2027-01-01
 
 - Agents run on Linux, behind a wall built with bubblewrap

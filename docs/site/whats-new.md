@@ -2,6 +2,16 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.63 - 2026-12-31
+
+- The website offers the Mac app, and no download button is hidden behind a command
+- After MetaChat answers him the next word is his; its counts and old cards tell the truth
+- A task keeps its own Chrome across a close and a restart
+- A long shared part is asked on Gemini as the next line of an opened conversation, so it is reused
+- A file link whose download the browser took says where it went
+- MetaChat keeps an answer he has already read
+- MetaChat knows whether it can see new mail, closes several named tasks at one press, and says when work is ready
+
 ## 0.5.1.62 - 2026-12-31
 
 - A chat he left long ago no longer shuts MetaChat

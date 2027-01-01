@@ -671,6 +671,17 @@ def test_an_item_folded_into_another_is_followed_again(db):
     assert got['items'] == cold(db)['items'] and by_member(got, f'message:{a}')['item_id'] == ids[1]
 
 
+def test_filtered_lookups_respect_the_compact_query_cache_limit(db, monkeypatch):
+    from taskuary import processing_all
+    mail(db, 1)
+    snap = read(db)
+    monkeypatch.setattr(processing_all, '_ROWS', {})
+    for n in range(processing_all.ROWS_ASKED + 2):
+        query = processing_all.normalize_query(source=f'Inbox {n}')
+        processing_all.compact_inventory(snap, query, keep=lambda item: True)
+    assert len(processing_all._ROWS) == processing_all.ROWS_ASKED
+
+
 def test_a_row_kept_is_made_again_when_only_the_clock_moved_it(db):
     """Nothing written: a mail ages out of the window, a Later comes due. A row kept past either is a row that is not so."""
     from taskuary import processing_all, processing_unread

@@ -5,7 +5,7 @@ owns a small, persistent conversation on the task.  The object implements the sa
 live-session surface as ``terminal.Term`` so assistant-ui and xterm are only renderers: queueing,
 attachments, the Wall, browser association, and session lifetime all point at one session id.
 """
-import base64, contextvars, json, mimetypes, re, threading, time, uuid
+import base64, contextvars, json, mimetypes, re, threading, time, uuid, weakref
 from .card import waiting_row
 from .say import said as _said            # a failure written to the chat is said in his words (say.py)
 from datetime import datetime
@@ -1575,14 +1575,16 @@ _HEAD = 1800                                           # ...a lead paragraph is 
 def _heads(store, top) -> list:
     """The openings _stamped counts in, read once per arrival and only what arrived: a task's open counted each long lead line in the newest
     3000 bodies with a scan of its own, again after every arrival (the replay on his data, 2026-12-09: 40% of a 3 s open)."""
+    global _HEADS
     w = _HEADS
     if w['store'] is store and w['top'] == top: return w['rows']
     new = w['store'] is store and w['top'] is not None and top is not None and top > w['top']
     q = ("SELECT MessageId AS mid, LOWER(IFNULL(FromEmail, FromName)) AS who, substr(BodyText, 1, ?) AS head FROM message"
          + (" WHERE MessageId > ?" if new else "") + " ORDER BY MessageId DESC LIMIT ?")
     got = [(r['who'], r['head'] or '', r['mid']) for r in store._rows(q, (_HEAD, w['top'], LEAD_SCAN) if new else (_HEAD, LEAD_SCAN))]
-    w.update(store=store, top=top, rows=(got + w['rows'])[:LEAD_SCAN] if new else got)
-    return w['rows']
+    rows = (got + w['rows'])[:LEAD_SCAN] if new else got
+    _HEADS = {'store': store, 'top': top, 'rows': rows}
+    return rows
 
 
 def _top(store):
@@ -1600,8 +1602,8 @@ def _stamped(store, line: str) -> bool:
     (each sender by their newest message that opens so): every chat read after any arrival looked its long lines up in all 3000 again (2026-12-31)."""
     top = _top(store)
     hit = _LEADS.get(line)
-    if hit is True: return True
-    was, by = hit if hit and _HEADS['store'] is store else (None, {})
+    was, by = hit[1:] if hit and hit[0]() is store else (None, {})
+    if by is True: return True
     if was is not None and was == top: return False
     if len(_LEADS) > 2048: _LEADS.clear()
     if was is None or top is None or top < was: was, by = 0, {}
@@ -1613,8 +1615,9 @@ def _stamped(store, line: str) -> bool:
             if w is not None and w not in new and line in h[:len(line) + 600]: new[w] = mid
         by = {w: mid for w, mid in {**by, **new}.items() if mid >= rows[-1][2]}
     except Exception: by = {}
-    _LEADS[line] = True if len(by) >= LEAD_SENDERS else (top, by)
-    return _LEADS[line] is True
+    stamped = len(by) >= LEAD_SENDERS
+    _LEADS[line] = (weakref.ref(store), top, True if stamped else by)
+    return stamped
 
 
 def lead_wrapper(store, text: str) -> str:

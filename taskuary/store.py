@@ -3,6 +3,7 @@ default) and in-memory (tests/demo). Every mutation is meant to be paired with .
 the audit log is a Buzz-style tamper-evident hash chain (each row hashes the previous).
 """
 import contextlib, contextvars, copy, hashlib, json, os, re, sqlite3, sys, threading, time, uuid
+from collections import Counter
 from datetime import datetime, timedelta
 import weakref
 from loguru import logger
@@ -4390,11 +4391,14 @@ class SQLiteStore:
         """Does a full census find nothing the cut one does not? Both planned off the writer from one snapshot, so what was written since the
         last census is in both. Where it finds more, the mark the cut carries on from is let go: the next census runs in full and writes it."""
         from .processing_membership import census_inputs, plan_membership, plan_since
-        kw = {'stamp': _now(), 'new_item_id': self._processing_item_id}
+        # Both plans use the same temporary ID for a new group so their writes can be compared.
+        kw = {'stamp': _now(), 'new_item_id': self._processing_item_id, 'identify_new_items': True}
         with self._processing_read() as cur:
             mark = cur.execute('SELECT CensusMark FROM processing_reconcile_state WHERE Singleton=1').fetchone()[0]
             cut = plan_since(cur, mark, self._processing_reconcile_status_cursor(cur)['diagnostics'], **kw)
-            if cut is None or len(cut[0]) == len(plan_membership(census_inputs(cur), **kw)[0]): return True
+            if cut is None: return True
+            whole_ops, whole_result = plan_membership(census_inputs(cur), **kw)
+            if cut[1] == whole_result and Counter(cut[0]) == Counter(whole_ops): return True
         logger.warning('processing membership: the whole census found what the cut one had not - it is run in full')
         self._census_turn(lambda cur: cur.execute("""UPDATE processing_reconcile_state SET CensusMark=NULL,
             DirtyGeneration=DirtyGeneration+1, MembershipGeneration=MembershipGeneration+1 WHERE Singleton=1"""))

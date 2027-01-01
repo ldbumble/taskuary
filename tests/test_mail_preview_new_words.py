@@ -85,6 +85,23 @@ class MailPreviewTests(unittest.TestCase):
         self.assertEqual([c for c, _ in counted], [False, False, True])         # ...three senders make it the mail system's
         self.assertLessEqual(max(n for _, n in counted), 2, counted)
 
+    def test_banner_counts_follow_the_mailbox_that_supplied_them(self):
+        first, second = MemoryStore(), MemoryStore()
+        try:
+            for n in range(2):
+                mail(first, None, f'Sender {n}', f'sender{n}@vendor.example', BANNER)
+                mail(second, None, f'Sender {n}', f'sender{n}@vendor.example', 'Ordinary mail')
+            self.assertFalse(general._stamped(first, BANNER))
+            general.warm_heads(second)
+            mail(second, None, 'Third sender', 'third@vendor.example', BANNER)
+            self.assertFalse(general._stamped(second, BANNER))
+            mail(first, None, 'Third sender', 'third@vendor.example', BANNER)
+            self.assertTrue(general._stamped(first, BANNER))
+            self.assertFalse(general._stamped(second, BANNER))
+        finally:
+            first.close()
+            second.close()
+
     def test_the_bodies_are_read_once_an_arrival_whatever_the_number_of_lead_lines(self):
         # the replay on his data, 2026-12-09: a task's open counted each long lead line in the newest 3000 bodies with a scan of its own,
         # again after every arrival - 40% of a 3 s open

@@ -332,6 +332,33 @@ def test_what_the_cut_censuses_missed_is_found_beside_them_and_written(s):
     assert s.processing_membership_whole()
 
 
+def test_whole_census_detects_different_writes_with_the_same_count(s, monkeypatch):
+    mail(s, 1); s.reconcile_processing_membership()
+    mail(s, 2)
+    assert s.processing_membership_whole()
+    plan_since = pm.plan_since
+
+    def changed_plan(*args, **kwargs):
+        ops, result = plan_since(*args, **kwargs)
+        sql, params = ops[-1]
+        return [*ops[:-1], (sql, (*params[:-1], 'different-item'))], result
+
+    with monkeypatch.context() as patch:
+        patch.setattr(pm, 'plan_since', changed_plan)
+        assert not s.processing_membership_whole()
+    assert s._one('SELECT CensusMark FROM processing_reconcile_state WHERE Singleton=1')['CensusMark'] is None
+    assert s.reconcile_processing_membership()['created_members'] == 1
+
+
+def test_worker_close_joins_a_whole_check_started_during_shutdown(s):
+    worker = processing_all.MembershipWorker(s)
+    whole = mock.Mock()
+    worker.thread = mock.Mock()
+    worker.thread.join.side_effect = lambda: setattr(worker, 'whole', whole)
+    worker.close()
+    whole.join.assert_called_once_with()
+
+
 def test_the_worker_looks_at_the_whole_off_its_own_thread(s):
     w, on = processing_all.MembershipWorker(s, interval=3600.0), []
     s.processing_membership_whole = lambda: on.append(threading.current_thread().name)

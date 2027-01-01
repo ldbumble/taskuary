@@ -593,9 +593,9 @@ def compact_inventory(snapshot, query, *, include_excluded=False, degraded_ok=Fa
         if got[3] == TOMBSTONE: tombstones += 1
         elif got[3] is None: hidden += 1
         else: rows.append(got[3])
-    if keep is None:                       # ...a whole pass keeps its own rows and no more, and the few questions last asked
+    if keep is None:                       # ...a whole pass keeps its own rows and no more
         for gone in kept.keys() - asked: kept.pop(gone, None)
-        while len(_ROWS) > ROWS_ASKED: _ROWS.pop(next((k for k in list(_ROWS) if k != ask), None), None)
+    while len(_ROWS) > ROWS_ASKED: _ROWS.pop(next((k for k in list(_ROWS) if k != ask), None), None)
     rows.sort(key=lambda row: (0, tuple(-v for v in _time_key(row['activity_at'])), row['item_id'])
               if _time_key(row['activity_at']) else (1, (), row['item_id']))
     today = [row for row in rows if (_stamp(row['activity_at']) or datetime.min).date() == now.date()]
@@ -686,8 +686,9 @@ class MembershipWorker:
     def close(self):
         self.stop.set(); self.wake.set()
         self.store.membership_worker = None
-        for t in (self.thread, self.whole):
-            if t: t.join()      # Do not close its store or abandon a transaction during shutdown.
+        # The worker may still start its last whole check before it finishes.
+        if self.thread: self.thread.join()
+        if self.whole: self.whole.join()
 
 
 @asynccontextmanager

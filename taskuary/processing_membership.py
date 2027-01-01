@@ -235,7 +235,7 @@ def census_scope(cur, seeds, diagnostics=()):
     return scope
 
 
-def plan_since(cur, mark, diagnostics, *, stamp, new_item_id):
+def plan_since(cur, mark, diagnostics, *, stamp, new_item_id, identify_new_items=False):
     """plan_membership of only what the writes after dirty row `mark` can move: the same writes, and the same diagnostics, a full census
     makes - or None when that reach is not known, not small, or holds a conflict, and the census must run in full."""
     from . import processing_rail
@@ -243,7 +243,8 @@ def plan_since(cur, mark, diagnostics, *, stamp, new_item_id):
     rows = processing_rail.dirty_since(cur, mark)[1]
     if rows is None or any(k == 'setting' and i in CENSUS_SETTINGS for k, i in rows): return None
     if (scope := census_scope(cur, [(k, i) for k, i in rows if k != 'setting'], diagnostics)) is None: return None
-    ops, result = plan_membership(census_inputs(cur, scope), stamp=stamp, new_item_id=new_item_id)
+    ops, result = plan_membership(census_inputs(cur, scope), stamp=stamp, new_item_id=new_item_id,
+                                  identify_new_items=identify_new_items)
     if result['conflicts']: return None
     kept = [d for d in diagnostics if (d['entity_kind'], d['local_id']) not in scope]
     return ops, {**result, 'diagnostics': sorted(kept + result['diagnostics'], key=lambda row: json.dumps(row, sort_keys=True))}
@@ -256,7 +257,7 @@ def reconcile_membership(cur, *, stamp, new_item_id):
     return result
 
 
-def plan_membership(inputs, *, stamp, new_item_id):
+def plan_membership(inputs, *, stamp, new_item_id, identify_new_items=False):
     """One uncapped raw-identity census over census_inputs(): (the writes it makes, in order, as (sql, params); its result).
     Pure - it reads nothing but `inputs`, so it is worked out with no lock held, and its writes applied by whoever holds one."""
     ops = []
@@ -414,7 +415,7 @@ def plan_membership(inputs, *, stamp, new_item_id):
                                key=root_order)
             preferred = available[0] if available else None
         if preferred is None:
-            preferred = new_item_id()
+            preferred = ':'.join(('census-check', *group['primary'])) if identify_new_items else new_item_id()
             ops.append(('''INSERT INTO processing_item
                 (ItemId,Kind,CreatedAt,UpdatedAt) VALUES (?,?,?,?)''',
                 (preferred, group['kind'], stamp, stamp)))

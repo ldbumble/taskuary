@@ -2,6 +2,12 @@
 
 What each release changed, newest first. Ask the Assistant "what changed in the last update?" and it reads this page.
 
+## 0.5.1.67 - 2027-01-01
+
+- A restart while a start still reads its repository says the turn was cut
+- MetaChat: a task said to be done comes up with the press that closes it, and what needs the owner is counted once
+- MetaChat says an agent's finished work once the email in the way is settled, and a merge card no longer says it closes the task
+
 ## 0.5.1.66 - 2027-01-01
 
 - MetaChat's instruction reaches an agent it picks up again, and New chat knows what nothing has come of

@@ -61,6 +61,7 @@ def test_unready_coverage_never_claims_empty_and_unknown_dates_are_not_silently_
     assert caught.value.detail['code'] == 'processing_coverage_pending'
     snapshot['coverage']['processing_reconciliation']['pending'] = False
     snapshot['items'][0]['view']['messages'][0].update(SentAt='unknown', CreatedAt='unknown')
+    snapshot['items'][0]['view_revision'] = 'the hash of the view as it is now'          # ...as the store's is: a row is made again by it
     page = inventory(_SnapshotStore(snapshot))
     assert page['counts']['total'] == 2
     assert page['items'][-1]['item_id'] == 'item-0001'

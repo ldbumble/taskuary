@@ -5014,13 +5014,21 @@ class SQLiteStore:
     def _rail_roots(self, cur, rail, rows=None):
         """Every item, its redirect, the roots and each root's lineage - one query, followed in Python
         (this used to be one SELECT per item, ~8,000 on the owner's store, on every build). `rows`: the dirty (kind, id) pairs
-        written since the items were read - only the items they name are read again."""
+        written since the items were read - only the items they name are read again, and where none of them is folded into another or gone
+        (nearly every write: a new mail, a row's revision) no other item's root or lineage is worked out again."""
         from . import processing_rail
         if rows is None: rail['items'] = {r['ItemId']: dict(r) for r in cur.execute('SELECT * FROM processing_item')}
         else:
-            ids = {i for k, i in rows if k == 'item'}
-            rail['items'] = {**{i: r for i, r in rail['items'].items() if i not in ids}, **{r['ItemId']: dict(r) for r in cur.execute(
-                'SELECT * FROM processing_item WHERE ItemId IN (SELECT value FROM json_each(?))', (json.dumps(sorted(ids)),))}}
+            ids, was = {i for k, i in rows if k == 'item'}, rail['items']
+            now = {r['ItemId']: dict(r) for r in cur.execute(
+                'SELECT * FROM processing_item WHERE ItemId IN (SELECT value FROM json_each(?))', (json.dumps(sorted(ids)),))}
+            rail['items'] = {**{i: r for i, r in was.items() if i not in ids}, **now}
+            if all(i in now or i not in was for i in ids) and all(r['RedirectItemId'] == (was.get(i) or {}).get('RedirectItemId') for i, r in now.items()):
+                roots = {i: r for i, r in now.items() if r['RedirectItemId'] is None}
+                rail['redirect'] = {**rail['redirect'], **{i: r['RedirectItemId'] for i, r in now.items()}}
+                rail['roots'] = {**rail['roots'], **roots}
+                rail['lineage'] = {**rail['lineage'], **{i: [i] for i in roots if i not in rail['lineage']}}
+                return
         item_rows = [rail['items'][i] for i in sorted(rail['items'])]
         rail['redirect'] = {r['ItemId']: r['RedirectItemId'] for r in item_rows}
         rail['roots'] = {r['ItemId']: r for r in item_rows if r['RedirectItemId'] is None}
@@ -5155,10 +5163,11 @@ class SQLiteStore:
         from .processing_membership import ungrouped_message_sql
         ungrouped, ungrouped_params = ungrouped_message_sql('source')
         whole = last is None or rows is None
-        items = None if whole else json.dumps(sorted({i for k, i in rows if k == 'item' and i}))
+        named = set() if whole else {i for k, i in rows if k == 'item' and i}
+        items = None if whole else json.dumps(sorted(named))
         among, args = ('', ()) if whole else ('AND ItemId IN (SELECT value FROM json_each(?))', (items,))
         counted = dict(cur.execute(f'SELECT ItemId, COUNT(*) FROM processing_member WHERE RetiredAt IS NULL {among} GROUP BY ItemId', args).fetchall())
-        members = counted if whole else {**{i: n for i, n in last[0].items() if i not in set(json.loads(items))}, **counted}
+        members = counted if whole else {**{i: n for i, n in last[0].items() if i not in named}, **counted}
         # ...an item written is every row it holds asked again: its redirect is what says whether they are held on a root
         asked = None if whole else {*rows, *(tuple(r) for r in cur.execute(
             'SELECT EntityKind, LocalId FROM processing_member WHERE ItemId IN (SELECT value FROM json_each(?))', (items,)).fetchall())}

@@ -917,7 +917,7 @@ def _card(store, kept, item, compact, live_state, now, states, noise, leads, eli
     from .processing_reads import state, drawn
     keep, tid, reads = (False, None, None) if kept is None else eligibility
     if not keep: return card_for(store, item, compact, live_state, now, states, noise, leads)
-    key = (item['view_revision'], hash(leads), json.dumps([compact, state(item, now), noise], sort_keys=True, default=str))
+    key = (item['view_revision'], leads, compact, state(item, now), noise)         # ...compared, never encoded: a row not made again is the same object
     got = kept.get(item['item_id'])
     if got and got[0] == key:
         drawn(store, item['item_id'], item['view_revision'], item['view'].get('processing_read', {}).get('units', ()))

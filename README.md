@@ -21,6 +21,8 @@ The case studies use public sources and scripted agent sessions. You don’t nee
 
 To try a simulated approval, open the [sample inbox](https://taskuary.com/demo/?sample=operations) or the [guided request](https://taskuary.com/demo/?demo=guided).
 
+Press **Ctrl+K** to search. Use **↑** and **↓** to move through filters and results. The list scrolls to keep your selection in view.
+
 <details>
 <summary>Run the demo on your computer</summary>
 

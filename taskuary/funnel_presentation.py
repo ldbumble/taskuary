@@ -608,7 +608,7 @@ def move_of(item: dict | None, draft: str = '') -> str:
     # a move that IS a button says the button's own name (buttons.json) - "answer them" and "start it" named none the card had
     if kind == 'agentdone':
         return f"{buttons.label('reply')} to {who} with what it found" if it.get('mid') and str(it.get('channel') or '').lower() != 'github' else ''
-    if kind == 'wrapup': return 'close it'
+    if kind == 'wrapup': return buttons.label('close')
     if lane == 'queued': return buttons.label('regular_agent')
     if lane in ('stopped', 'saved'): return 'pick it up again'
     if kind == 'action': return buttons.label('approve', 'action') if it.get('closeout') else 'do what you asked for' if is_own(it) else 'run what the agent proposed'

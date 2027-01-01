@@ -17,15 +17,16 @@ export const standsNow = (x) => x.state === "working" || x.state === "starting" 
 // cards it stands above the foot, and as a room the chat opened on a card instead of the reply
 export const lateRows = (items, from = 0, soon = SOON) => { const all = items || [], reply = all.findLastIndex((x) => x.kind !== "card");
   return new Set(all.slice(from, Math.max(from, all.length - soon)).filter((x) => !standsNow(x) && x !== all[reply]).map((x) => String(x.id))); };
-// ...the next of them to draw, from the foot up; rows the list no longer holds are let go with them
+// ...the next of them to draw, from the foot up; rows the list no longer holds are let go with them - and a row whose steps have not come yet
+// (`unread`: the open brings a long chat's newest part, chatlog._part) waits as its room until the read that brings them
 export const nextLate = (late, items, n = 1) => { const out = [], here = new Set((items || []).map((x) => String(x.id)));
-  for (let i = (items || []).length - 1; i >= 0 && out.length < n; i -= 1) if (late.has(String(items[i].id))) out.push(String(items[i].id));
+  for (let i = (items || []).length - 1; i >= 0 && out.length < n; i -= 1) if (!items[i].unread && late.has(String(items[i].id))) out.push(String(items[i].id));
   return [...out, ...[...late].filter((id) => !here.has(id))]; };
 // ...`late` without `ids`: the same Set where none of them waited, so nothing is drawn again for it
 export const drawn = (late, ids) => (late && ids.some((id) => late.has(id)) ? new Set([...late].filter((id) => !ids.includes(id))) : late);
 // ...and those that stand within half a view's height of the view: drawn before the next paint. `pad`: how far outside it counts
 export const lateNear = (view, root, pad = (view?.clientHeight || 0) / 2) => {
-  const rows = [...(root?.querySelectorAll?.(":scope > [data-tq-late]") || [])];
+  const rows = [...(root?.querySelectorAll?.(":scope > [data-tq-late]:not([data-tq-unread])") || [])];
   if (!view || !rows.length) return [];
   const { top, bottom } = view.getBoundingClientRect();
   return rows.filter((r) => { const b = r.getBoundingClientRect(); return b.bottom > top - pad && b.top < bottom + pad; }).map((r) => r.getAttribute("data-tq-item"));

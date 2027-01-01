@@ -2,6 +2,7 @@
 // same way: looking into the app's own trouble (troubleshoot.py) shows what it read and pressed, as an agent's work does (the owner,
 // 2026-10-23: "if we do that we need to see what it's thinking like general agent").
 import React from "react";
+import { whenSeen } from "./visible.js";
 import { CircularProgress } from "@mui/material";
 import SearchIcon from "@mui/icons-material/SearchRounded";
 import WebIcon from "@mui/icons-material/LanguageRounded";
@@ -95,12 +96,7 @@ export const turnMore = (more) => {
 };
 const outputsOf = (more) => turnMore(more).then((o) => o.steps);
 // ...AND ONLY ONCE IT IS ON SCREEN (the owner, 2026-12-14: "Takes 10 seconds after clicking next"): a chat of fifteen turns asked every open row's
-// outputs as it drew, and the task's own read queued in the browser behind them - its toggle too: a <details> drawn open fires one as it mounts
-export const whenSeen = (el, f) => {
-  if (!el || typeof IntersectionObserver === "undefined") { f(); return () => {}; }
-  const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); f(); } }, { rootMargin: "200px" });
-  io.observe(el); return () => io.disconnect();
-};
+// outputs as it drew, and the task's own read queued in the browser behind them - its toggle too: a <details> drawn open fires one as it mounts (visible.whenSeen)
 const useFilled = (step, box) => {
   const [got, setGot] = React.useState(null), seen = React.useRef("");
   if (!step.more && step.detail) seen.current = step.detail;

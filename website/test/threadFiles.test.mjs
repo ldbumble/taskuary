@@ -36,3 +36,13 @@ test("an open message draws a chat's small photo; a mail's small inline logo sta
   // the open letter draws them; a closed row stays the row alone
   assert.match(rowsFn, /open === r\.m\.MessageId && \([\s\S]*<Attachments messageId=\{r\.m\.MessageId\} canFetch=\{r\.m\.Channel === "email"/);
 });
+
+// A PICTURE IS LOADED AS IT NEARS THE SCREEN, IN ITS OWN ROOM (his task of 2,850 rows, 2027-01-01: every picture of its mail was asked for as it opened): the
+// shape the server read off it (mailfiles.att_row `dims`) is the size it takes once loaded
+test("a message's picture holds the size it will take before it loads", () => {
+  const { fitIn } = new Function(`${att.slice(att.indexOf("export const fitIn"), att.indexOf("// ...loaded as it nears")).replace(/export /g, "")}; return { fitIn };`)();
+  assert.deepEqual(fitIn([1200, 800], 150), { width: 225, height: "auto", aspectRatio: "1200 / 800" }, "as tall as it may be");
+  assert.deepEqual(fitIn([90, 60], 150), { width: 90, height: "auto", aspectRatio: "90 / 60" }, "a small one is its own size");
+  assert.deepEqual([fitIn(null, 150), fitIn([0, 4], 150)], [{}, {}], "one whose shape is not known is drawn as it was");
+  assert.match(att, /component="img" src=\{attUrl\(a\)\} alt=\{a\.name\} loading="lazy"/);
+});

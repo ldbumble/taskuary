@@ -30,7 +30,8 @@ def att_row(a: dict, mail: bool = True) -> dict:
             'size': a['Size'], 'inline': bool(a['Inline']), 'saved': bool(a['Path']), 'mail': mail,
             # opened in place by the viewer an agent's file opens in (PublishedPages.Preview), told how here as that file is (outputs.preview_of)
             'preview': outputs.preview_of(path, a['Name']) if path else None,
-            'is_image': att_type(a).startswith('image/'),
+            'is_image': (pic := att_type(a).startswith('image/')),
+            **({'dims': d} if pic and path and (d := outputs.pixels(path)) else {}),       # ...its shape, the room it is drawn in before it loads
             # a voice note is meant to be PLAYED where you are reading it, not downloaded and
             # opened in something else - the panel draws a player for these (Attachments.jsx)
             'is_audio': att_type(a).startswith('audio/'),

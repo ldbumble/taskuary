@@ -742,6 +742,8 @@ def test_its_model_looks_up_shows_and_passes_his_words_on_and_does_nothing_else(
     read(c); was = look()
     with mock.patch.object(concierge, 'read_op', return_value='It says x.') as looked, mock.patch.object(concierge, 'call_turn', wraps=concierge.call_turn) as desk:
         got = metachat.turn(s, 'l1', 'please do it', llm=brain('On it.\nCALL: ' + json.dumps({'kind': kind, 'params': p}), 'That is all I found.'))
+    # ...a close is done at his word, on the task he named and no other (the owner, 2027-01-01: "Yes on 1")
+    if kind in metachat.CLOSES: assert (s.get_task(tid)['Status'], s.get_task(other)['Status']) == ('done', 'open') and not desk.called and s._rows("SELECT 1 AS x FROM audit WHERE Action='by_word'"); return
     if kind in OFFERS: assert got['state'] in SENT and lines(s, tid) == ['please do it'] and not looked.called and not desk.called; return
     assert got['state'] == 'done' and not {'open', 'show'} & set(got), got
     ran, shown = {x.args[1] for x in looked.call_args_list} - {'tools.describe'}, {x.args[2]['kind'] for x in desk.call_args_list}
@@ -759,13 +761,10 @@ def test_what_he_asks_for_is_shown_where_its_own_button_is_and_nothing_is_done(w
         assert k_ in ('page.open',) or 'Nothing was done' in heard[-1], 'its model is told so, and says it'
         r = read(c)['talk'][-1]
         # ...a task of his is its own card, with its buttons, under his line - and what it claimed it did is not said over it
-        if r.get('old'): assert r['why'] == 'That one is yours to press.' and r['old']['named'] == [s.get_task(tid)['Title']] and s.get_task(tid)['Status'] == 'open' and '"Mark done (1)"' in heard[-1]; return 'its press'
         if r['role'] == 'shown': assert r['why'] == 'That one is yours to press.' and r['id'] == read(c)['walk']['focus']; return f"#task={(r.get('d') or r['item'])['tid']}"
         text = r['text']; assert text.startswith(('That one is yours to press.\n\n[Open ', 'Nothing was done. [Open ')) and text.endswith(')') and 'I closed it' not in text; return text[:-1].rpartition('](')[2]
     ref, waits = metachat.task_ref(tid), metachat.task_ref(other)
     assert asks_for('agent.stop', ref=ref) == f'#task={tid}'
-    # ...told of Close with a note, then of Mark done, he had neither on his screen (the twenty-first new user, 2027-01-01)
-    assert asks_for('task.complete', ref=ref) == asks_for('close', on=ref) == asks_for('button.light', on=ref, button='close_note') == 'its press'
     assert asks_for('close', on=waits) == f'#task={other}' and s.get_review(rid)['Status'] == 'pending', 'its own card, still his to press'
     assert asks_for('report.edit', title='Ledger watch', config={'title': 'Z'}).startswith('#report=') and asks_for('connection.pause', name='Company Hub').startswith('#connector=')
     assert 'sign_replies' in asks_for('setting.set', setting='sign_replies', value='1') and asks_for('page.open', page='board') == '#board'

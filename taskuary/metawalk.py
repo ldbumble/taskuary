@@ -482,6 +482,10 @@ def _untold(store, tid: int = None) -> list:
     ops = store._rows("SELECT * FROM operation WHERE TargetKind=? AND Status='done' AND json_extract(ParamsJson,'$.back') IS NULL", (metachat.of_seat(metachat.LINE),))
     of = lambda op: int(metachat._params(op).get('made') or op['TargetId'] or 0)
     return [(of(op), op) for op in ops if of(op) and (of(op) == int(tid) if tid else not general.working(store, of(op)))]
+def sent_back(store, tid: int):
+    "Its work went back to its agent: the next time that one stops is news again, by the line of his that set it going."
+    if op := store._one("SELECT * FROM operation WHERE TargetKind=? AND Status='done' AND (TargetId=? OR json_extract(ParamsJson,'$.made')=?) ORDER BY rowid DESC LIMIT 1", (metachat.of_seat(metachat.LINE), int(tid), int(tid))):
+        store.update_operation(op['OpId'], {'ParamsJson': json.dumps({k: v for k, v in metachat._params(op).items() if k not in ('back', 'twice')})})
 def _unnamed(store) -> list:
     """...and those it was told of, and neither named to him nor brought up since: [(task, op)], once more each. Two came back together, it spoke of the one, and a finished
     handbook went unsaid until he asked (the seventeenth new user, 2026-12-31)."""
@@ -858,6 +862,41 @@ def _move(store, st, waits, fid, done, said=None, unseen=()):
         _came(store, fid, **out); funnel.invalidate()
         if out.get('did') == 'kept': st['seen'].update({r['key']: _mark(store, r) for r in _mine(rows, f)})          # ...as he left it
     return out
+
+
+@_moving
+def close_by_word(store, st, waits, tids) -> tuple:
+    """HIS WORDS CLOSE THE TASKS HE NAMES (the owner, 2027-01-01: "Yes on 1"; three new users running said "close that one" and were told to press Mark done): his own Mark done, as
+    its button does it, drawn where he sees it with its Reopen. Nothing goes that he would lose unseen: a card or a question of it waits, its agent is at work, or more was said there
+    since it stood before him. -> (the titles closed, [why each of the others stays])"""
+    from . import concierge
+    f, rows, on, gone, stay = _row(store, st['focus']), railwalk._rows(store), {d['tid'] for d in waits}, [], []
+    here = f and 'item' in f and not f.get('came') and f['tid']
+    for tid in tids:
+        t = store.get_task(tid) or {}; name = f"{task_ref(tid)} \"{t.get('Title') or ''}\""
+        why = 'it is closed already' if not _open(store, tid) else 'a card or a question of it waits for them' if tid in on else 'its agent is at work' if general.working(store, tid) \
+            else _since(store, tid, f if here == tid else {'heard': _heard(store, tid)})
+        if why: stay.append(f'{name}: {why}'); continue
+        r = next((r for r in rows if r.get('tid') == tid), None); concierge.close_task(store, tid, 'owner', note='Marked done in MetaChat')
+        came = {'did': 'closed', 'keys': [r['key']] if r else []}; gone.append((tid, t.get('Title') or task_ref(tid), came))
+        if here == tid: _came(store, f['id'], **came)
+    # ...what did not stand before him is a line each, with its own way back
+    if beside := [(tid, title, came) for tid, title, came in gone if tid != here]:
+        _add(store, {'sweep': [{'tid': tid, 'ref': task_ref(tid), 'title': title, 'is': 'over', 'why': '', 'until': ''} for tid, title, _ in beside], 'marks': {}, 'sort': '',
+                     'came': {'did': 'swept', 'said': True, 'each': {str(tid): came for tid, _, came in beside}}})
+    funnel.invalidate(); return [title for _, title, _ in gone], stay
+@_moving
+def read_by_word(store, st, waits, keys) -> list:
+    "...and what only informs him, `keys` of the rail, is read at his word as it is by his Next: kept, searchable, and back with Reopen. -> the titles read"
+    f, rows = _row(store, st['focus']), railwalk._rows(store); rs = [r for k in dict.fromkeys(keys) if (r := railwalk.find(rows, k)) and _informs(store, r)]
+    here = set(f.get('marks') or ()) if f and not f.get('came') and ('news' in f or 'item' in f) else set()
+    with store.one_write(): read = railwalk.read_rows(store, rows, [r['key'] for r in rs], False, 'owner')
+    done = [r for r in rs if r['key'] in read]; funnel.invalidate()
+    if here and here <= set(read): _came(store, f['id'], did='read', keys=sorted(here)); beside = [r for r in done if r['key'] not in here]
+    else: beside = done
+    if beside: _add(store, {'news': [_line(store, r) for r in beside], 'marks': {r['key']: _mark(store, r) for r in beside}, 'sort': 'news', 'came': {'did': 'read', 'keys': [r['key'] for r in beside]}})
+    if here & set(read) and not here <= set(read) and 'news' in f: _put(store, st, ('n', f), railwalk._rows(store))          # ...the rest of what stood there is what stands there
+    return [r.get('title') or r['key'] for r in done]
 
 
 def _keep(st, xs, word):

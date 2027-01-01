@@ -128,7 +128,7 @@ def named(store, tid) -> list:
     if store is None or not str(tid or '').isdigit(): return []
     from . import floor, general, ownwork
     said = [ownwork.his(store, store.get_task(int(tid)) or {})]
-    said += [str(c.get('Body') or '') for c in store.list_comments(int(tid), internal=True) if c.get('ActorType') == general.USER_TYPE and not general.is_brief(c)]
+    said += [str(c.get('Body') or '') for c in store.list_comments(int(tid), internal=True) if c.get('ActorType') == general.USER_TYPE and general.is_his(c)]
     nev, out = _never(), []
     for text in said:
         for line in text.splitlines():

@@ -83,6 +83,10 @@ def carry_on(task) -> str:
     "How the owner picks the work back up, in words: typing on a chat task, Continue on a coding one."
     return CARRY_ON if handles(task) else f"{L('continue')} picks it up"
 def is_brief(c) -> bool: return c.get('ActorType') == USER_TYPE and c.get('Actor') == BRIEF_ACTOR
+# ...AND WHAT THE COORDINATOR SENT BACK (metachat._put_right) is a line of its chat and no word of his: kept under his name, its text was his go-ahead to whoever judges a
+# click, and an address in it one he gave - and what it had read may be a stranger's mail
+COORDINATOR = 'metachat'
+def is_his(c) -> bool: return c.get('ActorType') in (USER_TYPE, WAITING_TYPE) and c.get('Actor') not in (BRIEF_ACTOR, COORDINATOR)
 # A LINE THE OWNER SENT, KEPT FOR THE AGENT until a turn takes it (the owner, 2026-11-07: "a word typed is a word kept"): a row of its own on
 # the task, the time it was typed its stamp, {text, files} its body - never a chat turn until a turn takes it (send_prompt), so the
 # conversation the agent continues stays in the order it read it. The page draws these as waiting for the agent (waiting_lines)
@@ -115,7 +119,7 @@ def _kept(body) -> dict:
     except ValueError: return {'text': body}
     return got if isinstance(got, dict) else {}
 def _kept_text(body) -> str: return str(_kept(body).get('text') or '')
-def wait_line(store, tid: int, text: str, files=None, line_id=None, forward=None, run: str = None) -> int:
+def wait_line(store, tid: int, text: str, files=None, line_id=None, forward=None, run: str = None, by: str = 'owner') -> int:
     """Keep the owner's line for the agent now - every screen draws it at once (task-changed): its row id.
     `line_id`: THE NAME THE PAGE GAVE IT (the spine audit, 2026-11-09). The page that sent a line draws it at once and has to know when the
     conversation has it; it knew by its words and by counting, so a line from another window retired one not yet filed, and "ok" sent twice
@@ -124,7 +128,7 @@ def wait_line(store, tid: int, text: str, files=None, line_id=None, forward=None
     # ...`after`: the newest message the store held when it was typed - a stamp is a whole second, and a line and a message of one second
     # stand in the order they came (conversation.hear)
     after = (store._one('SELECT MAX(MessageId) AS m FROM message') or {}).get('m') or 0
-    wid = store.add_comment(tid, 'owner', WAITING_TYPE, json.dumps({'text': text, 'after': after, **({'run': run} if run is not None else {})}), line_id=line_id or new_line_id(), files=files, forward=forward)
+    wid = store.add_comment(tid, by, WAITING_TYPE, json.dumps({'text': text, 'after': after, **({'run': run} if run is not None else {})}), line_id=line_id or new_line_id(), files=files, forward=forward)
     from . import handraise
     handraise.moved(tid)
     return wid
@@ -4055,7 +4059,7 @@ def _keep_line(store, tid: int, text: str, files, actor, line_id, built: bool, b
     """take_line's writes, inside its one transaction: the task open again and his, his line kept and heard, its turn begun (`begun`), and the
     question it answers answered. -> (task, line id, the kept row's id - or the held answer - and the answers, None where it answers nothing)."""
     from . import workerstate as ws
-    keep = lambda: wait_line(store, tid, text, files, line_id, fwd, run)
+    keep = lambda: wait_line(store, tid, text, files, line_id, fwd, run, COORDINATOR if actor == COORDINATOR else 'owner')
     fwd = forwards(store, tid, forward)                      # ...asked again where it is written: a card may have come up as its files were copied
     t = reopen(store, tid, actor)
     if not t: raise ValueError(f'no task {tid}')

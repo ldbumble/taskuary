@@ -263,7 +263,7 @@ def check(store, tid: int, rvs: list) -> dict:
                     return {'yes': False, 'why': 'Connection outside the saved routine'}
         unchecked = bool(scope) or not any(_needs_eyes(store, tid, rv) for rv in rvs)
         if not (b := build_llm(store, job='judge')): return {'yes': unchecked, 'why': NOT_CHECKED}
-        his = [str(c.get('Body') or '')[:600] for c in general.chat_rows(store, tid) if c.get('ActorType') == general.USER_TYPE][-3:]
+        his = [str(c.get('Body') or '')[:600] for c in general.chat_rows(store, tid) if general.is_his(c)][-3:]
         acts = ''.join(f"ACT {i}: {fence(_shown(rv.get('DraftText'))[:4000])}\n{_scripts(rv)}" for i, rv in enumerate(rvs, 1))
         # ...where the task's own work goes, as a fact: an act that cleans up there is its job (the owner, 2026-12-22: a task on Run without asking
         # was held three times for deleting the checkout and folders its own agent had made - "self approve everything unless actually dangerous")

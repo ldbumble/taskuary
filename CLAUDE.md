@@ -210,7 +210,8 @@ product: fix the code, never the test.
    its card, with the way past it. His no is told to the agent as his own. His one press on a letter that says it
    moves the task moves it, then sends; his no moves nothing (the owner, 2026-11-27: "yes do all 10"). In MetaChat, typed or spoken,
    his words are that press for an email he was shown there, as it stands: sent, or put down (the owner, 2026-12-31: "yes on send that
-   one espeically with voice yes"; "forget that email yes it should mean ignore"). Nothing else is pressed by words.
+   one espeically with voice yes"; "forget that email yes it should mean ignore"). They close a task he names, and mark read what only informs him, too (the owner,
+   2027-01-01: "Yes on 1") - never over a card or a question of it that waits. Nothing else is pressed by words: code going live never is.
 3. **Wake.** An action card the agent raised holds it at that call until he settles it - pressed, dismissed or
    passed by (the owner, 2026-12-01: "for action cards or approval cards it can hold up writing until
    that's clear then move on") - by his line, or by a message somebody else writes on the task: either sets the card aside
@@ -232,7 +233,9 @@ product: fix the code, never the test.
    finishing on a pull request it works, pass or fail (the owner, 2026-12-26: "a agent job is to finish teh job ... it should follow
    thorugh" - "Yes build it"), a
    check-back or a background job it set itself, the other agent's answer on a task he started with two agents - until one of them
-   records it has nothing more (the owner, 2026-12-17: "yes on these") - and his press on a card no call waits on (a restart, the
+   records it has nothing more (the owner, 2026-12-17: "yes on these") - MetaChat's coordinator sending unfinished work back to it, once
+   until something new comes to the task and never while a card or question waits (the owner, 2027-01-01: "2 of course if not how are they
+   coordintaors???") - and his press on a card no call waits on (a restart, the
    agent gone, a turn that ended) - that press executes and wakes the agent once, with what came of it, went
    or failed. A card no call of an agent raised wakes nobody. The step its agent named after the press
    (`after_press` in its tools; a saved session's `then`) is kept on the card and decides no wake. His Dismiss

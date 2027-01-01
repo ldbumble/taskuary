@@ -309,6 +309,7 @@ test("one start, then each thing comes by itself - never over words he is typing
   await until(() => $(el, '[data-tq-meta-item="msg:11"]')); const was = $(el, '[data-tq-meta-item="task:7"]'); assert.match(was.textContent, /Closed: the ledger was reconciled/); assert.equal(el.querySelectorAll("[data-tq-meta-move]").length, 1);
   assert.equal($(el, '[data-tq-meta-item="msg:11"] [data-tq-meta-why]').textContent, "Order the badgesErin waits on them."); assert.equal($(was, "[data-tq-meta-why]").textContent, "Reconcile the ledger", "no empty line where it has no more to say");
   fire($(was, "[data-tq-meta-reopen]"), "click"); await until(() => /It is back\./.test(was.textContent)); assert.ok(!$(was, "[data-tq-meta-reopen]"));
+  assert.ok(!$(was, "[data-tq-moved-past]"), "what an agent made stays his to read and open");
   world.came = { did: "read" }; fire($(el, "[data-tq-meta-move]"), "click"); await until(() => $(el, "[data-tq-meta-end]")); await sleep(500); assert.equal(world.steps.filter(([x]) => x === "on").length, 2, "with nothing to bring it is not asked over and over");
 });
 
@@ -415,6 +416,18 @@ test("however long he looks, nothing comes by itself while a thing stands before
   world.shown = [{ id: "i1", role: "shown", item: { key: "msg:11", kind: "todo", mid: 11, who: "Erin Blake", title: "Order the badges" } }]; world.earlier = 1798300000; const page = (await mount())(() => {}), { el } = page; t.after(() => { page.close(); fresh(); world.earlier = 0; });
   await until(() => $(el, "[data-tq-meta-item]")); await sleep(2500); push("feed-changed"); await sleep(600); assert.deepEqual(world.steps, []); assert.ok(!$(el, '[data-tq-meta-item="msg:12"]'));
   fire($(el, "[data-tq-meta-earlier]"), "click"); await until(() => world.since === 1798300000); assert.equal(world.since, 1798300000);
+});
+
+test("what he closed in words is said with its way back: no question, no approve, and no lit button on the closed one", { timeout: 60000 }, async (t) => {
+  fresh(); world.decisions = []; world.status = {}; world.talk = null; world.queue = []; world.rev += 1; const closed = { did: "closed", keys: [] };
+  world.shown = [{ id: "c1", role: "shown", item: { key: "task:5", kind: "todo", tid: 5, mid: 11, who: "Erin Blake", title: "Order the badges" }, came: closed },
+    { id: "c2", role: "shown", sweep: [{ tid: 1, ref: "TQ-0001", title: "Order a scanner", is: "over", why: "", until: "" }, { tid: 2, ref: "TQ-0002", title: "Site map", is: "over", why: "", until: "" }], came: { did: "swept", said: true, each: { 1: closed, 2: closed } } }];
+  const page = (await mount())(() => {}), { el } = page; t.after(() => { page.close(); fresh(); });
+  const list = await until(() => $(el, "[data-tq-meta-sweep]")), item = $(el, '[data-tq-meta-item="task:5"]');
+  assert.match(list.textContent, /As you asked:.*Order a scanner.*Marked done\..*Site map.*Marked done\./); assert.ok(!$(list, "select") && !$(list, "[data-tq-meta-settle]") && !/What should happen/.test(list.textContent));
+  await until(() => $(item, "[data-tq-moved-past]")); assert.match(item.textContent, /Marked done\./); assert.equal(el.querySelectorAll("[data-tq-meta-reopen]").length, 3);
+  fire($(list, '[data-tq-meta-old="2"] [data-tq-meta-reopen]'), "click"); await until(() => world.steps.at(-1)?.[0] === "reopen"); assert.deepEqual(world.steps.at(-1), ["reopen", "c2", { tid: 2 }]);
+  fire($(item, "[data-tq-meta-reopen]"), "click"); await until(() => !$(item, "[data-tq-moved-past]"));
 });
 
 test("old open tasks stand together with the advice on each: his to change, one press for them all, and each says what came of it", { timeout: 60000 }, async (t) => {

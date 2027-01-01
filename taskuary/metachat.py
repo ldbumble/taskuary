@@ -2,7 +2,7 @@
 
 What waits is each card that is his to move (card.his), read from the records: that read (snapshot) starts no turn, asks no model and marks nothing
 read, so a decision is on his screen whether or not any AI answers."""
-import contextlib, collections, contextvars, json, os, re, threading, time, weakref
+import collections, contextvars, json, os, re, threading, time, weakref
 from datetime import datetime
 from urllib.parse import quote
 
@@ -475,7 +475,7 @@ def _at_their_word(store, tid: int) -> str:
     "...and of those, what their words do: 'forget that email' asked for the task to be closed, and he was told to press Dismiss (the tenth new user, 2026-12-31)."
     d = next((d for d in decisions_of(store, tid) if d['kind'] == APPROVAL and len(d['rids']) == 1), None)
     return ". The email that waits there is sent (`approve`) or put down (`not_ours`) at their word, by your CALL" if d and next(iter(card.his(store, tid)))['kind'] == card.SEND else ''
-CLOSES, CLOSE = ('task.complete', 'close', 'close_note'), '#close='
+CLOSES = ('task.complete', 'close', 'close_note')
 PRESSES = {'approve': 'approve', 'not_ours': 'reject'}          # ...the decisions that are his own press on an email, said: "send that one", "forget that email"
 def _by_word(store, kind: str, on: dict | None, before: int | None):
     """HIS WORDS PRESS THE EMAIL HE WAS SHOWN (the owner, 2026-12-31: "yes on send that one espeically with voice", and "forget that email ... should mean ignore"). What he means
@@ -495,6 +495,31 @@ def _by_word(store, kind: str, on: dict | None, before: int | None):
     what = got['did'] or ('Sent.' if kind == 'approve' else 'Dismissed.')
     if (b := _BRIEF.get()) is not None: b.setdefault('did', []).append(f'the email on "{d["title"]}": {what}')
     return Done(f'{d["ref"]} "{d["title"]}": {what}')
+def _settles(store, kind: str, p: dict, on: dict | None, before: int | None) -> Done | None:
+    """HIS WORDS CLOSE A TASK HE NAMES AND CLEAR WHAT ONLY INFORMS HIM (the owner, 2027-01-01: "Yes on 1"). Which it is, is the coordinator's to read; held in code as a Send is: only on a
+    line he typed, and never over what waits for him. None where that is his own button's still: what is old by the count, and a set with something of his in it."""
+    from . import concierge, metawalk
+    op, sel = _OP.get(), p.get('select') if isinstance(p.get('select'), dict) else {}
+    if not op or not _params(op)['text'] or sel.get('older_than_hours'): return None
+    if kind in ('pipe.clear', 'pipe.close') and (ns := metawalk.rows_of(sel.get('keys')) or not sel.get('keys') and kind == 'pipe.clear' and metawalk.rows_in(store, sel)):
+        rs = [metawalk.HAND.get()[0][n - 1][2] for n in ns]
+        if all(r and metawalk._informs(store, r) for r in rs):
+            if not (read := metawalk.read_by_word(store, [r['key'] for r in rs])): raise concierge.CallMiss('none of those could be marked read. Nothing was done')
+            return _did(store, None, f"{len(read)} marked read, and they can be brought back: {'; '.join(read)[:600]}")
+    if kind == 'pipe.close': tids = [int(m[1]) for k in sel.get('keys') or () if (m := re.fullmatch(r'(?:TQ-|task:)0*(\d+)', str(k)))]; tids = tids if len(tids) == len(sel.get('keys') or ()) else []
+    elif kind in CLOSES or kind == 'button.light' and p.get('button') in CLOSES:
+        if not on and not _handle(p) and before: raise concierge.CallMiss(f'which task is not said. What stood before them is {task_ref(before)} "{(store.get_task(before) or {}).get("Title") or ""}": `on` names it where that is the one they want closed. Nothing was done')
+        tids = [int(on['tid'])] if on and on.get('tid') else []
+    else: return None
+    if not tids or len(tids) == 1 and decisions_of(store, tids[0]): return None          # ...a card of it waits: that comes up, its own buttons on it
+    gone, stay = metawalk.close_by_word(store, tids)
+    if not gone: raise concierge.CallMiss(f"{'; '.join(stay)}. Nothing was done")
+    return _did(store, tids, f"marked done: {'; '.join(gone)}. Reopen stands beside each" + (f". Not closed: {'; '.join(stay)}" if stay else ''))
+def _did(store, tids, what: str) -> Done:
+    "...on record as his, by the line that said it, and told to whoever else hears that line."
+    for tid in tids or (): store.audit('task', tid, 'by_word', 'owner', detail={'line': _params(_OP.get())['text'][:500]})
+    if (b := _BRIEF.get()) is not None: b.setdefault('did', []).append(what)
+    return Done(what)
 def decisions_of(store, tid: int) -> list: return _decisions(store, t) if (t := store.get_task(int(tid))) else []
 
 
@@ -511,6 +536,7 @@ def gate(store, kind: str, p: dict, said: str = '') -> dict | None:
     if kind in ('task.not_a_task', 'pipe.remove') or kind == 'button.light' and p.get('button') in ('remove', 'not_ours'):
         keys = (p.get('select') or {}).get('keys') if isinstance(p.get('select'), dict) else [_handle(p)]
         if isinstance(keys, list) and len(keys) == 1 and all(re.fullmatch(r'TQ-\d+', str(k)) for k in keys) and metawalk.offer_old(store, 'remove', {'keys': keys}, said or HIS_PRESS): return {'say': '', 'options': [], 'chips': [], 'decision': None}
+    if got := _settles(store, kind, p, _named(store, kind, p) if kind in CLOSES or kind == 'button.light' else None, metawalk.before(store, _params(_OP.get())['at'])): return got
     # ...several he wants gone are the list he goes through together, each his to press: what clears a set puts nothing down here by itself
     if kind in ('pipe.remove', 'pipe.clear') and (rows := metawalk.rows_of((p.get('select') or {}).get('keys') if isinstance(p.get('select'), dict) else None) or not (p.get('select') or {}).get('older_than_hours') and metawalk.rows_in(store, p.get('select'))):
         # ...and it hears that nothing went yet, once a line: told nothing, it said "Clearing all nine FYIs now" over a list that waited for a press, three times,
@@ -558,17 +584,23 @@ def gate(store, kind: str, p: dict, said: str = '') -> dict | None:
 
 FIX = 'MetaChat asked for this to be put right before you see it: '
 def _put_right(store, p: dict) -> str:
-    """A draft it sees is wrong goes back to the agent that wrote it, before he is asked to press it (the owner, 2026-12-31: "it should tell agent fix it not do it itself").
-    By the road his own words take, saying whose they are. Once until he writes on the task himself: two that disagree never pass one draft back and forth unseen. Never one he is changing."""
-    from . import ingest
+    """A draft it sees is wrong, or work that is not finished or not shown to be true, goes back to the agent whose it is, before he is told of it (the owner, 2026-12-31: "it should
+    tell agent fix it not do it itself"; 2027-01-01: "of course if not how are they coordintaors???"). What is unfinished is the coordinator's to judge; held in code: once until something
+    new comes to the task - two that disagree never pass one thing back and forth unseen - never over a card or a question that waits for him, and never a draft he is changing.
+    By the road his own words take, under its own name (general.COORDINATOR)."""
+    from . import ingest, metawalk
     on = _named(store, 'redraft', p); tid = int((on or {}).get('tid') or 0); say_ = str(p.get('text') or '').strip()
-    if not tid or not _on_card(store, tid): return 'no draft waits there. Nothing was done'
-    if not say_: return 'it needs `text`: what is wrong with the draft. Nothing was done'
+    draft = tid and _on_card(store, tid)
+    if not tid or not draft and ((store.get_task(tid) or {}).get('Status') not in ('open', 'in_progress', 'waiting') or not (chatlog._newest_turn(store, tid) or {}).get('Body')): return 'nothing an agent made waits there. Nothing was done'
+    if not draft and general.on_him(store, tid): return 'its agent waits for them there, so nothing goes back before they answer. Nothing was done'
+    if not draft and general.working(store, tid): return 'its agent is at work on it now. Nothing was done'
+    if not say_: return 'it needs `text`: what is wrong. Nothing was done'
     if ingest.stays_his(store, tid): return 'they are changing that draft themselves, so it stays as it is. Nothing was done'
-    last = store._one("SELECT json_extract(Body,'$.text') t FROM chatlog WHERE TaskId=? AND Kind='line' ORDER BY Id DESC LIMIT 1", (tid,))
+    last = store._one("SELECT json_extract(Body,'$.text') t FROM chatlog WHERE TaskId=? AND Kind IN ('line','arrival') ORDER BY Id DESC LIMIT 1", (tid,))
     if str((last or {}).get('t') or '').startswith(FIX): return 'its agent was asked to put it right already and this is what it wrote. Nothing was done; what is still wrong is theirs to hear'
-    try: general.to_agent(store, tid, FIX + say_[:2000], 'metachat', frm='owner', wait=False, built=True, forward=_on_card(store, tid))
-    except Exception as e: logger.warning(f'metachat: a draft on task {tid} was not sent back - {e}'); return 'it did not reach its agent. Nothing was done'
+    try: general.to_agent(store, tid, FIX + say_[:2000], general.COORDINATOR, frm='owner', wait=False, built=True, **({'forward': draft} if draft else {}))
+    except Exception as e: logger.warning(f'metachat: work on task {tid} was not sent back - {e}'); return 'it did not reach its agent. Nothing was done'
+    if not draft: metawalk.sent_back(store, tid); return f'{task_ref(tid)}: its agent has it back and is on it now. You hear of it when it stops'
     return f'{task_ref(tid)}: its agent is putting that draft right now. The one that waited is set aside, and the new one waits for them once it is written'
 
 
@@ -624,16 +656,10 @@ def _named(store, kind: str, p: dict) -> dict | None:
 class HisPress(Exception):
     "What its model asked for is his own press: `to`, the thing its button is on, comes up under what the model says of it (pressed_by_him)."
     # ...a page is a link, by the words on it: told "New with your words in it", it sent him to a Make it a task that was not there (the twenty-first new user, 2027-01-01)
-    def __init__(self, *to): self.to = to; super().__init__(f'that is the owner\'s own press, on {"" if re.match("#(task|msg|close)=", to[0]) else "the link "}"{"" if re.match("#(task|msg|close)=", to[0]) else "Open "}{to[1]}". Nothing was done; it comes up under your words{to[2] if len(to) > 2 else ""}'); self.to = to[:2]
+    def __init__(self, *to): self.to = to; super().__init__(f'that is the owner\'s own press, on {"" if re.match("#(task|msg)=", to[0]) else "the link "}"{"" if re.match("#(task|msg)=", to[0]) else "Open "}{to[1]}". Nothing was done; it comes up under your words{to[2] if len(to) > 2 else ""}'); self.to = to[:2]
 HIS_PRESS = 'Nothing was done: it is yours to press, here.'          # ...said only where its model said nothing
 def pressed_by_him(store, to: tuple, said: str) -> dict:
     "What only his press does, brought up under what the coordinator says of it."
-    if to[0].startswith(CLOSE):
-        from . import concierge, metawalk
-        tid = int(to[0][len(CLOSE):])
-        with contextlib.suppress(concierge.CallMiss):          # ...one that may not go by then is its own card, which says why
-            if metawalk.offer_old(store, 'close', {'keys': [task_ref(tid)]}, said or HIS_PRESS): return {'say': '', 'options': [], 'chips': [], 'decision': None}
-        to = f'#task={tid}', (store.get_task(tid) or {}).get('Title') or task_ref(tid)
     return linked(store, *to, f'{said}\n\n' if said else 'Nothing was done. ', said or HIS_PRESS)
 def linked(store, href: str, name: str, note: str = 'Nothing was done. ', why: str = HIS_PRESS) -> dict:
     """What its model brings up, brought up: a task or a message of his inbox is its own card under his line, its buttons with it, over what is said of it (`why`) - and what is
@@ -667,10 +693,7 @@ def _shown(store, kind: str, p: dict, on: dict | None, typed: str) -> dict:
     elif about in ('memory', 'person') or kind == 'remember': to = places.href('memory'), 'Memory'
     elif kind == 'agents.stop': to = '#board', 'the Board'
     if kind == 'next': return linked(store, *to, '', '') if to else _says(store, 'Nothing else is waiting.')
-    # ...one he says is done has the press that closes it, as several have: told of Close with a note, then of Mark done, he had neither on his screen (the twenty-first new user, 2027-01-01)
-    if on and on.get('tid') and (kind in CLOSES or p.get('button') in CLOSES) and not decisions_of(store, int(on['tid'])) and not general.working(store, int(on['tid'])):
-        raise HisPress(f"{CLOSE}{int(on['tid'])}", f"{buttons.label('close')} (1)", ', for ' + str(on.get('title') or task_ref(on['tid'])))
-    if to and on and on.get('tid'): to = *to, _aloud(store, int(on['tid'])) + _at_their_word(store, int(on['tid'])) + ('. Several go together at one press: pipe.close, `select` with `keys`, their refs' if kind == 'task.complete' else '')
+    if to and on and on.get('tid'): to = *to, _aloud(store, int(on['tid'])) + _at_their_word(store, int(on['tid']))
     raise HisPress(*to) if to else concierge.CallMiss('it names nothing that is here. Nothing was done')
 
 

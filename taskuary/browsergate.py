@@ -885,13 +885,13 @@ def found(act: dict, verb: str = '') -> str:
 
 def his_lines(store, tid) -> list:
     "Every line the owner himself wrote on this task: his ask, his typed lines, and one still waiting for its agent - newest last."
-    from .general import USER_TYPE, waiting_lines
+    from .general import USER_TYPE, WAITING_TYPE, is_his, line_said
     from .ownwork import CHANNEL
     # ...AND HIS ASK ITSELF, the task's own row (ownwork.CHANNEL): typed in New it is filed as the task's message and its agent's first prompt
     # is Taskuary's brief - his go-ahead to sign up was never his words to the judge (the Codex walk, 2026-11-22)
     lines = [str(m.get('BodyText') or m.get('Subject') or '') for m in store.list_messages(int(tid)) if (m.get('Channel') or '') == CHANNEL]
     lines += [str(c.get('Body') or '') for c in store.list_comments(int(tid)) if c.get('ActorType') == USER_TYPE and c.get('Actor') == 'owner']
-    return lines + [str(w.get('text') or '') for w in waiting_lines(store, int(tid), shown=True)]
+    return lines + [str(line_said(c).get('text') or '') for c in store.list_comments(int(tid), internal=True) if c.get('ActorType') == WAITING_TYPE and is_his(c)]
 
 
 def asked(store, tid) -> str:

@@ -178,17 +178,17 @@ function Sweep({ r, focus, at, move, onWord, onSettle, onReopen, onOpenTask }) {
   const settle = async () => { setGoes(true); await last(); await onSettle(r, word); setGoes(false); };
   const off = !is || move.busy || goes, field = { font: "inherit", fontSize: 12.5, minHeight: 28, padding: "2px 8px", boxSizing: "border-box", borderRadius: 8, border: "1px solid var(--tq-border, #d8d1c5)", background: "transparent", color: "inherit" };
   return <Box ref={box} component="section" data-tq-meta-sweep="" aria-label="Open tasks" sx={{ minWidth: 0 }}>
-    <Words at={head} title={`${r.sweep.length} open tasks. What should happen to each?`} why={r.why} />
+    <Words at={head} title={r.came?.said ? "As you asked:" : `${r.sweep.length} open tasks. What should happen to each?`} why={r.why} />          {/* ...`said`: closed at his word, and only said here with the way back */}
     {r.sweep.map((x) => { const w = word[x.tid], came = r.came?.each?.[x.tid] || r.came;
       return <Box key={x.tid} data-tq-meta-old={x.tid} sx={{ py: 0.75, borderTop: "1px solid var(--tq-border, #e4ddd1)", display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center" }}>
         <Box sx={{ flex: "1 1 260px", minWidth: 0 }}>
           <Box component="button" type="button" title={x.title} onClick={() => onOpenTask(x.tid)} sx={{ ...link, ...clip, fontSize: 13.5, maxWidth: "100%", textAlign: "left" }}>{x.title}</Box>
           <Typography sx={{ fontSize: 12.5, color: DIM }}>{[x.ref, x.who, x.why].filter(Boolean).join(" · ")}</Typography></Box>
-        <PickList native name={`What to do with ${x.title}`} value={w.is} disabled={off} onPick={(is) => set(x.tid, { is })}
-          options={[{ value: "wanted", label: "Keep it open" }, { value: "over", label: label("close") }, { value: "later", label: label("defer") }]} />
+        {!r.came?.said && <PickList native name={`What to do with ${x.title}`} value={w.is} disabled={off} onPick={(is) => set(x.tid, { is })}
+          options={[{ value: "wanted", label: "Keep it open" }, { value: "over", label: label("close") }, { value: "later", label: label("defer") }]} />}
           {w.is === "later" && <input type="date" aria-label={`The day ${x.title} comes back`} value={w.until} disabled={off} onChange={(e) => set(x.tid, { until: e.target.value })} style={field} />}
         {r.came && <Came beside r={{ id: r.id, came }} onReopen={() => onReopen(r, x.tid)} />}</Box>; })}
-    <Press tone="p" word="approve" state="sweep" disabled={off || !wordStands(word)} data-tq-meta-settle="" onClick={settle} style={{ marginTop: 8 }} />
+    {!r.came?.said && <Press tone="p" word="approve" state="sweep" disabled={off || !wordStands(word)} data-tq-meta-settle="" onClick={settle} style={{ marginTop: 8 }} />}
     <Moves r={r} move={move} />
   </Box>;
 }
@@ -197,8 +197,8 @@ function Item({ r, active: shows, focus, at, move, onDid, onReopen, onOpenTask }
   return <Box ref={box} component="section" data-tq-meta-item={c.key} aria-label={c.title} sx={{ minWidth: 0 }}>
     <Words whose at={head} title={made ? c.who : c.title} why={r.why} />
     {r.note === "new" && <Typography data-tq-meta-note="" sx={{ fontSize: 12.5, color: DIM, mb: 0.75 }}>Something new came since you were shown this. Nothing was closed.</Typography>}
-    {/* ...given to its agent, or gone past: its own buttons are history, as on any card the chat moved past */}
-    {near ? <MovedPast on={["handed", "kept", "gone"].includes(r.came?.did)}><Whole c={c} turn={r.turn} active={shows} onDone={() => onDid(r)} onOpenTask={onOpenTask} /></MovedPast> : <Box sx={{ minHeight: 60 }} />}
+    {/* ...given to its agent, closed (what an agent made stays open to read), or gone past: its own buttons are history, as on any card the chat moved past */}
+    {near ? <MovedPast on={["handed", "kept", "gone"].includes(r.came?.did) || c.kind !== "agentdone" && r.came?.did === "closed" && !r.came.undone}><Whole c={c} turn={r.turn} active={shows} onDone={() => onDid(r)} onOpenTask={onOpenTask} /></MovedPast> : <Box sx={{ minHeight: 60 }} />}
     <Moves r={r} move={move} done={c.kind === "agent"} />
     <Came r={r} onReopen={onReopen} />
   </Box>;

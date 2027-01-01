@@ -236,9 +236,14 @@ export default function SearchEverything({ open, onClose, onOpenTask, onOpenMess
   const key = (e) => {
     if (e.nativeEvent?.isComposing) return;
     const n = rows.length;
-    if (e.key === "ArrowDown") { e.preventDefault(); setAt(n ? (now + 1) % n : null); }
-    else if (e.key === "ArrowUp") { e.preventDefault(); setAt(n ? (now < 1 ? n - 1 : now - 1) : null); }
-    else if (e.key === "Tab" && !e.shiftKey && offered.length) { e.preventDefault(); box.pick(offered[now >= 0 && now < offered.length ? now : 0]); }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!n) return setAt(null);
+      const next = e.key === "ArrowDown" ? (now + 1) % n : now < 1 ? n - 1 : now - 1;
+      setAt(next);
+      // Result rows reveal themselves. Reveal filters only on keyboard navigation, never on hover.
+      if (next < offered.length) document.getElementById(`tq-search-${next}`)?.scrollIntoView({ block: "nearest" });
+    } else if (e.key === "Tab" && !e.shiftKey && offered.length) { e.preventDefault(); box.pick(offered[now >= 0 && now < offered.length ? now : 0]); }
     else if (e.key === "Enter") {
       e.preventDefault();
       const t = typed.current.trim();

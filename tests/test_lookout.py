@@ -1066,7 +1066,8 @@ def test_an_install_with_weeks_of_its_own_mail_reads_no_mailbox_again(monkeypatc
     assert 'LAST SIX MONTHS' not in lookout.window(s)[0]
 
 
-NIGHT = {'done': 'Every approval older than a week has a rule or an owner, each checked against the thread it came from', 'needs': ['Gmail'],
+NIGHT = {'constraints': ['Never approve for a person'], 'moves': ['A rule for each kind', 'An owner for what has no rule'],
+       'done': 'Every approval older than a week has a rule or an owner, each checked against the thread it came from', 'needs': ['Gmail'],
        'team': [{'name': 'Builder', 'does': 'Writes the rule for each kind of approval'}, {'name': 'Checker', 'does': 'Runs each rule on last month without seeing how it was made'}]}
 
 
@@ -1118,6 +1119,7 @@ def test_the_factory_starts_a_goals_job_by_itself_past_a_full_rail_one_team_at_a
     look raises it whatever waits on the rail, its team starts with no press, and the next job waits until that team is done - kept, never lost."""
     from taskuary import assistant, factory, ingest, memory, swarm, taskstate
     s, ids = world(); memory.mark(s, 'goal:', 'edit', 'Month end closes itself'); g = memory.goals(s)[0]; began, busy = [], []
+    memory._add(s, memory.SAID, 'I would rather be late than wrong', memory.goal_subject('keeps'), set(), source='owner', workstream='')
     job = lambda title: idea('pitch', title, [f"msg{ids['backlog'][0]}"]) | {'goal': f"goal{g['Id']}", 'goal_quote': 'Month end closes itself', 'job': NIGHT}
     monkeypatch.setattr(lookout, 'room_today', lambda store: 0); monkeypatch.setattr(lookout, 'full', lambda store: '3 ideas already wait on the rail')
     monkeypatch.setattr(swarm, 'lead', lambda store: ('cli:codex', 'strong')); monkeypatch.setattr(ingest, '_spawn', lambda f, *a: began.append(a[1]))
@@ -1131,14 +1133,20 @@ def test_the_factory_starts_a_goals_job_by_itself_past_a_full_rail_one_team_at_a
     assert began == [first['taskId']] and s.get_idea(out['raised'][0])['Status'] == 'done'
     said = assistant.idea_material(s, first['taskId'])
     assert 'they have not seen it yet' in said and 'taken up by the owner' not in said, 'its agent is never told he asked for it'
-    lookout.tick(s, brain({'ideas': [job('Settle the two kinds with no policy')]}), force=True)
+    twice = lookout.tick(s, brain({'ideas': [job('Settle the two kinds with no policy')]}), force=True)
+    given = swarm.charter(s.get_task(first['taskId']))
+    assert given['aim'] == 'Month end closes itself' and given['constraints'] == ['I would rather be late than wrong', 'Never approve for a person'], 'his ambition and his tradeoffs, word for word, then the risks it saw'
+    assert twice['held'] == ['Settle the two kinds with no policy'] and not factory.queued(s), 'one factory stands on an ambition: what it does next is its own to choose'
+    memory._add(s, memory.SAID, 'The portal answers every vendor by itself', memory.goal_subject('driving', 'portal'), set(), source='owner', workstream='portal')
+    other = lambda title: job(title) | {'goal': f"goal{next(r['Id'] for r in memory.goals(s) if r['Workstream'] == 'portal')}", 'goal_quote': 'The portal answers every vendor by itself'}
+    lookout.tick(s, brain({'ideas': [other('Vendors answered by the portal')]}), force=True)
     assert factory.tick(s) == {} and factory.held(s).startswith('its team is still working') and len(factory.queued(s)) == 1
     assert lookout.unposted(s) == [], 'kept for its team, never posted and triaged into a second task'
-    busy.clear(); assert factory.tick(s)['taskId'] != first['taskId'] and len(began) == 2 and not factory.queued(s)
+    busy.clear(); second = factory.tick(s); assert second['taskId'] != first['taskId'] and len(began) == 2 and not factory.queued(s)
     from taskuary import yolo
     merge = lambda tid, kinds=('ship',): yolo.goes(s, {'Kind': 'action', 'Status': 'pending', 'TaskId': tid, 'DraftText': json.dumps({'action': 'shell_act', 'command': 'gh pr merge 7', 'kinds': list(kinds)})})
     assert not merge(first['taskId']), 'publishing waits for him until he switches it on'
     s.set_setting(factory.SHIPS, '1', 'test'); his = s.create_task({'Title': 'His own', 'Status': 'open', 'Kind': 'general'}, 'owner')
     assert merge(first['taskId']) and not merge(first['taskId'], ('ship', 'post')) and not merge(his), 'its own work only, and never words to people'
-    s.set_setting(factory.STARTS, '0', 'test'); lookout.tick(s, brain({'ideas': [job('A third')]}), force=True)
+    s.set_setting(factory.STARTS, '0', 'test'); s.update_task(second['taskId'], {'Status': 'done'}, 'owner'); lookout.tick(s, brain({'ideas': [other('A third')]}), force=True)
     assert factory.tick(s) == {} and len(factory.queued(s)) == 1, 'switched off, the job waits for his press'

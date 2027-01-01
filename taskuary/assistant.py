@@ -2260,7 +2260,7 @@ def _make_task(store, i: dict, a: dict, agent: bool, actor: str, start: bool = T
         tid = store.create_task({'Title': str(a.get('title') or i.get('Text') or 'Factory idea').strip()[:200], 'Summary': summary[:2000],
                                  'Kind': kind if agent else 'task', 'Source': 'assistant', 'SourceRef': f"assistant:idea:{i['IdeaId']}",
                                  **({} if agent else {'Assignee': actor})}, actor,
-                                **({'swarm': {'pick': led[0], 'skill': swarm.skill(a['job']['done'], team=a['job']['team'])}} if led else {}))
+                                **({'swarm': {'pick': led[0], 'skill': swarm.skill(job=a['job'])}} if led else {}))
         if led and led[1]: store.keep_picked(tid, *led)
         from .sessionrecord import NOTE_ACTOR
         if prior: store.add_comment(tid, NOTE_ACTOR, 'assistant_agent', f"Opened from a Factory idea; the earlier task {task_ref(prior['TaskId'])} is done.")

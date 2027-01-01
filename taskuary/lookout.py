@@ -139,8 +139,8 @@ WANT = {'name': 'lookout', 'schema': _OBJ(['reads', 'ideas'], {
     'reads': {'type': 'array', 'items': _OBJ(['tool', 'q', 'sent', 'days', 'id', 'name'], {
         'tool': {'type': 'string', 'enum': list(READS)}, 'q': _N('string'), 'sent': _N('boolean'), 'days': _N('integer'), 'id': _N('string'), 'name': _N('string')})},
     'ideas': {'type': 'array', 'items': _OBJ(['family', 'title', 'goal', 'goal_quote', 'evidence', 'quotes', 'counts', 'stake', 'why', 'next_step', 'pitch', 'about_person', 'job'], {
-        'job': {'anyOf': [{'type': 'null'}, _OBJ(['done', 'team', 'needs'], {'done': {'type': 'string'}, 'needs': {'type': 'array', 'items': {'type': 'string'}},
-            'team': {'type': 'array', 'items': _OBJ(['name', 'does'], {'name': {'type': 'string'}, 'does': {'type': 'string'}})}})]},
+        'job': {'anyOf': [{'type': 'null'}, _OBJ(['done', 'constraints', 'moves', 'team', 'needs'], {'done': {'type': 'string'}, **{k: {'type': 'array', 'items': {'type': 'string'}} for k in ('constraints', 'moves', 'needs')},
+            'team': {'type': 'array', 'items': _OBJ(['name', 'does', 'model', 'uses'], {'name': {'type': 'string'}, 'does': {'type': 'string'}, 'model': {'type': 'string', 'enum': ['light', 'strong']}, 'uses': {'type': 'string'}})}})]},
         'about_person': _N('string'), 'goal': _N('string'), 'goal_quote': _N('string'),
         'family': {'type': 'string', 'enum': list(FAMILIES)}, **{k: {'type': 'string'} for k in ('title', 'evidence', 'why', 'next_step', 'pitch')},
         'stake': _OBJ(['expr', 'unit', 'assume'], {'expr': {'type': 'string'}, 'unit': {'type': 'string'}, 'assume': {
@@ -965,9 +965,11 @@ def verify(store, d: dict, seen: dict, counts: dict, fams: list) -> tuple:
     if (g := _one(d.get('goal'), 20).lower()):
         from . import memory
         said, r = _one(d.get('goal_quote'), 300), next((r for r in memory.goals(store) if g == f"goal{r['Id']}"), None)
+        if r and memory.goal_of(r) != 'driving': return None, 'a factory works on what the owner is driving; what good means and what they will not trade are its constraints'
         if not r or len(said) < 8 or not any(_norm(said) in _norm(w) for w in goal_words(store, r)): return None, "the words it gives for its goal are not the owner's"
+        if (on := standing(store, r['Workstream'])): return None, f"a factory already works on that (TQ-{on['TaskId']:04d})"
         goal = {'text': r['Text'], 'quote': said, 'subject': r['Subject']}
-    job, why = team(d.get('job')) if goal else (None, '')
+    job, why = team(d.get('job'), goal['text'], [k['Text'] for k in memory.goals(store) if k['Workstream'] == r['Workstream'] and memory.goal_of(k) != 'driving']) if goal else (None, '')
     if why: return None, why
     if d['family'] == 'money' and not st: return None, 'a money idea says what it saves or costs, as arithmetic on what it read'
     said_ = _SPAN.sub(lambda m: ' ' if m[1] in spans else m[0], ' '.join((x['title'], x['evidence'], x['why'], x['pitch'])))
@@ -1154,12 +1156,23 @@ def _about(store, refs) -> dict:
     return {'on': {'mid': m['MessageId'], **({'who': _one(who, 80)} if who else {})}}
 
 
-def team(j) -> tuple:
-    "(a goal's job as kept, '') or (None, what it lacks): what done means, the agents that do it and what it must reach."
+def team(j, aim: str, keeps=()) -> tuple:
+    """(a goal's factory as kept, '') or (None, what it lacks): the outcome it optimizes for, how that is seen, what it never trades away, its first moves, its team
+    and what it must reach. `aim` and `keeps` are the dreaming's own statements, word for word: designed again they shrank to one report of three, and a rule
+    he never gave came in (the trial, 2027-01-01). One thing to make is an agent's task (the owner, 2027-01-01, of a lookup page: "great but more a single agent idea")."""
     j = j if isinstance(j, dict) else {}
-    ts = [{'name': _one(t.get('name'), 60), 'does': _one(t.get('does'), 400)} for t in j.get('team') or [] if isinstance(t, dict) and t.get('name') and t.get('does')][:8]
-    if not (done := _one(j.get('done'), 900)) or len(ts) < 2: return None, 'a job for a goal says what the owner will have in hand, and the team that makes and checks it'
-    return {'done': done, 'team': ts, 'needs': [_one(n, 80) for n in j.get('needs') or [] if str(n or '').strip()][:8]}, ''
+    ts = [{'name': _one(t.get('name'), 60).replace(':', ' -'), 'does': _one(t.get('does'), 400).rstrip('.') + '.', 'model': 'light' if t.get('model') == 'light' else 'strong', 'uses': _one(t.get('uses'), 120)} for t in j.get('team') or [] if isinstance(t, dict) and t.get('name') and t.get('does')][:8]
+    done, ls = _one(j.get('done'), 900), lambda k, n, c: [_one(x, c) for x in j.get(k) or [] if str(x or '').strip()][:n]
+    cs, ms = [*keeps, *ls('constraints', 6, 240)], ls('moves', 6, 300)
+    if not (aim and done and cs) or len(ms) < 2 or len(ts) < 2: return None, 'a factory has the outcome it works toward, how that is seen, its constraints, more than one move, and the team that makes and checks them'
+    return {'aim': aim, 'done': done, 'constraints': cs, 'moves': ms, 'team': ts, 'needs': ls('needs', 8, 80)}, ''
+
+
+def standing(store, slug: str) -> dict:
+    "The task of the factory that works on this profile's ambition now, {} when none does: one stands until the owner closes it, and is never doubled."
+    from . import memory
+    of = {r['Subject'] for r in memory.goals(store) if (r['Workstream'] or '') == (slug or '')}
+    return next((t for s in of for _, a in jobs(store, s) if a['job'].get('aim') and (t := store.get_task(a.get('tid') or 0)) and t['Status'] not in ('done', 'dropped')), {})
 
 
 def _said(x: dict) -> dict:
@@ -1202,7 +1215,7 @@ def brief(a: dict) -> str:
     the words the Advisor read there - to read first. How the agent's turn ends is its own call."""
     job = a.get('job') or {}
     return ((f"\n\nThe next step it suggested: {a['next_step']}" if a.get('next_step') else '')
-            + (f"\nDone means: {job['done']}" if job else '') + (f"\nIt needs: {', '.join(job['needs'])}" if job.get('needs') else '')
+            + (f"\nThe outcome it works toward: {job['aim']}" if job.get('aim') else '') + (f"\nDone means: {job['done']}" if job else '') + (f"\nIt needs: {', '.join(job['needs'])}" if job.get('needs') else '')
             + (f"\nWhat it comes to, as the code worked it out: {a['stake']['line']}" if (a.get('stake') or {}).get('line') else '')
             + (f"\nThe one line for the owner's boss: {a['pitch']}" if a.get('pitch') else '')
             + ('\n\nWhat it rests on (read these first): ' + '; '.join(f"{e['ref']} - {e.get('label') or ''}" + (f" (\"{e['quote']}\")" if e.get('quote') else '')

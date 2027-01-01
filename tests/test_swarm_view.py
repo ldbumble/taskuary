@@ -151,3 +151,21 @@ def test_the_press_makes_the_task_without_asking_the_cli_who_is_signed_in(monkey
     monkeypatch.setattr(swarm, 'choose', lambda options, pick, model='': (pick, model))
     monkeypatch.setattr(server, '_ready_ai', lambda *a, **k: {'value': 'cli:codex'}, raising=False)
     assert server.start_from_words(server.StartBody(text='Review our setup screens', pick='cli:codex', swarm=True))['taskId'] == 7
+
+
+def test_a_factorys_charter_is_read_back_from_what_its_lead_was_given(world, monkeypatch):
+    "He saw the helpers at work and nowhere what they work toward, what they may never trade away or who they were meant to be (the owner, 2027-01-01)."
+    s, tid, *_ = world; job = {'aim': 'Month end closes itself', 'done': 'Days to close: 9 now', 'constraints': ['Never approve for a person'], 'moves': ['A rule for each kind', 'An owner for the rest'],
+        'team': [{'name': 'Builder', 'does': 'Writes each rule', 'model': 'strong', 'uses': 'the ledger'}, {'name': 'Checker', 'does': 'Runs it on last month'}]}
+    of = lambda skill: (s.cx.execute('UPDATE task SET SwarmSkill=? WHERE TaskId=?', (skill, tid)), swarm.charter(s.get_task(tid)))[1]
+    got = of(swarm.skill(job=job)); assert {k: got[k] for k in ('aim', 'done', 'constraints', 'moves')} == {k: job[k] for k in ('aim', 'done', 'constraints', 'moves')}
+    assert got['team'] == [{'name': 'Builder', 'does': 'Writes each rule Uses the ledger. On a strong model.'}, {'name': 'Checker', 'does': 'Runs it on last month'}]
+    assert of(swarm.skill('Nobody waits')) == {'done': 'Nobody waits'} and of(swarm.skill()) == {}
+    monkeypatch.setattr(server, 'store', s); assert server.task_swarm(tid)['charter'] == {}
+
+
+def test_a_lead_nobody_picked_runs_its_ais_newest_model(monkeypatch):
+    from taskuary import brainroute, general
+    monkeypatch.setattr(general, 'brain_options', lambda store: [{'type': 'cli', 'cmd': 'claude', 'pick': 'cli:claude', 'model': 'opus-old', 'models': [{'id': 'opus-new'}, {'id': 'opus-old'}]}])
+    monkeypatch.setattr(brainroute, 'by_level', lambda store: {}); assert swarm.lead(None) == ('cli:claude', 'opus-new')
+    monkeypatch.setattr(brainroute, 'by_level', lambda store: {'hard': {'pick': 'cli:claude', 'model': 'opus-old'}}); assert swarm.lead(None) == ('cli:claude', 'opus-old'), 'his own pick stands'

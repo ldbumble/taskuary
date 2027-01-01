@@ -23,7 +23,9 @@ def lead(store):
     "(pick, model) of the subscription that leads a team nobody picked an AI for: the one hard work runs on where it can lead, else any that can. None with none."
     from . import brainroute, general
     opts, hard = general.brain_options(store), brainroute.by_level(store).get('hard') or {}
-    for want, model in ((hard.get('pick'), hard.get('model')), *((o['pick'], '') for o in opts)):
+    # ...on that AI's newest, the first its own list names: the card's saved model was the newest the day it was saved (TQ-1768 ran on Opus 5.5 with 5.6 out)
+    top = lambda o: next((m if isinstance(m, str) else m['id'] for m in o.get('models') or []), '')
+    for want, model in ((hard.get('pick'), hard.get('model')), *((o['pick'], top(o)) for o in opts)):
         try: return choose(opts, want, model or '')
         except ValueError: continue
     return None
@@ -35,11 +37,32 @@ def perspectives():
     return [parse((root / key / 'SKILL.md').read_text(encoding='utf-8'), key) for key in ROLES]
 
 
-def skill(vision='', interview=False, roles=(), save=False, team=()):
+# A FACTORY'S SKILL IS THE ONE RECORD OF WHAT IT WAS GIVEN (the owner, 2027-01-01: "how do i see which contsraints/profiles teh agent put on the factory?"): written under
+# these headings, told to its lead and read back for the page (charter), so what he sees is what it works by
+_HEADS = {'aim': '# The goal', 'done': '# Success', 'constraints': '# Never trade away', 'moves': '# First moves', 'team': '# Team'}
+
+
+def charter(task) -> dict:
+    "{aim, done, constraints, moves, team: [{name, does}]} of a task's swarm, as its lead was given it - {} for a swarm that was given none."
+    out, at = {}, ''
+    for l in str((task or {}).get('SwarmSkill') or '').splitlines():
+        if l.startswith('# '): at = next((k for k, h in _HEADS.items() if l.strip() == h), ''); continue
+        if not at or not l.strip(): continue
+        if at in ('aim', 'done'): out[at] = f"{out[at]}\n{l}" if at in out else l
+        elif l.startswith('- '): out.setdefault(at, []).append(dict(zip(('name', 'does'), l[2:].split(': ', 1))) if at == 'team' else l[2:])
+    return out if set(out) - {'done'} or out.get('done') not in (None, _ASKED) else {}
+
+
+_ASKED = 'Use the outcome in the original request.'
+
+
+def skill(vision='', interview=False, roles=(), save=False, job=None):
     if set(roles) - set(ROLES): raise ValueError('Unknown swarm perspective.')
+    job = job or {}; team, ls = job.get('team') or [], lambda k, rows: [_HEADS[k], *(f'- {r}' for r in rows)] if rows else []
     selected = [p for p in perspectives() if not roles or p['name'] in roles]
     parts = ['---', 'name: task-swarm', 'description: Coordinate independent work for this task.', '---',
-             '# Success', vision.strip() or 'Use the outcome in the original request.',
+             *([_HEADS['aim'], job['aim']] if job.get('aim') else []), _HEADS['done'], job.get('done') or vision.strip() or _ASKED,
+             *ls('constraints', job.get('constraints')), *ls('moves', job.get('moves')), *ls('team', [f"{t['name']}: {t['does']}" + (f" Uses {t['uses']}." if t.get('uses') else '') + (f" On a {t['model']} model." if t.get('model') else '') for t in team]),
              '# Before delegation']
     if interview:
         parts.append('Interview the owner first using ask_owner. Ask one short group of questions about missing '
@@ -62,7 +85,8 @@ def skill(vision='', interview=False, roles=(), save=False, team=()):
               'respect existing tool permissions and approval requirements. Never launch another CLI or use '
               'an API as a substitute. If delegation is unavailable, tell the owner and pause.',
               # ...a team the Advisor designed with the job (lookout.team) is where its lead starts, never a cage
-              'Start from this team, and change it where the work shows a better one:\n' + '\n'.join(f"- {t['name']}: {t['does']}" for t in team) if team else
+              'Start from the team above, and change it where the work shows a better one.' + (' The goal stands until the owner ends it: a move handed over, the next is yours to choose, '
+              'and check_back is how you carry on later.' if job.get('aim') else '') if team else
               'Cover every selected perspective, combining compatible roles.' if roles else
               'Choose only useful perspectives. Adapt them to the domain and skip irrelevant roles.',
               # ...said here or never done: Codex's own rules let its lead set a helper's model only where a skill asks for it, so all ran on the lead's (TQ-1760, 2027-01-01)

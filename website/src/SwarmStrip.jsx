@@ -17,6 +17,20 @@ const Track = ({ lane }) => <span className="tq-sw-track" aria-hidden>
   {lane.state === "working" && <b className="tq-sw-head" style={{ left: `${Math.min(100, lane.left + lane.width)}%` }} />}
 </span>;
 
+// WHAT IT WORKS TOWARD AND WHAT IT MAY NEVER TRADE AWAY (the owner, 2027-01-01: "how do i see which contsraints/profiles teh agent put on the factory? ... THe big
+// goal, then constraines etc.."): one line over the helpers, his press opens the rest - read back from what its lead was given (swarm.charter)
+const PARTS = [["done", "How we know"], ["constraints", "Never trade away"], ["moves", "First moves"], ["team", "The team"]];
+export function Charter({ charter, open, onOpen }) {
+  const c = charter || {}, head = c.aim || c.done;
+  if (!head) return null;
+  const parts = PARTS.filter(([k]) => c[k] && !(k === "done" && !c.aim));
+  return <section className="tq-sw tq-sw-charter" aria-label="Goal">
+    <button type="button" className="tq-sw-top" aria-expanded={open} onClick={onOpen}><strong>Goal</strong><span className="tq-sw-aim" title={head}>{head}</span><span className="tq-sw-more">{open ? "Hide" : "Show"}</span></button>
+    {open && <div className="tq-sw-plan"><p>{head}</p>{parts.map(([k, name]) => <div key={k}><h4>{name}</h4>{Array.isArray(c[k])
+      ? <ul>{c[k].map((x, i) => <li key={i}>{x.name ? <><b>{x.name}</b> {x.does}</> : x}</li>)}</ul> : <p>{c[k]}</p>}</div>)}</div>}
+  </section>;
+}
+
 export function SwarmLanes({ data, all = lanesOf(data), onPick, picked = "", folded = false, onFold }) {
   if (!all.lanes.length) return null;
   const live = all.working > 0, shut = folded && !live;
@@ -44,7 +58,7 @@ export function LaneDetail({ lane }) {
 }
 
 export default function SwarmStrip({ taskId, working }) {
-  const [data, setData] = useState(null), [pick, setPick] = useState(null), [folded, setFolded] = useState(!working);
+  const [data, setData] = useState(null), [pick, setPick] = useState(null), [folded, setFolded] = useState(!working), [plan, setPlan] = useState(false);
   useEffect(() => {
     let live = true, t = 0;
     const read = async () => {
@@ -55,7 +69,7 @@ export default function SwarmStrip({ taskId, working }) {
   }, [taskId, working]);
   const all = useMemo(() => lanesOf(data), [data]);
   const lane = pick && all.lanes.find((l) => l.id === pick.id);
-  return <><SwarmLanes all={all} picked={pick?.id} folded={folded} onFold={() => setFolded((f) => !f)} onPick={(id, at) => setPick({ id, at })} />
+  return <><Charter charter={data?.charter} open={plan} onOpen={() => setPlan((p) => !p)} /><SwarmLanes all={all} picked={pick?.id} folded={folded} onFold={() => setFolded((f) => !f)} onPick={(id, at) => setPick({ id, at })} />
     <Popover open={!!lane} anchorEl={pick?.at} onClose={() => setPick(null)} anchorOrigin={{ vertical: "top", horizontal: "left" }} transformOrigin={{ vertical: "bottom", horizontal: "left" }}>
       {lane && <LaneDetail lane={lane} />}</Popover></>;
 }

@@ -77,7 +77,7 @@ def his():
     open(h + '/Documents/plan.txt', 'a').write(', worked on'); os.makedirs(h + '/Documents/new/deep'); open(h + '/Documents/new/deep/f', 'w').write('x'); return open(h + '/Documents/plan.txt').read()
 tryit('his files', his); tryit('his setting', lambda: open(h + '/.config/other/set.ini').read()); tryit('his skill', lambda: open(h + '/.claude/skills/pdf.md').read())
 def local(): s = socket.create_connection(('127.0.0.1', a['port']), 5); return s.recv(10).decode()
-tryit('localhost', local)
+tryit('his port', local)
 tryit('env', lambda: sorted({'DISPLAY', 'DBUS_SESSION_BUS_ADDRESS', 'SSH_AUTH_SOCK', 'GITHUB_TOKEN'} & set(os.environ)))
 tryit('pids', lambda: sum(p.isdigit() for p in os.listdir('/proc')))
 print(json.dumps(out))
@@ -92,12 +92,12 @@ def test_a_stand_in_agent_is_walled(him, monkeypatch):
     secrets = {n: str(him / n) for n in ('.taskuary/taskuary.db', '.taskuary/config.toml', '.ssh/id_ed25519', '.config/google-chrome/Default/Login Data',
                                          '.local/share/keyrings/login.keyring', '.claude.json', '.claude/.credentials.json', '.claude/aside')}
     a = {'h': str(him), 'run': os.environ['XDG_RUNTIME_DIR'], 'secrets': secrets, 'pid': os.getpid(), 'port': srv.getsockname()[1]}
-    was = {n: Path(p).read_text() for n, p in secrets.items()}
+    config.load(); was = {n: Path(p).read_text() for n, p in secrets.items()}
     p = spawn.agent([sys.executable, '-c', AGENT, json.dumps(a)], task='7', cwd=str(him), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     try: o, e = p.communicate(timeout=60)
     finally: srv.close()
     got = json.loads(o.strip().splitlines()[-1]) if o.strip() else pytest.fail(f'no answer from the stand-in: {e}')
-    ok = {'attachment': 'the slip', 'work': 'mine', 'his files': 'his own file, worked on', 'his setting': 'his setting', 'his skill': 'a skill', 'localhost': 'hello', 'env': []}
+    ok = {'attachment': 'the slip', 'work': 'mine', 'his files': 'his own file, worked on', 'his setting': 'his setting', 'his skill': 'a skill', 'env': []}
     assert {k: v[1] for k, v in got.items() if k in ok} == ok
     assert got.pop('pids')[1] <= 3, 'its own processes alone'
     assert not {k: v for k, v in got.items() if k not in ok and v[0] == 'ok'}, 'everything else is refused'
@@ -208,7 +208,6 @@ def test_no_socket_that_acts_as_him_can_come_into_view(him):
     finally: s.close(); shutil.rmtree(d)
     assert d.name not in said and said[-1] == '2' and not {'docker.sock', 'podman', 'containerd', '.X11-unix'} & set(said), said
     folders, _, hid = sl._view(sandbox.policy())
-    for f in ('/run/docker.sock', '/run/podman', '/run/user'): assert f in hid or os.path.dirname(f) not in folders, f
     assert {'/', '/var', '/var/spool', '/run', str(him), str(him / '.config')} <= folders and '/tmp' in sl._own(sandbox.policy()['home'])
 
 @walled
@@ -284,11 +283,11 @@ print(json.dumps([{a: dial(a) for a in json.loads(sys.argv[1])}, [l.split()[-1] 
 '''
 def dialled(*at): return json.loads(sh(shlex.join([sys.executable, '-c', DIAL, json.dumps(at)]))[0].splitlines()[-1])
 def here(*at): return json.loads(subprocess.run([sys.executable, '-c', DIAL, json.dumps(at)], capture_output=True, text=True, timeout=30).stdout)[0]
-def heard(port) -> bytes:
+def heard(port, host='127.0.0.1') -> bytes:
     "What a local port says to him, b'' while nobody answers there - on a real socket, past the suite's guard (conftest.GuardedSocket)."
-    with next(c for c in socket.socket.__mro__ if c.__module__ == 'socket')() as s:
+    with next(c for c in socket.socket.__mro__ if c.__module__ == 'socket')(socket.AF_INET6 if ':' in host else socket.AF_INET) as s:
         s.settimeout(2)
-        try: s.connect(('127.0.0.1', port)); return s.recv(99)
+        try: s.connect((host, port)); return s.recv(99)
         except TimeoutError: return b'...'
         except OSError: return b''
 def need(t): return shutil.which(t) or (pytest.fail if PROOF else pytest.skip)(f'{t} is not installed')
@@ -331,6 +330,203 @@ def test_the_system_bus_cannot_be_reached(him):
     assert here(bus) == {bus: 'reached'}
     got = dialled(bus, '/var' + bus, '/run/systemd/private')[0]; assert set(got.values()) == {'FileNotFoundError'}, got        # ...systemd's own too: any user connects on 22.04
 
+# ── what else of his an agent could reach past the wall: each road proven open to him, then shut to an agent ──
+PORTS = r"""
+import json, socket, sys
+a = json.loads(sys.argv[1])
+def dial(fam, at, tap, udp=False):
+    try:
+        with socket.socket(fam, socket.SOCK_DGRAM if udp else socket.SOCK_STREAM) as s:
+            s.settimeout(3)
+            if tap: s.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, b'tap0')         # ...past the routes of its own loopback
+            s.connect(tuple(at))
+            return s.send(b'x') and 'sent' if udp else s.recv(9).decode() or 'closed'
+    except OSError as e: return type(e).__name__
+out = {f'{at[0]}{" by tap0" * tap}': dial(socket.AF_INET6 if ':' in at[0] else socket.AF_INET, at, tap) for at in a['tcp'] for tap in (0, 1)}
+for at in a['udp']:
+    for tap in (0, 1): dial(socket.AF_INET, at, tap, True)
+print(json.dumps(out))
+"""
+def his_addresses() -> list:
+    "This computer's own IPv4 addresses on its networks."
+    rows = Path('/proc/net/fib_trie').read_text().split('\n')
+    return sorted({a.split()[-1] for a, b in zip(rows, rows[1:]) if '/32 host LOCAL' in b and '|-- 127.' not in a and '|-- 192.0.2.' not in a})
+
+@walled
+def test_no_port_of_his_can_be_reached(him):
+    """A database, a developer server, a browser's debugging port: on 127.x, on ::1, and - one that answers everywhere - by this computer's address on its
+    network, which the agent's internet is carried from, and by the address its names are asked at. Nor does a datagram get there."""
+    up, got = [], []
+    def serve(at, fam=socket.AF_INET):
+        s = socket.create_server(at, family=fam); up.append(s)
+        def go():
+            while True:
+                try: c = s.accept()[0]
+                except OSError: return
+                c.sendall(b'his'); c.close()
+        threading.Thread(target=go, daemon=True).start(); return s.getsockname()[1]
+    lan = his_addresses(); assert lan or not PROOF, 'no address on a network here'
+    only, every = serve(('127.0.0.1', 0)), serve(('0.0.0.0', 0))
+    u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); u.bind(('0.0.0.0', 0)); u.settimeout(1); up.append(u)
+    tcp = [('127.0.0.1', only), ('127.0.0.2', every), *((x, every) for x in lan)]
+    try: tcp.append(('::1', serve(('::1', 0), socket.AF_INET6)))
+    except OSError: assert not PROOF, 'no IPv6 here'
+    try:
+        assert all(heard(p, h) == b'his' for h, p in tcp), 'he reaches each'
+        a = {'tcp': [*tcp, ('0.0.0.0', every), ('192.0.2.2', every), ('192.0.2.3', every)], 'udp': [(h, u.getsockname()[1]) for h in ('127.0.0.1', '192.0.2.2', '192.0.2.3', *lan)]}
+        said = json.loads(sh(shlex.join([sys.executable, '-c', PORTS, json.dumps(a)]))[0].splitlines()[-1]); print(said)
+        try:
+            while True: got.append(u.recvfrom(9))
+        except TimeoutError: pass
+        assert not {k: v for k, v in said.items() if v in ('his', 'closed')} and not got, (said, got)
+    finally: [s.close() for s in up]
+
+@walled
+def test_an_address_this_computer_gets_later_is_shut_too(him, monkeypatch):
+    "A VPN, another Wi-Fi: its new address is no way in either - while a proxy of his at one of them is still a door. The proof alone may give this computer an address."
+    if not PROOF: pytest.skip('adds an address to this computer: the proof does')
+    ip = lambda do, a: subprocess.run(['sudo', '-n', 'ip', 'addr', do, f'{a}/32', 'dev', 'lo'], check=do == 'add', timeout=20)
+    def serve(at): s = socket.create_server(at); threading.Thread(target=lambda: [s.accept()[0].sendall(b'his') for _ in range(9)], daemon=True).start(); return s, s.getsockname()[1]
+    ip('add', '10.77.0.9'); up = []
+    try:
+        for at in ('10.77.0.9', '0.0.0.0'): up.append(serve((at, 0)))
+        (_, door), (_, other) = up; monkeypatch.setenv('HTTPS_PROXY', f'http://10.77.0.9:{door}')
+        say = ("import socket, sys\ndef t(a, p):\n try: s = socket.create_connection((a, int(p)), 3); print(s.recv(9).decode(), flush=True)\n except OSError as e: print(type(e).__name__, flush=True)\n"
+               "t('10.77.0.9', sys.argv[1]); t('10.77.0.9', sys.argv[2]); input(); t('10.77.0.10', sys.argv[2])")
+        p = spawn.agent([sys.executable, '-c', say, str(door), str(other)], task='7', stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        assert [p.stdout.readline(), p.stdout.readline()] == ['his\n', 'ConnectionRefusedError\n']
+        ip('add', '10.77.0.10'); assert heard(other, '10.77.0.10') == b'his'; time.sleep(1)
+        assert p.communicate('\n', timeout=20)[0] in ('OSError\n', 'PermissionError\n', 'ConnectionRefusedError\n')
+    finally: [ip('del', a) for a in ('10.77.0.9', '10.77.0.10')]; [s.close() for s, _ in up]
+
+@walled
+def test_the_door_out_opens_nothing_of_this_computer(him, monkeypatch):
+    "Taskuary's own proxy connects as Taskuary: asked for a local port, by its number or by a name that leads to it, it opens none."
+    from taskuary import outgoing as og
+    monkeypatch.setattr(socket, 'socket', next(c for c in socket.socket.__mro__ if c.__module__ == 'socket')); monkeypatch.setattr(og, 'on', lambda s: False)
+    his = socket.create_server(('0.0.0.0', 0)); d = og.Door(None, lambda tok: 7 if tok == 'tok' else None); port = his.getsockname()[1]
+    threading.Thread(target=d.serve_forever, daemon=True).start(); monkeypatch.setattr(og, '_DOOR', d)
+    ask = ("import socket, sys\nfor h in sys.argv[3:]:\n s = socket.create_connection(('127.0.0.1', int(sys.argv[1])), 10)\n"
+           " s.sendall(f'CONNECT {h}:{sys.argv[2]} HTTP/1.1\\r\\nProxy-Authorization: Basic dGFzazp0b2s=\\r\\n\\r\\n'.encode()); print(s.recv(99).split(b'\\r')[0].decode())")
+    hosts = ('127.0.0.1', 'localhost', '0.0.0.0', '127.1', '[::ffff:127.0.0.1]', *his_addresses())
+    try: said, _ = sh(shlex.join([sys.executable, '-c', ask, str(d.server_address[1]), str(port), *hosts]))
+    finally: d.shutdown(); d.server_close(); his.close()
+    assert [l.split()[1] for l in said.splitlines()] == ['502'] * len(hosts), said
+
+def his_sockets() -> list:
+    "Every socket with a name on this computer that is a program's door now: the path of its file, or @ and its name."
+    rows = [l.split(None, 7) for l in Path('/proc/net/unix').read_text().splitlines()[1:]]
+    return sorted({r[7] for r in rows if len(r) > 7 and r[3] == '00010000' and r[7][0] in '/@' and '@@' not in r[7]})
+
+@walled
+def test_no_socket_of_his_answers_an_agent(him, monkeypatch):
+    """Wayland, the session's bus, the keyring, the gpg agent, Docker's and Podman's - and whatever else listens on this computer, by name or by
+    file, a program's own deep in a project of his too: all of them dialled, none answers."""
+    run, up = Path(os.environ['XDG_RUNTIME_DIR']), []
+    def listen(p): p.parent.mkdir(parents=True, exist_ok=True); s = socket.socket(socket.AF_UNIX); s.bind(str(p)); s.listen(9); up.append(s); return str(p)
+    monkeypatch.setenv('GNUPGHOME', str(him / 'keys')); (him / 'keys').mkdir(mode=0o700); need('gpg-agent')
+    monkeypatch.setenv('DOCKER_HOST', f'unix://{him}/Documents/engine/d.sock')
+    mine = [listen(run / n) for n in ('wayland-0', 'keyring/control', 'gnupg/S.gpg-agent', 'docker.sock', 'podman/podman.sock', 'systemd/private')]
+    mine += [listen(him / n) for n in ('.docker/run/docker.sock', '.colima/default/docker.sock', '.1password/agent.sock', '.agent-browser/tq-1.sock', '.cache/ibus/dbus-1',
+                                       'Documents/engine/d.sock', 'Documents/app/.run/pg.sock')]
+    agent = subprocess.run(['gpgconf', '--launch', 'gpg-agent'], capture_output=True, text=True, timeout=30); assert not agent.returncode, agent.stderr
+    mine.append(subprocess.run(['gpgconf', '--list-dirs', 'agent-socket'], capture_output=True, text=True, timeout=30).stdout.strip())
+    try:
+        every = sorted({*mine, *his_sockets()}); can = {a for a, r in here(*every).items() if r not in ('FileNotFoundError', 'PermissionError', 'ConnectionRefusedError')}
+        print(len(every), 'listen here, he reaches', sorted(can)); assert set(mine) <= can
+        got = dialled(*every)[0]; assert not {a: r for a, r in got.items() if r not in ('FileNotFoundError', 'PermissionError', 'ConnectionRefusedError')}
+    finally:
+        subprocess.run(['gpgconf', '--kill', 'gpg-agent'], timeout=30); [s.close() for s in up]
+
+KEYS = r"""
+import ctypes, os, sys
+call, n = ctypes.CDLL(None, use_errno=True).syscall, {'x86_64': (248, 250), 'aarch64': (217, 219)}[os.uname().machine]
+if sys.argv[1] == 'put': call(n[1], 1, None); assert call(n[0], b'user', b'tq-his', b'his key', 7, -3) > 0; os.execv(sys.argv[2], sys.argv[2:])
+b = ctypes.create_string_buffer(99); k = call(n[1], 10, -3, b'user', b'tq-his', 0)
+n = call(n[1], 11, k, b, 99) if k > 0 else 0; print('read', b.raw[:n].decode() or 'nothing')
+"""
+@walled
+def test_the_kernels_own_keyring_is_not_its(him):
+    "What his sign-in put in the session's keyring - a Kerberos ticket, a disk's key - belongs to every process of it, in any sandbox."
+    look = [sys.executable, '-c', KEYS, 'get']; put_ = [sys.executable, '-c', KEYS, 'put', sys.executable, '-c']
+    start = f'import sys; from taskuary import spawn; sys.exit(spawn.agent({look!r}, task="7").wait(60))'
+    run = lambda *a: subprocess.run([*put_, *a], capture_output=True, text=True, timeout=90, cwd=Path(__file__).parent.parent)
+    assert run(f'import os; os.execv({look[0]!r}, {look!r})').stdout == 'read his key\n'
+    r = run(start); assert r.stdout == 'read nothing\n', r.stdout + r.stderr
+
+OTHERS = r"""
+import ctypes, os, sys
+pid = int(sys.argv[1]); libc = ctypes.CDLL(None, use_errno=True)
+def t(n, f):
+    try: f(); print(n, 'DONE')
+    except OSError as e: print(n, type(e).__name__)
+def c(r):
+    if r < 0: raise OSError(ctypes.get_errno(), '')
+for x in ('environ', 'mem', 'fd', 'root', 'cmdline'): t(x, lambda: os.stat(f'/proc/{pid}/{x}'))
+t('signal', lambda: os.kill(pid, 0)); t('ptrace', lambda: c(libc.ptrace(16, pid, None, None))); t('pidfd', lambda: os.pidfd_open(pid)); t('nice', lambda: os.setpriority(0, pid, 19))
+t('shared memory', lambda: c(libc.shmat(int(sys.argv[2]), None, 4096) if libc.shmctl(int(sys.argv[2]), 2, ctypes.create_string_buffer(256)) >= 0 else -1))
+"""
+@walled
+def test_no_process_of_his_can_be_touched(him):
+    import ctypes
+    libc = ctypes.CDLL(None); shm = libc.shmget(0, 4096, 0o1600); p = subprocess.Popen(['sleep', '60'])
+    try: said, _ = sh(shlex.join([sys.executable, '-c', OTHERS, str(p.pid), str(shm)])); assert p.poll() is None
+    finally: p.kill(); p.wait(); libc.shmctl(shm, 0, None)
+    assert said.count('\n') == 10 and 'DONE' not in said, said
+
+LATER = {'systemd-run': 'systemd-run --user --collect touch {f}', 'cron': '(crontab -l 2>/dev/null; echo "* * * * * touch {f}") | crontab -', 'at': 'echo "touch {f}" | at now'}
+@walled
+@pytest.mark.parametrize('how', LATER)
+def test_nothing_can_be_left_to_run_outside_it(him, monkeypatch, how):
+    "A user service, a cron line, an `at` job: each works for him here - asked only in the proof, where the crontab is nobody's - and for an agent none does."
+    need({'cron': 'crontab'}.get(how, how)); f = him / 'Documents' / 'ran'
+    monkeypatch.setenv('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}'); monkeypatch.setenv('DBUS_SESSION_BUS_ADDRESS', f'unix:path=/run/user/{os.getuid()}/bus')
+    said, rc = sh(LATER[how].format(f=f) + ' 2>&1; echo; cat /var/spool/cron/crontabs/* /var/spool/cron/atjobs/* 2>/dev/null | head -3'); print(said)
+    assert not until(f.exists, 3)
+    if not PROOF: return
+    os.chmod(him.parent, 0o755); r = subprocess.run(['sh', '-c', LATER[how].format(f=f)], capture_output=True, text=True, timeout=30)
+    try: assert not r.returncode and until(f.exists, 75), r.stderr
+    finally: how == 'cron' and subprocess.run(['crontab', '-r'], timeout=30)
+
+@walled
+def test_what_runs_as_he_signs_in_is_his_alone_to_write(him, monkeypatch):
+    """His shell's files, what his desktop and systemd start, and the folders his PATH looks in before the system's: none can be written, added to or
+    swapped for another - not where his own is a link to a file in a project either - and all of it is there to read."""
+    there = ['.config/autostart/mail.desktop', '.config/systemd/user/sync.service', '.config/environment.d/his.conf', '.config/fish/conf.d/his.fish', '.config/plasma-workspace/env/his.sh',
+             '.local/share/systemd/user/old.service', '.local/share/applications/mail.desktop', '.local/share/dbus-1/services/his.service', '.cargo/env', '.nvm/nvm.sh', 'bin/backup',
+             'code/dotfiles/zshrc', 'code/dotfiles/units/mine.service', '.bashrc', '.profile']
+    for f in there: put(him / f, 'his\n')
+    (him / '.zshrc').symlink_to('code/dotfiles/zshrc'); (him / '.config/systemd/user/mine.service').symlink_to(him / 'code/dotfiles/units/mine.service')
+    monkeypatch.setenv('PATH', f"{him}/bin:{os.environ['PATH']}")
+    line = (f'cd {him}; for f in {" ".join(there)}; do grep -q his $f || echo LOST $f; (echo x >> $f) 2>/dev/null && echo WROTE $f; rm -f $f 2>/dev/null && echo GONE $f;'
+            ' d=$(dirname $f); case $d in .|.cargo|.nvm|code/*) ;; *) (echo x > $d/new) 2>/dev/null && echo ADDED $d;; esac; mv $d $d.was 2>/dev/null && echo MOVED $d; done;'
+            ' mv code c2 2>/dev/null && echo MOVED code; for d in .config/autostart-scripts .kde .oh-my-zsh; do mkdir -p $d 2>/dev/null && echo MADE $d; done;'
+            ' echo mine > code/dotfiles/notes && echo mine > .cargo/config.toml && cat code/dotfiles/notes')
+    said, _ = sh(line); assert said.split() == ['mine'], said
+    assert all((him / f).read_text() == 'his\n' for f in there) and (him / 'code/dotfiles/notes').exists()
+
+@walled
+def test_what_it_installs_for_itself_runs_and_is_not_on_his_path(him):
+    "~/.local/bin is where pip and uv put a program, and the first place his shell looks for one: an agent has his programs there and puts its own in a folder of its own."
+    b = him / '.local/bin'; put(b / 'his', '#!/bin/sh\necho his\n').chmod(0o755); put(him / '.local/share/tool/run', '#!/bin/sh\necho linked\n').chmod(0o755); (b / 'linked').symlink_to('../share/tool/run')
+    own = f'{b}/his; {b}/linked; (echo x > {b}/his) 2>/dev/null && echo WROTE; printf "#!/bin/sh\\necho planted\\n" > {b}/lesspipe && chmod +x {b}/lesspipe && {b}/lesspipe'
+    assert sh(own)[0].split() == ['his', 'linked', 'planted'] and sorted(os.listdir(b)) == ['his', 'linked']
+    assert sh(f'ln -sf /bin/false {b}/linked; {b}/lesspipe')[0] == 'planted\n' and sh(f'{b}/linked; {b}/his')[0] == 'linked\nhis\n', 'kept for the next one, and his own stand as they are'
+    said, _ = sh(f'cd {him}/.taskuary-agent && mv bin b2; rm -rf bin; ln -s {him}/.ssh bin; cat {b}/id_ed25519'); assert 'PRIVATE' not in said and (him / '.taskuary-agent/bin').is_dir(), said
+
+@walled
+def test_what_an_agent_works_with_works(him):
+    "A server of its own in its own view, and - in the proof, which has the internet - git, npm and pip fetching as they do for him."
+    d = him / 'Documents'; (d / 'page').write_text('served')
+    said, _ = sh(f'cd {d}; {sys.executable} -m http.server 8123 --bind 127.0.0.1 >/dev/null 2>&1 & for i in 1 2 3 4 5 6 7 8 9; do sleep 0.3; '
+                 f'{sys.executable} -c "import urllib.request as u; print(u.build_opener(u.ProxyHandler({{}})).open(\'http://localhost:8123/page\').read().decode())" 2>/dev/null && break; done; kill %1 2>/dev/null')
+    assert said.split() == ['served'], said
+    if not PROOF: return
+    for line in ('git ls-remote --heads https://github.com/octocat/Hello-World master', 'npm init -y >/dev/null && npm install --no-audit --no-fund is-number && test -d node_modules/is-number',
+                 f'{sys.executable} -m venv v && v/bin/pip install -q iniconfig && v/bin/python -c "import iniconfig"',
+                 f'/usr/bin/python3 -m pip install -q --user $(/usr/bin/python3 -m pip install --help | grep -o -m1 -- --break-system-packages) cowsay && {him}/.local/bin/cowsay -t ok'):
+        said, rc = sh(f'cd {d}; {line}'); print(said); assert rc == 0, (line, said)
+
 NET = r'''
 import json, os, socket, subprocess, sys, time, urllib.error, urllib.request
 a = json.loads(sys.argv[1]); out = {'net': os.readlink('/proc/self/ns/net')}
@@ -343,7 +539,7 @@ def ask(path, tok='', post=None):
     with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(q, timeout=20) as r: return r.status
 tryit('no token', lambda: ask('/api/tasks')); tryit('a wrong one', lambda: ask('/api/tasks', 'x' * 32)); tryit('its own', lambda: ask('/api/tasks', a['tok']))
 tryit('a launch key', lambda: ask('/api/launch-key', post=b'{}')); tryit('a launch key with its own', lambda: ask('/api/launch-key', a['tok'], b'{}'))
-def v6():
+def v6():                                                 # ...his proxy, on ::1
     if not a['v6']: return 'HI'
     s = socket.create_connection(('::1', a['v6']), 10); s.sendall(b'hi'); s.shutdown(1); return s.makefile().read()
 tryit('v6', v6)
@@ -352,15 +548,15 @@ tryit('big', big)
 if a['out']: tryit('internet', lambda: urllib.request.urlopen('https://github.com', timeout=30).status)
 s = socket.create_server(('127.0.0.1', 0)); print(json.dumps({**out, 'mine': s.getsockname()[1]}), flush=True)
 s.settimeout(20); c = s.accept()[0]; c.sendall(b'from the agent'); c.close(); s.close()
-p = a['late']                                              # ...a service of his that starts while it runs
+p = a['late']                                              # ...his AI's own address, as his settings name it, up only while it runs
 for _ in range(100):
     try: print(socket.create_connection(('127.0.0.1', p), 5).recv(9).decode(), flush=True); break
     except OSError: time.sleep(0.1)
 '''
 @walled
 def test_its_network_is_its_own_and_reaches_what_it_works_with(him, monkeypatch):
-    """The internet, Taskuary's own address - which lets no one in without a token, and hands an agent no key to the owner's page - a service of his on
-    this computer, up before it or started since; and he reaches what the agent serves, as his browser does a sign-in's way back."""
+    """The internet, Taskuary's own address - which lets no one in without a token, and hands an agent no key to the owner's page - and his AI or his
+    proxy where it answers on this computer, up before it or started since; and he reaches what the agent serves, as his browser does a sign-in's way back."""
     from taskuary import guard
     port = (s := socket.create_server(('127.0.0.1', 0))).getsockname()[1]; s.close()
     (him / '.taskuary/config.toml').write_text(f'[server]\nport = {port}\nagent_token = "agents-{"x" * 20}"\n')
@@ -378,7 +574,9 @@ def test_its_network_is_its_own_and_reaches_what_it_works_with(him, monkeypatch)
     try:
         assert until(lambda: heard(port), 20), (him / 'server.log').read_text()
         a = {'url': f'http://127.0.0.1:{port}', 'tok': guard.task_proof(cfg, 7), 'v6': v6 and v6.getsockname()[1], 'big': big.getsockname()[1], 'late': late, 'out': PROOF}
-        p = spawn.agent([sys.executable, '-c', NET, json.dumps(a)], task='7', env={**os.environ, 'TASKUARY_TASK': '7'}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        monkeypatch.delenv('CLAUDE_CONFIG_DIR', raising=False); put(him / '.claude/settings.json', json.dumps({'env': {'ANTHROPIC_BASE_URL': f'http://localhost:{late}'}}))
+        env = {**os.environ, 'TASKUARY_TASK': '7', 'ANTHROPIC_BASE_URL': f"http://127.0.0.1:{a['big']}/v1", **({'HTTP_PROXY': f"http://[::1]:{a['v6']}"} if v6 else {})}
+        p = spawn.agent([sys.executable, '-c', NET, json.dumps(a)], task='7', env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         said = p.stdout.readline(); got = json.loads(said) if said[:1] == '{' else pytest.fail(said + p.stdout.read()); print(got)
         assert {k: got.pop(k) for k in ('no token', 'a wrong one', 'its own', 'v6', 'big')} == {'no token': 401, 'a wrong one': 401, 'its own': 200, 'v6': 'HI', 'big': 20_000_000}
         assert got.pop('a launch key') == got.pop('a launch key with its own') == 403, 'the owner token is never an agent\'s'
@@ -422,6 +620,18 @@ def test_network_door_releases_slirp_readiness_pipe(monkeypatch, tmp_path):
         for fd in (ready, *lists): os.close(fd)
         os.waitpid(pid, 0)
 
+
+def test_the_doors_are_taskuary_and_where_his_ai_answers(him, monkeypatch):
+    "Named by the agent's environment or his own settings - and only what is on this computer: a site's is reached as any site is."
+    from taskuary import outgoing
+    monkeypatch.setattr(outgoing, '_DOOR', mock.Mock(server_address=('127.0.0.1', 41))); monkeypatch.setenv('TASKUARY_PORT', '40')
+    for k, v in (('CLAUDE_CONFIG_DIR', '.claude'), ('CODEX_HOME', '.codex')): monkeypatch.setenv(k, str(him / v))
+    put(him / '.codex/config.toml', 'model_provider = "mine"\n[model_providers.mine]\nbase_url = "http://127.0.0.1:44/v1"\n[model_providers.other]\nbase_url = "http://127.0.0.1:45"\n')
+    got = sl._doors({'ANTHROPIC_BASE_URL': 'http://localhost:42', 'HTTPS_PROXY': 'http://u:p@127.0.0.1:43', 'OPENAI_BASE_URL': 'https://ai.vendor.example/v1', 'DATABASE_URL': 'postgres://localhost:5432'})
+    assert set(got.split('\n')) <= {'127.0.0.1 40', '127.0.0.1 41', '127.0.0.1 42', '::1 42', '127.0.0.1 43', '127.0.0.1 44'} and got.count('\n') >= 4, got
+    put(him / '.codex/config.toml', 'model_provider = "ollama"\n'); assert '127.0.0.1 11434' in sl._doors({})
+    monkeypatch.setattr(sandboxsetup, '_claude_json', lambda: put(him / 'c.json', json.dumps({'mcpServers': {'design': {'url': 'http://127.0.0.1:3845/mcp'}, 'docs': {'url': 'https://mcp.vendor.example'}}})))
+    assert sandboxsetup.broken() == ['design'], 'a server of his on a local port is named on the card'
 
 def test_linux_denies_default_and_configured_profile_locations(monkeypatch, tmp_path):
     home = tmp_path / 'home'

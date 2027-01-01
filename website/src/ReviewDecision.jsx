@@ -1000,7 +1000,7 @@ export const ActReview = /* @__PURE__ */ React.memo(function ActReview({ row: wa
   const has = (f) => f.value || (f.edit && (!poll || f.editable));
   // ITS FIELDS FROM ITS DECLARATION: its picks under the label, a heading line bold, its other lines, its words, its picture once
   const fields = [
-    ...fs.filter((f) => f.type === "choice").map((f) => ({ ...f, value: edit || done || !gone ? vals[f.key] : f.value, editable: edit, onChange: set(f.key) })),
+    ...fs.filter((f) => f.type === "choice").map((f) => ({ ...f, value: edit || done || !gone ? vals[f.key] : f.value, editable: edit, keepSelect: post, onChange: set(f.key) })),
     // ...each line labelled, as its card declares it says it: money in its unit, a thing by its name with its id (shownOf)
     ...fs.filter((f) => ["line", "money"].includes(f.type) && has(f)).sort((a, b) => !!b.heading - !!a.heading)
       .map((f) => ({ ...f, type: f.heading ? "heading" : "line", value: f.editable ? vals[f.key] : shownOf(f, shown), editable: edit && f.editable, onChange: set(f.key) })),
@@ -1055,6 +1055,10 @@ export const ActReview = /* @__PURE__ */ React.memo(function ActReview({ row: wa
     : gone ? { mark: "approved", label: `✓ ${done && !done.browser ? w.done : st.said}`,
       ...(go ? { link: { href: go, text: `See it on ${row?.network}` } } : {}) }
     : st.going ? { working: true, accepted: true, executing: true, label: w.busy || st.said }
+    // Keep the same progress indicator and disabled neighbours from click through acknowledgement.
+    // Only the server can add the Approved label.
+    : post && st.live && ["approve", "browser"].includes(pressing)
+      ? { working: true, label: pressing === "browser" ? "Posting…" : w.busy }
     : !st.live && !st.failed ? viewOf(row).mark === "aside" ? { mark: "aside", label: viewOf(row).aside || ASIDE_SAID } : { mark: "dismissed", label: `✗ ${st.said}` } : null;
   // ...the line as it stood while it waited, kept for the card's life: the settled row no longer says it is not connected
   const connectSaid = row?.connect ? `${row.connect.says}${post ? ` - Post via the browser is ${row.network || "the site"}'s own Post of exactly these words` : row.connect.waits ? ` - ${row.connect.waits}` : ""}` : "";

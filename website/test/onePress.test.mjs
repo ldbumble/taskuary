@@ -123,6 +123,27 @@ const page = () => (P_ ||= (async () => {
 })());
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 let RID = 900;
+test("Post keeps its choices, secondary buttons and progress indicator through acknowledgement", async () => {
+  const { mount } = await page();
+  const reply = Promise.withResolvers();
+  globalThis.__POST = () => reply.promise;
+  const m = mount(card({ action: "run_tool", type: "linkedin_post", text: "Three tools, compared." }));
+  try {
+    const choice = m.el.querySelector('select[data-tq-act-choice="visibility"]');
+    m.press("Post to LinkedIn");
+    const progress = m.el.querySelector("[data-tq-busy]");
+    assert.match(progress.textContent, /Posting/);
+    assert.ok(choice.isConnected && choice.disabled);
+    const dismiss = m.el.querySelector('[data-tq-kept-press="dismiss"]');
+    assert.ok(dismiss.disabled && getComputedStyle(dismiss).visibility !== "hidden");
+    assert.doesNotMatch(m.el.textContent, /Approved/);
+    reply.resolve({ working: true, status: "pending", view: { state: "pressed" } });
+    await wait(50);
+    assert.match(m.el.textContent, /Approved/);
+    assert.equal(m.el.querySelector("[data-tq-busy]"), progress);
+    assert.ok(dismiss.isConnected && choice.isConnected);
+  } finally { m.end(); }
+});
 const card = (p) => ({ ReviewId: RID++, TaskId: 7, Kind: "action", Status: "pending", CreatedAt: "2026-12-07 09:00:00", DraftText: JSON.stringify(p) });
 const ask = (...qs) => card({ action: "questions", questions: qs.map(([question, ...choices]) => ({ question, choices })) });
 const DAY = ["Which day suits you?", "Thursday", "Friday"], WHO = ["Who joins?", "Erin", "Gail"];

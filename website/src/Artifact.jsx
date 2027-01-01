@@ -442,9 +442,10 @@ const Row = ({ f, children }) => (
   <Box data-tq-field-row={f.key} sx={{ display: "flex", alignItems: "baseline", gap: 0.8, mb: 0.75, minWidth: 0, flexWrap: "wrap" }}>
     {f.label && <Typography className="tq-head-col" sx={{ ...LABEL, flexShrink: 0 }}>{f.label}</Typography>}{children}</Box>
 );
-const Choice = ({ f }) => f.editable
-  ? <Box component="select" data-tq-act-choice={f.key} aria-label={f.label} value={String(f.value)} onChange={(e) => f.onChange(e.target.value)}
-      sx={{ ...INLINE, fontSize: 12, color: INK, cursor: "pointer", fieldSizing: "content" }}>
+// Dropping the select arrow moves the attachment beside it when a post locks.
+const Choice = ({ f }) => f.editable || (f.keepSelect && f.choices?.some((c) => String(c.value) === String(f.value)))
+  ? <Box component="select" disabled={!f.editable} data-tq-act-choice={f.key} aria-label={f.label} value={String(f.value)} onChange={(e) => f.onChange(e.target.value)}
+      sx={{ ...INLINE, fontSize: 12, color: INK, cursor: f.editable ? "pointer" : "default", fieldSizing: "content" }}>
       {(f.choices || []).map((c) => <option key={String(c.value)} value={String(c.value)}>{c.label}</option>)}</Box>
   : <span data-tq-act-choice={f.key}>{(f.choices || []).find((c) => String(c.value) === String(f.value))?.label || String(f.value ?? "")}</span>;
 

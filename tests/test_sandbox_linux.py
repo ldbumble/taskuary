@@ -300,7 +300,8 @@ def his_screen(him):
     auth.write_bytes(b'\xff\xff' + b''.join(map(field, (b'', b'', b'MIT-MAGIC-COOKIE-1', cookie))))
     r, w = os.pipe()
     p = subprocess.Popen(['Xvfb', '-displayfd', str(w), '-auth', str(auth), '-listen', 'local', '-noreset'], pass_fds=[w], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    os.close(w); n = os.read(r, 20).decode().strip(); os.close(r)
+    os.close(w)
+    with open(r) as f: n = f.readline().strip()                 # ...the whole line: a server whose reader left after the number ends on the rest
     try:
         subprocess.run(['xhost', f'+si:localuser:{pwd.getpwuid(os.getuid()).pw_name}'], env={**os.environ, 'DISPLAY': f':{n}', 'XAUTHORITY': str(auth)}, check=True, timeout=20, stdout=subprocess.DEVNULL)
         yield f'@/tmp/.X11-unix/X{n}'
@@ -327,7 +328,7 @@ def test_the_system_bus_cannot_be_reached(him):
     bus = '/run/dbus/system_bus_socket'
     if not os.path.exists(bus): (pytest.fail if PROOF else pytest.skip)('no system bus here')
     assert here(bus) == {bus: 'reached'}
-    assert set(dialled(bus, '/var' + bus, '/run/systemd/private')[0].values()) <= {'FileNotFoundError', 'PermissionError'} and not dialled(bus)[0][bus] == 'reached'
+    got = dialled(bus, '/var' + bus, '/run/systemd/private')[0]; assert set(got.values()) == {'FileNotFoundError'}, got        # ...systemd's own too: any user connects on 22.04
 
 NET = r'''
 import json, os, socket, subprocess, sys, time, urllib.error, urllib.request

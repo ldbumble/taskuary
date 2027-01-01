@@ -18,9 +18,9 @@ from pathlib import Path
 
 PACKAGES = {'bubblewrap': 'bwrap', 'slirp4netns': 'slirp4netns'}       # ...a package, and the program it has
 BIN = '/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/run/current-system/sw/bin'      # ...never his PATH: an agent writes ~/.local/bin
-# what acts as him past any wall, outside /tmp: the system bus, every user's session (bus, keyring, systemd --user, Wayland - the agent gets an empty runtime
+# what acts as him past any wall, outside /tmp: the system bus and systemd's own door, every user's session (bus, keyring, systemd --user, Wayland - the agent gets an empty runtime
 # folder of its own), his screen, a container engine's root. Denied as his secrets are, there yet or not
-SOCKETS = ('/run/user', '/run/dbus', '/run/screen', '/run/docker.sock', '/run/podman', '/run/containerd', '/run/WSL',
+SOCKETS = ('/run/user', '/run/dbus', '/run/systemd/private', '/run/screen', '/run/docker.sock', '/run/podman', '/run/containerd', '/run/WSL',
            '/var/snap/lxd/common/lxd/unix.socket', '/var/lib/incus/unix.socket')
 GPUS = ('/dev/dri', '/dev/kfd', '/dev/dxg', '/dev/kvm', '/dev/nvidia*')
 # a new entry cannot be made in a folder built anew, so the ones ordinary programs make on first use are made before it is: always, and where the

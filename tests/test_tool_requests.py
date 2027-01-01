@@ -17,6 +17,7 @@ REQUESTS = [('list deals','pipedrive_get_deals pipedrive_read hubspot_get_crm_v3
 ('what is on my calendar tomorrow','calendar'),('schedule a meeting with Erin','set_up_meeting'),('send an email','propose'),('search old emails','search_messages read_mailbox'),('remind me next week','remind'),
 ('who is this person','person'),('make a chart','show'),('change a routine schedule','routines'),('sign the pdf form','sign_form'),('search the web','web_search'),('look up what we did before','past_work'),('ask the owner a question','ask_owner'),('open a website','browser')]
 
+REQUESTS += [("read Taskuary's own log",'app_log'),('how long did requests take in the app log','app_log')]
 REQUESTS += [('move an opportunity to another stage','gohighlevel_put_opportunities_id gohighlevel_write pipedrive_read'),('which customers owe us money','stripe_invoices zoho_invoices quickbooks zoho_customers'),
 ('how much did we spend on cloud','azure aws'),('is the web server up','winrm'),('restart a windows service','winrm'),('check if a user has an Office license','entra_licenses entra_users'),('which groups is she in','entra_groups'),
 ('failed logins','entra_signins'),('get a blob','azure_blob'),('read an object from a bucket','s3_object'),('server error logs','azure_logs cloudwatch_logs'),('look at a table in the warehouse','mssql'),('tables in the database','mssql'),

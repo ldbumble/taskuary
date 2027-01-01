@@ -296,6 +296,28 @@ def log_path():
     from . import config
     return config.home() / 'taskuary.log'
 
+LOG_SHOWN = 60_000     # characters of the log one call hands over
+def app_log(since=None, until=None, find=None) -> str:
+    "The app's log between two times, the files it was rotated into with it. What does not fit is cut at the end, saying where to go on from."
+    from .redact import scrub
+    def at(v, d):
+        try: return datetime.fromisoformat(str(v).strip()).strftime('%Y-%m-%d %H:%M:%S' if str(v).count(':') > 1 else '%Y-%m-%d %H:%M') if v else d
+        except ValueError: raise ValueError(f'{v} is no time - write it as YYYY-MM-DD HH:MM') from None
+    now = datetime.now()
+    a, z, want = at(since, f'{now - timedelta(minutes=10):%Y-%m-%d %H:%M}'), at(until, f'{now:%Y-%m-%d %H:%M}'), str(find or '').casefold()
+    f, out, size, on = log_path(), [], 0, False
+    for p in sorted(f.parent.glob(f'{f.stem}*{f.suffix}'), key=lambda p: p.stat().st_mtime):
+        if f'{datetime.fromtimestamp(p.stat().st_mtime):%Y-%m-%d %H:%M}' < a: continue
+        with open(p, encoding='utf-8', errors='replace') as fh:
+            for l in fh:
+                # ...a line with no time of its own (a trace) goes with the one over it
+                if re.match(r'\d{4}-\d\d-\d\d \d\d:', l): on = a <= l[:len(a)] and l[:len(z)] <= z and want in l.casefold()
+                if not on: continue
+                l = _cut(scrub(l.rstrip()), 590); size += len(l) + 1
+                if out and size > LOG_SHOWN: return NL.join(out + [f'[the log goes on: call again with since={out[-1][:19]}, or a narrower `find`]'])
+                out.append(l)
+    return NL.join(out) or f'The log holds no such line between {a} and {z}.'
+
 def _log_errors(n=12) -> list:
     f = log_path()
     if not f.exists(): return []

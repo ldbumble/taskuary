@@ -233,6 +233,19 @@ class AppAtWorkTests(unittest.TestCase):
             self.assertIn(want, out)
 
 
+def test_an_agent_reads_the_apps_log_between_two_times_and_never_a_password(tmp_path):
+    """TQ-1761, 2027-01-01: an agent sent to find why Next was slow could not open the log, and asked the owner to cut it up for it."""
+    (tmp_path / 'taskuary.2026-09-24_08-30-00_1.log').write_text('2026-09-24 08:39:10 DEBUG server:600 POST /api/walk/next -> 200 (6198ms)\n', encoding='utf-8')
+    (tmp_path / 'taskuary.log').write_text('2026-09-24 08:41:00 ERROR outbox:1 refused, password: Hunter2Hunter2\n  the trace under it\n'
+                                           '2026-09-24 09:30:00 DEBUG server:600 POST /api/walk/next -> 200 (54ms)\n', encoding='utf-8')
+    with mock.patch.object(lookups, 'log_path', return_value=tmp_path / 'taskuary.log'):
+        out = lookups.app_log('2026-09-24 08:39', '2026-09-24 08:42')
+        assert '6198ms' in out and 'the trace under it' in out and '(54ms)' not in out and 'Hunter2' not in out
+        assert lookups.app_log('2026-09-24 08:39', '2026-09-24 10:00', '/api/walk/next').count('ms)') == 2
+        assert 'holds no such line' in lookups.app_log('2026-09-24 11:00', '2026-09-24 11:05')
+        with mock.patch.object(lookups, 'LOG_SHOWN', 60): assert 'call again with since=2026-09-24 08:39:10' in lookups.app_log('2026-09-24 08:39', '2026-09-24 10:00')
+
+
 class KeptAndFilteredTests(unittest.TestCase):
     """What is kept about the owner, and the rules that filter their mail."""
 

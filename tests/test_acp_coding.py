@@ -1119,7 +1119,9 @@ def test_what_came_of_a_held_step_reaches_a_coding_turn_at_work(world, monkeypat
     monkeypatch.setenv('FAKE_ACP_STEER', '1'); monkeypatch.setenv('FAKE_ACP_STEER_HOLD', '1'); monkeypatch.setenv('FAKE_ACP_STEER_ECHO', '1')
     monkeypatch.setenv('FAKE_ACP_ASK', 'git push origin main'); monkeypatch.setenv('FAKE_ACP_AFTER', '1.5')
     steers, real = [], acp.ACPClient.steer
-    monkeypatch.setattr(acp.ACPClient, 'steer', lambda self, x, *a, **k: (steers.append(x), real(self, x, *a, **k))[1])
+    # ...its steer goes from a thread of its own, so on a slow machine it reaches the adapter after the permission's answer, while the turn
+    # still works on, as a Windows CI run did. The sleep is the point: that order, every time
+    monkeypatch.setattr(acp.ACPClient, 'steer', lambda self, x, *a, **k: (steers.append(x), __import__('time').sleep(0.3), real(self, x, *a, **k))[2])
     monkeypatch.setattr(gate, 'waited', lambda tc, ctx, **k: (ok, words))
     monkeypatch.setattr(gate, 'tool_call', lambda tc, c: (c.__setitem__('wait', 'tok1'), (gate.HELD, 'held for his press'))[1])
     t = open_(s, tid, repo, seed='push it'); assert idle(t)

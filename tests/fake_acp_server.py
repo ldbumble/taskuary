@@ -151,13 +151,15 @@ for line in sys.stdin:
             if not granted and os.environ.get('FAKE_ACP_ABORT'):
                 reply(_prompt_id, {'stopReason': 'cancelled'}); _prompt_id = None; continue
             def done_(pid=_prompt_id, granted=granted):
-                # ...FAKE_ACP_AFTER=<secs>: the turn works on that long after his answer, as a real agent goes on from an allowed step
+                # ...FAKE_ACP_AFTER=<secs>: the turn works on that long after his answer, as a real agent goes on from an allowed step - still its
+                # running turn meanwhile, so words steered in after the answer are taken in, and a session/cancel or a steer that ends it ends it
+                global _prompt_id
                 __import__('time').sleep(float(os.environ.get('FAKE_ACP_AFTER') or 0))   # the sleep is the point: a stand-in that goes on working after its answer, as long as the test asked
+                if _prompt_id != pid: return
                 if not os.environ.get('FAKE_ACP_CODE'): update('agent_message_chunk', content={'type': 'text', 'text': _then or (('granted' if granted else 'denied') + f' - {_heard}')})
-                reply(pid, ended())
+                reply(pid, ended()); _prompt_id = None
             if os.environ.get('FAKE_ACP_AFTER'): __import__('threading').Thread(target=done_, daemon=True).start()
             else: done_()
-            _prompt_id = None
         continue
 
     if method == 'initialize':

@@ -267,8 +267,11 @@ jobs:
             if [ "$i" -eq 40 ]; then docker compose --profile regression logs; exit 1; fi
             sleep 1
           done
-          curl -sf http://127.0.0.1:7787/ | grep -q Taskuary
-          js=$(curl -sf http://127.0.0.1:7787/ | sed -n 's/.*src="\/assets\/\([^"]*\)".*/\1/p' | head -1)
+          # Each page is read into a file before it is searched: `curl | grep -q` under pipefail failed the night's run with curl's
+          # exit 23 whenever grep had its match and closed the pipe while curl was still writing the page.
+          curl -sf http://127.0.0.1:7787/ -o /tmp/taskuary-index.html
+          grep -q Taskuary /tmp/taskuary-index.html
+          js=$(sed -n '/src="\/assets\//{s/.*src="\/assets\/\([^"]*\)".*/\1/p;q}' /tmp/taskuary-index.html)
           test -n "$js"
           curl -sf "http://127.0.0.1:7787/assets/$js" -o /tmp/taskuary-asset.js
           test -s /tmp/taskuary-asset.js
@@ -292,7 +295,8 @@ jobs:
             sleep 1
           done
           curl -sf -H 'X-Taskuary-Token: regression-secret' \
-            http://127.0.0.1:7787/api/tasks | grep -q "$tid"
+            http://127.0.0.1:7787/api/tasks -o /tmp/taskuary-tasks.json
+          grep -q "$tid" /tmp/taskuary-tasks.json
           test "$(docker compose --profile regression exec -T taskuary-reg id -u)" = 1000
           docker compose --profile regression down
           TASKUARY_TOKEN=s3cret docker compose up -d
